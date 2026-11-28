@@ -3950,6 +3950,14 @@ async function exportContent(req, res) {
         .map(siblingsDirOf)
         .filter((d) => DISTRIBUTION_SIBLINGS.some((s) => fs.existsSync(path.join(d, s))));
       for (const sib of DISTRIBUTION_SIBLINGS) {
+        // Redirects as a Markdown tree keeps them, site-relative: an
+        // exportimport tree's are physical ("/Plone/old"), and copied as they
+        // were, none of them would ever match.
+        if (sib === 'redirects.json') {
+          const redirects = Object.fromEntries(getAllRedirects().map((r) => [r.path, r['redirect-to']]));
+          fs.writeFileSync(path.join(stagingMd, sib), JSON.stringify(redirects, null, 2) + '\n');
+          continue;
+        }
         const from = siblingsFrom.map((d) => path.join(d, sib)).find((p) => fs.existsSync(p));
         if (from) fs.copyFileSync(from, path.join(stagingMd, sib));
         else fs.writeFileSync(path.join(stagingMd, sib), JSON.stringify(SIBLING_DEFAULTS[sib], null, 2) + '\n');
