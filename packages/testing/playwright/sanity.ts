@@ -34,7 +34,8 @@
 import { test as playwrightTest, type FrameLocator } from '@playwright/test';
 import { test as base, expect } from './fixtures';
 import { AdminUIHelper } from './AdminUIHelper';
-import { verifyBlockRendering, revealBlock, checkEveryBlockOnPage, blocksToCheck, blockUidsShownAsText } from './BlockVerificationHelper';
+import { verifyBlockRendering, revealBlock, checkEveryBlockOnPage, blocksToCheck, blockUidsShownAsText, regionFacts } from './BlockVerificationHelper';
+import { hiddenRegionOf } from '../hidden-regions';
 import { verifyPageIntegrity } from './PageIntegrityHelper';
 import { drainFieldCoverage } from '../field-coverage';
 import { measureTextStyles, recordTextStyles, slateStyles, drainStyleCoverage } from '../text-style-coverage';
@@ -487,6 +488,19 @@ export function defineBlockSanityTests(options: SanityOptions): void {
           await helper.waitForBridgeConnected();
         };
         const checkBlock = async (block: DiscoveredBlock, label: string) => {
+          // A block in a region its container's rules hide is in the data but
+          // correctly not drawn (a hero's intro while it takes the page's
+          // description): nothing to check. Said, not silently passed.
+          const hidden = hiddenRegionOf(block.blockId, await regionFacts(page));
+          if (hidden) {
+            test.info().annotations.push({
+              type: 'hidden-by-rules',
+              description:
+                `${block.blockType} [${block.blockId}] on ${block.pagePath} is in ${hidden.container}'s ` +
+                `"${hidden.region}" region, which its rules hide`,
+            });
+            return;
+          }
 
           // Site chrome (a footer, a global announcement) is authored on its
           // template's own document, where its blocks are locked until the template
@@ -922,8 +936,17 @@ function defineEmptyRegionTests(options: SanityOptions): void {
         expect(regions.length, `${c.parentType} [${c.blockId}] lists no regions`).toBeGreaterThan(0);
 
         let checked = 0;
+        // The regions the admin offers here: its rules can hide one (a layout's
+        // left rail while it has no sidebar), and what that is given is drawn
+        // by nobody.
+        const offered: string[] = (await page.evaluate((id) => (window as any).mockParent.listRegions(id), c.blockId))
+          .map((r: { region: string }) => r.region);
         for (const region of regions) {
           const where = `${c.parentType} [${c.blockId}] region "${region}" on ${c.pagePath}`;
+          if (!offered.includes(region)) {
+            testInfo.annotations.push({ type: 'region-skipped', description: `${where}: its rules hide it here` });
+            continue;
+          }
           // Empty it with the admin's own code — delete each child, then seed.
           const result: { skipped?: string; seeded?: { uid: string; type: string | null }[] } = await page.evaluate(
             ([id, r]) => (window as any).mockParent.emptyRegion(id, r), [c.blockId, region] as const,

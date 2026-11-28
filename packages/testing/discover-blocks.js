@@ -133,7 +133,7 @@ function isLockedExample(b) {
  * emptied on an example that doesn't draw it. That container is rendered too.
  *
  * @param kept - the cases discovery kept
- * @param holders - "blockType|field" -> the first editable container filling it
+ * @param holders - "blockType|field" -> the container kept as its holder (offerRegionHolder)
  */
 function regionHolderCases(kept, holders) {
   const added = [];
@@ -147,6 +147,19 @@ function regionHolderCases(kept, holders) {
     added.push({ ...example, kind: `holds:${field}` });
   }
   return added;
+}
+
+/**
+ * Offer a container that fills a region as that region's holder (see
+ * regionHolderCases). The first one met is kept, unless it is locked and this
+ * one is not: the sweep passes over a locked example, and every layout
+ * template's own instance fills its rail and tends to be met first.
+ *
+ * @param holders - "blockType|field" -> the holder kept so far
+ */
+function offerRegionHolder(holders, key, candidate) {
+  const kept = holders.get(key);
+  if (!kept || (isLockedExample(kept) && !isLockedExample(candidate))) holders.set(key, candidate);
 }
 
 /**
@@ -1607,8 +1620,8 @@ async function discoverBlocks(
   // the block itself (its usual render check), not as its parent.
   const placementExamples = new Map();
 
-  // "blockType|field" -> the first editable container holding blocks in that
-  // region (see regionHolderCases).
+  // "blockType|field" -> the container kept as that region's holder (see
+  // offerRegionHolder, regionHolderCases).
   const regionHolders = new Map();
   const regionsOf = new Map();
   for (const { parentType, field } of regionFields(blocksConfig)) {
@@ -1880,8 +1893,8 @@ async function discoverBlocks(
         }
         for (const field of regionsOf.get(blockType) || []) {
           const holderKey = `${blockType}|${field}`;
-          if (!regionHolders.has(holderKey) && holdsBlocksIn(blockData, field)) {
-            regionHolders.set(holderKey, {
+          if (holdsBlocksIn(blockData, field)) {
+            offerRegionHolder(regionHolders, holderKey, {
               blockType, variation, blockId, pagePath, blockData, placement,
               isListing: blockType === 'listing', needsUnlock: editable.needsUnlock,
             });
@@ -2204,6 +2217,7 @@ async function discoverBlocks(
 }
 
 export {
+  offerRegionHolder,
   paragraphShapeOf,
   editableInstance,
   styleExampleCases,
