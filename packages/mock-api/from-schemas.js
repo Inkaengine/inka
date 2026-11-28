@@ -238,9 +238,19 @@ export function withoutDefaultSearchText(page, blocksConfig) {
 // Not a region's: a blocks_layout region keeps its children in the block's
 // `blocks` and `blocks_layout`, never under its own name, and its default lists
 // the blocks a new one starts with.
-const fixedDefaults = (schema) => Object.entries(schema?.properties ?? {})
-  .filter(([, def]) => def && def.default !== undefined && typeof def.default !== 'function'
-    && def.widget !== 'object' && def.widget !== 'blocks_layout');
+//
+// Nor a container's item defaults (`<defaultsField>_<field>`, which its
+// inheritSchemaFrom recipe adds with the item field's default): set, even to
+// that default, the container claims the field for every item; absent, each
+// item keeps its own. Absent is not the default, so it is neither filled nor
+// left out.
+const fixedDefaults = (schema, blockConfig) => {
+  const defaultsField = blockConfig?.schemaEnhancer?.inheritSchemaFrom?.defaultsField;
+  return Object.entries(schema?.properties ?? {})
+    .filter(([field, def]) => def && def.default !== undefined && typeof def.default !== 'function'
+      && def.widget !== 'object' && def.widget !== 'blocks_layout'
+      && !(defaultsField && field.startsWith(`${defaultsField}_`)));
+};
 
 /** Every block of a page, nested ones too, rewritten by `fn(block, schema, type)`
  *  against the block's effective schema (its variation's, enhanced). The block is
@@ -287,7 +297,7 @@ export function withoutSchemaDefaults(page, blocksConfig, { keep = () => false }
   for (;;) {
     const out = eachBlockWithSchema(page, blocksConfig, (block, schema, type, path) => {
       let next = block;
-      for (const [field, def] of fixedDefaults(schema)) {
+      for (const [field, def] of fixedDefaults(schema, blocksConfig[type])) {
         if (keep(type, field, def.default) || kept.has(`${path}|${field}`)) continue;
         if (field in next && sameValue(next[field], def.default)) {
           if (next === block) next = { ...block };
@@ -356,7 +366,7 @@ export function withSchemaDefaults(page, blocksConfig) {
   for (let pass = 0; pass < DEFAULTS_SETTLE; pass++) {
     let changed = false;
     out = eachBlockWithSchema(out, blocksConfig, (block, schema, type, path) => {
-      const defaults = new Map(fixedDefaults(schema));
+      const defaults = new Map(fixedDefaults(schema, blocksConfig[type]));
       let next = block;
       for (const [field, def] of defaults) {
         if (!(field in next)) {

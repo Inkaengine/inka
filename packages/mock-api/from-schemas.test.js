@@ -293,6 +293,40 @@ describe('a markdown export leaves out a value its schema declares as the defaul
     assert.deepEqual(withSchemaDefaults(out, config), stored);
   });
 
+  // A grid's item defaults (`itemDefaults_<field>`, from inheritSchemaFrom) are
+  // the grid claiming a field for every item: set, even to the field's default,
+  // it overrides each item's own value; absent, each item keeps its own. So
+  // absent is not the default, and neither is filled or left out: a grid of a
+  // light, a dark and a plain card loaded from Markdown as three plain ones.
+  it("neither fills nor leaves out a grid's item defaults: absent, each item keeps its own", () => {
+    const config = {
+      grid: {
+        blockSchema: { fieldsets: [{ id: 'default', title: 'Default', fields: ['blocks', 'variation'] }], properties: {
+          blocks: { widget: 'blocks_layout', itemTypeField: 'variation', allowedBlocks: ['card'] },
+          variation: { widget: 'blockTypeSelect', default: 'card' },
+        } },
+        schemaEnhancer: { inheritSchemaFrom: { defaultsField: 'itemDefaults' } },
+      },
+      card: {
+        blockSchema: { fieldsets: [{ id: 'default', title: 'Default', fields: ['title', 'colour'] }], properties: {
+          title: { type: 'string' },
+          colour: { type: 'string', default: '' },
+        } },
+        // The grid claims what an item isn't filled from: its colour.
+        fieldMappings: { '@default': { title: 'title' } },
+      },
+    };
+    const grid = (own) => page({ g: {
+      '@type': 'grid', variation: 'card', ...own,
+      blocks: { a: { '@type': 'card', title: 'A', colour: 'light' }, b: { '@type': 'card', title: 'B', colour: '' } },
+      blocks_layout: { items: ['a', 'b'] },
+    } });
+    const unclaimed = grid({});
+    assert.ok(!('itemDefaults_colour' in withSchemaDefaults(unclaimed, config).blocks.g), 'loading claims nothing for the grid');
+    const claimed = grid({ itemDefaults_colour: '' });
+    assert.equal(withoutSchemaDefaults(claimed, config).blocks.g.itemDefaults_colour, '', 'the export keeps a claim at the default');
+  });
+
   it('leaves a stored null alone, rather than turning it into the default', () => {
     const out = withSchemaDefaults(page({ a: { '@type': 'question', label: 'Name', size: null } }), blocksConfig);
     assert.equal(out.blocks.a.size, null);
