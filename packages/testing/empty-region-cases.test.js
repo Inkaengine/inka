@@ -6,7 +6,7 @@
  * fixtures usually are.
  */
 import { describe, test, expect } from 'vitest';
-import { buildEmptyRegionCases, regionHolderCases } from './discover-blocks.js';
+import { buildEmptyRegionCases, regionHolderCases, offerRegionHolder } from './discover-blocks.js';
 
 const block = (pagePath, blockData = {}) => ({ blockType: 'slate', pagePath, blockId: 'b1', blockData });
 const pageCase = (blocks) => buildEmptyRegionCases({}, blocks).find((c) => c.parentType === 'page');
@@ -140,5 +140,36 @@ describe('a container example for every region some content fills', () => {
     expect(added).toMatchObject([{ blockId: 'right-one', kind: 'holds:rightSidebar' }]);
     const right = buildEmptyRegionCases(layoutConfig, [...kept, ...added]).find((c) => c.field === 'rightSidebar');
     expect(right).toMatchObject({ blockId: 'right-one' });
+  });
+});
+
+describe('which container is kept as a region\'s holder', () => {
+  // The holder is the region's example for the sweep, which passes over a
+  // locked one. Every layout template's own instance fills its rail and is met
+  // early, so keeping the first one met kept a locked holder, and the sweep
+  // emptied the rail on an example that doesn't draw it, with an editable one
+  // filling it on the same site.
+  const locked = { blockType: 'layout', pagePath: '/templates/layout-left', blockId: 'layout0', blockData: { readOnly: true } };
+  const open = (blockId) => ({ blockType: 'layout', pagePath: '/docs/layout', blockId, blockData: {} });
+
+  test('the first container met, when nothing is kept yet', () => {
+    const holders = new Map();
+    offerRegionHolder(holders, 'layout|leftSidebar', locked);
+    expect(holders.get('layout|leftSidebar')).toBe(locked);
+  });
+
+  test('an editable container replaces a locked one', () => {
+    const holders = new Map();
+    offerRegionHolder(holders, 'layout|leftSidebar', locked);
+    offerRegionHolder(holders, 'layout|leftSidebar', open('cl-left'));
+    expect(holders.get('layout|leftSidebar')).toMatchObject({ blockId: 'cl-left' });
+  });
+
+  test('an editable holder stays: the first one met', () => {
+    const holders = new Map();
+    offerRegionHolder(holders, 'layout|leftSidebar', open('first'));
+    offerRegionHolder(holders, 'layout|leftSidebar', open('second'));
+    offerRegionHolder(holders, 'layout|leftSidebar', locked);
+    expect(holders.get('layout|leftSidebar')).toMatchObject({ blockId: 'first' });
   });
 });

@@ -19,6 +19,7 @@ import {
 import { isAbsentAsset } from './PageIntegrityHelper';
 import { settledCount } from './settled-count';
 import { wordsWithNowhereToGo } from '../elementless';
+import { hiddenRegionOf, type RegionFacts } from '../hidden-regions';
 import { isEmptySlate } from '@volto-hydra/helpers';
 
 export interface SubBlock {
@@ -368,6 +369,38 @@ export async function makeEditable(
   }, uid);
   if (revealed) acted = true;
   return acted;
+}
+
+/**
+ * What hiddenRegionOf needs, read from the mock parent: where each block sits
+ * (its block map), and the regions the admin offers on each container that
+ * holds blocks (listRegions, the admin's container API).
+ */
+export async function regionFacts(page: Page): Promise<RegionFacts> {
+  return page.evaluate(() => {
+    const mock = (window as any).mockParent;
+    if (!mock?.listRegions) throw new Error('regionFacts: needs the mock parent (window.mockParent.listRegions)');
+    const map = mock.buildBlockPathMap() as Record<
+      string,
+      { parentId?: string | null; region?: string | null; isTemplateInstance?: boolean }
+    >;
+    const where: RegionFacts['where'] = {};
+    const regions: RegionFacts['regions'] = {};
+    for (const [uid, info] of Object.entries(map)) {
+      // `_schemas` is the map's schema store, not a block; `_page` is.
+      if (uid === '_schemas') continue;
+      where[uid] = { parentId: info.parentId ?? null, region: info.region ?? null };
+    }
+    for (const { parentId } of Object.values(where)) {
+      if (!parentId || parentId in regions) continue;
+      // A template instance's children hang off it in a virtual region the
+      // admin doesn't list: not judged here.
+      regions[parentId] = map[parentId]?.isTemplateInstance
+        ? null
+        : (mock.listRegions(parentId) as Array<{ region: string }>).map((r) => r.region);
+    }
+    return { where, regions };
+  });
 }
 
 export async function revealBlock(iframe: FrameLocator, blockUid: string): Promise<void> {
@@ -1763,12 +1796,16 @@ export async function verifyBlockRendering(
         .map((uid) => ({ id: uid, data: b.getBlockData?.(uid) || null, shown: shown(uid) }))
         .filter((s: { id: string; data: unknown }) => !!s.data && typeof s.data === 'object');
     }, blockId) as Array<SubBlock & { shown: boolean }>;
+    // A child in a region its container's rules hide (a hero's intro while it
+    // takes the page's description) is correctly not drawn: not expected.
+    const facts = await regionFacts(page);
+    const expected = subBlocks.filter(({ id }) => !hiddenRegionOf(id, facts));
 
     let anyVisible = false;
     // The snapshot holds until something is revealed: opening one tab or panel
     // can close another, so after the first reveal every child is asked again.
     let revealed = false;
-    for (const { id, data, shown } of subBlocks) {
+    for (const { id, data, shown } of expected) {
       const loc = iframe.locator(`[data-block-uid="${id}"]`).first();
       if (shown && !revealed) {
         anyVisible = true;
@@ -1801,7 +1838,7 @@ export async function verifyBlockRendering(
         await checkSlateAnnotations(loc, data, undefined, iframe);
       }
     }
-    if (subBlocks.length > 0) {
+    if (expected.length > 0) {
       expect(anyVisible).toBe(true);
     }
   }

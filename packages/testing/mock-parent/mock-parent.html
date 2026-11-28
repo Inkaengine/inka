@@ -684,7 +684,16 @@
 
     // Message log
     const logEl = document.getElementById('log');
+    // Under automation the panel stays off the page: it is pinned over the
+    // bottom of the window, so every failure screenshot showed protocol JSON
+    // where the page's foot should be. The console has the messages.
+    const showLog = !navigator.webdriver;
+    logEl.hidden = !showLog;
     function logMessage(direction, type, data) {
+      if (!showLog) {
+        console.log(`[MOCK_PARENT] ${direction} ${type}`);
+        return;
+      }
       const entry = document.createElement('div');
       entry.className = `log-entry log-${direction}`;
       entry.textContent = `[${direction.toUpperCase()}] ${type}: ${JSON.stringify(data)}`;
