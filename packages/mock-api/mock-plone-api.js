@@ -3684,7 +3684,9 @@ async function exportContent(req, res) {
       const field = d[BLOB_FIELD[d['@type']]];
       return field.filename || path.basename(field.blob_path);
     };
-    // Where each blob of a folder is written, relative to the folder: beside its
+    // Where each blob of a folder is written, relative to the folder. A Markdown
+    // tree's stays where its folder's `blobs:` names it (something else may
+    // write it there: recorded clips). Any other goes beside the folder's
     // index.md under its own name, unless another blob there has that name (two
     // videos both uploaded as `adding.mp4`); then each of those goes in a folder
     // named for its item's id, keeping its name, so neither overwrites the other.
@@ -3693,10 +3695,12 @@ async function exportContent(req, res) {
       if (blobFilesOf.has(parent)) return blobFilesOf.get(parent);
       const blobs = (childrenByParent[parent] || [])
         .map((k) => [k, loadRawContentFromDisk(k)]).filter(([, d]) => isBlobItem(d));
+      const authored = (k, d) => contentDirMap[k].markdown
+        && path.relative(relOf(mountFor(k), parent), d[BLOB_FIELD[d['@type']]].blob_path);
       const uses = new Map();
-      for (const [, d] of blobs) uses.set(blobName(d), (uses.get(blobName(d)) || 0) + 1);
-      const files = new Map(blobs.map(([k, d]) => [k,
-        uses.get(blobName(d)) > 1 ? `${d.id.replace(/\.[^.]+$/, '')}/${blobName(d)}` : blobName(d)]));
+      for (const [k, d] of blobs) if (!authored(k, d)) uses.set(blobName(d), (uses.get(blobName(d)) || 0) + 1);
+      const files = new Map(blobs.map(([k, d]) => [k, authored(k, d)
+        || (uses.get(blobName(d)) > 1 ? `${d.id.replace(/\.[^.]+$/, '')}/${blobName(d)}` : blobName(d))]));
       const taken = new Map();
       for (const [k, f] of files) {
         if (taken.has(f)) throw new Error(`${parent}: ${taken.get(f)} and ${k} would both be written as ${f}`);
