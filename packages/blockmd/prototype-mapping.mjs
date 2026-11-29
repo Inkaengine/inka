@@ -188,8 +188,14 @@ export function parsePrototypes(text, { explicit = false } = {}) {
       }
       // `path` is the field path the region's value lives at: a region may be
       // nested in an object field (slateTable's `table.rows`).
+      // keepIds: the items' ids are data (something names them), so the
+      // Markdown keeps them rather than a load minting new ones.
+      if (attrs.keepIds !== undefined && attrs.keepIds !== true) {
+        throw new Error(`region "${attrs.name}" of <block is="${t.proto.type}"> keepIds="${attrs.keepIds}": write it bare, keepIds`);
+      }
       const region = { name: attrs.name, path: attrs.name.split('.'), widget: attrs.widget, protos: [],
-                       idField: attrs.idField, typeField: attrs.typeField, owner: t.proto.type };
+                       idField: attrs.idField, typeField: attrs.typeField, keepIds: attrs.keepIds === true,
+                       owner: t.proto.type };
       t.proto.regions.push(region);
       if (tag.kind === 'open') stack.push({ kind: 'region', region });
       else settleTypeField(region);
@@ -1890,7 +1896,10 @@ export function unkeyBlocks(keyed, protos = []) {
         // fallback it's the ONLY carrier of the item's type, and the content
         // validator requires every object_list item to declare it.
         const { regions: own, declaresBlocks } = itemShape(region, item);
-        const { [idKey]: _id, ...fields } = item;
+        // A keepIds list's item id is data (a form question's, which a rule
+        // names): it's written with the item's fields, not left to the minting.
+        const { [idKey]: _id, ...dropped } = item;
+        const fields = region.keepIds ? item : dropped;
         let out = fields;
         if (!declaresBlocks) { // the implicit remainder: lift the dict + layout
           const { blocks_layout: _bl, blocks: kids, ...rest } = fields;
@@ -2159,7 +2168,12 @@ export function keyBlocks(blocks, assignments, protos = []) {
       for (const item of val) {
         const ia = mint ? { id: mintId() } : next();
         if (!ia.id) throw new Error(`expected an item @id assignment, got ${JSON.stringify(ia)}`);
-        item[idKey] = ia.id;
+        // An id the Markdown gives (a keepIds list writes each) is the item's:
+        // something may name it. Only an item without one is given the minted id.
+        if (item[idKey] === undefined) item[idKey] = ia.id;
+        else if (!mint && item[idKey] !== ia.id) {
+          throw new Error(`item ${idKey} "${item[idKey]}" is not its assignment's "${ia.id}"`);
+        }
         const { regions: own, declaresBlocks } = itemShape(region, item);
         if (!declaresBlocks && Array.isArray(item.blocks)) { // the implicit remainder -> dict + layout
           const k = keyChildren(item.blocks); item.blocks = k.dict; item.blocks_layout = { items: k.uids };
