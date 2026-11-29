@@ -1,0 +1,1 @@
+A Markdown export of a Markdown site writes each file at the path the site gives it, so re-exporting no longer moves files out of where they are recorded.
