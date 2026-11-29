@@ -2637,6 +2637,49 @@ describe('a definition list\'s terms and definitions, by position or by term', (
   });
 });
 
+describe('a list whose item ids are data (keepIds)', () => {
+  // A list item's id is minted afresh on every load, which suits a slide or a
+  // panel: nothing names it. A form question's is data: a show-when rule names
+  // its trigger by it, and the answers are stored under it. `keepIds` keeps it
+  // in the Markdown, written with the item's other fields, and a load keeps an
+  // id the Markdown gives.
+  const protos = (keep) => [
+    ...parsePrototypes('<block is="slate" value="${p/slate}" />'),
+    ...parsePrototypes([
+      '<block is="form">',
+      `  <region name="subblocks" widget="object_list" idField="field_id" typeField="field_type"${keep ? ' keepIds' : ''}>`,
+      '    <block is="text" label="${dt/text}" />',
+      '  </region>',
+      '</block>',
+    ].join('\n'), { explicit: true }),
+  ];
+  const keyed = {
+    blocks: { 'form-1': { '@type': 'form', subblocks: [
+      { field_id: 'contact', field_type: 'text', label: 'Contact you?' },
+      { field_id: 'details', field_type: 'text', label: 'Details', show_when_when: 'contact' },
+    ] } },
+    blocks_layout: { items: ['form-1'] },
+  };
+  const reload = (p) => {
+    const { blocks } = unkeyBlocks(structuredClone(keyed), p);
+    const md = emitBlocks(p, blocks);
+    return { md, form: Object.values(keyBlocks(matchBlocks(p, md), [], p).blocks)[0] };
+  };
+
+  it('writes each item id, and a load keeps it', () => {
+    const { md, form } = reload(protos(true));
+    expect(md).toContain('field_id="contact"');
+    expect(form.subblocks.map((f) => f.field_id)).toEqual(['contact', 'details']);
+    expect(form.subblocks[1].show_when_when).toBe('contact');
+  });
+
+  it('without it, the ids are left out and minted on load', () => {
+    const { md, form } = reload(protos(false));
+    expect(md).not.toContain('field_id');
+    expect(form.subblocks.map((f) => f.field_id)).not.toContain('contact');
+  });
+});
+
 describe('a form field reads one question, not the next one too', () => {
   const protos = [
     ...parsePrototypes('<block is="slate" value="${p/slate}" />'),

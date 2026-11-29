@@ -1,0 +1,1 @@
+A form whose questions don't store a copy of their field id as `id` submits through the mock API: it found a show-when rule's trigger by that copy, which formsupport never reads.

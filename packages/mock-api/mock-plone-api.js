@@ -6627,19 +6627,13 @@ app.post('{/*path}/@submit-form', (req, res) => {
     for (const entry of data) {
       const field = byId.get(entry.field_id);
       if (!field) continue;
-      // Skip logic: the backend looks the trigger up by `id`, so a field
-      // stored without one makes the whole submission fail there. Mirror the
-      // lookup (not the crash) so a missing `id` shows up as a test failure.
+      // Skip logic: the backend finds the trigger among the submitted fields,
+      // matching `id`, which it sets to the field_id each was submitted under
+      // (format_fields), so a stored `id` plays no part. A trigger that wasn't
+      // submitted leaves the field shown.
       const when = field.show_when_when;
-      if (when && when !== 'always') {
-        const trigger = (block.subblocks || []).find((f) => f && f.id === when);
-        if (!trigger) {
-          return res.status(400).json({
-            type: 'BadRequest',
-            message: `Field "${field.field_id}" is shown when "${when}", but no field has that id — @submit-form resolves the trigger by id, not field_id.`,
-          });
-        }
-        const target = String(answered.get(trigger.field_id) ?? '');
+      if (when && when !== 'always' && answered.has(when)) {
+        const target = String(answered.get(when) ?? '');
         const shown =
           field.show_when_is === 'value_is_not'
             ? target !== (field.show_when_to ?? '')
