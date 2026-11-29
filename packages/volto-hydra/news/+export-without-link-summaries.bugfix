@@ -1,0 +1,1 @@
+A JSON export of a Markdown site ships each link as the Markdown gives it: it carried the summary of its target the mock fills in on load, mock values and all, which a backend would store.

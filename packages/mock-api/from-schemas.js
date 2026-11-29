@@ -169,13 +169,15 @@ export function resolveLinkSummaries(items, { schemaFor, prefix = '', catalogEnt
 }
 
 /**
- * The page with each link field's summary left out where loading puts the same
- * one back (resolveLinkSummaries): what a Markdown export writes, the link
- * alone, as it writes a text link. A summary that differs from its target's
- * (a snapshot from before the target changed) is the content's, and stays.
- * `targetOf(id)`: the item a link's `@id` names, or null.
+ * The page with each link's summary left out where loading puts the same one
+ * back (resolveLinkSummaries): the link alone, as the Markdown wrote it. A
+ * summary that differs from its target's (a snapshot from before the target
+ * changed) is the content's, and stays.
+ * `targetOf(id)`: the item a link's `@id` or url names, or null.
+ * `catalogEntry(item)`: as resolveLinkSummaries takes it. Given, a text link's
+ * snapshot (`data.item`) is left out too; without it text links are untouched.
  */
-export function withoutLinkSummaries(page, { schemaFor, targetOf }) {
+export function withoutLinkSummaries(page, { schemaFor, targetOf, catalogEntry = null }) {
   if (!page.blocks) return page;
   const blocks = structuredClone(page.blocks);
   const strip = (value) => (Array.isArray(value) ? value.map((el) => {
@@ -183,7 +185,22 @@ export function withoutLinkSummaries(page, { schemaFor, targetOf }) {
     const target = targetOf(el['@id']);
     return target && JSON.stringify(el) === JSON.stringify(linkSummary(el['@id'], target)) ? { '@id': el['@id'] } : el;
   }) : value);
-  for (const block of Object.values(blocks)) mapLinkFields(block, schemaFor, strip);
+  const stripTextLinks = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) { value.forEach(stripTextLinks); return; }
+    if (value.type === 'link' && typeof value.data?.url === 'string' && value.data.item) {
+      const target = targetOf(value.data.url.split('#')[0]);
+      if (target && JSON.stringify(value.data.item) === JSON.stringify(linkItemSnapshot(catalogEntry(target)))) {
+        const { item: _item, ...rest } = value.data;
+        value.data = rest;
+      }
+    }
+    if (Array.isArray(value.children)) stripTextLinks(value.children);
+  };
+  const stripTextLinksOf = catalogEntry
+    ? (block) => { for (const v of Object.values(block)) if (Array.isArray(v)) stripTextLinks(v); }
+    : undefined;
+  for (const block of Object.values(blocks)) mapLinkFields(block, schemaFor, strip, stripTextLinksOf);
   return { ...page, blocks };
 }
 
