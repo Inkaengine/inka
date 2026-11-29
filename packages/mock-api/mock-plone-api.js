@@ -3566,12 +3566,23 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
   // mount that serves it.
   const exportable = (m) => isMarkdownMount(m) || fs.existsSync(path.join(m.dirPath, '__metadata__.json'));
 
+  // A page read from Markdown is served with each link's summary of its target
+  // put back, from the mock's own catalogue (resolveLinkSummaries); that
+  // fill-in, mock values and all, is not the content's. The export ships the
+  // link as the Markdown gave it, and a summary the Markdown gives is kept.
+  const asWritten = (urlPath, data) => (markdownItems.has(urlPath)
+    ? mdRuntime.fromSchemas.withoutLinkSummaries(data, {
+      schemaFor: mdRuntime.schemaFor,
+      targetOf: (id) => loadRawContentFromDisk(id),
+      catalogEntry: (item) => formatSearchItem(item, ''),
+    })
+    : data);
   const items = [];
   for (const urlPath of Object.keys(contentDirMap)) {
     const owner = mountFor(urlPath);
     if (!owner || !exportable(owner)) continue;
     const data = loadRawContentFromDisk(urlPath);
-    if (data) items.push({ urlPath, data });
+    if (data) items.push({ urlPath, data: asWritten(urlPath, data) });
   }
   if (!items.length) return null;
 
