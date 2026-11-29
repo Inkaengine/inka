@@ -155,6 +155,20 @@ Some lists' item ids are named by something else. A form's questions are one: a 
 
 The export then writes each item's id with its other fields (`<fields field_id="contact" />`), and the loader keeps an id the Markdown gives, minting one only for an item that has none.
 
+A block's own id can be data too. A form's submissions are stored under the form block's id, so a new one on each load, or one shifted when a block is added above the form, would cut the form off from its answers. Mark the block's prototype **`keepId`**, a bare attribute:
+
+### Markdown
+
+```markdown
+<block is="form" keepId>
+  <region name="subblocks" widget="object_list" idField="field_id" typeField="field_type" keepIds>
+    <block is="text" label="${dt/text}" />
+  </region>
+</block>
+```
+
+The export then writes the block's id as `uid="…"` on its tag, and the loader keeps it. The blocks around it are still minted.
+
 ## Tables
 
 A table is mapped by its prototype like any other block — the engine knows what a markdown table is, but nothing about any block's table JSON. The rule names the node each item is: a row is a `${tr}`, and a cell a `${th/…}` (the header row) or a `${td/…}` (any other row). Two item prototypes for the cells, each with its own type, say how a header cell is stored differently from a data cell:

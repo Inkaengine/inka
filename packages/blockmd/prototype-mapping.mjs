@@ -157,7 +157,16 @@ export function parsePrototypes(text, { explicit = false } = {}) {
       // Bare stays the implicit/common (`blocks-matched:`) reading.
       if (tag.kind === 'close') { stack.pop(); continue; }
       const type = blockTypeOf(attrs);
-      const { is: _is, ...fields } = attrs;
+      const { is: _is, keepId, ...fields } = attrs;
+      // keepId: the block's id is data (something outside the page names it: a
+      // form's stored submissions), so the Markdown keeps it, written `uid="…"`,
+      // rather than a load minting a new one.
+      if (keepId !== undefined && keepId !== true) {
+        throw new Error(`<block is="${type}"> keepId="${keepId}": write it bare, keepId`);
+      }
+      if (keepId && 'uid' in fields) {
+        throw new Error(`<block is="${type}"> keepId writes the block's id as uid="…", so a field can't be named uid`);
+      }
       // Markdown no longer carries a Text block's `plaintext` (save writes its words as
       // its searchableText), so a prototype that made it would match no block.
       if ('plaintext' in fields) {
@@ -170,7 +179,7 @@ export function parsePrototypes(text, { explicit = false } = {}) {
           throw new Error(`<block is="${type}"> ${k}="${v}" is not a valid ref`);
         }
       }
-      const proto = { type, explicit, fields, regions: [] };
+      const proto = { type, explicit, fields, regions: [], keepId: keepId === true };
       place(proto);
       if (tag.kind === 'open') stack.push({ kind: 'block', proto });
     } else if (tag.name === 'region') {
@@ -1855,10 +1864,14 @@ export function unkeyBlocks(keyed, protos = []) {
   // A child's own regions come from the region's declared item prototype when it
   // declares one of the child's type, as decoding reads them: another block of
   // the same name elsewhere (a code example's leaf `tab`) is not this one.
+  const protoOf = (region, block) =>
+    region?.protos?.find((p) => p.type === block['@type']) ?? flat.find((p) => p.type === block['@type']);
   const unkeyChildren = ({ blocks, blocks_layout }, layoutKey = 'items', region = null) =>
     (blocks_layout?.[layoutKey] ?? []).map((uid) => {
       const block = { ...blocks[uid] };
       assignments.push({ uid });
+      // A keepId block's id is data: written with its fields, as `uid`.
+      if (protoOf(region, block)?.keepId) block.uid = uid;
       unkeyRegions(block, itemRegions(region, block));
       return block;
     });
@@ -2124,10 +2137,21 @@ export function keyBlocks(blocks, assignments, protos = []) {
 
   // Key an ordered list of blocks into { dict, uids }, recursing into each block's
   // regions. Used for the page's top-level `items` and for object_list items.
+  const protoOf = (region, block) =>
+    region?.protos?.find((p) => p.type === block['@type']) ?? flat.find((p) => p.type === block['@type']);
   const keyChildren = (list, region = null) => {
     const dict = {}, uids = [];
     for (const block of list) {
-      const a = mint ? { uid: mintUid(block['@type']) } : next();
+      let a = mint ? { uid: mintUid(block['@type']) } : next();
+      // A keepId block's id is the one its Markdown gives (something outside
+      // the page names it); only a block without one is given the minted id.
+      if (protoOf(region, block)?.keepId && block.uid !== undefined) {
+        if (!mint && a.uid !== block.uid) {
+          throw new Error(`block uid "${block.uid}" is not its assignment's "${a.uid}"`);
+        }
+        a = { ...a, uid: block.uid };
+        delete block.uid;
+      }
       // `type` is optional: our content derives it from the prototype match, so
       // assignments carry only the uid. When present it stays an anchor check.
       if (a.type !== undefined && a.type !== block['@type']) {
