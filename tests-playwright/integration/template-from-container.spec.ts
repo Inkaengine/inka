@@ -94,8 +94,11 @@ test('a new template saves the kind chosen before its first save', async ({ page
   const open = page.locator('.Toastify__toast--error .block-save-error-link');
   await expect(open).toHaveText(/Open the .* block/);
   await open.click();
-  await expect(page.locator('.field-wrapper-slotId .form-error-label')).toContainText(/slot of its own/);
-  await page.locator('.field-wrapper-slotId input').fill('body');
+  // The sidebar shows the section's Slot ID and the text's: the one at fault
+  // carries the problem.
+  const atFault = page.locator('.field-wrapper-slotId').filter({ has: page.locator('.form-error-label') });
+  await expect(atFault.locator('.form-error-label')).toContainText(/slot of its own/);
+  await atFault.locator('input').fill('body');
 
   // Back to the section, the template's block, to lock it again.
   await helper.escapeToParent();
