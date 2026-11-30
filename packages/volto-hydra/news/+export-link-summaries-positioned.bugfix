@@ -1,0 +1,1 @@
+A JSON export of a Markdown site still carried most text links' summaries: loading filled them in before pages had their place in their folder, so the export's copy never matched and stayed. Same-page links (#…) also got a summary of the site root. Both are fixed; text links are exported as the Markdown writes them.

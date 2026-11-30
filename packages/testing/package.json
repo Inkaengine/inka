@@ -42,6 +42,7 @@
     "discovery.ts",
     "elementless.ts",
     "field-coverage.ts",
+    "hidden-regions.ts",
     "imageSizes.mjs",
     "mock-parent/",
     "!playwright/*.test.*",
