@@ -33,11 +33,12 @@ describe('inheritTemplateMembershipDeep', () => {
     expect(out.blocks_layout).toEqual(section.blocks_layout);
   });
 
-  // Every block of a template has a slot, nested ones too: a block inside takes
-  // the block's, unless it names its own. Slot names are the author's; none is
-  // made up from a region (the merge fills each region from the page's copy of
-  // the block, so sharing the block's slot is safe: inka#708).
-  test("each block inside takes the block's slot, unless it names its own", () => {
+  // Every block of a template has a slot, nested ones too. Inside an open block
+  // (as Make template's block is) everything takes its slot: an open block is
+  // example content, taken whole. Inside a fixed one, a fixed block takes its
+  // slot and an open block keeps its own: where a page puts its content is a
+  // different place. Slot names are the author's; none is made up.
+  test("inside an open block, every block takes the block's slot", () => {
     const section = {
       '@type': 'section',
       ...member,
@@ -51,9 +52,25 @@ describe('inheritTemplateMembershipDeep', () => {
     };
     const out = inheritTemplateMembershipDeep(section, {});
     expect(out.slotId).toBe('primary');
-    expect(out.blocks.txt.slotId).toBe('primary');
-    expect(out.blocks.own.slotId).toBe('aside');
-    expect(out.blocks.btn.slotId).toBe('primary');
+    expect([out.blocks.txt.slotId, out.blocks.own.slotId, out.blocks.btn.slotId]).toEqual(['primary', 'primary', 'primary']);
+  });
+
+  test("inside a fixed block, a fixed one takes its slot and an open one keeps its own", () => {
+    const section = {
+      '@type': 'section',
+      ...member,
+      slotId: 'primary',
+      fixed: true,
+      readOnly: true,
+      blocks: {
+        head: { '@type': 'slate', fixed: true, readOnly: true, value: [] },
+        body: { '@type': 'slate', slotId: 'body', value: [] },
+      },
+      blocks_layout: { items: ['head', 'body'] },
+    };
+    const out = inheritTemplateMembershipDeep(section, {});
+    expect(out.blocks.head.slotId).toBe('primary');
+    expect(out.blocks.body.slotId).toBe('body');
   });
 
   test('a list keyed by its own id field is labelled too, ids kept', () => {

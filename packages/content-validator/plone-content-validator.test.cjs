@@ -2133,6 +2133,15 @@ describe('a template keeps every slot, once', () => {
     assert.deepEqual(errorsOf(layout({ m: box }, { main: ['m'] })), []);
   });
 
+  it('reports an open block that shares the slot of the fixed block it is in', () => {
+    const box = {
+      ...slot('default', 'group'), fixed: true, readOnly: true,
+      blocks: { inner: slot('default') }, blocks_layout: { items: ['inner'] },
+    };
+    const errs = errorsOf(layout({ m: box }, { main: ['m'] }));
+    assert.ok(errs.some((e) => e.includes('"default"') && /its own/.test(e)), errs.join('\n') || '(no error raised)');
+  });
+
   it('accepts an empty slot: an `empty` naming its slot', () => {
     assert.deepEqual(errorsOf(layout({ m: slot('default'), l: slot('links', 'empty') }, { main: ['m'], links: ['l'] })), []);
   });

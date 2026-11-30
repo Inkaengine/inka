@@ -2323,8 +2323,11 @@ export function inheritTemplateMembership(
  * labelled only the block it was made from, and its children were lost from the
  * template on "Change on all pages" and from every published page (inka#231).
  *
- * A child also gets the block's slot, unless it names its own: every block of a
- * template has a slot, and slot names are the author's, so none is made up.
+ * A child also gets the block's slot: every block of a template has a slot, and
+ * slot names are the author's, so none is made up. Inside an open block every
+ * child takes it (an open block is example content, taken whole); inside a fixed
+ * one a child that names its own keeps it (an open block there is a place of
+ * its own).
  *
  * Fixed and readOnly are not inherited: each child keeps its own.
  *
@@ -2341,7 +2344,9 @@ export function inheritTemplateMembershipDeep(block, idFieldMap) {
       block: inheritTemplateMembershipDeep(
         {
           ...inheritTemplateMembership(child, block),
-          ...(!child?.slotId && block.slotId ? { slotId: block.slotId } : {}),
+          // Inside an open block everything takes its slot (example content,
+          // taken whole); inside a fixed one a block without a slot takes it.
+          ...(block.slotId && (!block.fixed || !child?.slotId) ? { slotId: block.slotId } : {}),
         },
         idFieldMap,
       ),
