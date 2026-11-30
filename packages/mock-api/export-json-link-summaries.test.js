@@ -28,10 +28,11 @@ function markdownMount() {
   };
   page('index.md', [
     '"@type": Document', 'id: site', 'UID: md-links-root-0001', 'title: Site',
+    'order:', '  - another', '  - other',
     'blocks-matched: |', '  <block is="slate" value="${p,a/slate}" />',
     'blocks-tagged: |', '  <block is="teaser" href="${a/link}" />',
   ], [
-    'See [the other page](./other/index.md).',
+    'See [the other page](./other/index.md), or [the cookie settings](#cookie-settings).',
     '',
     '<block is="teaser">',
     '',
@@ -41,6 +42,11 @@ function markdownMount() {
     '',
     '<block is="teaser" :href=\'[{"@id":"/other","title":"An older title"}]\' />',
   ]);
+  // A sibling the folder's order puts first, so the linked page sits at 1.
+  page('another/index.md', [
+    '"@type": Document', 'id: another', 'UID: md-links-another-0001', 'title: Another page',
+    'blocks-matched: |', '  <block is="slate" value="${p/slate}" />',
+  ], ['Text.']);
   page('other/index.md', [
     '"@type": Document', 'id: other', 'UID: md-links-other-0001', 'title: Other page',
     'blocks-matched: |', '  <block is="slate" value="${p/slate}" />',
@@ -86,18 +92,26 @@ function exportRoot(env) {
 }
 
 const ordered = (page) => page.blocks_layout.items.map((uid) => page.blocks[uid]);
-const textLink = (page) => ordered(page)[0].value[0].children.find((n) => n.type === 'link');
+const textLinks = (page) => ordered(page)[0].value[0].children.filter((n) => n.type === 'link');
+const textLink = (page) => textLinks(page)[0];
 
 describe('@export (json) of markdown ships links as the content gives them', () => {
   const { exported, served } = exportRoot({ CONTENT_MOUNTS: `/:${markdownMount()}`, CONTENT_SCHEMAS: schemasFile() });
 
   it('the mock serves each link with its summary filled in', () => {
     assert.equal(textLink(served).data.item?.title, 'Other page');
+    // As a search returns the page: where it sits in its folder too.
+    assert.equal(textLink(served).data.item?.getObjPositionInParent, 1);
     assert.equal(ordered(served)[1].href[0].title, 'Other page');
   });
 
   it('a text link is exported without the summary loading put back', () => {
     assert.deepEqual(Object.keys(textLink(exported).data), ['url']);
+  });
+
+  it('a link to a place on the same page links to no item, so has no summary', () => {
+    assert.deepEqual(textLinks(served)[1].data, { url: '#cookie-settings' });
+    assert.deepEqual(textLinks(exported)[1].data, { url: '#cookie-settings' });
   });
 
   it("a link field is exported as the bare link it was written as", () => {
