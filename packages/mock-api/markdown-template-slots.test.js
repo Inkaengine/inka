@@ -17,7 +17,7 @@ function mount({ secondSlot }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'md-slots-'));
   const group = (instance, second) => [
     `<block is="group" templateId="/t" ${instance}slotId="example" :fixed="true" :readOnly="true">`,
-    '', `<block is="slate" templateId="/t" ${instance}slotId="example" :fixed="false">`, '', 'First.', '', '</block>',
+    '', `<block is="slate" templateId="/t" ${instance}slotId="body" :fixed="false">`, '', 'First.', '', '</block>',
     '', `<block is="slate" templateId="/t" ${instance}${second} :fixed="false">`, '', 'Second.', '', '</block>',
     '', '</block>', '',
   ];
@@ -31,7 +31,7 @@ function mount({ secondSlot }) {
   ].join('\n'));
   fs.writeFileSync(path.join(dir, 't.md'), [
     ...front('t', 'md-slots-tmpl-00001', 'T'),
-    ...group('', 'slotId="example"'),
+    ...group('', 'slotId="body"'),
   ].join('\n'));
   return dir;
 }
@@ -66,11 +66,11 @@ function served(env) {
 }
 
 describe("a Markdown page's template slots are the Markdown's", () => {
-  it('the slots the Markdown gives are served as they are, a shared one included', () => {
-    const page = served({ CONTENT_MOUNTS: `/:${mount({ secondSlot: 'example' })}`, CONTENT_SCHEMAS: schemas() });
+  it('the slots the Markdown gives are served as they are, side by side included', () => {
+    const page = served({ CONTENT_MOUNTS: `/:${mount({ secondSlot: 'body' })}`, CONTENT_SCHEMAS: schemas() });
     const group = Object.values(page.blocks).find((b) => b['@type'] === 'group');
     assert.equal(group.slotId, 'example');
-    assert.deepEqual(group.blocks_layout.items.map((id) => group.blocks[id].slotId), ['example', 'example']);
+    assert.deepEqual(group.blocks_layout.items.map((id) => group.blocks[id].slotId), ['body', 'body']);
   });
 
   it('a template block the Markdown gives no slot is refused, not given one', () => {
