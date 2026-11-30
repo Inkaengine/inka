@@ -4366,6 +4366,7 @@ export function collectContentFromTree(
   standaloneBlocks,
   existingFixedBlockIds,
   visited = new Set(),
+  fixedAbove = null,
 ) {
   if (!container || typeof container !== 'object') return;
   if (visited.has(container)) return;
@@ -4392,6 +4393,7 @@ export function collectContentFromTree(
     }
     if (block.templateInstanceId === instanceId) {
       const slotId = block.slotId;
+      if (slotId && !block.fixed && fixedAbove?.slotId === slotId) throw openInFixedSlot(block, fixedAbove);
       if (slotId) {
         if (block.fixed) {
           // Track existing fixed block ID and content for reuse
@@ -4426,6 +4428,7 @@ export function collectContentFromTree(
       standaloneBlocks,
       existingFixedBlockIds,
       visited,
+      block.templateInstanceId === instanceId && block.fixed ? block : fixedAbove,
     );
   };
 
@@ -4438,6 +4441,7 @@ export function collectContentFromTree(
         standaloneBlocks,
         existingFixedBlockIds,
         visited,
+        fixedAbove,
       );
     }
     return;
@@ -4808,6 +4812,21 @@ function regionKey(entries) {
 }
 
 /**
+ * An open block that shares the slot of the fixed block it is in: the merge
+ * would find the fixed block as content of its own slot, and nest it in itself
+ * (inka#708). The editor refuses it when a template is locked
+ * (validateTemplatePlaceholders, `open-in-fixed-slot`); content that has it
+ * anyway stops the merge here, saying what to fix.
+ */
+function openInFixedSlot(block, fixedBlock) {
+  return new Error(
+    `expandTemplates: a ${block['@type'] ?? 'block'} block is open inside a fixed ` +
+      `${fixedBlock['@type'] ?? 'block'} block and shares its slot "${fixedBlock.slotId}". ` +
+      `An open block inside a fixed one is a place of its own: give it a slot of its own.`,
+  );
+}
+
+/**
  * A fixed block's regions are its own to expand: the merge has no schema, and only the
  * block's code knows its regions and an object_list's id field. So they are left as the
  * template has them, in this instance, and the instance's state records them as waiting
@@ -4816,6 +4835,13 @@ function regionKey(entries) {
  */
 function leaveRegionsWaiting(stamped, tplBlock, ctx) {
   const fields = getChildFields(tplBlock, null, { templateChildren: true });
+  for (const field of fields) {
+    for (const block of getChildBlocks(tplBlock, field)) {
+      if (block?.templateId && !block.fixed && block.slotId && block.slotId === tplBlock.slotId) {
+        throw openInFixedSlot(block, tplBlock);
+      }
+    }
+  }
   clearRegions(stamped, fields);
   for (const field of fields) {
     const inInstance = (block) => ({ ...block, templateInstanceId: ctx.instanceId });
