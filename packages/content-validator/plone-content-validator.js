@@ -2254,7 +2254,42 @@ function checkExport(contentDir, { schemas = null, allowMissingBlobs = false } =
   return { errors: [...shape.errors, ...content.errors], warnings: [...shape.warnings, ...content.warnings] };
 }
 
-export { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
+/** The content types a Plone 6.2 site with plone.volto has before any profile
+ *  of its own. */
+const PLONE_TYPES = Object.freeze([
+  'Collection', 'Document', 'Event', 'File', 'Folder', 'Image', 'Link', 'News Item', 'Plone Site',
+]);
+
+/**
+ * The types a GenericSetup profile folder declares: the children its types.xml
+ * lists in portal_types. A profile that adds or changes types has one; a folder
+ * without it is not the profile it was named as, so that throws.
+ */
+function typesOfProfile(profileDir) {
+  const file = path.join(profileDir, 'types.xml');
+  if (!fs.existsSync(file)) throw new Error(`${profileDir}: no types.xml, so not a profile that declares types`);
+  const names = [...fs.readFileSync(file, 'utf-8').matchAll(/<object\b([^>]*)>/g)].map(([, attrs]) => {
+    const name = attrs.match(/\bname="([^"]*)"/);
+    if (!name) throw new Error(`${file}: an <object> with no name`);
+    return name[1];
+  });
+  // The first is portal_types itself, the others its types.
+  if (names[0] !== 'portal_types') throw new Error(`${file}: its root is not portal_types`);
+  return names.slice(1);
+}
+
+/** Every item's @type is one the site has (`siteTypes`): content of another
+ *  imports into nothing. `source` is [{ rel, data }], as checkContent takes. */
+function checkContentTypes(source, siteTypes) {
+  const known = new Set(siteTypes);
+  const listed = [...known].sort().join(', ');
+  const errors = source
+    .filter(({ data }) => !known.has(data['@type']))
+    .map(({ rel, data }) => `  ${rel}: @type "${data['@type']}" is no type the site has (${listed})`);
+  return { errors, warnings: [] };
+}
+
+export { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
 
 // For `import validator from '@inka/content-validator'`.
-export default { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
+export default { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
