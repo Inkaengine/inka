@@ -9,9 +9,12 @@
 
 import {
   checkContent,
+  checkContentTypes,
   checkEditorRules,
   checkExport,
   loadSchemas,
+  PLONE_TYPES,
+  typesOfProfile,
   validate,
 } from '@inka/content-validator';
 import cors from 'cors';
@@ -99,6 +102,12 @@ const CONTENT_SCHEMAS = process.env.CONTENT_SCHEMAS || null;
 // purpose (a docs site's examples): their placement and length go unchecked, every
 // other rule still applies. Comma-separated, as `plone-content --exempt-slot`.
 const CONTENT_EXEMPT_SLOTS = (process.env.CONTENT_EXEMPT_SLOTS || '').split(',').filter(Boolean);
+// The site's own GenericSetup profile folder, if it has one: the types its
+// types.xml declares are the site's beside Plone's own. With it, content of any
+// other type fails the check; without it, types go unchecked.
+const SITE_TYPES = process.env.CONTENT_PROFILE
+  ? new Set([...PLONE_TYPES, ...typesOfProfile(process.env.CONTENT_PROFILE)])
+  : null;
 
 /** The prefix of the non-root mount a path is under (`/_test_data` for `/_test_data/x`), or null. */
 function prefixMountOf(urlPath) {
@@ -2877,6 +2886,7 @@ async function validateServedContent() {
     return { rel: urlPath, data: { ...data, '@id': urlPath } };
   });
   keep(checkContent(source, { schemas: contentSchemas, allowMissingBlobs }));
+  if (SITE_TYPES) keep(checkContentTypes(source, SITE_TYPES));
   // What the editor's save refuses (a required field left empty, a value its widget
   // doesn't write, a block its region doesn't allow): content the editor couldn't
   // save is no example of anything. Field values are checked by Volto's own
@@ -5173,6 +5183,7 @@ function isKnownType(typeName) {
     `schema-${typeName.toLowerCase()}.json`,
   );
   if (fs.existsSync(schemaPath)) return true;
+  if (SITE_TYPES?.has(typeName)) return true;
   return listAddableTypes().some(
     (t) => t['@id'].split('/').pop() === typeName,
   );
