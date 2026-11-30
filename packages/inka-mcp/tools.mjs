@@ -279,8 +279,12 @@ export async function renamePage(site, { path, id, title, expectedVersion }) {
  * Delete a page and what it holds. Links to them from other pages would be
  * left pointing at nothing, so, as the editor's delete dialog does, it says
  * which pages those are, and deletes only when told to break them.
+ *
+ * `agree(question)`, when given, puts the delete to the person themselves
+ * first, as the editor's own dialog does, once nothing else refuses it: it
+ * returns to go ahead and throws otherwise (server.mjs, personAgrees).
  */
-export async function deletePage(site, { path, expectedVersion, breakLinks = false }) {
+export async function deletePage(site, { path, expectedVersion, breakLinks = false, agree }) {
   await refuseWithDraft(site, path);
   await checkVersion(site, path, expectedVersion);
   const { linkedFrom, holds } = await site.linksInto(path);
@@ -290,6 +294,11 @@ export async function deletePage(site, { path, expectedVersion, breakLinks = fal
       `Deleting ${path}${holds ? ` and the ${holds} item(s) in it` : ''} would break links on ${linkedFrom.length} page${linkedFrom.length === 1 ? '' : 's'}: ${pages}. `
       + 'Nothing was deleted. Tell the person; change those links first, or delete with breakLinks if they still want it gone.',
     );
+  }
+  if (agree) {
+    const { title } = await site.get(path);
+    await agree(`Delete "${title}" (${path})${holds ? ` and the ${holds} item${holds === 1 ? '' : 's'} inside it` : ''}`
+      + `${linkedFrom.length ? `, leaving broken links on ${linkedFrom.length} page${linkedFrom.length === 1 ? '' : 's'}` : ''}? This cannot be undone.`);
   }
   await site.remove(path);
   return { deleted: path, ...(holds && { alsoDeleted: holds }), ...(linkedFrom.length && { brokenLinksOn: linkedFrom }) };
@@ -365,9 +374,23 @@ export async function getTransitions(site, { path }) {
  * Take a transition offered by getTransitions. Returns the page's path and state,
  * and its draft if it has one. Making a draft leaves the page where it is: it is
  * the same page, now with a draft, so only a move changes the path.
+ *
+ * `agree(question)`, when given, puts the transition to the person themselves
+ * first (see deletePage): who sees a page, and whether a draft replaces it or
+ * is thrown away, is theirs to decide. Making a draft changes nothing a
+ * visitor sees and loses nothing, so it is not asked; nor is a transition that
+ * is not on offer, which the site refuses as it always did.
  */
-export async function transitionPage(site, { path, id, data, expectedVersion }) {
+export async function transitionPage(site, { path, id, data, expectedVersion, agree }) {
   await checkVersion(site, await site.draftOf(path) ?? path, expectedVersion);
+  if (agree && id !== 'checkout') {
+    const [{ state, transitions }, { title }] = await Promise.all([site.state(path), site.get(path)]);
+    const settings = Object.keys(data ?? {});
+    const setting = settings.length ? `, setting ${settings.join(', ')}` : '';
+    const offered = transitions.find((t) => t.id === id);
+    if (offered) await agree(`${offered.label}: "${title}" (${path})${setting}? It is ${state.label} now.`);
+    else if (id === 'update') await agree(`Update "${title}" (${path})${setting}? It stays ${state.label}.`);
+  }
   const moved = await site.transition({ path, id, data });
   const now = id === 'checkout' ? path : moved?.redirect ?? path;
   const [page, draft] = await Promise.all([site.get(now), draftInfo(site, now)]);

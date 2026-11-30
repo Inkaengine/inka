@@ -84,6 +84,7 @@ claude mcp add inka --env INKA_ADMIN_URL=https://admin.example.org --env INKA_ME
 - Add images and other files to a page: from a web address, a screenshot it took, a file you drop into the conversation when it asks for one, or, when it runs on your computer, a folder you allowed. A file goes onto the site only when the change that uses it is saved. The site's front end has to support this; if it doesn't, the assistant says so.
 - Add, copy, move, rename and delete pages, and change the order of a section's pages, which is the order of its menu.
 - See what a page held at an earlier save, and how it looked, and undo a saved change by putting the page back to it.
+- Publish a page or take it out of view, make a draft of a published page and publish the draft later, set the dates a page appears and comes down, and change who has access to it: whatever your site's workflow lets you do.
 - Change a template's locked blocks on every page that uses it, but only when you ask for that.
 
 It learns what each kind of block is for from the site itself: the description and guidance the site's developers gave it, examples of it, and pages that already use it.
@@ -106,12 +107,13 @@ A few things help:
 
 - Ask it to show you a change before it saves. Its preview is drawn by the site itself, as visitors would see it.
 - Say what not to touch, such as "leave the headings as they are".
-- It can't publish. Publish its pages yourself, through your site's usual workflow.
+- It publishes when you ask it to. A page it makes may start out private, so ask it to publish the page when it is ready, or publish it yourself through your site's usual workflow.
 
 ## The same rules as you
 
 - **Your permissions.** It can see and change only what your account can.
 - **The editor's checks.** It can't put a block where the editor wouldn't let you, change a template's locked blocks without your say-so, or save a page the editor would refuse.
 - **Your name.** What it saves is saved as you, like your own edits.
+- **Your say-so.** Before it deletes a page, publishes one or changes who can see one, an assistant that can put a question to you does so: you answer it yourself, and nothing changes if you say no. Making a draft is not asked, as visitors see no difference. The assistant can't answer for you, and neither can anything it read on a page. An assistant that has no way to ask you goes ahead on your request alone, so leave its own permission prompt on for deleting and publishing.
 
 Ask it to show you a change before it saves. A preview is saved nowhere, and nothing on the site changes until the assistant saves.

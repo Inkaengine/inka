@@ -4,8 +4,10 @@ import { randomBytes, createHash } from 'node:crypto';
 import { hostedServer, codesFrom, replayBy, forwardTo } from './http.mjs';
 import { sealer } from './sealed.mjs';
 import { localCodes, sealedCodes, localPictures, localMedia } from './codes.mjs';
-import { MAX_FILE_BYTES } from './server.mjs';
+import { MAX_FILE_BYTES, createServer as inkaServer } from './server.mjs';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createMcpHandler } from '@modelcontextprotocol/server';
+import { toNodeHandler } from '@modelcontextprotocol/node';
 
 
 /**
@@ -401,6 +403,55 @@ describe('clients learn the tools changed, without being refreshed by hand', () 
     expect(started.protocolVersion).toBe('2025-06-18');
     const { tools } = await legacyCall(one, headers, 2, 'tools/list', {});
     expect(tools.map(({ name }) => name)).toContain('get_page');
+  });
+});
+
+// Each request stands alone here (http.mjs), so a question can't wait on a
+// connection: on 2026-07-28 it goes back as the call's result and the client
+// calls again with the answer. A client of 2025 has no such round trip, and
+// no connection for the server to ask over, so it is not asked.
+describe('a question for the person, over HTTP as the hosted server serves it', () => {
+  /** The tools over a site of one page, served as http.mjs serves them, and what was done to the site. */
+  async function served() {
+    const did = [];
+    const site = {
+      get: async () => ({ title: 'News', review_state: 'private', modified: 'v2' }),
+      status: async () => ({ version: 'v1', lockedBy: null }),
+      draftOf: async () => null,
+      workingCopy: async () => null,
+      linksInto: async () => ({ linkedFrom: [], holds: 0 }),
+      remove: async (path) => { did.push({ remove: path }); },
+    };
+    const mcp = createMcpHandler(() => inkaServer(() => ({ withSite: (work) => work(site) }), {
+      pictures: null, media: null, localFiles: null, userOf: () => 'jane', reporting: null,
+    }));
+    const listening = createServer(toNodeHandler(mcp)).listen(0, '127.0.0.1');
+    await new Promise((up) => { listening.once('listening', up); });
+    running.push({ listening, close: () => mcp.close() });
+    return { url: `http://127.0.0.1:${listening.address().port}`, did };
+  }
+  const DELETE = { name: 'delete_page', arguments: { path: '/news', expectedVersion: 'v1' } };
+
+  it.each([['accept', [{ remove: '/news' }]], ['decline', []]])('2026-07-28: the person is asked, and "%s" decides it', async (answer, done) => {
+    const { url, did } = await served();
+    const asked = [];
+    const client = new Client({ name: 'test', version: '0' }, { capabilities: { elicitation: {} }, versionNegotiation: { mode: { pin: '2026-07-28' } } });
+    client.setRequestHandler('elicitation/create', async ({ params }) => { asked.push(params.message); return { action: answer }; });
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', url)));
+    const result = await client.callTool(DELETE);
+    expect(asked).toEqual(['Delete "News" (/news)? This cannot be undone.']);
+    expect(!!result.isError).toBe(answer !== 'accept');
+    expect(did).toEqual(done);
+  });
+
+  it('a client of 2025 is not asked, and the delete goes ahead as it did', async () => {
+    const { url, did } = await served();
+    await legacyCall(url, {}, 1, 'initialize', {
+      protocolVersion: '2025-06-18', capabilities: { elicitation: {} }, clientInfo: { name: 'test', version: '0' },
+    });
+    const result = await legacyCall(url, {}, 2, 'tools/call', DELETE);
+    expect(result.isError).toBeFalsy();
+    expect(did).toEqual([{ remove: '/news' }]);
   });
 });
 
