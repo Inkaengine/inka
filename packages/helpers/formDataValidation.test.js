@@ -117,7 +117,8 @@ describe('validateTemplatePlaceholders — every region, every container (region
  * that names no slot belongs nowhere: the merge drops it, or moves it to another
  * region on every save (inka#708). And a slot is one place: the same slot id in
  * two regions of one template sends its content to whichever the merge meets
- * first. Both are refused, with what to do about it. Ordinary page blocks, with
+ * first. Both are refused, with what to do about it. A block and the blocks
+ * inside it may share its slot: that is one place. Ordinary page blocks, with
  * no template, have no slot and need none.
  */
 describe('validateTemplatePlaceholders — every template block names its own slot', () => {
@@ -178,29 +179,111 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     expect(message).toMatch(/sidebar/);
   });
 
-  // A slot is one place at every depth: a block and a block inside it never
-  // share one. (They did — a hero search and its suggestions both `hero` — and a
-  // commit then found the fixed block as content of its own slot, and nested it
-  // in itself forever.)
-  test("a block's regions have slots of their own, not the block's", () => {
+  // An open block and the blocks inside it share its slot: example content,
+  // taken whole, one place.
+  test("an open block's contents may share its slot", () => {
     const formData = {
       blocks: {
         layout: {
           '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
           blocks: {
-            hs: {
-              '@type': 'heroSearch', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: false, slotId: 'hero',
-              blocks: { t1: { '@type': 'textItem', templateId: T, templateInstanceId: 'i1', slotId: 'hero', fixed: false } },
-              blocks_layout: { suggested: ['t1'] },
+            grid: {
+              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
+              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'default' } },
+              blocks_layout: { items: ['c1'] },
             },
           },
-          blocks_layout: { hero: ['hs'] },
+          blocks_layout: { main: ['grid'] },
         },
       },
       blocks_layout: { items: ['layout'] },
     };
-    const { blocksErrors } = validateTemplatePlaceholders(formData);
-    expect(blocksErrors.t1?._layout?.message).toMatch(/"hero"/);
+    expect(validateTemplatePlaceholders(formData).valid).toBe(true);
+  });
+
+  // An open block inside a fixed one is a different place: the fixed block is
+  // the template's, the open one is where the page puts its content. Sharing
+  // the fixed block's slot, the merge finds the fixed block as content of its
+  // own slot (inka#708: a section made a template, then set Fixed, hung on its
+  // first save). It needs a slot of its own.
+  test("refuses an open block that shares the slot of a fixed block it is in", () => {
+    const formData = {
+      blocks: {
+        sec: {
+          '@type': 'section', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'default',
+          blocks: { p: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default' } },
+          blocks_layout: { items: ['p'] },
+        },
+      },
+      blocks_layout: { items: ['sec'] },
+    };
+    const { valid, blocksErrors } = validateTemplatePlaceholders(formData);
+    expect(valid).toBe(false);
+    expect(blocksErrors.p?._layout?.message).toMatch(/"default"/);
+    expect(blocksErrors.p?._layout?.message).toMatch(/its own/);
+    expect(blocksErrors.sec).toBeUndefined();
+  });
+
+  test('accepts fixed blocks inside a fixed block sharing its slot: default content', () => {
+    const formData = {
+      blocks: {
+        sec: {
+          '@type': 'section', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'default',
+          blocks: { p: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default', fixed: true, readOnly: true } },
+          blocks_layout: { items: ['p'] },
+        },
+      },
+      blocks_layout: { items: ['sec'] },
+    };
+    expect(validateTemplatePlaceholders(formData).valid).toBe(true);
+  });
+
+  // An open block is example content, taken whole with what is inside it: a
+  // block inside it with a slot of its own would be a second slot hidden in it.
+  test("refuses a block inside an open one with a slot other than the open block's", () => {
+    const formData = {
+      blocks: {
+        layout: {
+          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
+          blocks: {
+            grid: {
+              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
+              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'cards' } },
+              blocks_layout: { items: ['c1'] },
+            },
+          },
+          blocks_layout: { main: ['grid'] },
+        },
+      },
+      blocks_layout: { items: ['layout'] },
+    };
+    const { valid, blocksErrors } = validateTemplatePlaceholders(formData);
+    expect(valid).toBe(false);
+    expect(blocksErrors.c1?._layout?.message).toMatch(/"default"/);
+  });
+
+  // A fixed block is the template's own; an open block's contents are example
+  // content the page replaces whole, so a fixed block inside it would go with it.
+  test('refuses a fixed block inside an open one', () => {
+    const formData = {
+      blocks: {
+        layout: {
+          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
+          blocks: {
+            grid: {
+              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
+              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'default', fixed: true } },
+              blocks_layout: { items: ['c1'] },
+            },
+          },
+          blocks_layout: { main: ['grid'] },
+        },
+      },
+      blocks_layout: { items: ['layout'] },
+    };
+    const { valid, blocksErrors } = validateTemplatePlaceholders(formData);
+    expect(valid).toBe(false);
+    expect(blocksErrors.c1?._layout?.message).toMatch(/fixed/i);
   });
 
   test('the same slot id in two different templates is two slots', () => {

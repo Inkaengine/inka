@@ -1127,6 +1127,24 @@ function imageDimensions(file) {
           `${rel}: the blocks of slot "${found.slots[0]}" are not contiguous in ${where} — ` +
           `a slot's blocks must sit together, or the merge cannot tell which slot a block joins`,
         );
+      } else if (found.rule === 'fixed-inside-open') {
+        fail(rel,
+          `${rel}: a fixed block in ${where} is inside an open block of the slot "${found.slots[0]}". ` +
+          `An open block's contents are example content the page replaces whole: nothing inside it ` +
+          `can be fixed.`,
+        );
+      } else if (found.rule === 'slot-inside-open') {
+        fail(rel,
+          `${rel}: a block in ${where} is inside an open block of the slot "${found.slots[1]}" with ` +
+          `${found.slots[0] ? `the slot "${found.slots[0]}"` : 'no slot'}. An open block is example ` +
+          `content, taken whole: give what is inside it the same slot.`,
+        );
+      } else if (found.rule === 'open-in-fixed-slot') {
+        fail(rel,
+          `${rel}: an open block in ${where} shares the slot "${found.slots[0]}" of the fixed block ` +
+          `it is in. The fixed block is the template's and the open one is where a page puts its ` +
+          `content, a different place: give the open block a slot of its own.`,
+        );
       } else if (found.rule === 'slot-in-one-place') {
         const [first, second] = found.regions;
         fail(rel,

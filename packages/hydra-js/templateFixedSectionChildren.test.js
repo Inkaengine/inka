@@ -13,7 +13,9 @@ import { inheritTemplateMembershipDeep } from '@volto-hydra/helpers/blockPath.js
  * "Change on all pages", and so from every page using it.
  *
  * This follows the editor's steps: Make template (labelling as the editor does),
- * set the section fixed and read-only, commit, then render another page that uses
+ * set the section fixed and read-only, name the slot of the button inside it
+ * (an open block inside a fixed one is a place of its own: locking the template
+ * refuses it sharing the section's), commit, then render another page that uses
  * the template as a published frontend does, every container re-entered with one
  * templateState ("Expand every container" in the templates guide).
  */
@@ -31,8 +33,14 @@ describe('a template made from a section keeps its button on published pages (#2
       slotId: 'primary',
     }, {});
     const template = { '@id': T, blocks: { 'sec-1': section }, blocks_layout: { items: ['sec-1'] } };
-    // Set "Fixed, read-only", then "Change on all pages".
-    const page = { blocks: { 'sec-1': { ...section, fixed: true, readOnly: true } }, blocks_layout: { items: ['sec-1'] } };
+    // Set "Fixed, read-only", name the button's slot, then "Change on all pages".
+    const fixedSection = {
+      ...section,
+      fixed: true,
+      readOnly: true,
+      blocks: { b1: { ...section.blocks.b1, slotId: 'button' } },
+    };
+    const page = { blocks: { 'sec-1': fixedSection }, blocks_layout: { items: ['sec-1'] } };
     let n = 0;
     const { merged } = await mergeInstanceIntoTemplate(template, page, T, { idFieldMap: {}, uuidGenerator: () => `u${++n}` });
     return merged;
@@ -63,5 +71,32 @@ describe('a template made from a section keeps its button on published pages (#2
     const { children, templateState } = renderPublished(await makeFixCommit());
     expect(children.map((c) => [c['@type'], c.title, c.href])).toEqual([['button', 'Contact us', '/contact']]);
     expect(() => assertAllExpanded(templateState)).not.toThrow();
+  });
+});
+
+/**
+ * inka#708: the same steps without naming the button's slot. An open block
+ * sharing the slot of the fixed block it is in was found by the merge as
+ * content of its own slot, and nested in itself until memory ran out. Locking
+ * the template refuses it; content that has it anyway stops the merge with an
+ * error that says what to fix, instead of looping.
+ */
+describe('an open block sharing the slot of a fixed block it is in', () => {
+  const T = '/templates/untitled-template-2';
+  test('stops the merge with an error naming the slot', async () => {
+    const section = inheritTemplateMembershipDeep({
+      '@type': 'section',
+      blocks: { b1: { '@type': 'button', title: 'Contact us', href: '/contact' } },
+      blocks_layout: { items: ['b1'] },
+      templateId: T,
+      templateInstanceId: T,
+      slotId: 'primary',
+    }, {});
+    const template = { '@id': T, blocks: { 'sec-1': section }, blocks_layout: { items: ['sec-1'] } };
+    const page = { blocks: { 'sec-1': { ...section, fixed: true, readOnly: true } }, blocks_layout: { items: ['sec-1'] } };
+    let n = 0;
+    await expect(
+      mergeInstanceIntoTemplate(template, page, T, { idFieldMap: {}, uuidGenerator: () => `u${++n}` }),
+    ).rejects.toThrow(/"primary"/);
   });
 });

@@ -2316,21 +2316,6 @@ export function inheritTemplateMembership(
 }
 
 /**
- * The slot of one region inside a template block: named from the block's own
- * slot and the region, as a slot is one place at every depth (inka#708) — a
- * block and a block inside it never share one, or the merge finds the block as
- * content of its own slot. Open blocks in the region share it; a fixed one,
- * which is matched by its slot, takes one of its own (`<region slot>-<n>`).
- *
- * @param {string} blockSlotId - the slot of the block the region is in
- * @param {string} region - the region (a blocks_layout key or a list field)
- * @returns {string}
- */
-export function regionSlotId(blockSlotId, region) {
-  return `${blockSlotId}-${region}`;
-}
-
-/**
  * A template block with everything inside it its template's too: every child, in
  * every region and list, at every depth, takes the block's templateId and
  * templateInstanceId (inheritTemplateMembership). The merge takes a template's
@@ -2338,11 +2323,15 @@ export function regionSlotId(blockSlotId, region) {
  * labelled only the block it was made from, and its children were lost from the
  * template on "Change on all pages" and from every published page (inka#231).
  *
- * A child also gets a slot, unless it names its own: a template's block names
- * its slot, and each region of the block is a slot of its own (regionSlotId),
- * never the block's (inka#708).
+ * A child also gets the block's slot: every block of a template has a slot, and
+ * slot names are the author's, so none is made up. Inside an open block every
+ * child takes it (an open block is example content, taken whole); inside a fixed
+ * one a child that names its own keeps it (an open block there is a place of
+ * its own).
  *
- * Fixed and readOnly are not inherited: each child keeps its own.
+ * Fixed and readOnly are not inherited inside a fixed block: each child keeps its
+ * own. Inside an open block nothing is fixed: its contents are example content
+ * the page replaces whole.
  *
  * @param {Object} block - a block that is in a template (else returned as it is)
  * @param {Object} idFieldMap - { blockType: { field: idField } }, for its lists
@@ -2351,13 +2340,20 @@ export function regionSlotId(blockSlotId, region) {
 export function inheritTemplateMembershipDeep(block, idFieldMap) {
   if (!block?.templateInstanceId) return block;
   const out = { ...block };
+  const open = (child) => {
+    if (block.fixed || !child) return child;
+    const { fixed: _fixed, readOnly: _readOnly, ...rest } = child;
+    return rest;
+  };
   for (const field of getChildFields(block, idFieldMap, { allObjectLists: true })) {
     const entries = getChildBlockEntries(block, field).map(({ id, block: child }) => ({
       id,
       block: inheritTemplateMembershipDeep(
         {
-          ...inheritTemplateMembership(child, block),
-          ...(!child?.slotId && block.slotId ? { slotId: regionSlotId(block.slotId, field.region) } : {}),
+          ...inheritTemplateMembership(open(child), block),
+          // Inside an open block everything takes its slot (example content,
+          // taken whole); inside a fixed one a block without a slot takes it.
+          ...(block.slotId && (!block.fixed || !child?.slotId) ? { slotId: block.slotId } : {}),
         },
         idFieldMap,
       ),
