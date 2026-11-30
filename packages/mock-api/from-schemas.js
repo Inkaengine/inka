@@ -149,7 +149,8 @@ export function resolveLinkSummaries(items, { schemaFor, prefix = '', catalogEnt
   const fillTextLinks = (value) => {
     if (!catalogEntry || !value || typeof value !== 'object') return;
     if (Array.isArray(value)) { value.forEach(fillTextLinks); return; }
-    if (value.type === 'link' && typeof value.data?.url === 'string' && !value.data.item) {
+    // A link to a place on the same page (`#…`) names no item, so has no summary.
+    if (value.type === 'link' && typeof value.data?.url === 'string' && !value.data.item && !value.data.url.startsWith('#')) {
       const target = items.get(localId(value.data.url.split('#')[0]));
       if (target) value.data = { ...value.data, item: linkItemSnapshot(catalogEntry(target)) };
     }

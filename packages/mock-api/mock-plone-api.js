@@ -2802,9 +2802,6 @@ function loadMarkdownMount(mount) {
   const { items, blobFiles, folderForm, order } = readTree(dirPath, { prefix, isFolderish: isFolderishType });
   const { resolveSchemaExamples, resolveLinkSummaries } = mdRuntime.fromSchemas;
   for (const page of items.values()) resolveSchemaExamples(page, { schemaFor: mdRuntime.schemaFor });
-  // A text link's item snapshot (data.item) is put back from the item it points
-  // at, as a search returns it: the link editor's snapshot, which Markdown omits.
-  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: (item) => formatSearchItem(item, '') });
   // The text search finds each block by, where the markdown stores none: the
   // editor's save writes it, and a tree read from disk was never saved.
   if (contentSchemas) {
@@ -2835,6 +2832,10 @@ function loadMarkdownMount(mount) {
       if (item.getObjPositionInParent !== undefined) uidPositionMap[item.UID] = item.getObjPositionInParent;
     }
   }
+  // A text link's item snapshot (data.item) is put back from the item it points
+  // at, as a search returns it: the link editor's snapshot, which Markdown omits.
+  // After the pages are registered: a search gives each its place in its folder.
+  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: (item) => formatSearchItem(item, '') });
   // A folder another layer serves keeps that layer's order, and its blobs.
   if (order) for (const [p, list] of order) if (serves(p)) markdownOrder.set(urlFor(p), list);
   for (const [p, file] of blobFiles) if (serves(p)) markdownBlobs.set(urlFor(p), file);
