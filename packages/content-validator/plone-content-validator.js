@@ -773,6 +773,22 @@ function imageDimensions(file) {
             );
             continue;
           }
+          // Then the widget's own shape. A string Plone WOULD resolve (a field
+          // named url, href or preview_image) or one that needs no resolving (a
+          // plain path) gets past the resolution check above, and is still the
+          // wrong shape for a widget whose value is an array of links.
+          // Disjoint from the check just above, which is about an OBJECT that
+          // holds no reference; this one is about a string where a list belongs.
+          // An empty string is simply no link.
+          if (ARRAY_SHAPED_WIDGETS.has(def.widget) && typeof v === 'string' && v !== '') {
+            stats.linksBroken += 1;
+            fail(rel,
+              `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds "${v}" as a bare ` +
+                `string, but its ${def.widget} widget stores an array of links — ` +
+                `store it as ${ARRAY_SHAPED_WIDGETS.get(def.widget)}`,
+            );
+            continue;
+          }
           // Every reference the field holds, in whichever shape it stores it.
           for (const ref of refStrings(v)) {
             const where = `  ${rel}: block ${bid} (${block['@type']}) ${field}`;
@@ -1251,8 +1267,28 @@ function imageDimensions(file) {
 
     for (const { rel, data } of items) {
       if (isTemplateDoc(data)) continue; // a template, not an instance
-      const check = (container) => {
+      // `owner`: the nearest enclosing block of a template instance. Everything
+      // inside it belongs to a template too, at every depth -- the editor stamps
+      // the instance's templateId and templateInstanceId on each child, list
+      // items included (inheritTemplateMembershipDeep) -- and the merge takes a
+      // template's blocks by templateId, so a nested child without them is
+      // dropped. A child naming another instance starts one of its own (a
+      // snippet placed in a slot), and is the owner of what is inside it.
+      const check = (container, owner = null) => {
         for (const { id: bid, block } of childEntries(container, idFieldMap)) {
+          if (owner) {
+            const missing = ['templateId', 'templateInstanceId'].filter((k) => !block[k]);
+            if (missing.length) {
+              stats.instanceBlocksBroken = (stats.instanceBlocksBroken || 0) + 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) is inside block ${owner.id}, which is ` +
+                `instance ${owner.block.templateInstanceId} of template ${owner.block.templateId}, ` +
+                `but is missing ${missing.join(' and ')} — everything inside a template's block ` +
+                `belongs to a template (the editor gives it the instance's), and the merge drops ` +
+                `a child that does not say so`,
+              );
+            }
+          }
           const chrome = block.templateId && templateChrome.get(block.templateId);
           if (chrome) {
             // On an INSTANCE only `slotId` is required, and it is the one that
@@ -1301,7 +1337,7 @@ function imageDimensions(file) {
               stats.instanceBlocksOk = (stats.instanceBlocksOk || 0) + 1;
             }
           }
-          check(block);
+          check(block, block.templateId && block.templateInstanceId ? { id: bid, block } : owner);
         }
       };
       check(data);
@@ -1607,6 +1643,22 @@ const REFERENCE_WIDGETS = new Set(['object_browser', 'url', 'image']);
 // `@id` whatever the field is called; a bare uid string in any other field
 // reaches the frontend unresolved.
 const PLONE_RESOLVES_BY_NAME = new Set(['url', 'href', 'preview_image']);
+
+// The widgets whose value IS an array, and the shape of one entry. The schema
+// names the field's widget and the widget fixes the shape, whatever the block
+// is called. A link field (object_browser, in any mode) stores a list of links
+// and never a plain string (docs/frontend-guide/custom-blocks.md), so a bare
+// string there is the wrong SHAPE whatever it points at: the widget cannot edit
+// it, and the restapi resolving the string (in a field named url, href or
+// preview_image) only hides that.
+//
+// An `image` widget is not one: it stores the image's path as a string, with
+// its image_field and image_scales beside it on the block, as Volto's image
+// block does and Plone Aurora's still does (its schema names them as the
+// widget's `extraFields`).
+const ARRAY_SHAPED_WIDGETS = new Map([
+  ['object_browser', '[{ "@id": "…" }]'],
+]);
 
 /**
  * Every block stored under a container, at any depth — the ONE place the

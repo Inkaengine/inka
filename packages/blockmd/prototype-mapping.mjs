@@ -157,7 +157,16 @@ export function parsePrototypes(text, { explicit = false } = {}) {
       // Bare stays the implicit/common (`blocks-matched:`) reading.
       if (tag.kind === 'close') { stack.pop(); continue; }
       const type = blockTypeOf(attrs);
-      const { is: _is, ...fields } = attrs;
+      const { is: _is, keepId, ...fields } = attrs;
+      // keepId: the block's id is data (something outside the page names it: a
+      // form's stored submissions), so the Markdown keeps it, written `uid="…"`,
+      // rather than a load minting a new one.
+      if (keepId !== undefined && keepId !== true) {
+        throw new Error(`<block is="${type}"> keepId="${keepId}": write it bare, keepId`);
+      }
+      if (keepId && 'uid' in fields) {
+        throw new Error(`<block is="${type}"> keepId writes the block's id as uid="…", so a field can't be named uid`);
+      }
       // Markdown no longer carries a Text block's `plaintext` (save writes its words as
       // its searchableText), so a prototype that made it would match no block.
       if ('plaintext' in fields) {
@@ -170,7 +179,7 @@ export function parsePrototypes(text, { explicit = false } = {}) {
           throw new Error(`<block is="${type}"> ${k}="${v}" is not a valid ref`);
         }
       }
-      const proto = { type, explicit, fields, regions: [] };
+      const proto = { type, explicit, fields, regions: [], keepId: keepId === true };
       place(proto);
       if (tag.kind === 'open') stack.push({ kind: 'block', proto });
     } else if (tag.name === 'region') {
@@ -188,8 +197,14 @@ export function parsePrototypes(text, { explicit = false } = {}) {
       }
       // `path` is the field path the region's value lives at: a region may be
       // nested in an object field (slateTable's `table.rows`).
+      // keepIds: the items' ids are data (something names them), so the
+      // Markdown keeps them rather than a load minting new ones.
+      if (attrs.keepIds !== undefined && attrs.keepIds !== true) {
+        throw new Error(`region "${attrs.name}" of <block is="${t.proto.type}"> keepIds="${attrs.keepIds}": write it bare, keepIds`);
+      }
       const region = { name: attrs.name, path: attrs.name.split('.'), widget: attrs.widget, protos: [],
-                       idField: attrs.idField, typeField: attrs.typeField, owner: t.proto.type };
+                       idField: attrs.idField, typeField: attrs.typeField, keepIds: attrs.keepIds === true,
+                       owner: t.proto.type };
       t.proto.regions.push(region);
       if (tag.kind === 'open') stack.push({ kind: 'region', region });
       else settleTypeField(region);
@@ -1849,10 +1864,14 @@ export function unkeyBlocks(keyed, protos = []) {
   // A child's own regions come from the region's declared item prototype when it
   // declares one of the child's type, as decoding reads them: another block of
   // the same name elsewhere (a code example's leaf `tab`) is not this one.
+  const protoOf = (region, block) =>
+    region?.protos?.find((p) => p.type === block['@type']) ?? flat.find((p) => p.type === block['@type']);
   const unkeyChildren = ({ blocks, blocks_layout }, layoutKey = 'items', region = null) =>
     (blocks_layout?.[layoutKey] ?? []).map((uid) => {
       const block = { ...blocks[uid] };
       assignments.push({ uid });
+      // A keepId block's id is data: written with its fields, as `uid`.
+      if (protoOf(region, block)?.keepId) block.uid = uid;
       unkeyRegions(block, itemRegions(region, block));
       return block;
     });
@@ -1890,7 +1909,10 @@ export function unkeyBlocks(keyed, protos = []) {
         // fallback it's the ONLY carrier of the item's type, and the content
         // validator requires every object_list item to declare it.
         const { regions: own, declaresBlocks } = itemShape(region, item);
-        const { [idKey]: _id, ...fields } = item;
+        // A keepIds list's item id is data (a form question's, which a rule
+        // names): it's written with the item's fields, not left to the minting.
+        const { [idKey]: _id, ...dropped } = item;
+        const fields = region.keepIds ? item : dropped;
         let out = fields;
         if (!declaresBlocks) { // the implicit remainder: lift the dict + layout
           const { blocks_layout: _bl, blocks: kids, ...rest } = fields;
@@ -2115,10 +2137,21 @@ export function keyBlocks(blocks, assignments, protos = []) {
 
   // Key an ordered list of blocks into { dict, uids }, recursing into each block's
   // regions. Used for the page's top-level `items` and for object_list items.
+  const protoOf = (region, block) =>
+    region?.protos?.find((p) => p.type === block['@type']) ?? flat.find((p) => p.type === block['@type']);
   const keyChildren = (list, region = null) => {
     const dict = {}, uids = [];
     for (const block of list) {
-      const a = mint ? { uid: mintUid(block['@type']) } : next();
+      let a = mint ? { uid: mintUid(block['@type']) } : next();
+      // A keepId block's id is the one its Markdown gives (something outside
+      // the page names it); only a block without one is given the minted id.
+      if (protoOf(region, block)?.keepId && block.uid !== undefined) {
+        if (!mint && a.uid !== block.uid) {
+          throw new Error(`block uid "${block.uid}" is not its assignment's "${a.uid}"`);
+        }
+        a = { ...a, uid: block.uid };
+        delete block.uid;
+      }
       // `type` is optional: our content derives it from the prototype match, so
       // assignments carry only the uid. When present it stays an anchor check.
       if (a.type !== undefined && a.type !== block['@type']) {
@@ -2159,7 +2192,12 @@ export function keyBlocks(blocks, assignments, protos = []) {
       for (const item of val) {
         const ia = mint ? { id: mintId() } : next();
         if (!ia.id) throw new Error(`expected an item @id assignment, got ${JSON.stringify(ia)}`);
-        item[idKey] = ia.id;
+        // An id the Markdown gives (a keepIds list writes each) is the item's:
+        // something may name it. Only an item without one is given the minted id.
+        if (item[idKey] === undefined) item[idKey] = ia.id;
+        else if (!mint && item[idKey] !== ia.id) {
+          throw new Error(`item ${idKey} "${item[idKey]}" is not its assignment's "${ia.id}"`);
+        }
         const { regions: own, declaresBlocks } = itemShape(region, item);
         if (!declaresBlocks && Array.isArray(item.blocks)) { // the implicit remainder -> dict + layout
           const k = keyChildren(item.blocks); item.blocks = k.dict; item.blocks_layout = { items: k.uids };

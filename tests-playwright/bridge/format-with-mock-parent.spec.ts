@@ -38,6 +38,14 @@ test.describe('Inline Editing with Mock Parent', () => {
     expect(content?.trim()).toBe('Text to format');
   });
 
+  test('keeps its message log off the page under automation', async ({ helper, page }) => {
+    // The log is pinned over the bottom of the window. In a test run it covered
+    // the bottom of every failure screenshot with protocol JSON, which read as
+    // the page drawing JSON. The messages still reach the console.
+    await expect(helper.getIframe().locator('[data-block-uid="mock-block-1"]')).toBeVisible();
+    await expect(page.locator('#log')).toBeHidden();
+  });
+
   test('should handle selection and apply formatting', async ({ helper, page }) => {
     const iframe = helper.getIframe();
 

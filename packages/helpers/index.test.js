@@ -232,6 +232,56 @@ describe('buildQuerystringSearchBody — discrete (value) facets', () => {
   });
 });
 
+// SearchableText is Plone's full-text index: its criterion is a search TERM, a
+// string, which plone.app.querystring hands to munge_search_term. A facet on it
+// (a keyword box inside the filters) sent as selection.any's list made
+// @querystring-search answer 500: "'list' object has no attribute 'replace'".
+describe('buildQuerystringSearchBody — a facet on SearchableText', () => {
+  test('is search text: one string criterion, not selection.any', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      'facet.SearchableText': ['dog'],
+    });
+    const found = body.query.filter((q) => q.i === 'SearchableText');
+    expect(found).toHaveLength(1);
+    expect(found[0].o).toBe('plone.app.querystring.operation.string.contains');
+    expect(found[0].v).toBe('dog');
+  });
+
+  test("joins the search box's words in the one criterion", () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      SearchableText: 'dog',
+      'facet.SearchableText': 'cat',
+    });
+    const found = body.query.filter((q) => q.i === 'SearchableText');
+    expect(found).toHaveLength(1);
+    expect(found[0].v).toBe('dog cat');
+  });
+
+  test('takes the Advanced operation as the search box does', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      'facet.SearchableText': ['dog'],
+      queryType: 'search',
+    });
+    expect(criterion(body, 'SearchableText').o).toBe(
+      'plone.app.querystring.operation.string.search',
+    );
+  });
+
+  test('is a search text relevance can rank', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      'facet.SearchableText': ['dog'],
+      sort_on: null,
+    });
+    expect(body.sort_on).toBeUndefined();
+    expect(criterion(body, 'SearchableText').v).toBe('dog');
+  });
+
+  test('an empty one adds nothing', () => {
+    const body = buildQuerystringSearchBody({}, {}, { 'facet.SearchableText': [''] });
+    expect(criterion(body, 'SearchableText')).toBeUndefined();
+  });
+});
+
 describe('buildQuerystringSearchBody — date-range facets', () => {
   test("'after' → date.largerThan on the bare index, scalar value", () => {
     const body = buildQuerystringSearchBody({}, {}, {
@@ -518,116 +568,23 @@ describe('loadTemplates — the per-template timeout', () => {
   });
 });
 
-describe('loadTemplates — uses the templates the page response already carries', () => {
-  // A backend with the @templates addon returns every template a page needs inside the
-  // page response (`?expand=templates`). The helper must use those instead of requesting
-  // each one again — and still fetch whatever the response lacks, so a backend WITHOUT the
-  // addon (no component, or an unexpanded @id stub) keeps working exactly as before.
-  const template = (refs = []) => ({
-    blocks: Object.fromEntries(refs.map((id, i) => [`b${i}`, { templateId: id }])),
-    blocks_layout: { items: refs.map((_, i) => `b${i}`) },
-  });
-  const pageWith = (component, refs = ['/templates/one']) => ({
-    ...template(refs),
-    '@components': { templates: component },
-  });
-  const recordingLoader = (available = {}) => {
+describe('loadTemplates — a response that carries no templates', () => {
+  it('fetches every template the page references', async () => {
+    const page = {
+      blocks: { b0: { templateId: '/templates/one' } },
+      blocks_layout: { items: ['b0'] },
+    };
+    const one = { blocks: {}, blocks_layout: { items: [] } };
     const calls = [];
     const load = async (id) => {
       calls.push(id);
-      if (!(id in available)) throw new Error(`HTTP 404 for ${id}`);
-      return available[id];
+      return one;
     };
-    return { load, calls };
-  };
-
-  it('makes no request for a template the response carries', async () => {
-    const one = template();
-    const page = pageWith({ templates: { '/templates/one': one } });
-    const { load, calls } = recordingLoader();
-
-    const { templates, errors } = await loadTemplates(page, load);
-
-    expect(calls).toEqual([]);
-    expect(templates['/templates/one']).toBe(one);
-    expect(errors).toEqual([]);
-  });
-
-  it('fetches only what the response lacks', async () => {
-    const page = pageWith({ templates: { '/templates/one': template() } });
-    const footer = template();
-    const { load, calls } = recordingLoader({ '/templates/footer': footer });
-
-    const { templates } = await loadTemplates(page, load, {}, ['/templates/footer']);
-
-    expect(calls).toEqual(['/templates/footer']);
-    expect(templates['/templates/footer']).toBe(footer);
-  });
-
-  it('follows a nested reference the response lacks', async () => {
-    // The endpoint resolves nested references itself, so this only happens with a
-    // response that is incomplete — but the helper must not silently drop it.
-    const two = template();
-    const page = pageWith({ templates: { '/templates/one': template(['/templates/two']) } });
-    const { load, calls } = recordingLoader({ '/templates/two': two });
-
-    const { templates } = await loadTemplates(page, load);
-
-    expect(calls).toEqual(['/templates/two']);
-    expect(templates['/templates/two']).toBe(two);
-  });
-
-  it('does not request again a template the backend already reported as failed', async () => {
-    // e.g. a private template an anonymous visitor cannot view: asking again would only
-    // fail the same way, one request later.
-    const page = pageWith(
-      {
-        templates: {},
-        errors: [{ templateId: '/templates/one', error: 'unauthorized: /templates/one' }],
-      },
-      ['/templates/one'],
-    );
-    const { load, calls } = recordingLoader({ '/templates/one': template() });
-
-    const { templates, errors } = await loadTemplates(page, load);
-
-    expect(calls).toEqual([]);
-    expect(templates).not.toHaveProperty(['/templates/one']);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].templateId).toBe('/templates/one');
-    // The same shape as a failed fetch: an Error, whose message is the backend's.
-    expect(errors[0].error).toBeInstanceOf(Error);
-    expect(errors[0].error.message).toBe('unauthorized: /templates/one');
-  });
-
-  it('fetches as before when the component is only an unexpanded @id stub', async () => {
-    const page = pageWith({ '@id': 'http://example.com/page/@templates' });
-    const one = template();
-    const { load, calls } = recordingLoader({ '/templates/one': one });
 
     const { templates } = await loadTemplates(page, load);
 
     expect(calls).toEqual(['/templates/one']);
     expect(templates['/templates/one']).toBe(one);
-  });
-
-  it('fetches as before when the response has no @components at all', async () => {
-    const page = template(['/templates/one']);
-    const { load, calls } = recordingLoader({ '/templates/one': template() });
-
-    await loadTemplates(page, load);
-
-    expect(calls).toEqual(['/templates/one']);
-  });
-
-  it("writes the response's templates back to the caller's cache, like fetched ones", async () => {
-    const one = template();
-    const page = pageWith({ templates: { '/templates/one': one } });
-    const cache = {};
-
-    await loadTemplates(page, recordingLoader().load, cache);
-
-    expect(cache['/templates/one']).toBe(one);
   });
 });
 

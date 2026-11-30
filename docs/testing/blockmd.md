@@ -137,7 +137,37 @@ An `object_list` region must declare **`idField`**, the field each item's id is 
 
 **`typeField`** is the field each item's type is stored in, and it is needed only when the region allows **more than one** item type — then the stored type is the only thing that says which each item is, and leaving it off is an error. With one item type it is optional: leaving it off (or writing `typeField=null`) means the items store no type field, like a table's rows and cells. They still have a type — editors type them by their container (`slateTable:rows`, `slateTable:rows:cells`) — so writing a `@type` onto them would add a second name no frontend registers. Declare it anyway (tabs and panels use `typeField="@type"`) when the stored content carries the type.
 
-You never author item ids or block uids — the loader mints them, deterministically.
+You never author block uids, or the item ids of most lists — the loader mints them, deterministically.
+
+## Ids that are data
+
+Some lists' item ids are named by something else. A form's questions are one: a show-when rule names the question it depends on by its id, and the answers are stored under it, so an id minted afresh on each load would break the rule and cut the form off from its stored answers. Mark such a region **`keepIds`**, a bare attribute:
+
+### Markdown
+
+```markdown
+<block is="form">
+  <region name="subblocks" widget="object_list" idField="field_id" typeField="field_type" keepIds>
+    <block is="text" label="${dt/text}" />
+  </region>
+</block>
+```
+
+The export then writes each item's id with its other fields (`<fields field_id="contact" />`), and the loader keeps an id the Markdown gives, minting one only for an item that has none.
+
+A block's own id can be data too. A form's submissions are stored under the form block's id, so a new one on each load, or one shifted when a block is added above the form, would cut the form off from its answers. Mark the block's prototype **`keepId`**, a bare attribute:
+
+### Markdown
+
+```markdown
+<block is="form" keepId>
+  <region name="subblocks" widget="object_list" idField="field_id" typeField="field_type" keepIds>
+    <block is="text" label="${dt/text}" />
+  </region>
+</block>
+```
+
+The export then writes the block's id as `uid="…"` on its tag, and the loader keeps it. The blocks around it are still minted.
 
 ## Tables
 

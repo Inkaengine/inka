@@ -1285,19 +1285,6 @@ function parseExpand(req) {
 }
 
 /**
- * A comma-separated query value as a list. Express hands back an array when a param is
- * repeated (`?x=a&x=b`), so accept both spellings of "several values".
- */
-function splitList(raw) {
-  if (raw === undefined || raw === null) return [];
-  const parts = Array.isArray(raw) ? raw : [raw];
-  return parts
-    .flatMap((p) => String(p).split(','))
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-/**
  * The `expand.<component>.<param>` options that accompany ?expand=, passed through to the
  * component builders. Plone spells component options this way (`expand.navigation.depth`);
  * keeping the raw keys means a builder reads the same name Plone documents.
@@ -2079,25 +2066,6 @@ function buildTypesComponent() {
 }
 
 /**
- * Collect every templateId referenced anywhere in a value, at any depth.
- * Mirrors the frontend helper's collectTemplateIds: the reference may sit on a block, a
- * nested container's child, or an object_list item, so this walks everything rather than
- * assuming a shape.
- */
-function collectTemplateIds(value, found = new Set(), seen = new Set()) {
-  if (!value || typeof value !== 'object') return found;
-  if (seen.has(value)) return found;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    for (const item of value) collectTemplateIds(item, found, seen);
-    return found;
-  }
-  if (typeof value.templateId === 'string') found.add(value.templateId);
-  for (const v of Object.values(value)) collectTemplateIds(v, found, seen);
-  return found;
-}
-
-/**
  * Normalise a templateId to the path this mock stores content under.
  * A reference may be a `resolveuid/UID`, an absolute URL, or a plain path — all three
  * appear in fixtures. resolveuid is resolved through the same uidToPath index the
@@ -2120,101 +2088,6 @@ function templateIdToPath(templateId) {
   p = p.replace('/++api++', '');
   if (!p.startsWith('/')) p = `/${p}`;
   return p.replace(/\/+$/, '') || '/';
-}
-
-/**
- * Resolve a page's templates: everything referenced via templateId in the page, plus the
- * `extra` ids the caller named, plus everything those reference in turn.
- *
- * `extra` exists because the FRONTEND owns the layout rules (which layout a News Item
- * gets, which footer a section gets). A forced layout is never referenced from page
- * content — that is exactly why the frontend had to pre-load it by hand — so the backend
- * cannot discover it and must be told. The backend answers only the data question:
- * "resolve these and everything they reference". No policy crosses the wire.
- *
- * Returns templates keyed by the SAME string the caller referenced, because that is what
- * expandTemplatesSync looks up: a block carrying `resolveuid/abc` must find an entry at
- * `resolveuid/abc`, not at the path it resolved to. One template reached by two spellings
- * is emitted under both.
- */
-function resolveTemplates(pageContent, extraIds, sessionId, baseUrl) {
-  const templates = {};
-  const errors = [];
-  const visitedPaths = new Set();
-  let pending = [
-    ...collectTemplateIds(pageContent),
-    ...(extraIds || []),
-  ];
-
-  while (pending.length > 0) {
-    const next = [];
-    for (const templateId of pending) {
-      if (templates[templateId] || errors.some((e) => e.templateId === templateId)) continue;
-      // Errors name the id AS REQUESTED — the string the frontend has to match up — and
-      // an unknown uid is just "not found", like any other missing template. Matches the
-      // inkaengine.inka addon, whose tests assert the same messages; this used to report the
-      // resolved path, or "unresolvable template id" for an unknown uid.
-      const notFound = { templateId, error: `not found: ${templateId}` };
-      const tplPath = templateIdToPath(templateId);
-      if (!tplPath) {
-        errors.push(notFound);
-        continue;
-      }
-      // Enriched, like any other read: the template's own blocks get the same
-      // resolveuid/image-scale/relation treatment the page does, so a frontend renders
-      // template content through exactly the same path as page content.
-      const content = getContent(tplPath, sessionId, []);
-      if (!content) {
-        errors.push(notFound);
-        continue;
-      }
-      // Minus its own @components: those are links nobody asked for, and the addon omits
-      // them (on Plone, expanding them re-enters @templates and recurses).
-      const { '@components': _ownComponents, ...entry } = content;
-      templates[templateId] = entry;
-      // A template may reference further templates; follow those too. Guard on the
-      // resolved PATH so two spellings of one template are walked once.
-      if (!visitedPaths.has(tplPath)) {
-        visitedPaths.add(tplPath);
-        for (const nested of collectTemplateIds(content)) {
-          if (!templates[nested]) next.push(nested);
-        }
-      }
-    }
-    pending = next;
-  }
-  return { templates, errors };
-}
-
-/**
- * The @templates component: every template a page needs to render, resolved in one
- * request.
- *
- * Without this a frontend fetches each template itself, discovers nested references only
- * after the parent arrives, and serialises the walk — the N+1 that made the SSG prerender
- * hit the API ~179x for the same forced footer and cold-hang. Here the walk happens
- * server-side, where the content already is.
- *
- * Deliberately NOT included: allowedTemplates / allowedLayouts. Layouts are a design
- * system's artifacts — a second frontend against this same content would use entirely
- * different template paths — so the rules stay frontend-owned and arrive here only as
- * `extra`.
- */
-function buildTemplatesComponent(cleanPath, baseUrl, sessionId, extraIds = []) {
-  const fullUrl = cleanPath === '/' ? baseUrl : `${baseUrl}${cleanPath}`;
-  // Read RAW: rawContentForComponents is the reader a @components builder may use
-  // (getContent attaches @components, so calling it here is a cycle). Only templateId
-  // references are needed from the page, and those are in the stored blocks.
-  const page = rawContentForComponents(cleanPath, sessionId);
-  const { templates, errors } = resolveTemplates(page, extraIds, sessionId, baseUrl);
-  return {
-    '@id': `${fullUrl}/@templates`,
-    templates,
-    // Named rather than thrown: one missing template must not fail the page read. The
-    // frontend decides whether a missing template is fatal — ploneApi already has
-    // `ignoreTemplateErrors` for exactly that call.
-    ...(errors.length > 0 ? { errors } : {}),
-  };
 }
 
 /**
@@ -2269,21 +2142,9 @@ function buildSearchComponent(cleanPath, baseUrl, sessionId, params) {
 function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
   const cleanPath = urlPath.replace(/\/$/, '') || '/';
   return {
-    // Lazy, unlike its siblings: resolving templates walks the page's references and
-    // reads each template from disk, so building it for every GET would make unexpanded
-    // reads pay for a component nobody asked for. expandComponents calls the thunk only
-    // for a component actually named in ?expand=.
-    templates: () =>
-      buildTemplatesComponent(
-        cleanPath,
-        baseUrl,
-        sessionId,
-        // Plone spells component options `expand.<component>.<param>` — the same shape
-        // as `expand.navigation.depth`. Comma-separated, since a frontend forces several
-        // layouts (a page layout and a footer layout).
-        splitList(params['expand.templates.extra']),
-      ),
-    // Lazy for the same reason: it reads each item it finds.
+    // Lazy, unlike its siblings: it reads each item it finds, so building it for
+    // every GET would make unexpanded reads pay for a component nobody asked for.
+    // expandComponents calls the thunk only for a component named in ?expand=.
     search: () => buildSearchComponent(cleanPath, baseUrl, sessionId, params),
     // @actions has no session here on purpose: the adapter reads @actions
     // directly, and that route IS session-aware, so a working copy still
@@ -2641,7 +2502,7 @@ function getFolderChildItems(folderPath, baseUrl) {
  * middleware to add ?expand= which the request handler then expands.
  */
 function stubComponents(fullUrl) {
-  const ids = ['actions', 'aliases', 'breadcrumbs', 'contextnavigation', 'navigation', 'navroot', 'templates', 'translations', 'types', 'workflow'];
+  const ids = ['actions', 'aliases', 'breadcrumbs', 'contextnavigation', 'navigation', 'navroot', 'translations', 'types', 'workflow'];
   const stubs = {};
   for (const k of ids) {
     stubs[k] = { '@id': `${fullUrl}/@${k}` };
@@ -2868,9 +2729,8 @@ function scanContentDir(contentDirPath, mount) {
  *
  * Expand-aware like every other read (enrichContent): named components expanded, the
  * rest @id stubs. It used to serialise generateComponents() whole, and that map holds
- * `templates` as a lazy thunk, which JSON.stringify silently drops — so the synthesised
- * root was the one page `?expand=templates` never answered, and a frontend fell back to
- * fetching its forced layouts one by one without anything saying so.
+ * lazy thunks, which JSON.stringify silently drops — so the synthesised root was the one
+ * page an expansion never answered, without anything saying so.
  */
 function getSiteRoot(expandList = [], sessionId, expandParams = {}) {
   const baseUrl = `http://localhost:${PORT}`;
@@ -2942,9 +2802,6 @@ function loadMarkdownMount(mount) {
   const { items, blobFiles, folderForm, order } = readTree(dirPath, { prefix, isFolderish: isFolderishType });
   const { resolveSchemaExamples, resolveLinkSummaries } = mdRuntime.fromSchemas;
   for (const page of items.values()) resolveSchemaExamples(page, { schemaFor: mdRuntime.schemaFor });
-  // A text link's item snapshot (data.item) is put back from the item it points
-  // at, as a search returns it: the link editor's snapshot, which Markdown omits.
-  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: (item) => formatSearchItem(item, '') });
   // The text search finds each block by, where the markdown stores none: the
   // editor's save writes it, and a tree read from disk was never saved.
   if (contentSchemas) {
@@ -2975,6 +2832,10 @@ function loadMarkdownMount(mount) {
       if (item.getObjPositionInParent !== undefined) uidPositionMap[item.UID] = item.getObjPositionInParent;
     }
   }
+  // A text link's item snapshot (data.item) is put back from the item it points
+  // at, as a search returns it: the link editor's snapshot, which Markdown omits.
+  // After the pages are registered: a search gives each its place in its folder.
+  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: (item) => formatSearchItem(item, '') });
   // A folder another layer serves keeps that layer's order, and its blobs.
   if (order) for (const [p, list] of order) if (serves(p)) markdownOrder.set(urlFor(p), list);
   for (const [p, file] of blobFiles) if (serves(p)) markdownBlobs.set(urlFor(p), file);
@@ -3093,8 +2954,8 @@ function reloadMount(mount) {
 async function getEngine() {
   if (!engine) {
     const { emitPage, parsePrototypes } = await import('@inka/blockmd/prototype-mapping.mjs');
-    const { withoutDefaultSearchText, withoutSchemaDefaults, withoutRegionSlots } = await import('./from-schemas.js');
-    engine = { emitPage, parsePrototypes, withoutDefaultSearchText, withoutSchemaDefaults, withoutRegionSlots };
+    const { withoutDefaultSearchText, withoutSchemaDefaults, withoutRegionSlots, statedDefaults, withoutLinkSummaries } = await import('./from-schemas.js');
+    engine = { emitPage, parsePrototypes, withoutDefaultSearchText, withoutSchemaDefaults, withoutRegionSlots, statedDefaults, withoutLinkSummaries };
   }
   return engine;
 }
@@ -3108,24 +2969,6 @@ async function getEngine() {
  */
 const NOT_FOLDERISH_TYPES = new Set(['Image', 'File', 'Link', 'Collection']);
 const isFolderishType = (type) => !NOT_FOLDERISH_TYPES.has(type);
-
-/** The fields each block type's prototypes state as literals (`size="l"` on an
- *  image), at any depth: a value its bare Markdown implies. */
-function statedByPrototype(protos) {
-  const stated = new Map();
-  const walk = (list) => {
-    for (const p of list ?? []) {
-      for (const [field, value] of Object.entries(p.fields ?? {})) {
-        if (typeof value === 'string' && value.trim().startsWith('${')) continue;
-        if (!stated.has(p.type)) stated.set(p.type, new Set());
-        stated.get(p.type).add(field);
-      }
-      for (const r of p.regions ?? []) walk(r.protos);
-    }
-  };
-  walk(protos);
-  return (type, field) => stated.get(type)?.has(field) ?? false;
-}
 
 async function initMarkdownMounts() {
   const mounts = CONTENT_MOUNTS.filter(isMarkdownMount);
@@ -3561,6 +3404,11 @@ app.delete('/{*path}', (req, res, next) => {
  * Used by ImageWidget for file uploads
  */
 // The plone.exportimport siblings that ride alongside a content tree.
+/** Where a mount keeps its site's own files (principals.json, portlets.json,
+ *  …): a Markdown tree in its own folder, beside its index.md, as it keeps its
+ *  redirects (readRedirects); an exportimport tree beside its content folder,
+ *  as plone.exportimport lays them out. */
+const siblingsDirOf = (mount) => (isMarkdownMount(mount) ? mount.dirPath : path.join(mount.dirPath, '..'));
 const DISTRIBUTION_SIBLINGS = ['discussions.json', 'portlets.json', 'principals.json',
                                'redirects.json', 'relations.json', 'translations.json'];
 // A blob rides in one of these two fields on Image/File content.
@@ -3719,12 +3567,23 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
   // mount that serves it.
   const exportable = (m) => isMarkdownMount(m) || fs.existsSync(path.join(m.dirPath, '__metadata__.json'));
 
+  // A page read from Markdown is served with each link's summary of its target
+  // put back, from the mock's own catalogue (resolveLinkSummaries); that
+  // fill-in, mock values and all, is not the content's. The export ships the
+  // link as the Markdown gave it, and a summary the Markdown gives is kept.
+  const asWritten = (urlPath, data) => (markdownItems.has(urlPath)
+    ? mdRuntime.fromSchemas.withoutLinkSummaries(data, {
+      schemaFor: mdRuntime.schemaFor,
+      targetOf: (id) => loadRawContentFromDisk(id),
+      catalogEntry: (item) => formatSearchItem(item, ''),
+    })
+    : data);
   const items = [];
   for (const urlPath of Object.keys(contentDirMap)) {
     const owner = mountFor(urlPath);
     if (!owner || !exportable(owner)) continue;
     const data = loadRawContentFromDisk(urlPath);
-    if (data) items.push({ urlPath, data });
+    if (data) items.push({ urlPath, data: asWritten(urlPath, data) });
   }
   if (!items.length) return null;
 
@@ -3736,7 +3595,7 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
   // Siblings come from any JSON mount that carries them (one level up from its
   // content dir); a pure-markdown deploy falls back to the defaults.
   const siblingsFrom = CONTENT_MOUNTS
-    .map((m) => path.join(m.dirPath, '..'))
+    .map(siblingsDirOf)
     .filter((d) => DISTRIBUTION_SIBLINGS.some((s) => fs.existsSync(path.join(d, s))));
 
   return writeDistribution(dest, items, {
@@ -3778,7 +3637,7 @@ async function exportContent(req, res) {
   const { format = 'json', prototypes = {}, allowMissingBlobs = false, sitePath } = jsonBody(req);
 
   if (format === 'markdown') {
-    const { emitPage, parsePrototypes, withoutDefaultSearchText, withoutSchemaDefaults, withoutRegionSlots } = await getEngine();
+    const { emitPage, parsePrototypes, withoutDefaultSearchText, withoutSchemaDefaults, withoutRegionSlots, statedDefaults, withoutLinkSummaries } = await getEngine();
     const YAML = (await import('yaml')).default;
     const { SERVER_STATE } = await import('./server-state.js');
     const { BLOB_FIELD, blobDefaults } = await import('@inka/blockmd/markdown-mount.mjs');
@@ -3833,11 +3692,41 @@ async function exportContent(req, res) {
     const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.avif']);
     const typeForFile = (f) => (IMAGE_EXT.has(path.extname(f).toLowerCase()) ? 'Image' : 'File');
     const isBlobItem = (d) => !!(d && BLOB_FIELD[d['@type']] && d[BLOB_FIELD[d['@type']]] && d[BLOB_FIELD[d['@type']]].blob_path);
-    const blobEntry = (d) => {
+    const blobName = (d) => {
       const field = d[BLOB_FIELD[d['@type']]];
-      const file = field.filename || path.basename(field.blob_path);
+      return field.filename || path.basename(field.blob_path);
+    };
+    // Where each blob of a folder is written, relative to the folder. A Markdown
+    // tree's stays where its folder's `blobs:` names it (something else may
+    // write it there: recorded clips). Any other goes beside the folder's
+    // index.md under its own name, unless another blob there has that name (two
+    // videos both uploaded as `adding.mp4`); then each of those goes in a folder
+    // named for its item's id, keeping its name, so neither overwrites the other.
+    const blobFilesOf = new Map();
+    const blobFilesIn = (parent) => {
+      if (blobFilesOf.has(parent)) return blobFilesOf.get(parent);
+      const blobs = (childrenByParent[parent] || [])
+        .map((k) => [k, loadRawContentFromDisk(k)]).filter(([, d]) => isBlobItem(d));
+      const authored = (k, d) => contentDirMap[k].markdown
+        && path.relative(relOf(mountFor(k), parent), d[BLOB_FIELD[d['@type']]].blob_path);
+      const uses = new Map();
+      for (const [k, d] of blobs) if (!authored(k, d)) uses.set(blobName(d), (uses.get(blobName(d)) || 0) + 1);
+      const files = new Map(blobs.map(([k, d]) => [k, authored(k, d)
+        || (uses.get(blobName(d)) > 1 ? `${d.id.replace(/\.[^.]+$/, '')}/${blobName(d)}` : blobName(d))]));
+      const taken = new Map();
+      for (const [k, f] of files) {
+        if (taken.has(f)) throw new Error(`${parent}: ${taken.get(f)} and ${k} would both be written as ${f}`);
+        taken.set(f, k);
+      }
+      blobFilesOf.set(parent, files);
+      return files;
+    };
+    const parentOf = (k) => k.replace(/\/[^/]+$/, '') || '/';
+    const blobEntry = (k, d) => {
+      const field = d[BLOB_FIELD[d['@type']]];
+      const file = blobFilesIn(parentOf(k)).get(k);
       const entry = { file, uid: d.UID };
-      if (d.id !== file.replace(/\.[^.]+$/, '')) entry.id = d.id;
+      if (d.id !== blobName(d).replace(/\.[^.]+$/, '')) entry.id = d.id;
       if (d['@type'] !== typeForFile(file)) entry.type = d['@type'];
       for (const [k, v] of Object.entries(blobDefaults(d['@type'], field.filename))) {
         if (d[k] !== undefined && JSON.stringify(d[k]) !== JSON.stringify(v)) entry[k] = d[k];
@@ -3855,14 +3744,15 @@ async function exportContent(req, res) {
     // A page authored flat (`X.md`) stays flat even if is_folderish; a folder
     // landing stays a folder even with no child pages. A flat page that GAINED
     // children still needs a folder to hold them. A JSON mount has no `folder`
-    // flag, so it falls back to is_folderish (its historic behaviour).
+    // flag: a folderish item, or one holding children (an image is one), is a
+    // folder. This one set decides both where a page is written and how links
+    // from and to it are made relative, so the two can't disagree.
     const folderish = new Set();
     for (const k of Object.keys(contentDirMap)) {
       const info = contentDirMap[k];
       const d = loadRawContentFromDisk(k) || {};
-      const authored = info && info.markdown
-        ? (info.folder || (childrenByParent[k] || []).length > 0)
-        : d.is_folderish;
+      const hasChildren = (childrenByParent[k] || []).length > 0;
+      const authored = info && info.markdown ? (info.folder || hasChildren) : (d.is_folderish || hasChildren);
       if (authored || d['@type'] === 'Plone Site') folderish.add(k);
     }
 
@@ -3945,7 +3835,8 @@ async function exportContent(req, res) {
       const meta = deepTrim(Object.fromEntries(
         Object.entries(c).filter(([k]) => !SERVER_STATE.has(k)),
       ));
-      const kids = (childrenByParent[p] || []).map((k) => loadRawContentFromDisk(k)).filter(Boolean);
+      const kidPairs = (childrenByParent[p] || []).map((k) => [k, loadRawContentFromDisk(k)]).filter(([, d]) => d);
+      const kids = kidPairs.map(([, d]) => d);
       const childPages = kids.filter((d) => !isBlobItem(d))
         .sort((a, b) => (uidPositionMap[a.UID] ?? 0) - (uidPositionMap[b.UID] ?? 0));
       const blobItems = kids.filter(isBlobItem);
@@ -3955,7 +3846,7 @@ async function exportContent(req, res) {
         // synthesise one from the child scan for a folder that never had it.
         (markdownOrder.get(p) || (childPages.length ? childPages.map((d) => d.id) : null))
           ? YAML.stringify({ order: markdownOrder.get(p) || childPages.map((d) => d.id) }).trim() : '',
-        blobItems.length ? YAML.stringify(deepTrim({ blobs: blobItems.map(blobEntry) })).trim() : '',
+        blobItems.length ? YAML.stringify(deepTrim({ blobs: kidPairs.filter(([, d]) => isBlobItem(d)).map(([k, d]) => blobEntry(k, d)) })).trim() : '',
       ].filter(Boolean).join('\n');
       if (c.blocks && c.blocks_layout?.items?.length) {
         // The page's own directory (relative to the mount), for relative links.
@@ -3969,12 +3860,13 @@ async function exportContent(req, res) {
         });
         // Search text the frontend would give the page anyway stays out of the markdown
         // (loading fills it again); search text set to something else is kept. So
-        // does a value its schema declares as the default, and a template child's
-        // slot the editor names from its region (loading puts each back).
+        // does a value its schema declares as the default, a template child's
+        // slot the editor names from its region, and a link field's summary of
+        // its target (loading puts each back).
         const own = contentSchemas
-          ? withoutRegionSlots(
-            withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas), contentSchemas, { keep: statedByPrototype(protos) }),
-            contentSchemas)
+          ? withoutLinkSummaries(withoutRegionSlots(
+            withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas), contentSchemas, { keep: statedDefaults(protos) }),
+            contentSchemas), { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id) })
           : ownBlocks;
         const blocks = structuredClone(own.blocks);
         unresolveBlocks(blocks, baseSegs, m);
@@ -4020,14 +3912,30 @@ async function exportContent(req, res) {
         const rel = relOf(m, p);
         if (isBlobItem(c)) {
           // Copy the blob's bytes next to its parent folder's index.md.
-          const src = markdownBlobs.get(p);
           const field = c[BLOB_FIELD[c['@type']]];
-          const file = field.filename || path.basename(field.blob_path);
           // The blob sits next to its parent folder's index.md; a root-level blob
           // (rel with no slash) has parent '' — not itself.
           const parentDir = rel.includes('/') ? rel.replace(/\/[^/]*$/, '') : '';
-          const dest = path.join(treeRoot, parentDir, file);
-          if (src && fs.existsSync(src)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest); }
+          const dest = path.join(treeRoot, parentDir, blobFilesIn(parentOf(p)).get(p));
+          if (contentDirMap[p].markdown) {
+            // A Markdown mount found the bytes as it loaded, and warned then
+            // about any it lacked (generated doc assets are git-ignored).
+            const src = markdownBlobs.get(p);
+            if (src && fs.existsSync(src)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest); }
+            continue;
+          }
+          // An exportimport tree keeps them at the item's blob_path, under the
+          // mount's directory, as the JSON export reads them.
+          const src = path.join(m.dirPath, field.blob_path);
+          if (!fs.existsSync(src)) {
+            if (allowMissingBlobs) {
+              console.warn(`${p}: no bytes for blob_path "${field.blob_path}" (looked at ${src}) — skipping (allowMissingBlobs)`);
+              continue;
+            }
+            throw new Error(`${p}: no bytes for blob_path "${field.blob_path}" (looked at ${src})`);
+          }
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.copyFileSync(src, dest);
           continue;
         }
         // A page (not an Image/File object) may still carry blob FIELDS — a lead
@@ -4045,11 +3953,7 @@ async function exportContent(req, res) {
           for (const v of Object.values(node)) copyFieldBlobs(v);
         };
         copyFieldBlobs(c);
-        const info = contentDirMap[p];
-        const isFolder = info && info.markdown
-          ? (info.folder || (childrenByParent[p] || []).length > 0)
-          : (c.is_folderish || (childrenByParent[p] || []).length > 0);
-        const dest = path.join(treeRoot, rel === '' ? 'index.md' : (isFolder ? `${rel}/index.md` : `${rel}.md`));
+        const dest = path.join(treeRoot, rel === '' ? 'index.md' : (folderish.has(p) ? `${rel}/index.md` : `${rel}.md`));
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.writeFileSync(dest, emitFile(c, p, m));
       }
@@ -4059,9 +3963,17 @@ async function exportContent(req, res) {
       // COMPLETE distribution, not just content. Sourced from any mount that
       // carries them (one level up from its content dir), else minimal defaults.
       const siblingsFrom = CONTENT_MOUNTS
-        .map((m) => path.join(m.dirPath, '..'))
+        .map(siblingsDirOf)
         .filter((d) => DISTRIBUTION_SIBLINGS.some((s) => fs.existsSync(path.join(d, s))));
       for (const sib of DISTRIBUTION_SIBLINGS) {
+        // Redirects as a Markdown tree keeps them, site-relative: an
+        // exportimport tree's are physical ("/Plone/old"), and copied as they
+        // were, none of them would ever match.
+        if (sib === 'redirects.json') {
+          const redirects = Object.fromEntries(getAllRedirects().map((r) => [r.path, r['redirect-to']]));
+          fs.writeFileSync(path.join(stagingMd, sib), JSON.stringify(redirects, null, 2) + '\n');
+          continue;
+        }
         const from = siblingsFrom.map((d) => path.join(d, sib)).find((p) => fs.existsSync(p));
         if (from) fs.copyFileSync(from, path.join(stagingMd, sib));
         else fs.writeFileSync(path.join(stagingMd, sib), JSON.stringify(SIBLING_DEFAULTS[sib], null, 2) + '\n');
@@ -5628,31 +5540,6 @@ app.get(/.*\/@navroot$/, (req, res) => {
 });
 
 /**
- * GET /<path>/@templates — the templates a page needs to render, resolved in one request.
- *
- * Reachable both here and inline via `?expand=templates`; a frontend fetching the page
- * anyway should prefer the expansion, since that costs no extra round trip. Forced
- * layouts are named with `?expand.templates.extra=/a,/b` on EITHER path — the same
- * option spelling Plone uses for `expand.navigation.depth`, so the two paths take the
- * same query and can't drift.
- */
-// `.*` rather than `.*\/` so this also matches the SITE ROOT (`/++api++/@templates`),
-// which has templates like any other page. The sibling component routes above use the
-// stricter form and 404 at the root; that is pre-existing, and not worth repeating here.
-app.get(/.*@templates$/, (req, res) => {
-  const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@templates$/, '') || '/').replace(/\/+$/, '') || '/';
-  const baseUrl = `http://localhost:${PORT}`;
-  res.json(
-    buildTemplatesComponent(
-      cleanPath,
-      baseUrl,
-      getSessionId(req),
-      splitList(req.query['expand.templates.extra']),
-    ),
-  );
-});
-
-/**
  * GET /@aliases or /:path/@aliases
  * plone.app.redirector aliases (manual redirects). On the site root the
  * response lists every alias; on a context it filters to aliases that
@@ -6752,19 +6639,13 @@ app.post('{/*path}/@submit-form', (req, res) => {
     for (const entry of data) {
       const field = byId.get(entry.field_id);
       if (!field) continue;
-      // Skip logic: the backend looks the trigger up by `id`, so a field
-      // stored without one makes the whole submission fail there. Mirror the
-      // lookup (not the crash) so a missing `id` shows up as a test failure.
+      // Skip logic: the backend finds the trigger among the submitted fields,
+      // matching `id`, which it sets to the field_id each was submitted under
+      // (format_fields), so a stored `id` plays no part. A trigger that wasn't
+      // submitted leaves the field shown.
       const when = field.show_when_when;
-      if (when && when !== 'always') {
-        const trigger = (block.subblocks || []).find((f) => f && f.id === when);
-        if (!trigger) {
-          return res.status(400).json({
-            type: 'BadRequest',
-            message: `Field "${field.field_id}" is shown when "${when}", but no field has that id — @submit-form resolves the trigger by id, not field_id.`,
-          });
-        }
-        const target = String(answered.get(trigger.field_id) ?? '');
+      if (when && when !== 'always' && answered.has(when)) {
+        const target = String(answered.get(when) ?? '');
         const shown =
           field.show_when_is === 'value_is_not'
             ? target !== (field.show_when_to ?? '')
