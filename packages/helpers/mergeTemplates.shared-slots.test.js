@@ -1,11 +1,8 @@
 /**
- * A slot id is a name the template's author gives to a place content goes, and
- * one name may be used in more than one place: a container's regions and the
- * container itself, or the regions of two containers, can all be `default`.
- * The merge fills each region from what the page holds in THAT region, so a
- * shared name never moves content between regions, or into itself (inka#708:
- * a section template set fixed and read-only, whose child shared its slot, hung
- * on its first save).
+ * A block and the blocks inside it may share its slot: they are one place. The
+ * merge never finds the block as content of its own slot (inka#708: a section
+ * template set fixed and read-only, whose child shared its slot, hung on its
+ * first save).
  */
 import { describe, test, expect } from 'vitest';
 import { mergeTemplatesIntoPage, mergeInstanceIntoTemplate } from './mergeTemplates.js';
@@ -71,44 +68,5 @@ describe('a slot id shared by a container and what is inside it', () => {
     );
     const [sec] = boxes(merged);
     expect(regionTexts(sec)).toEqual(['Section text']);
-  });
-});
-
-describe('a slot id shared by the regions of two containers', () => {
-  // Two fixed boxes, each with an open slot named `default` for the page's own
-  // content: the same name in two places.
-  const tpl = {
-    '@id': T,
-    blocks: {
-      left: box('left', [['lp', text('Left example', { slotId: 'default' })]]),
-      right: box('right', [['rp', text('Right example', { slotId: 'default' })]]),
-    },
-    blocks_layout: { items: ['left', 'right'] },
-  };
-
-  test("each region keeps the page's own content for it", async () => {
-    const opened = await open(EMPTY_PAGE, tpl);
-    const instance = boxes(opened)[0].templateInstanceId;
-    const [left, right] = boxes(opened);
-    const own = (t) => ({ '@type': 'slate', templateId: T, templateInstanceId: instance, slotId: 'default', text: t });
-    const page = {
-      ...opened,
-      blocks: {
-        ...opened.blocks,
-        [opened.blocks_layout.items[0]]: { ...left, blocks: { a: own('Page left') }, blocks_layout: { items: ['a'] } },
-        [opened.blocks_layout.items[1]]: { ...right, blocks: { b: own('Page right') }, blocks_layout: { items: ['b'] } },
-      },
-    };
-    const reopened = await open(page, tpl);
-    const [l, r] = boxes(reopened);
-    expect(regionTexts(l)).toEqual(['Page left']);
-    expect(regionTexts(r)).toEqual(['Page right']);
-  });
-
-  test('a region the page has nothing for shows its own example, not the other region\'s', async () => {
-    const opened = await open(EMPTY_PAGE, tpl);
-    const [l, r] = boxes(opened);
-    expect(regionTexts(l)).toEqual(['Left example']);
-    expect(regionTexts(r)).toEqual(['Right example']);
   });
 });

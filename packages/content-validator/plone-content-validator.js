@@ -1127,6 +1127,13 @@ function imageDimensions(file) {
           `${rel}: the blocks of slot "${found.slots[0]}" are not contiguous in ${where} — ` +
           `a slot's blocks must sit together, or the merge cannot tell which slot a block joins`,
         );
+      } else if (found.rule === 'slot-in-one-place') {
+        const [first, second] = found.regions;
+        fail(rel,
+          `${rel}: the slot "${found.slots[0]}" is in both ${first} and ${second} — a slot is one ` +
+          `place in its template, so the merge puts its content in whichever it meets first. ` +
+          `Give one of them its own name.`,
+        );
       }
       // `unnamed-slot` is pass 2c-bis's to report, with what else is missing.
     }

@@ -2097,9 +2097,10 @@ describe('template slot arrangement covers every region', () => {
 
 /**
  * inka#708: the content check holds a template to the editor's own slot rules,
- * by calling them (validateTemplatePlaceholders) rather than a copy. The same
- * slot id may name more than one region; a template keeps an empty slot as an
- * `empty` naming it, and a region with nothing at all has lost its slot.
+ * by calling them (validateTemplatePlaceholders) rather than a copy. A slot is
+ * one place, so the same slot id in two regions is an error; a template keeps
+ * an empty slot as an `empty` naming it, and a region with nothing at all has
+ * lost its slot.
  */
 describe('a template keeps every slot, once', () => {
   const T = '/templates/band';
@@ -2119,8 +2120,17 @@ describe('a template keeps every slot, once', () => {
   const slot = (slotId, type = 'slate') => ({ '@type': type, templateId: T, slotId, fixed: false, readOnly: false });
   const errorsOf = (items) => checkIntegrity(items).errors;
 
-  it('accepts one slot id in two regions', () => {
-    assert.deepEqual(errorsOf(layout({ m: slot('default'), s: slot('default') }, { main: ['m'], sidebar: ['s'] })), []);
+  it('reports one slot in two regions, naming both', () => {
+    const errs = errorsOf(layout({ m: slot('default'), s: slot('default') }, { main: ['m'], sidebar: ['s'] }));
+    assert.ok(
+      errs.some((e) => e.includes('"default"') && /main/.test(e) && /sidebar/.test(e)),
+      errs.join('\n') || '(no error raised)',
+    );
+  });
+
+  it('accepts a block and the blocks inside it sharing its slot: one place', () => {
+    const box = { ...slot('default', 'group'), blocks: { inner: slot('default') }, blocks_layout: { items: ['inner'] } };
+    assert.deepEqual(errorsOf(layout({ m: box }, { main: ['m'] })), []);
   });
 
   it('accepts an empty slot: an `empty` naming its slot', () => {

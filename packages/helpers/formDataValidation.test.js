@@ -115,11 +115,11 @@ describe('validateTemplatePlaceholders — every region, every container (region
 /**
  * A template's blocks are matched to a page's by slot, so a block of a template
  * that names no slot belongs nowhere: the merge drops it, or moves it to another
- * region on every save (inka#708). That is refused, with what to do about it. A
- * slot id is the author's name for a place content goes, and the same name can
- * be used in more than one region: the merge fills each region from what the
- * page holds there. Ordinary page blocks, with no template, have no slot and
- * need none.
+ * region on every save (inka#708). And a slot is one place: the same slot id in
+ * two regions of one template sends its content to whichever the merge meets
+ * first. Both are refused, with what to do about it. A block and the blocks
+ * inside it may share its slot: that is one place. Ordinary page blocks, with
+ * no template, have no slot and need none.
  */
 describe('validateTemplatePlaceholders — every template block names its own slot', () => {
   const T = '/templates/layout';
@@ -157,7 +157,7 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     expect(validateTemplatePlaceholders(formData).valid).toBe(true);
   });
 
-  test('accepts one slot id in two regions of one template', () => {
+  test('refuses one slot id in two regions of one template, naming both', () => {
     const formData = {
       blocks: {
         layout: {
@@ -171,12 +171,16 @@ describe('validateTemplatePlaceholders — every template block names its own sl
       },
       blocks_layout: { items: ['layout'] },
     };
-    expect(validateTemplatePlaceholders(formData).valid).toBe(true);
+    const { valid, blocksErrors } = validateTemplatePlaceholders(formData);
+    expect(valid).toBe(false);
+    const message = blocksErrors.s?._layout?.message;
+    expect(message).toMatch(/"default"/);
+    expect(message).toMatch(/main/);
+    expect(message).toMatch(/sidebar/);
   });
 
-  // A block and a block inside it may share a slot: a hero search and its
-  // suggestions both `hero`. The merge fills the block's region from the page's
-  // copy of the block, so it never finds the block as content of its own slot.
+  // A block and the blocks inside it may share its slot (a hero search and its
+  // suggestions both `hero`): they are that one place.
   test("a block's regions may share the block's slot", () => {
     const formData = {
       blocks: {
