@@ -262,6 +262,30 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     expect(blocksErrors.c1?._layout?.message).toMatch(/"default"/);
   });
 
+  // A fixed block is the template's own; an open block's contents are example
+  // content the page replaces whole, so a fixed block inside it would go with it.
+  test('refuses a fixed block inside an open one', () => {
+    const formData = {
+      blocks: {
+        layout: {
+          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
+          blocks: {
+            grid: {
+              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
+              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'default', fixed: true } },
+              blocks_layout: { items: ['c1'] },
+            },
+          },
+          blocks_layout: { main: ['grid'] },
+        },
+      },
+      blocks_layout: { items: ['layout'] },
+    };
+    const { valid, blocksErrors } = validateTemplatePlaceholders(formData);
+    expect(valid).toBe(false);
+    expect(blocksErrors.c1?._layout?.message).toMatch(/fixed/i);
+  });
+
   test('the same slot id in two different templates is two slots', () => {
     const formData = {
       blocks: {

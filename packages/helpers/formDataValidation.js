@@ -399,12 +399,12 @@ function validateRegionSlots(entries, blocksErrors, region) {
  *    open block inside a fixed one: that is where the page's content goes, a
  *    different place, so it names a slot of its own.
  * 5. An open block is example content, taken whole: everything of its instance
- *    inside it has its slot.
+ *    inside it has its slot, and none of it is fixed.
  *
  * @param {Object} formData - Page data with blocks and blocks_layout
  * Each error's `_layout` also says what was found, as data: `rule` (`unnamed-slot`,
  * `fixed-between-slots`, `slot-contiguous`, `slot-in-one-place`, `open-in-fixed-slot`,
- * `slot-inside-open`), the `slots` and
+ * `slot-inside-open`, `fixed-inside-open`), the `slots` and
  * `region`(s) involved — for a caller that words its own report (the content check).
  *
  * @returns {{ valid: boolean, blocksErrors: Object }} Validation result with Volto-compatible blocksErrors
@@ -437,6 +437,19 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
       validateRegionSlots(entries, blocksErrors, region);
       for (const { id: blockId, block } of entries) {
         const instance = block?.templateId && (block.templateInstanceId || block.templateId);
+        if (instance && open && instance === open.instance && block.fixed && !blocksErrors[blockId]) {
+          blocksErrors[blockId] = {
+            _layout: {
+              rule: 'fixed-inside-open',
+              slots: [open.slotId],
+              region,
+              title: 'Fixed Inside An Open Block',
+              message:
+                `This block is fixed, inside an open block of the slot "${open.slotId}". An open block's ` +
+                "contents are example content the page replaces whole: nothing inside it can be fixed.",
+            },
+          };
+        }
         if (instance && open && instance === open.instance && block.slotId !== open.slotId && !blocksErrors[blockId]) {
           blocksErrors[blockId] = {
             _layout: {

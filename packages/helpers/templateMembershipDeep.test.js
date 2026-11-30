@@ -55,6 +55,19 @@ describe('inheritTemplateMembershipDeep', () => {
     expect([out.blocks.txt.slotId, out.blocks.own.slotId, out.blocks.btn.slotId]).toEqual(['primary', 'primary', 'primary']);
   });
 
+  test('inside an open block nothing is fixed: its contents are example content', () => {
+    const section = {
+      '@type': 'section',
+      ...member,
+      slotId: 'primary',
+      blocks: { txt: { '@type': 'slate', fixed: true, readOnly: true, value: [] } },
+      blocks_layout: { items: ['txt'] },
+    };
+    const out = inheritTemplateMembershipDeep(section, {});
+    expect(out.blocks.txt.fixed).toBeUndefined();
+    expect(out.blocks.txt.readOnly).toBeUndefined();
+  });
+
   test("inside a fixed block, a fixed one takes its slot and an open one keeps its own", () => {
     const section = {
       '@type': 'section',

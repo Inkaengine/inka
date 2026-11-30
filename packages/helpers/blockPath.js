@@ -2329,7 +2329,9 @@ export function inheritTemplateMembership(
  * one a child that names its own keeps it (an open block there is a place of
  * its own).
  *
- * Fixed and readOnly are not inherited: each child keeps its own.
+ * Fixed and readOnly are not inherited inside a fixed block: each child keeps its
+ * own. Inside an open block nothing is fixed: its contents are example content
+ * the page replaces whole.
  *
  * @param {Object} block - a block that is in a template (else returned as it is)
  * @param {Object} idFieldMap - { blockType: { field: idField } }, for its lists
@@ -2338,12 +2340,17 @@ export function inheritTemplateMembership(
 export function inheritTemplateMembershipDeep(block, idFieldMap) {
   if (!block?.templateInstanceId) return block;
   const out = { ...block };
+  const open = (child) => {
+    if (block.fixed || !child) return child;
+    const { fixed: _fixed, readOnly: _readOnly, ...rest } = child;
+    return rest;
+  };
   for (const field of getChildFields(block, idFieldMap, { allObjectLists: true })) {
     const entries = getChildBlockEntries(block, field).map(({ id, block: child }) => ({
       id,
       block: inheritTemplateMembershipDeep(
         {
-          ...inheritTemplateMembership(child, block),
+          ...inheritTemplateMembership(open(child), block),
           // Inside an open block everything takes its slot (example content,
           // taken whole); inside a fixed one a block without a slot takes it.
           ...(block.slotId && (!block.fixed || !child?.slotId) ? { slotId: block.slotId } : {}),

@@ -1127,6 +1127,12 @@ function imageDimensions(file) {
           `${rel}: the blocks of slot "${found.slots[0]}" are not contiguous in ${where} — ` +
           `a slot's blocks must sit together, or the merge cannot tell which slot a block joins`,
         );
+      } else if (found.rule === 'fixed-inside-open') {
+        fail(rel,
+          `${rel}: a fixed block in ${where} is inside an open block of the slot "${found.slots[0]}". ` +
+          `An open block's contents are example content the page replaces whole: nothing inside it ` +
+          `can be fixed.`,
+        );
       } else if (found.rule === 'slot-inside-open') {
         fail(rel,
           `${rel}: a block in ${where} is inside an open block of the slot "${found.slots[1]}" with ` +

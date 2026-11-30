@@ -2142,6 +2142,12 @@ describe('a template keeps every slot, once', () => {
     assert.ok(errs.some((e) => e.includes('"default"') && /its own/.test(e)), errs.join('\n') || '(no error raised)');
   });
 
+  it('reports a fixed block inside an open one', () => {
+    const box = { ...slot('default', 'group'), blocks: { inner: { ...slot('default'), fixed: true } }, blocks_layout: { items: ['inner'] } };
+    const errs = errorsOf(layout({ m: box }, { main: ['m'] }));
+    assert.ok(errs.some((e) => /fixed block/.test(e) && /nothing inside it/.test(e)), errs.join('\n') || '(no error raised)');
+  });
+
   it('accepts an empty slot: an `empty` naming its slot', () => {
     assert.deepEqual(errorsOf(layout({ m: slot('default'), l: slot('links', 'empty') }, { main: ['m'], links: ['l'] })), []);
   });

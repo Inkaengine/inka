@@ -94,7 +94,7 @@ The slot a block lives in is identified by its `slotId`. This is the field name 
 
 **A slot is in one place.** Slot ids are the author's names for where content goes when a page switches templates; nothing names them for you, except the default id a new block gets while you edit a template. A slot's blocks sit together, side by side in one run, and different slots in a region are separated by a fixed block. The same `slotId` in two regions of one template is refused: the merge would put the slot's content in whichever region it meets first. A block and the blocks inside it can be that one place:
 
-- **Inside an open block**, everything has its slot. An open block is example content the page replaces, taken whole, so a different slot inside it would be a second slot hidden in the first.
+- **Inside an open block**, everything has its slot and nothing is fixed. An open block is example content the page replaces, taken whole: a different slot inside it would be a second slot hidden in the first, and a fixed block would be replaced with it.
 - **Inside a fixed block**, a fixed block shares its slot: it is all the template's default content. An open block inside a fixed one is where a page puts its content, a different place, so it has a slot of its own. A region of a template with nothing in it has lost its slot; store an empty slot there instead. Emptying a slot in the editor keeps it: the placeholder left behind names the slot.
 
 </block>
