@@ -87,6 +87,20 @@ test('a new template saves the kind chosen before its first save', async ({ page
   // then, and a page can't be saved with a template unlocked.
   const unlockedToggle = page.locator('.edit-template-toggle[aria-pressed="true"]');
   await unlockedToggle.click();
+
+  // The section is fixed now, and the text inside it is open: where a page puts
+  // its content, a place of its own. Locking refuses it sharing the section's
+  // slot, and opens it with the problem on its Slot ID (inka#708).
+  const open = page.locator('.Toastify__toast--error .block-save-error-link');
+  await expect(open).toHaveText(/Open the .* block/);
+  await open.click();
+  await expect(page.locator('.field-wrapper-slotId .form-error-label')).toContainText(/slot of its own/);
+  await page.locator('.field-wrapper-slotId input').fill('body');
+
+  // Back to the section, the template's block, to lock it again.
+  await helper.escapeToParent();
+  await helper.waitForBlockSelectedInAdmin('section-1');
+  await unlockedToggle.click();
   await expect(unlockedToggle).toHaveCount(0);
 
   await helper.saveContent();
@@ -96,6 +110,7 @@ test('a new template saves the kind chosen before its first save', async ({ page
   const sections = Object.values(saved.blocks).filter((b: any) => b['@type'] === 'section') as any[];
   expect(sections).toHaveLength(1);
   expect(sections[0]).toMatchObject({ fixed: true, readOnly: true });
+  expect(Object.values(sections[0].blocks).map((c: any) => c.slotId), 'the text has the slot the author named').toEqual(['body']);
   const children = sections[0].blocks_layout.items.map((id: string) => sections[0].blocks[id]);
   expect(children.map((c: any) => c.value[0].children.map((n: any) => n.text).join(""))).toEqual(['Inside the section']);
 });
