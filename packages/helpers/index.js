@@ -4366,10 +4366,19 @@ export function collectContentFromTree(
   standaloneBlocks,
   existingFixedBlockIds,
   visited = new Set(),
+  within = null,
 ) {
   if (!container || typeof container !== 'object') return;
   if (visited.has(container)) return;
   visited.add(container);
+  // Content is recorded with the page's fixed block of this instance it sits in
+  // (`within`, null at the page's own level): a slot name can be used in more
+  // than one place, and a region is filled from what the page holds in THAT
+  // region (fillRegionEntries).
+  const take = (slotId, entry) => {
+    if (!pendingContent.has(slotId)) pendingContent.set(slotId, []);
+    pendingContent.get(slotId).push({ ...entry, within });
+  };
 
   // Capture ONE child block by slot/instance, then recurse into it. Shared by the blocks_layout
   // (shared `blocks` dict) and object_list (inline array) branches so both storages capture the
@@ -4386,8 +4395,7 @@ export function collectContentFromTree(
       block.templateInstanceId &&
       block.templateInstanceId !== instanceId
     ) {
-      if (!pendingContent.has(regionSlotId)) pendingContent.set(regionSlotId, []);
-      pendingContent.get(regionSlotId).push({ blockId, block });
+      take(regionSlotId, { blockId, block });
       return;
     }
     if (block.templateInstanceId === instanceId) {
@@ -4402,8 +4410,7 @@ export function collectContentFromTree(
           // children go with it. Recursing on would collect each child that
           // carries the slot a second time, as content of its own, and render it
           // twice: inside the block and again at this level.
-          if (!pendingContent.has(slotId)) pendingContent.set(slotId, []);
-          pendingContent.get(slotId).push({ blockId, block });
+          take(slotId, { blockId, block });
           return;
         }
       }
@@ -4412,13 +4419,13 @@ export function collectContentFromTree(
       // the page's content of that region's slot, taken whole, as at the page's
       // own level. Elsewhere it is standalone page content: track its position.
       if (regionSlotId) {
-        if (!pendingContent.has(regionSlotId)) pendingContent.set(regionSlotId, []);
-        pendingContent.get(regionSlotId).push({ blockId, block });
+        take(regionSlotId, { blockId, block });
         return;
       }
       standaloneBlocks.push({ blockId, block });
     }
-    // Recurse into block for nested containers
+    // Recurse into block for nested containers: what is in a fixed block of
+    // this instance is that block's.
     collectContentFromTree(
       block,
       instanceId,
@@ -4426,6 +4433,7 @@ export function collectContentFromTree(
       standaloneBlocks,
       existingFixedBlockIds,
       visited,
+      block.templateInstanceId === instanceId && block.fixed ? block : within,
     );
   };
 
@@ -4438,6 +4446,7 @@ export function collectContentFromTree(
         standaloneBlocks,
         existingFixedBlockIds,
         visited,
+        within,
       );
     }
     return;
@@ -4582,6 +4591,22 @@ function templateSlotIds(template) {
   return slots;
 }
 
+/** The slots of a template's fixed blocks, at every depth. */
+function templateFixedSlotIds(template) {
+  const slots = new Set();
+  const visit = (container) => {
+    for (const field of getChildFields(container, null, { templateChildren: true })) {
+      for (const block of getChildBlocks(container, field)) {
+        if (!block?.templateId) continue;
+        if (block.fixed && block.slotId) slots.add(block.slotId);
+        visit(block);
+      }
+    }
+  };
+  visit(template);
+  return slots;
+}
+
 /**
  * Fill ONE region of a template: the page's regions and every region inside a block,
  * blocks_layout and object_list alike, go through here. The rules
@@ -4604,6 +4629,13 @@ function fillRegionEntries(entries, templateState, options) {
   const { instanceId, templateId } = templateState;
   const ctx = templateState.instances?.[instanceId];
   const { firstInsert } = options;
+  // The page's block this region is filled from: null for the page's own
+  // level, else the page's copy of the fixed block that holds the region. A
+  // slot name can be used in more than one place, so content the page holds
+  // inside one of its fixed blocks fills that block's region and no other.
+  const within = options.within ?? null;
+  if (!ctx.emittedSlotIds.has(within)) ctx.emittedSlotIds.set(within, new Set());
+  const emitted = ctx.emittedSlotIds.get(within);
   const out = [];
   const slotOf = (block) => (block && !block.fixed ? block.slotId || 'default' : null);
   // The slots of this region the target has nothing for: each of the template's
@@ -4688,19 +4720,21 @@ function fillRegionEntries(entries, templateState, options) {
         const placeholders = extractFieldPlaceholders(child);
         if (Object.keys(placeholders).length > 0) stamped.fieldPlaceholders = placeholders;
       }
-      leaveRegionsWaiting(stamped, child, ctx);
+      // Its regions are filled from the page's copy of it; a block new to the
+      // page has none, so they get the template's own blocks.
+      leaveRegionsWaiting(stamped, child, ctx, existingFixed?.block ?? {});
       out.push({ id: outId, block: stamped });
       continue;
     }
 
     const slotId = slotOf(child);
-    if (ctx.emittedSlotIds.has(slotId)) {
+    if (emitted.has(slotId)) {
       // The rest of this slot's run: the target's content is in its place, or,
       // when the target has none, the template's blocks for the slot, each one.
       if (unfilledSlots.has(slotId)) placeSlotBlock(tplChildId, child, slotId);
       continue;
     }
-    ctx.emittedSlotIds.add(slotId);
+    emitted.add(slotId);
     const leftovers =
       slotId === ctx.leftoverSlotId
         ? ctx.leftovers.splice(0).map((entry) => ({ ...entry, orphaned: true }))
@@ -4708,10 +4742,18 @@ function fillRegionEntries(entries, templateState, options) {
     // An `empty` is never content: what a document holds for a slot when that is
     // only its empty slot (inka#708) is nothing, so the slot's own block goes in
     // — and a commit takes the author's block in an empty slot's place.
-    const content = [...leftovers, ...(ctx.pendingContent.get(slotId) || [])].filter(
+    const forSlot = ctx.pendingContent.get(slotId) || [];
+    // What the page holds for the slot in this region, and what goes by its
+    // slot name alone (within: null — found at the page's own level, or in a
+    // container this template doesn't have), wherever the slot is.
+    const fills = (entry) => !entry.within || entry.within === within;
+    const here = forSlot.filter(fills);
+    const elsewhere = forSlot.filter((entry) => !fills(entry));
+    if (elsewhere.length) ctx.pendingContent.set(slotId, elsewhere);
+    else ctx.pendingContent.delete(slotId);
+    const content = [...leftovers, ...here].filter(
       ({ block }) => block?.['@type'] !== 'empty',
     );
-    ctx.pendingContent.delete(slotId);
 
     if (content.length === 0) {
       unfilledSlots.add(slotId);
@@ -4814,7 +4856,7 @@ function regionKey(entries) {
  * for the block's call to the merge (fillWaitingRegion). Read
  * docs/frontend-guide/templates.md "Expand every container" before changing this.
  */
-function leaveRegionsWaiting(stamped, tplBlock, ctx) {
+function leaveRegionsWaiting(stamped, tplBlock, ctx, within) {
   const fields = getChildFields(tplBlock, null, { templateChildren: true });
   clearRegions(stamped, fields);
   for (const field of fields) {
@@ -4828,6 +4870,7 @@ function leaveRegionsWaiting(stamped, tplBlock, ctx) {
     ctx.waitingRegions.set(regionKey(entries), {
       blockType: tplBlock['@type'],
       region: [...(field.regionPath || []), field.region].join('/'),
+      within,
       filled: null,
     });
   }
@@ -4860,7 +4903,7 @@ function fillWaitingRegion(region, blocks, layout, isObjectList, idField, templa
       const { '@uid': _uid, ...block } = blocks[id];
       return { id, block };
     });
-    const filled = fillRegionEntries(entries, templateState, { ...options, idField });
+    const filled = fillRegionEntries(entries, templateState, { ...options, idField, within: region.within });
     templateState.instanceId = outer.instanceId;
     templateState.templateId = outer.templateId;
     region.filled = filled.map(({ id, block }) => ({
@@ -5783,7 +5826,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
       templateId,
       template: null,
       instanceId,
-      emittedSlotIds: new Set(),
+      emittedSlotIds: new Map(), // the page's block a region is filled from -> slots emitted there
       pendingContent: new Map(),
       waitingRegions: new Map(),
       existingFixedBlockIds: new Map(),
@@ -5991,6 +6034,15 @@ export function expandTemplatesSync(inputItems, options = {}) {
   // and switching back placed the template's block in it again. Removing the
   // layout keeps everything, so nothing is hidden then.
   const slots = templateSlotIds(template);
+  // Content found inside one of the page's fixed blocks that this template no
+  // longer has goes by its slot name alone, wherever the slot is: its
+  // container is gone, its slot may not be.
+  const fixedSlots = templateFixedSlotIds(template);
+  for (const content of pendingContent.values()) {
+    for (const entry of content) {
+      if (entry.within && !fixedSlots.has(entry.within.slotId)) entry.within = null;
+    }
+  }
   ctx.leftovers = [];
   for (const [slotId, content] of pendingContent) {
     if (!slots.has(slotId)) {

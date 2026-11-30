@@ -394,12 +394,14 @@ function validateRegionSlots(entries, blocksErrors, region) {
  * 1. Blocks with the same slotId must be adjacent (contiguous), per region
  * 2. Different slot groups must be separated by a fixed block, per region
  * 3. A block of a template names its slot (ordinary page blocks have none)
- * 4. A slot is in one region of its template instance, not two — at every depth: a
- *    block and a block inside it never share one
+ *
+ * A slot id is the author's name for a place content goes, and one name may be
+ * used in more than one region, a block's own and the regions inside it: the
+ * merge fills each region from what the page holds there.
  *
  * @param {Object} formData - Page data with blocks and blocks_layout
  * Each error's `_layout` also says what was found, as data: `rule` (`unnamed-slot`,
- * `fixed-between-slots`, `slot-contiguous`, `slot-in-one-place`), the `slots` and
+ * `fixed-between-slots`, `slot-contiguous`), the `slots` and
  * `region`(s) involved — for a caller that words its own report (the content check).
  *
  * @returns {{ valid: boolean, blocksErrors: Object }} Validation result with Volto-compatible blocksErrors
@@ -407,9 +409,6 @@ function validateRegionSlots(entries, blocksErrors, region) {
 export function validateTemplatePlaceholders(formData, idFieldMap = null) {
   const blocksErrors = {};
   const visited = new Set();
-  // A slot is one place in its template: per instance (or, on a template's own
-  // page, per template), the region each slot id was first seen in.
-  const slotRegions = new Map(); // instance -> Map(slotId -> region)
 
   const visit = (container, where) => {
     if (!container || typeof container !== 'object' || visited.has(container)) {
@@ -424,28 +423,6 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
       const entries = getChildBlockEntries(container, field);
       const region = where ? `${where}.${field.region}` : field.region;
       validateRegionSlots(entries, blocksErrors, region);
-      for (const { id: blockId, block } of entries) {
-        const instance = block?.templateId && (block.templateInstanceId || block.templateId);
-        if (instance && block.slotId && !blocksErrors[blockId]) {
-          if (!slotRegions.has(instance)) slotRegions.set(instance, new Map());
-          const seen = slotRegions.get(instance);
-          const first = seen.get(block.slotId);
-          if (first === undefined) seen.set(block.slotId, region);
-          else if (first !== region) {
-            blocksErrors[blockId] = {
-              _layout: {
-                rule: 'slot-in-one-place',
-                slots: [block.slotId],
-                regions: [first, region],
-                title: 'Slot In Two Places',
-                message:
-                  `The slot "${block.slotId}" is in both ${first} and ${region}. A slot is one place ` +
-                  'in its template: give this one its own name.',
-              },
-            };
-          }
-        }
-      }
       for (const { block } of entries) visit(block, `${block?.['@type'] ?? 'block'}`);
     }
   };

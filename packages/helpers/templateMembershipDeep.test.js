@@ -33,10 +33,11 @@ describe('inheritTemplateMembershipDeep', () => {
     expect(out.blocks_layout).toEqual(section.blocks_layout);
   });
 
-  // A template's block names its slot, and a slot is one place at every depth
-  // (inka#708): each region of the block is a slot of its own, named from the
-  // block's slot and the region; a block inside that names its own keeps it.
-  test("each region inside is a slot of its own, named from the block's", () => {
+  // Every block of a template has a slot, nested ones too: a block inside takes
+  // the block's, unless it names its own. Slot names are the author's; none is
+  // made up from a region (the merge fills each region from the page's copy of
+  // the block, so sharing the block's slot is safe: inka#708).
+  test("each block inside takes the block's slot, unless it names its own", () => {
     const section = {
       '@type': 'section',
       ...member,
@@ -50,9 +51,9 @@ describe('inheritTemplateMembershipDeep', () => {
     };
     const out = inheritTemplateMembershipDeep(section, {});
     expect(out.slotId).toBe('primary');
-    expect(out.blocks.txt.slotId).toBe('primary-items');
+    expect(out.blocks.txt.slotId).toBe('primary');
     expect(out.blocks.own.slotId).toBe('aside');
-    expect(out.blocks.btn.slotId).toBe('primary-footer');
+    expect(out.blocks.btn.slotId).toBe('primary');
   });
 
   test('a list keyed by its own id field is labelled too, ids kept', () => {

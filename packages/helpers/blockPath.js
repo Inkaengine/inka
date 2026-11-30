@@ -2316,21 +2316,6 @@ export function inheritTemplateMembership(
 }
 
 /**
- * The slot of one region inside a template block: named from the block's own
- * slot and the region, as a slot is one place at every depth (inka#708) — a
- * block and a block inside it never share one, or the merge finds the block as
- * content of its own slot. Open blocks in the region share it; a fixed one,
- * which is matched by its slot, takes one of its own (`<region slot>-<n>`).
- *
- * @param {string} blockSlotId - the slot of the block the region is in
- * @param {string} region - the region (a blocks_layout key or a list field)
- * @returns {string}
- */
-export function regionSlotId(blockSlotId, region) {
-  return `${blockSlotId}-${region}`;
-}
-
-/**
  * A template block with everything inside it its template's too: every child, in
  * every region and list, at every depth, takes the block's templateId and
  * templateInstanceId (inheritTemplateMembership). The merge takes a template's
@@ -2338,9 +2323,8 @@ export function regionSlotId(blockSlotId, region) {
  * labelled only the block it was made from, and its children were lost from the
  * template on "Change on all pages" and from every published page (inka#231).
  *
- * A child also gets a slot, unless it names its own: a template's block names
- * its slot, and each region of the block is a slot of its own (regionSlotId),
- * never the block's (inka#708).
+ * A child also gets the block's slot, unless it names its own: every block of a
+ * template has a slot, and slot names are the author's, so none is made up.
  *
  * Fixed and readOnly are not inherited: each child keeps its own.
  *
@@ -2357,7 +2341,7 @@ export function inheritTemplateMembershipDeep(block, idFieldMap) {
       block: inheritTemplateMembershipDeep(
         {
           ...inheritTemplateMembership(child, block),
-          ...(!child?.slotId && block.slotId ? { slotId: regionSlotId(block.slotId, field.region) } : {}),
+          ...(!child?.slotId && block.slotId ? { slotId: block.slotId } : {}),
         },
         idFieldMap,
       ),
