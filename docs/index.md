@@ -33,7 +33,7 @@ blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
 blocks-tagged: |
-  <block is="video" url="${a/link}" preview_image="${img?/link}" />
+  <block is="video" url="${a/link}" preview_image="${img?/ref}" />
 ---
 
 # Docs

@@ -3806,12 +3806,25 @@ async function exportContent(req, res) {
       if (!node || typeof node !== 'object') return;
       if (node.type === 'link' && node.data && typeof node.data.url === 'string') node.data.url = unresolve(node.data.url, baseSegs, m, false);
       if (node['@type'] === 'image' && typeof node.url === 'string') node.url = unresolve(node.url, baseSegs, m, true);
-      // A link list's @id, the shape any link field holds: a page is written as its
-      // .md, a file (a name with an extension) as itself.
+      // A reference's @id, in either shape a field holds it: ONE object where
+      // the field's picker selects one thing, a list where it selects several
+      // (storedLinkShape). A page is written as its .md, a file (a name with
+      // an extension) as itself.
+      //
+      // This matched only the LIST, the mirror of the same assumption in
+      // resolveMarkdownLinksInBlocks: so a single reference was resolved at
+      // load and never put back, and the export wrote the served absolute path
+      // where the source had `./x.md`. An object_list item's own id
+      // (`slide-1`) is not a path under the mount, so unresolve() returns it
+      // untouched and widening the match leaves those alone.
+      const asSource = (l) => ({
+        ...l,
+        '@id': unresolve(l['@id'], baseSegs, m, /\.[\w]+$/.test(l['@id'].split(/[#?]/)[0].split('/').pop())),
+      });
+      const isRef = (l) => l && typeof l === 'object' && !Array.isArray(l) && typeof l['@id'] === 'string';
       for (const [k, v] of Object.entries(node)) {
-        if (Array.isArray(v) && v.length && v.every((l) => l && typeof l === 'object' && typeof l['@id'] === 'string')) {
-          node[k] = v.map((l) => ({ ...l, '@id': unresolve(l['@id'], baseSegs, m, /\.[\w]+$/.test(l['@id'].split(/[#?]/)[0].split('/').pop())) }));
-        }
+        if (Array.isArray(v) && v.length && v.every(isRef)) node[k] = v.map(asSource);
+        else if (isRef(v)) node[k] = asSource(v);
       }
       for (const v of Object.values(node)) unresolveBlocks(v, baseSegs, m);
     };

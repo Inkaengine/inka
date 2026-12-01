@@ -107,9 +107,7 @@ The accessor after the slash says what to read:
 - `textarea` — the node's text line for line (from any node), for a textarea field
 - `slate` — the node as a rich value (from any node)
 - `src`, `alt`, `title` — an image's url, alt text, or title string
-- `link` — a link target, stored as the object-browser form: one reference
-  (`{"@id": url}`) on a single picker, a list of them where the field holds
-  several. Content written before that distinction holds a list of one
+- `link` — a link target, stored as the object-browser form: one reference (`{"@id": url}`) on a single picker, a list of them where the field holds several. Content written before that distinction holds a list of one
 - `lang`, `textarea`, `meta` — a fenced block's language, code, or info string
 - `level` — a heading's depth, for composing a tag name
 

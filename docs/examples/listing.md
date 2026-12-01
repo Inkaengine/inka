@@ -39,7 +39,7 @@ blocks-tagged: |
   </block>
   <block is="slider">
     <region name="slides" widget="object_list" idField="@id" typeField="@type">
-      <block is="slide" title="${h/text}" head_title="${strong?/text}" description="${p/textarea}" buttonText="${a?/text}" href="${a?/link}" preview_image="${img/link}" />
+      <block is="slide" title="${h/text}" head_title="${strong?/text}" description="${p/textarea}" buttonText="${a?/text}" href="${a?/link}" preview_image="${img/ref}" />
     </region>
   </block>
 ---
