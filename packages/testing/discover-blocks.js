@@ -150,6 +150,23 @@ function regionHolderCases(kept, holders) {
 }
 
 /**
+ * Each block once, as it was first found: one found as a sample AND as a
+ * sub-type's filler is one render, and that render walks everything inside it.
+ * A block is its page and its id: ids are unique on a page, not across pages
+ * (two fixtures can both call their search "search-block").
+ *
+ * @param {Array<{pagePath: string, blockId: string}>} entries in the order found
+ */
+function oncePerBlock(entries) {
+  const byBlock = new Map();
+  for (const entry of entries) {
+    const key = `${entry.pagePath} ${entry.blockId}`;
+    if (!byBlock.has(key)) byBlock.set(key, entry);
+  }
+  return [...byBlock.values()];
+}
+
+/**
  * Offer a container that fills a region as that region's holder (see
  * regionHolderCases). The first one met is kept, unless it is locked and this
  * one is not: the sweep passes over a locked example, and every layout
@@ -1914,14 +1931,7 @@ async function discoverBlocks(
     seen.set(`${holder.kind}:${holder.blockType}`, { ...holder, _score: 0 });
   }
 
-  // Dedupe by blockId — when the same parent uid shows up as a sample AND as a
-  // sub-type filler, one render test exercises the
-  // full pathMap walk and covers everything inside.
-  const byUid = new Map();
-  for (const entry of seen.values()) {
-    if (!byUid.has(entry.blockId)) byUid.set(entry.blockId, entry);
-  }
-  const result = Array.from(byUid.values()).map(({ _score, ...rest }) => rest);
+  const result = oncePerBlock([...seen.values()]).map(({ _score, ...rest }) => rest);
   for (const styleCase of styleExampleCases(result, styleCandidates)) {
     console.log(`[DISCOVER] Found ${styleCase.blockType} block "${styleCase.blockId}" on ${styleCase.pagePath} (adds text style ${styleCase.forStyle})`);
     result.push(styleCase);
@@ -2170,6 +2180,7 @@ async function discoverBlocks(
 }
 
 export {
+  oncePerBlock,
   offerRegionHolder,
   paragraphShapeOf,
   editableInstance,
