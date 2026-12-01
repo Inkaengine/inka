@@ -2639,7 +2639,7 @@ describe('a definition list\'s terms and definitions, by position or by term', (
 
 describe('a list whose item ids are data (keepIds)', () => {
   // A list item's id is minted afresh on every load, which suits a slide or a
-  // panel: nothing names it. A form question's is data: a show-when rule names
+  // panel: nothing names it. A form question's is data: another question's rule names
   // its trigger by it, and the answers are stored under it. `keepIds` keeps it
   // in the Markdown, written with the item's other fields, and a load keeps an
   // id the Markdown gives.
@@ -2656,7 +2656,10 @@ describe('a list whose item ids are data (keepIds)', () => {
   const keyed = {
     blocks: { 'form-1': { '@type': 'form', subblocks: [
       { field_id: 'contact', field_type: 'text', label: 'Contact you?' },
-      { field_id: 'details', field_type: 'text', label: 'Details', show_when_when: 'contact' },
+      {
+        field_id: 'details', field_type: 'text', label: 'Details',
+        rules: [{ '@id': 'r1', action: 'show', when: 'contact', is: 'filled' }],
+      },
     ] } },
     blocks_layout: { items: ['form-1'] },
   };
@@ -2670,7 +2673,7 @@ describe('a list whose item ids are data (keepIds)', () => {
     const { md, form } = reload(protos(true));
     expect(md).toContain('field_id="contact"');
     expect(form.subblocks.map((f) => f.field_id)).toEqual(['contact', 'details']);
-    expect(form.subblocks[1].show_when_when).toBe('contact');
+    expect(form.subblocks[1].rules).toEqual([{ '@id': 'r1', action: 'show', when: 'contact', is: 'filled' }]);
   });
 
   it('without it, the ids are left out and minted on load', () => {

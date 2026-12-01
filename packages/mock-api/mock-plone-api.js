@@ -30,6 +30,7 @@ import * as principalsAndRules from './mock-principals-and-rules.js';
 import { mintToken, verifyToken } from './mock-tokens.js';
 import { imageSize, pngOfSize, scaledSize } from './scaled-image.js';
 import { withoutTemplateOwnedBlocks } from './template-owned.js';
+import { rulesHold } from '@volto-hydra/helpers/questionRules.js';
 
 const app = express();
 
@@ -6634,32 +6635,31 @@ app.post('{/*path}/@submit-form', (req, res) => {
     }
   }
 
-  // The authored answer rules. A field whose skip-logic condition is not met is
-  // not validated — @submit-form resolves the trigger field first and only
-  // validates the ones it decided to show.
+  // The authored answer rules, as the backend (the formsupport fork) applies
+  // them: each question's `rules`, read with the shared evaluator. A question
+  // its show rules hide is not checked; a locked one takes no answer (a
+  // browser sends nothing for a disabled control); a read-only one keeps its
+  // stored value.
   {
     const byId = new Map(
       (block.subblocks || [])
         .filter((f) => f && f.field_id)
         .map((f) => [f.field_id, f]),
     );
-    const answered = new Map(data.map((e) => [e.field_id, e.value]));
+    const answers = Object.fromEntries(data.map((e) => [e.field_id, e.value]));
     const errors = {};
     for (const entry of data) {
       const field = byId.get(entry.field_id);
       if (!field) continue;
-      // Skip logic: the backend finds the trigger among the submitted fields,
-      // matching `id`, which it sets to the field_id each was submitted under
-      // (format_fields), so a stored `id` plays no part. A trigger that wasn't
-      // submitted leaves the field shown.
-      const when = field.show_when_when;
-      if (when && when !== 'always' && answered.has(when)) {
-        const target = String(answered.get(when) ?? '');
-        const shown =
-          field.show_when_is === 'value_is_not'
-            ? target !== (field.show_when_to ?? '')
-            : target === (field.show_when_to ?? '');
-        if (!shown) continue;
+      const rules = field.rules || [];
+      if (rulesHold(rules, 'show', answers) === false) continue;
+      if (rulesHold(rules, 'lock', answers)) {
+        errors[entry.field_id] = { locked: "This question can't be answered now" };
+        continue;
+      }
+      if (rulesHold(rules, 'readonly', answers) && entry.value !== (field.value ?? '')) {
+        errors[entry.field_id] = { readonly: "This answer can't be changed" };
+        continue;
       }
       const fieldErrors = runFieldValidations(field, entry.value);
       if (fieldErrors) errors[entry.field_id] = fieldErrors;

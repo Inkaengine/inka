@@ -1,0 +1,66 @@
+/**
+ * A form question's rules: one list, `rules`, read the same way by the
+ * visitor's form, the mock's @submit-form and the backend (the formsupport
+ * fork's field.py, whose tests carry these same cases).
+ *
+ * A rule is an action (`show`, `lock`, `readonly`), the earlier question it
+ * reads (`when`, that question's field_id), a condition (`is`) and a value
+ * (`to`). Rules with the same action must all hold.
+ */
+import { describe, test, expect } from 'vitest';
+import { ruleMet, rulesHold } from './questionRules.js';
+
+const rule = (is, to, extra = {}) => ({ '@id': 'r', action: 'show', when: 'topic', is, ...(to === undefined ? {} : { to }), ...extra });
+
+describe('a rule', () => {
+  test.each([
+    ['value_is', 'other', 'other', true],
+    ['value_is', 'other', 'news', false],
+    ['value_is_not', 'other', 'news', true],
+    ['value_is_not', 'other', 'other', false],
+    ['filled', undefined, 'anything', true],
+    ['filled', undefined, '', false],
+    ['filled', undefined, '   ', false],
+    ['empty', undefined, '', true],
+    ['empty', undefined, 'anything', false],
+  ])('%s %s, answered %j: %s', (is, to, answer, met) => {
+    expect(ruleMet(rule(is, to), { topic: answer })).toBe(met);
+  });
+
+  test('an unanswered question has no answer', () => {
+    expect(ruleMet(rule('empty'), {})).toBe(true);
+    expect(ruleMet(rule('value_is', 'x'), {})).toBe(false);
+  });
+
+  test('a list answer gives each of its values', () => {
+    expect(ruleMet(rule('value_is', 'other'), { topic: ['news', 'other'] })).toBe(true);
+    expect(ruleMet(rule('value_is_not', 'other'), { topic: ['news', 'other'] })).toBe(false);
+  });
+
+  test('always holds, with no earlier question', () => {
+    expect(ruleMet({ '@id': 'r', action: 'lock', is: 'always' }, {})).toBe(true);
+  });
+
+  test('an unknown condition is an error, not a guess', () => {
+    expect(() => ruleMet(rule('resembles', 'x'), { topic: 'x' })).toThrow(/resembles/);
+  });
+});
+
+describe("a question's rules for one action", () => {
+  const show = (is, when, to) => ({ '@id': when, action: 'show', when, is, to });
+
+  test('none: no answer either way', () => {
+    expect(rulesHold([], 'show', {})).toBe(null);
+    expect(rulesHold([{ '@id': 'l', action: 'lock', is: 'always' }], 'show', {})).toBe(null);
+  });
+
+  test('all of them must hold', () => {
+    const rules = [show('value_is', 'topic', 'other'), show('filled', 'consent')];
+    expect(rulesHold(rules, 'show', { topic: 'other', consent: '' })).toBe(false);
+    expect(rulesHold(rules, 'show', { topic: 'other', consent: 'yes' })).toBe(true);
+  });
+
+  test('an unknown action is an error', () => {
+    expect(() => rulesHold([{ '@id': 'x', action: 'hide', is: 'always' }], 'show', {})).toThrow(/hide/);
+  });
+});
