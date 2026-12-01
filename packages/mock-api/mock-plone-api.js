@@ -1331,7 +1331,7 @@ function loadContentFromDisk(urlPath, expandList = [], sessionId, expandParams =
  */
 function rawContentForComponents(urlPath, sessionId) {
   const inSession = sessionId ? sessionContent[sessionId]?.[urlPath] : undefined;
-  return inSession || loadRawContentFromDisk(urlPath);
+  return inSession || loadRawContentFromDisk(urlPath) || assetsFolder(urlPath, sessionId);
 }
 
 /* ── Multilingual, as plone.app.multilingual serves it ───────────────────────
@@ -1432,7 +1432,19 @@ const sessionSiteFeatures = {};
 const sessionTranslationGroups = {};
 
 function siteFeaturesFor(sessionId) {
-  return sessionSiteFeatures[sessionId] || { multilingual: false, languages: null };
+  return (
+    sessionSiteFeatures[sessionId] || {
+      multilingual: false,
+      languages: null,
+      languageIndependent: {},
+      failingTypes: [],
+    }
+  );
+}
+
+/** Whether this session's site has plone.app.multilingual installed. */
+function isMultilingual(sessionId) {
+  return !!siteFeaturesFor(sessionId).multilingual;
 }
 
 function translationGroupOf(urlPath, sessionId) {
@@ -1457,7 +1469,104 @@ function languageOf(urlPath, sessionId) {
   // Fall back to the language root folder the item sits in: an item created in
   // /de is German whether or not the creator said so.
   const root = urlPath.split('/').filter(Boolean)[0];
-  return availableLanguages().includes(root) ? root : DEFAULT_LANGUAGE;
+  return availableLanguages(sessionId).includes(root) ? root : DEFAULT_LANGUAGE;
+}
+
+/*
+ * What decides an item's language on a multilingual site, as
+ * plone.app.multilingual decides it.
+ *
+ * Its setup leaves whatever stays at the site root in no language (''), and
+ * its createdEvent gives anything added, moved or copied the language of the
+ * folder it lands in: a language root folder's, '' outside them, and none at
+ * all inside the language-independent assets folders. The language a create
+ * posts is ignored.
+ */
+
+// The language-independent folder plone.app.multilingual's setup puts in each
+// language root folder ("Assets"). One folder, seen from every language.
+const ASSETS_ID = 'assets';
+
+const tokenOf = (language) =>
+  language && typeof language === 'object' ? language.token : language;
+
+/** `/en/assets/x` → { language: 'en', rest: '/x' }; null outside the assets folders. */
+function assetsPathParts(urlPath, sessionId) {
+  if (!isMultilingual(sessionId)) return null;
+  const match = /^\/([^/]+)\/([^/]+)(\/.*)?$/.exec(String(urlPath || ''));
+  if (!match || match[2] !== ASSETS_ID) return null;
+  const root = `/${match[1]}`;
+  if (languageRootFor(root, sessionId) !== root) return null;
+  return { language: match[1], rest: match[3] || '' };
+}
+
+/** The assets folder itself, as a language root folder holds it. */
+function assetsFolder(urlPath, sessionId) {
+  const parts = assetsPathParts(urlPath, sessionId);
+  if (!parts || parts.rest) return null;
+  return {
+    '@type': 'LIF',
+    id: ASSETS_ID,
+    UID: `assets-${parts.language}`,
+    title: 'Assets',
+    description: '',
+    language: parts.language,
+    exclude_from_nav: true,
+    is_folderish: true,
+    review_state: 'published',
+  };
+}
+
+/** Every language root folder, as paths ('/en', '/de'). */
+function languageRootFolders(sessionId) {
+  const tops = new Set(
+    allContentPaths(sessionId)
+      .map((p) => p.split('/').filter(Boolean)[0])
+      .filter(Boolean)
+      .map((first) => `/${first}`),
+  );
+  return [...tops].filter((p) => languageRootFor(p, sessionId) === p).sort();
+}
+
+/**
+ * An item's language: a code, '' for language neutral, or null inside the
+ * assets folders. A single-language site keeps the rules it always had.
+ */
+function contentLanguageOf(urlPath, sessionId) {
+  if (!isMultilingual(sessionId)) return languageOf(urlPath, sessionId);
+  const assets = assetsPathParts(urlPath, sessionId);
+  if (assets) return assets.rest ? null : assets.language;
+  const root = languageRootFor(urlPath, sessionId);
+  if (!root) {
+    // Setup blanked whatever was at the root; only what this session put
+    // there since carries a language of its own.
+    const stored = sessionId ? sessionContent[sessionId]?.[urlPath] : undefined;
+    const own = stored ? tokenOf(stored.language) : undefined;
+    return own == null ? '' : own;
+  }
+  return tokenOf(rawContentForComponents(urlPath, sessionId)?.language) || root.slice(1);
+}
+
+/** The language something added to `folderPath` gets. */
+function languageForNewItemIn(folderPath, sessionId) {
+  const parts = assetsPathParts(folderPath, sessionId);
+  if (parts) return null;
+  const root = languageRootFor(folderPath, sessionId);
+  return root ? root.slice(1) : '';
+}
+
+/** `language` as plone.restapi serialises it: a vocabulary term, or '' / null. */
+function serializedLanguage(raw, urlPath, sessionId) {
+  if (isMultilingual(sessionId)) {
+    const language = contentLanguageOf(urlPath, sessionId);
+    if (language === null || language === '') return language;
+    return languageField(language);
+  }
+  return languageField(
+    typeof raw.language === 'object' && raw.language
+      ? raw.language.token
+      : raw.language || languageOf(urlPath, sessionId),
+  );
 }
 
 /** Every content path this session can see — disk plus its own writes. */
@@ -1468,28 +1577,57 @@ function allContentPaths(sessionId) {
   );
 }
 
-/** The other members of this item's translation group. */
-function translationsOf(urlPath, baseUrl, sessionId) {
+const isLanguageRootFolder = (urlPath, sessionId) =>
+  languageRootFor(urlPath, sessionId) === urlPath;
+
+/**
+ * Language → path for every item in this item's translation group, itself
+ * included (ITranslationManager.get_translations). The language root folders
+ * are one group of their own, linked by plone.app.multilingual's setup.
+ */
+function translationsByLanguage(urlPath, sessionId) {
+  if (isLanguageRootFolder(urlPath, sessionId)) {
+    return Object.fromEntries(
+      languageRootFolders(sessionId).map((p) => [contentLanguageOf(p, sessionId), p]),
+    );
+  }
+  const out = { [contentLanguageOf(urlPath, sessionId)]: urlPath };
   const group = translationGroupOf(urlPath, sessionId);
-  if (!group) return [];
-  return allContentPaths(sessionId)
-    .filter((p) => p !== urlPath && translationGroupOf(p, sessionId) === group)
-    .map((p) => ({
-      '@id': `${baseUrl}${p}`,
-      language: languageOf(p, sessionId),
-      title: rawContentForComponents(p, sessionId)?.title || p.split('/').pop(),
-    }))
+  if (group) {
+    for (const p of allContentPaths(sessionId)) {
+      if (p !== urlPath && translationGroupOf(p, sessionId) === group) {
+        out[contentLanguageOf(p, sessionId)] = p;
+      }
+    }
+  }
+  return out;
+}
+
+/** The other members of this item's translation group: `@id` and `language`, as pam.py lists them. */
+function translationsOf(urlPath, baseUrl, sessionId) {
+  const own = contentLanguageOf(urlPath, sessionId);
+  return Object.entries(translationsByLanguage(urlPath, sessionId))
+    .filter(([language]) => language !== own)
+    .map(([language, p]) => ({ '@id': `${baseUrl}${p}`, language }))
     .sort((a, b) => a.language.localeCompare(b.language));
 }
 
+/**
+ * The `translations` component, as plone.restapi's pam.py builds it: outside
+ * the language root folders (the navigation root is the site) it is only the
+ * `@id`; inside, the other translations and `root`, the language root folder
+ * of every language.
+ */
 function buildTranslationsComponent(cleanPath, baseUrl, sessionId) {
   const fullUrl = cleanPath === '/' ? baseUrl : `${baseUrl}${cleanPath}`;
+  const component = { '@id': `${fullUrl}/@translations` };
+  if (!languageRootFor(cleanPath, sessionId)) return component;
   return {
-    '@id': `${fullUrl}/@translations`,
+    ...component,
     items: translationsOf(cleanPath, baseUrl, sessionId),
-    // The language root folder this item lives under, which is what Plone
-    // reports as the root of the translation's tree.
-    root: `${baseUrl}/${languageOf(cleanPath, sessionId)}`,
+    root: Object.fromEntries(
+      languageRootFolders(sessionId).map((p) => [contentLanguageOf(p, sessionId), `${baseUrl}${p}`]),
+    ),
   };
 }
 
@@ -2595,6 +2733,19 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
   // sorted by __metadata__.json ordering
   const isFolderish = transformed.is_folderish !== undefined ? transformed.is_folderish : true;
   const childItems = isFolderish ? getFolderChildItems(cleanPath, baseUrl) : [];
+  // A language root folder holds the language-independent assets folder
+  // plone.app.multilingual's setup made in it.
+  if (isFolderish && isMultilingual(sessionId) && languageRootFor(cleanPath, sessionId) === cleanPath) {
+    const assets = assetsFolder(`${cleanPath}/${ASSETS_ID}`, sessionId);
+    childItems.push({
+      '@id': `${baseUrl}${cleanPath}/${ASSETS_ID}`,
+      '@type': assets['@type'],
+      description: '',
+      review_state: assets.review_state,
+      title: assets.title,
+      UID: assets.UID,
+    });
+  }
 
   // As plone.restapi's serializer has them, and Volto's toasts read them: a page
   // with a copy out names it; the copy names itself and what it is a copy of.
@@ -2620,11 +2771,7 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
     // Plone serialises `language` as a vocabulary term, never the bare code a
     // fixture writes — and Volto reads `content.language.token` throughout its
     // multilingual views.
-    'language': languageField(
-      typeof transformed.language === 'object' && transformed.language
-        ? transformed.language.token
-        : transformed.language || languageOf(cleanPath, sessionId),
-    ),
+    'language': serializedLanguage(transformed, cleanPath, sessionId),
     'items': childItems,
     'items_total': childItems.length,
     '@components': expandComponents(stubComponents(fullUrl), expandList, urlPath, baseUrl, sessionId, expandParams),
@@ -3113,6 +3260,11 @@ function getContent(urlPath, sessionId, expandList = [], expandParams = {}) {
   // or hidden, and the menu on this page has to show that.
   const diskContent = loadContentFromDisk(urlPath, expandList, sessionId, expandParams);
   if (diskContent) return diskContent;
+
+  const assets = assetsFolder(urlPath, sessionId);
+  if (assets) {
+    return enrichContent(assets, urlPath, `http://localhost:${PORT}`, expandList, sessionId, expandParams);
+  }
 
   // Fall back to generated site root
   if (urlPath === '/') {
@@ -4583,7 +4735,7 @@ app.get('/@site', (req, res) => {
 });
 
 /**
- * POST /@mock-site-features  {multilingual, languages}
+ * POST /@mock-site-features  {multilingual, languages, languageIndependent, failingTypes}
  *
  * Mock-only, and named so nobody mistakes it for Plone: a real site turns
  * multilingual by installing plone.app.multilingual, which a test cannot do.
@@ -4591,10 +4743,18 @@ app.get('/@site', (req, res) => {
  */
 app.post('/@mock-site-features', (req, res) => {
   const sessionId = getSessionId(req);
-  const { multilingual, languages } = jsonBody(req);
+  const { multilingual, languages, languageIndependent, failingTypes } = jsonBody(req);
   sessionSiteFeatures[sessionId] = {
     multilingual: !!multilingual,
     languages: Array.isArray(languages) && languages.length ? languages : null,
+    // { Type: [field, ...] }: fields this site marks language independent as
+    // well as the ones stock Plone marks, as a site can through a field's
+    // settings or its own profile.
+    languageIndependent:
+      languageIndependent && typeof languageIndependent === 'object' ? languageIndependent : {},
+    // Types whose @types answers 500, as a schema plone.restapi cannot
+    // serialise does.
+    failingTypes: Array.isArray(failingTypes) ? failingTypes : [],
   };
   res.json(sessionSiteFeatures[sessionId]);
 });
@@ -4617,63 +4777,58 @@ app.get(/.*\/@translations$/, (req, res) => {
   res.json(buildTranslationsComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)));
 });
 
+// Linking and unlinking answer as plone.restapi's LinkTranslations and
+// UnlinkTranslations do (services/multilingual/pam.py): the same checks, in
+// the same order, with the same messages.
+const translationRefusal = (res, message) =>
+  res.status(400).json({ error: { type: 'BadRequest', message } });
+
 app.post(/.*\/@translations$/, (req, res) => {
   const cleanPath = translationsPath(req);
   const sessionId = getSessionId(req);
-  const target = String(jsonBody(req).id || '');
-  if (!target) {
-    return res.status(400).json({
-      error: { type: 'BadRequest', message: 'Property "id" is required' },
-    });
-  }
+  const { id } = jsonBody(req);
+  if (id == null) return translationRefusal(res, 'Missing content id to link to');
   // Volto sends whatever the object browser gave it: a path, or a full URL on
-  // this server.
-  const targetPath = resolveContentReference(target, sessionId);
-  if (!targetPath) {
-    return res.status(404).json({
-      error: { type: 'NotFound', message: `No content at ${target}` },
-    });
+  // this server. pam.py also takes a UID.
+  const targetPath = resolveContentReference(String(id), sessionId);
+  if (!targetPath) return translationRefusal(res, 'Content does not exist');
+  if (isLanguageRootFolder(targetPath, sessionId)) {
+    return translationRefusal(res, 'Language Root Folders can only be linked between each other');
   }
-  if (languageOf(targetPath, sessionId) === languageOf(cleanPath, sessionId)) {
-    return res.status(400).json({
-      error: {
-        type: 'BadRequest',
-        message: 'Both objects are in the same language',
-      },
-    });
+  const targetLanguage = contentLanguageOf(targetPath, sessionId);
+  const ownLanguage = contentLanguageOf(cleanPath, sessionId);
+  if (translationsByLanguage(cleanPath, sessionId)[targetLanguage]) {
+    // Its own language included: linking two items in one language lands here.
+    return translationRefusal(res, `Source already translated into language ${targetLanguage}`);
   }
-  // Join whichever group already exists, so linking a third language to either
-  // side of a pair joins the pair rather than splitting it.
+  if (translationsByLanguage(targetPath, sessionId)[ownLanguage]) {
+    // pam.py names the TARGET's language in this message too.
+    return translationRefusal(res, `Target already translated into language ${targetLanguage}`);
+  }
+  // register_translation puts the target in the source's group, leaving
+  // whatever group it was in.
   const group =
     translationGroupOf(cleanPath, sessionId) ||
-    translationGroupOf(targetPath, sessionId) ||
     `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   setTranslationGroup(sessionId, cleanPath, group);
   setTranslationGroup(sessionId, targetPath, group);
-  res.status(201).json(
-    buildTranslationsComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)),
-  );
+  res.status(201).set('Location', `http://localhost:${PORT}${cleanPath}`).json({});
 });
 
 app.delete(/.*\/@translations$/, (req, res) => {
   const cleanPath = translationsPath(req);
   const sessionId = getSessionId(req);
   const { language } = jsonBody(req);
-  const baseUrl = `http://localhost:${PORT}`;
-  const match = translationsOf(cleanPath, baseUrl, sessionId).find(
-    (t) => t.language === language,
-  );
-  if (!match) {
-    return res.status(404).json({
-      error: {
-        type: 'NotFound',
-        message: `No translation in ${language} to unlink`,
-      },
-    });
+  if (language == null) return translationRefusal(res, 'You need to provide the language to unlink');
+  const members = translationsByLanguage(cleanPath, sessionId);
+  if (!Object.prototype.hasOwnProperty.call(members, language)) {
+    return translationRefusal(res, `This objects is not translated into ${language}`);
   }
-  // The item asked about leaves the group; the rest of the group stays
-  // together, which is what Plone does when you unlink one language.
-  setTranslationGroup(sessionId, new URL(match['@id']).pathname, null);
+  if (isLanguageRootFolder(cleanPath, sessionId)) {
+    return translationRefusal(res, 'Language Root Folders cannot be unlinked');
+  }
+  // That language's item leaves the group; the rest stays together.
+  setTranslationGroup(sessionId, members[language], null);
   res.status(204).send();
 });
 
@@ -5091,7 +5246,45 @@ principalsAndRules.register(app, {
  * GET /@types/:typeName
  * Get content type schema
  */
-function getTypeSchema(typeName) {
+/**
+ * A type's schema as this session's site serves it: the fields the site
+ * marks language independent carry `multilingual_options`, as plone.restapi
+ * reports a field that provides ILanguageIndependentField.
+ */
+function getTypeSchema(typeName, sessionId) {
+  const schema = loadTypeSchema(typeName);
+  const marked = siteFeaturesFor(sessionId).languageIndependent?.[typeName] || [];
+  for (const field of marked) {
+    if (schema.properties?.[field]) {
+      schema.properties[field] = {
+        ...schema.properties[field],
+        multilingual_options: { language_independent: true },
+      };
+    }
+  }
+  return schema;
+}
+
+/** Fields of a type that are language independent on this session's site. */
+function languageIndependentFields(typeName, sessionId) {
+  return Object.entries(getTypeSchema(typeName, sessionId).properties || {})
+    .filter(([, field]) => field?.multilingual_options?.language_independent)
+    .map(([name]) => name);
+}
+
+/** @types answers 500 for a type this session says cannot be serialised. */
+function sendTypeSchema(req, res, typeName) {
+  const sessionId = getSessionId(req);
+  if (siteFeaturesFor(sessionId).failingTypes?.includes(typeName)) {
+    return res.status(500).json({
+      type: 'TypeError',
+      message: `The schema of ${typeName} cannot be serialised`,
+    });
+  }
+  res.json(getTypeSchema(typeName, sessionId));
+}
+
+function loadTypeSchema(typeName) {
   const schemaPath = path.join(
     import.meta.dirname,
     'api',
@@ -5195,7 +5388,7 @@ app.get('/@types/:typeName', (req, res) => {
       error: { type: 'NotFound', message: `No such content type: ${typeName}` },
     });
   }
-  res.json(getTypeSchema(typeName));
+  sendTypeSchema(req, res, typeName);
 });
 
 /**
@@ -5497,7 +5690,7 @@ app.get('{/*path}/@types', (req, res) => {
  */
 app.get('{/*path}/@types/:typeName', (req, res) => {
   const { typeName } = req.params;
-  res.json(getTypeSchema(typeName));
+  sendTypeSchema(req, res, typeName);
 });
 
 /**
