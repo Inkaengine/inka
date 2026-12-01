@@ -338,18 +338,29 @@ describe('a language is a tree of its own', () => {
 });
 
 describe('language-independent fields', () => {
-  it('says which fields a translation inherits rather than translates', async () => {
+  it('marks no field of a page language independent on a stock site', async () => {
     // Plone marks a field language-independent in its schema, and
     // plone.restapi serialises that as multilingual_options. Volto reads it to
     // copy the value from the original instead of asking for a translation of
-    // it, and to show the field as inherited. Tags are the classic case: the
-    // same tag means the same thing in every language.
+    // it, and to show the field as inherited. A stock Plone 6.2 site with
+    // plone.app.multilingual marks none of a Document's fields: tags included,
+    // each translation has its own.
     const { status, data } = await json('/@types/Document', { token: mintToken('admin') });
     assert.equal(status, 200);
-    assert.equal(
-      data.properties.subjects?.multilingual_options?.language_independent,
-      true,
+    const marked = Object.keys(data.properties).filter(
+      (name) => data.properties[name].multilingual_options?.language_independent,
     );
+    assert.deepEqual(marked, []);
+  });
+
+  it('says which fields a translation inherits on a site that marks them', async () => {
+    // A site can mark a field it doesn't own (the "Language independent field"
+    // setting on a type's field): tags, say, when the same tag means the same
+    // thing in every language.
+    const token = mintToken('admin');
+    await asSiteMarking(token, { Document: ['subjects'] });
+    const { data } = await json('/@types/Document', { token });
+    assert.equal(data.properties.subjects?.multilingual_options?.language_independent, true);
     assert.notEqual(
       data.properties.title?.multilingual_options?.language_independent,
       true,
@@ -633,7 +644,7 @@ describe("creating a translation takes the original's language-independent field
 
   it('fills in one the create leaves out', async () => {
     const token = mintToken('admin');
-    await asMultilingual(token);
+    await asSiteMarking(token, { Document: ['subjects'] });
     const original = await englishPageWithTags(token);
 
     const created = await json('/de', {
@@ -650,7 +661,7 @@ describe("creating a translation takes the original's language-independent field
 
   it("keeps the original's value over one the create sends", async () => {
     const token = mintToken('admin');
-    await asMultilingual(token);
+    await asSiteMarking(token, { Document: ['subjects'] });
     const original = await englishPageWithTags(token);
 
     const created = await json('/de', {
@@ -773,7 +784,7 @@ describe('editing a language-independent field keeps its translations in step', 
   // whose own text did not change.
   it('copies an edit on the original to its translation, which counts as modified', async () => {
     const token = mintToken('admin');
-    await asMultilingual(token);
+    await asSiteMarking(token, { Document: ['subjects'] });
     const before = await json('/de/ueber-uns', { token });
 
     const patched = await json('/en/about', {
@@ -791,7 +802,7 @@ describe('editing a language-independent field keeps its translations in step', 
 
   it('copies an edit on a translation back to the original', async () => {
     const token = mintToken('admin');
-    await asMultilingual(token);
+    await asSiteMarking(token, { Document: ['subjects'] });
 
     await json('/de/ueber-uns', { method: 'PATCH', token, body: { subjects: ['zurück'] } });
     const english = await json('/en/about', { token });
@@ -800,7 +811,7 @@ describe('editing a language-independent field keeps its translations in step', 
 
   it('leaves the translations alone when only translated fields change', async () => {
     const token = mintToken('admin');
-    await asMultilingual(token);
+    await asSiteMarking(token, { Document: ['subjects'] });
     const before = await json('/de/ueber-uns', { token });
 
     await json('/en/about', { method: 'PATCH', token, body: { title: 'About everything' } });
@@ -1230,5 +1241,112 @@ describe('the language-independent assets folder', () => {
     assert.equal(found.length, 2, `under /en and /de: ${found}`);
     const german = await json('/@search?Language=de&SearchableText=Findable', { token });
     assert.deepEqual(german.data.items, [], 'and not by a search for one language');
+  });
+});
+
+describe('a language-independent file or image, after the translation is made', () => {
+  // Checked on a Plone 6.2 site with plone.app.multilingual, File's `file`
+  // and Image's `image` marked language independent: the translation is
+  // created with the original's file, named after it, and an edit replacing
+  // the original's file replaces the translation's too.
+  const PNG = Buffer.from(
+    '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da63f8cfc000000301010018dd8db00000000049454e44ae426082',
+    'hex',
+  );
+  const BLUE_PNG = Buffer.from(
+    '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da636060f80f0001030100a9d0e2a60000000049454e44ae426082',
+    'hex',
+  );
+  const cases = {
+    File: {
+      field: 'file',
+      filename: 'report.pdf',
+      replacement: 'report-v2.pdf',
+      type: 'application/pdf',
+      bytes: REPORT,
+      newBytes: Buffer.from('%PDF-1.4 the new report'),
+    },
+    Image: {
+      field: 'image',
+      filename: 'logo.png',
+      replacement: 'logo-v2.png',
+      type: 'image/png',
+      bytes: PNG,
+      newBytes: BLUE_PNG,
+    },
+  };
+  const upload = ({ filename, type, bytes }) => ({
+    filename,
+    'content-type': type,
+    encoding: 'base64',
+    data: bytes.toString('base64'),
+  });
+  const createEnglish = (token, type) =>
+    json('/en', {
+      method: 'POST',
+      token,
+      body: { '@type': type, title: `English ${type}`, [cases[type].field]: upload(cases[type]) },
+    });
+  const translate = (token, type, original, extra = {}) =>
+    json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': type,
+        title: `Deutsch ${type}`,
+        translation_of: pathOf(original.data['@id']),
+        language: 'de',
+        ...extra,
+      },
+    });
+
+  for (const type of Object.keys(cases)) {
+    const { field, filename, replacement, type: mime, newBytes, bytes: originalBytes } = cases[type];
+
+    it(`gives a ${type} translation the original's id, from the file's name, not its own title`, async () => {
+      const token = mintToken('admin');
+      await asSiteMarking(token, { [type]: [field] });
+      const original = await createEnglish(token, type);
+      assert.equal(original.status, 201);
+
+      const created = await translate(token, type, original);
+      assert.equal(created.status, 201);
+      assert.equal(created.data.id, original.data.id, `named after ${filename}, as the original is`);
+    });
+
+    it(`replaces a ${type} translation's ${field} when the original's is replaced`, async () => {
+      const token = mintToken('admin');
+      await asSiteMarking(token, { [type]: [field] });
+      const original = await createEnglish(token, type);
+      const created = await translate(token, type, original);
+      assert.equal(created.status, 201);
+
+      const patched = await json(pathOf(original.data['@id']), {
+        method: 'PATCH',
+        token,
+        body: { [field]: upload({ filename: replacement, type: mime, bytes: newBytes }) },
+      });
+      assert.ok(patched.status < 300, `PATCH answered ${patched.status}`);
+
+      const after = await json(pathOf(created.data['@id']), { token });
+      assert.equal(after.data[field].filename, replacement);
+      const served = await bytes(`${pathOf(created.data['@id'])}/@@download/${field}`, token);
+      assert.equal(served.status, 200);
+      assert.deepEqual(served.body, newBytes, 'the new bytes');
+      assert.notDeepEqual(served.body, originalBytes);
+    });
+  }
+
+  it("shares the original's image when the create sends it back as it was read", async () => {
+    const token = mintToken('admin');
+    await asSiteMarking(token, { Image: ['image'] });
+    const original = await createEnglish(token, 'Image');
+    const read = await json(pathOf(original.data['@id']), { token });
+
+    const created = await translate(token, 'Image', original, { image: read.data.image });
+    assert.equal(created.status, 201);
+    const served = await bytes(`${pathOf(created.data['@id'])}/@@download/image`, token);
+    assert.equal(served.status, 200);
+    assert.deepEqual(served.body, PNG);
   });
 });

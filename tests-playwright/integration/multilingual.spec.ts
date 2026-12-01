@@ -156,7 +156,8 @@ test.describe('Multilingual editing', () => {
   }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await helper.enableMultilingual();
+    // A stock Plone shares no tag: this site marks them, as a site can.
+    await helper.enableMultilingual(['en', 'de'], { languageIndependent: { Document: ['subjects'] } });
 
     await page.goto(`${helper.adminUrl}/en/services`);
     await fromMoreMenu(page, /manage translations/i);
@@ -1237,7 +1238,8 @@ test.describe('Multilingual editing', () => {
     // place to type it that quietly disagrees with the first.
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await helper.enableMultilingual();
+    // A stock Plone shares no tag: this site marks them, as a site can.
+    await helper.enableMultilingual(['en', 'de'], { languageIndependent: { Document: ['subjects'] } });
 
     await page.goto(`${helper.adminUrl}/de/ueber-uns/edit`);
     await helper.openSidebarTab('Page');
