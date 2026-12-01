@@ -512,16 +512,18 @@ describe('the Language index', () => {
     }
   });
 
-  it('answers everything when asked for Language=all, as the catalog does', async () => {
+  it('treats Language=all as a language like any other, as Plone 6 does', async () => {
+    // LinguaPlone's `Language=all` opt-out has no counterpart in Plone 6:
+    // neither plone.app.multilingual nor plone.restapi handles it, so the
+    // catalog looks for items in a language called "all" and finds none
+    // (checked on a Plone 6.2 site with plone.app.multilingual). Leaving the
+    // Language term out is how a search covers every language.
     const token = 'language-all-token';
     await asMultilingual(token);
 
-    const scoped = await json('/@search?Language=de&path.depth=2', { token });
     const all = await json('/@search?Language=all&path.depth=2', { token });
-    assert.ok(
-      all.data.items.length > scoped.data.items.length,
-      `all (${all.data.items.length}) must be more than one language (${scoped.data.items.length})`,
-    );
+    assert.equal(all.status, 200);
+    assert.deepEqual(all.data.items, []);
   });
 
   it('leaves a search alone when it does not ask about language', async () => {
@@ -952,5 +954,281 @@ describe('a create that leaves out a required field', () => {
       },
     });
     refusedFor(res, 'file');
+  });
+});
+
+/*
+ * plone.restapi's @translations service (services/multilingual/pam.py) and
+ * plone.app.multilingual's subscribers, as a Plone 6.2 site with
+ * plone.app.multilingual answers them.
+ */
+
+const translationsOfPath = async (path, token) => (await json(`${path}/@translations`, { token })).data;
+
+describe('@translations, as plone.restapi shapes it', () => {
+  it("names every language's root folder in `root`", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { root } = await translationsOfPath('/en/about', token);
+    assert.equal(typeof root, 'object', `a map of language to root folder, got ${JSON.stringify(root)}`);
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(root).map(([lang, url]) => [lang, pathOf(url)])),
+      { en: '/en', de: '/de' },
+    );
+  });
+
+  it('gives only its @id for an item outside the language folders', async () => {
+    // pam.py returns before adding items or root when the item's navigation
+    // root is the site root.
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const data = await translationsOfPath('/search', token);
+    assert.deepEqual(Object.keys(data), ['@id']);
+
+    const expanded = await json('/search?expand=translations', { token });
+    assert.deepEqual(Object.keys(expanded.data['@components'].translations), ['@id']);
+  });
+
+  it('lists the other language root folders for a language root folder', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { items } = await translationsOfPath('/en', token);
+    assert.deepEqual(
+      items.map((i) => [pathOf(i['@id']), i.language]),
+      [['/de', 'de']],
+    );
+  });
+
+  it('gives each translation its @id and language, and nothing else', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { items } = await translationsOfPath('/en/about', token);
+    assert.ok(items.length > 0);
+    for (const item of items) assert.deepEqual(Object.keys(item).sort(), ['@id', 'language']);
+  });
+});
+
+describe('linking a translation (POST @translations)', () => {
+  const link = (path, body, token) => json(`${path}/@translations`, { method: 'POST', token, body });
+  const badRequest = (res, message) => {
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.data, { error: { type: 'BadRequest', message } });
+  };
+  const untranslatedEnglishPage = async (token) => {
+    const created = await json('/en', { method: 'POST', token, body: { '@type': 'Document', title: 'Alone' } });
+    return pathOf(created.data['@id']);
+  };
+
+  it('refuses a target that does not exist', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const page = await untranslatedEnglishPage(token);
+    badRequest(await link(page, { id: '/de/nonesuch' }, token), 'Content does not exist');
+  });
+
+  it('refuses a language root folder as the target', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const page = await untranslatedEnglishPage(token);
+    badRequest(
+      await link(page, { id: '/de' }, token),
+      'Language Root Folders can only be linked between each other',
+    );
+    assert.deepEqual((await translationsOfPath(page, token)).items, [], 'and links nothing');
+  });
+
+  it('refuses a target that is already a translation of something else', async () => {
+    // /de/ueber-uns is /en/about's German translation.
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const page = await untranslatedEnglishPage(token);
+    badRequest(
+      await link(page, { id: '/de/ueber-uns' }, token),
+      'Target already translated into language de',
+    );
+    assert.deepEqual((await translationsOfPath(page, token)).items, [], 'and links nothing');
+  });
+
+  it('answers a link with 201 and an empty body', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const page = await untranslatedEnglishPage(token);
+    const german = await json('/de', { method: 'POST', token, body: { '@type': 'Document', title: 'Allein' } });
+    const res = await link(page, { id: pathOf(german.data['@id']) }, token);
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.data, {});
+  });
+});
+
+describe('unlinking a translation (DELETE @translations)', () => {
+  const unlink = (path, body, token) => json(`${path}/@translations`, { method: 'DELETE', token, body });
+  const badRequest = (res, message) => {
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.data, { error: { type: 'BadRequest', message } });
+  };
+
+  it('refuses a request that names no language', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    badRequest(await unlink('/en/about', {}, token), 'You need to provide the language to unlink');
+  });
+
+  it('refuses a language the item is not translated into', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    badRequest(await unlink('/en/about', { language: 'fr' }, token), 'This objects is not translated into fr');
+  });
+
+  it('refuses to unlink a language root folder', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    badRequest(await unlink('/en', { language: 'de' }, token), 'Language Root Folders cannot be unlinked');
+  });
+});
+
+describe("a new item's language is its folder's", () => {
+  // plone.app.multilingual's createdEvent sets the language of whatever is
+  // added, moved or copied to its folder's, whatever was posted: in a language
+  // root folder that language, outside them none ('').
+  it('ignores a posted language that is not the folder\'s', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', title: 'Falsch markiert', language: 'en' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.language.token, 'de');
+  });
+
+  it('gives an item added outside the language folders no language', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const created = await json('/', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', title: 'Shared', language: 'de' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.language, '');
+  });
+
+  it("links a translation under its folder's language, whatever was posted", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', title: 'Dienste', translation_of: '/en/services', language: 'en' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.language.token, 'de');
+    const { items } = await translationsOfPath('/en/services', token);
+    assert.deepEqual(items.map((i) => i.language), ['de']);
+  });
+
+  for (const action of ['@copy', '@move']) {
+    it(`gives an item the language of the folder it is ${action === '@copy' ? 'copied' : 'moved'} into`, async () => {
+      const token = mintToken('admin');
+      await asMultilingual(token);
+      const loose = await json('/', { method: 'POST', token, body: { '@type': 'Document', title: `Loose ${action}` } });
+      const res = await json(`/de/${action}`, { method: 'POST', token, body: { source: loose.data['@id'] } });
+      assert.equal(res.status, 200);
+      const target = new URL(res.data[0].target, baseUrl).pathname;
+      assert.equal((await json(target, { token })).data.language.token, 'de');
+    });
+  }
+});
+
+describe('a second translation into the same language', () => {
+  it('is refused, and nothing is created', async () => {
+    // plone.app.multilingual's register_translation raises "Translation
+    // already exists"; plone.restapi lets it through, so Zope answers with an
+    // error and the transaction is aborted.
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const res = await json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': 'Document',
+        id: 'zweite-uebersetzung',
+        title: 'Noch einmal',
+        translation_of: '/en/about',
+        language: 'de',
+      },
+    });
+    assert.ok(res.status >= 400, `refused, got ${res.status}`);
+    assert.match(JSON.stringify(res.data), /Translation already exists/);
+    assert.equal((await json('/de/zweite-uebersetzung', { token })).status, 404, 'nothing created');
+  });
+});
+
+describe('an item outside the language folders, on a multilingual site', () => {
+  it('has no language', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    assert.equal((await json('/search', { token })).data.language, '');
+  });
+});
+
+describe('the language-independent assets folder', () => {
+  // plone.app.multilingual's setup puts a language-independent folder (LIF)
+  // in every language root folder. They are one folder seen from each
+  // language: what is added to one is in all of them, in no language. None
+  // of them is in navigation.
+  const assetsFolderOf = async (language, token) => {
+    const { data } = await json(`/${language}`, { token });
+    const lifs = (data.items || []).filter((i) => i['@type'] === 'LIF');
+    assert.equal(lifs.length, 1, `/${language} has one assets folder`);
+    return pathOf(lifs[0]['@id']);
+  };
+
+  it('is in every language root folder, and in no navigation', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    for (const language of ['en', 'de']) {
+      const assets = await assetsFolderOf(language, token);
+      const nav = await json(`/${language}/@navigation`, { token });
+      const navPaths = JSON.stringify(nav.data);
+      assert.ok(!navPaths.includes(assets), `${assets} is not in /${language}'s navigation`);
+    }
+  });
+
+  it('holds the same content in every language, in no language', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const english = await assetsFolderOf('en', token);
+    const german = await assetsFolderOf('de', token);
+
+    const created = await json(english, {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', id: 'shared-asset', title: 'Shared asset' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.language, null, 'in no language');
+
+    const fromGerman = await json(`${german}/shared-asset`, { token });
+    assert.equal(fromGerman.status, 200, 'the German assets folder has it too');
+    assert.equal(fromGerman.data.UID, created.data.UID, 'the same item');
+  });
+
+  it("is found by a search for '', once for each language's folder", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const english = await assetsFolderOf('en', token);
+    await json(english, {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', id: 'findable-asset', title: 'Findable asset' },
+    });
+
+    const neutral = await json('/@search?Language=&SearchableText=Findable', { token });
+    const found = neutral.data.items.map((i) => pathOf(i['@id'])).filter((p) => p.endsWith('/findable-asset'));
+    assert.equal(found.length, 2, `under /en and /de: ${found}`);
+    const german = await json('/@search?Language=de&SearchableText=Findable', { token });
+    assert.deepEqual(german.data.items, [], 'and not by a search for one language');
   });
 });
