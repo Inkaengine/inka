@@ -56,9 +56,6 @@
         "vocabulary": {
           "@id": "plone.app.vocabularies.Keywords"
         }
-      },
-      "multilingual_options": {
-        "language_independent": true
       }
     }
   },
