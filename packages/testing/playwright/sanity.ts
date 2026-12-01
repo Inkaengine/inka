@@ -94,7 +94,8 @@ const describeProjects = (projects: Set<string>) => [...projects].join('/');
 interface DiscoveredBlock {
   blockType: string;
   variation?: string;
-  kind?: 'rich' | 'simple';
+  /** A block type's sample (`sample 1`, `sample 2`, …: sample-picks.js), or what else the case adds (`in:…`, `holds:…`, `style:…`). */
+  kind?: string;
   blockId: string;
   pagePath: string;
   blockData: Record<string, unknown>;
