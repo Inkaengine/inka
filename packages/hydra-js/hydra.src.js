@@ -13496,8 +13496,11 @@ export class Bridge {
       // Skip handles whose container is ALREADY open: on the second pass the
       // outer one is open, and re-picking it would loop instead of descending
       // to the handle that pass just made reachable.
+      // A tab's link says it is open with aria-selected, as a toggle says it
+      // with aria-expanded.
       const stillClosed = handles.filter(({ handle }) => {
         if (handle.getAttribute('aria-expanded') === 'true') return false;
+        if (handle.getAttribute('aria-selected') === 'true') return false;
         const details = handle.tagName === 'SUMMARY' ? handle.closest('details') : null;
         if (details && details.open) return false;
         return !this.isElementHidden(handle);
@@ -13511,11 +13514,16 @@ export class Bridge {
       if (outermost) {
         log(`tryMakeBlockVisible: no handle for ${targetUid}, using ancestor ${outermost.uid}`);
         ancestorSelector = outermost.handle;
-        // Wait on the CHILD, not the container. A collapsed panel's own element
-        // is already visible — only its contents are hidden — so watching the
-        // container reported success on the first frame and recursed before
-        // anything had rendered.
-        ancestorUid = outermost.child;
+        // Wait on the CHILD, not the container, when the handle is the
+        // container's own toggle (inside its element): a collapsed panel's own
+        // element is already visible — only its contents are hidden — so
+        // watching the container reported success on the first frame and
+        // recursed before anything had rendered. A handle elsewhere (a tab's
+        // link, naming what its tab holds) brings the container itself into
+        // view, and what is inside it may need more than that to appear (a
+        // search's results need the search run): wait on the container.
+        const ownToggle = this.queryBlockElement(outermost.uid)?.contains(outermost.handle);
+        ancestorUid = ownToggle ? outermost.child : outermost.uid;
       }
     }
 

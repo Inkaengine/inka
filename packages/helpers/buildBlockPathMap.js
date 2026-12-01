@@ -588,7 +588,9 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
    * before stamping the children — so a region can narrow or widen for its own
    * subtree. Threaded here so the fold is transitive down the whole tree.
    */
-  function processItem(item, itemId, itemPath, schema, inheritedDisallow = null, slateRules = null) {
+  // `owner` is the block that holds `item`: the item itself, or, for an object
+  // wrapper inside a block (#245), the block around it.
+  function processItem(item, itemId, itemPath, schema, inheritedDisallow = null, slateRules = null, owner = item) {
     if (!schema?.properties) return;
 
     const itemType = itemId === PAGE_BLOCK_UID ? '_page' : item?.['@type'];
@@ -608,7 +610,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       // Descend into the nested schema
       if (fieldDef.widget === 'object' && fieldDef.schema?.properties) {
         if (item[fieldName]) {
-          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef.schema, disallow, slateRules);
+          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef.schema, disallow, slateRules, owner);
         }
         return;
       }
@@ -616,14 +618,14 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       // Nested object property (legacy: has properties but no widget/type)
       if (fieldDef.properties && !fieldDef.widget && !fieldDef.type) {
         if (item[fieldName]) {
-          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef, disallow, slateRules);
+          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef, disallow, slateRules, owner);
         }
         return;
       }
 
       // Container field - process its contents
       if (fieldDef.widget === 'blocks_layout') {
-        processBlocksContainer(item, itemId, itemPath, fieldName, fieldDef, disallow, slateRules);
+        processBlocksContainer(item, itemId, itemPath, fieldName, fieldDef, disallow, slateRules, owner);
       } else if (isObjectListRegion(fieldDef)) {
         if (item[fieldName]) {
           processObjectListContainer(item, itemId, itemPath, fieldName, fieldDef, disallow, slateRules);
@@ -641,7 +643,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       processBlocksContainer(item, itemId, itemPath, 'items', {
         allowedBlocks: blockConfig?.allowedBlocks || null,
         maxLength: blockConfig?.maxLength || null,
-      }, disallow, slateRules);
+      }, disallow, slateRules, owner);
     }
   }
 
@@ -649,7 +651,9 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
    * Process a widget: 'blocks_layout' container field.
    * Blocks are in shared parent.blocks dict; layout is parent[fieldName].items.
    */
-  function processBlocksContainer(parent, parentId, parentPath, fieldName, fieldDef, disallow = null, inheritedSlateRules = null) {
+  // `parent` holds the region's blocks; `owner` is the block it belongs to (the
+  // same object unless the region is inside an object wrapper).
+  function processBlocksContainer(parent, parentId, parentPath, fieldName, fieldDef, disallow = null, inheritedSlateRules = null, owner = parent) {
     const blocks = parent.blocks;
     // `fieldName` is a blocks field (a schema field with widget 'blocks_layout');
     // its name is the key under the container's shared `blocks_layout` dict. So
@@ -741,9 +745,11 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       if (block.templateInstanceId) {
         const instanceId = block.templateInstanceId;
 
-        // Check if parent container is also part of this template instance
-        // If so, this is a nested block - keep actual parent
-        const parentInSameInstance = parent.templateInstanceId === instanceId;
+        // Check if the block holding this region is also part of this template
+        // instance. If so, this is a nested block - keep actual parent. The
+        // block, not `parent`: an object wrapper (an accordion's `data`) carries
+        // no membership of its own.
+        const parentInSameInstance = owner.templateInstanceId === instanceId;
 
         if (!parentInSameInstance) {
           // First-level template block - create/use virtual instance as parent
@@ -756,7 +762,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
 
             // Nested: parent container belongs to the same template (different instanceId
             // because merge assigns new IDs to top-level but children keep original)
-            const isNestedInTemplate = parent.templateId === block.templateId;
+            const isNestedInTemplate = owner.templateId === block.templateId;
 
             const instanceBlockType = isNestedInTemplate
               ? 'Template blocks'
