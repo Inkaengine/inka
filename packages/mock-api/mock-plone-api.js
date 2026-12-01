@@ -3446,6 +3446,9 @@ app.post('{/*path}/@move', (req, res) => {
     const suffix = p.slice(sourcePath.length);
     const raw = JSON.parse(JSON.stringify(moved));
     delete raw['@components'];
+    // plone.app.multilingual's createdEvent runs on a move too: the item, and
+    // all it holds, takes the language of the folder it lands in.
+    if (isMultilingual(sessionId)) raw.language = languageForNewItemIn(targetPath, sessionId);
     setSessionContent(sessionId, `${destPath}${suffix}`, raw);
     if (!sessionDeletions[sessionId]) sessionDeletions[sessionId] = new Set();
     sessionDeletions[sessionId].add(p);
@@ -3503,6 +3506,8 @@ app.post('{/*path}/@copy', (req, res) => {
     const raw = JSON.parse(JSON.stringify(item));
     delete raw['@components'];
     if (from === sourcePath) raw.id = id;
+    // A copy is added to its folder, so it takes the folder's language.
+    if (isMultilingual(sessionId)) raw.language = languageForNewItemIn(targetPath, sessionId);
     copyCount += 1;
     raw.UID = `${raw.UID || raw.id}-copy-${copyCount}`;
     setSessionContent(sessionId, to, raw);
@@ -4229,20 +4234,26 @@ function postedFields(body) {
 }
 
 /**
- * The translation half of a create, for ANY type.
+ * The language half of a create, and the translation half, for ANY type.
  *
  * plone.app.multilingual translates whatever the type is — a page, a folder, an
- * image, a file — through this same pair: `language` says which language the
- * new item is, `translation_of` which group it joins. Doing it inside the
- * Document branch alone meant pages were linked and everything else was saved
- * loose, in no language, behind a 201 that said it had worked.
+ * image, a file — through this same pair: `translation_of` says which group the
+ * new item joins, and the FOLDER it is added to says its language
+ * (createdEvent: a language root folder's, '' outside them, none in an assets
+ * folder). The `language` a create posts is ignored on a multilingual site;
+ * a single-language site keeps it, having nothing to set it from.
  *
- * Returns null, or the reason it cannot be done: a `translation_of` naming
- * nothing is refused rather than dropped, because the alternative is telling
- * the editor their translation was created and leaving it in no group.
+ * Returns null, or the answer that refuses the create: a `translation_of`
+ * naming nothing is refused rather than dropped, because the alternative is
+ * telling the editor their translation was created and leaving it in no group.
+ * A second translation into one language is refused as Plone refuses it:
+ * register_translation's KeyError, which Zope answers with a 503 after the
+ * transaction (and the new item) is rolled back.
  */
 function applyTranslationOnCreate(raw, body, path, sessionId) {
-  if (body.language) raw.language = body.language;
+  const parentPath = path.replace(/\/[^/]+$/, '') || '/';
+  if (isMultilingual(sessionId)) raw.language = languageForNewItemIn(parentPath, sessionId);
+  else if (body.language) raw.language = body.language;
   if (!body.translation_of) return null;
 
   // Volto sends the ORIGINAL'S PATH (Add.jsx passes
@@ -4251,7 +4262,23 @@ function applyTranslationOnCreate(raw, body, path, sessionId) {
   // convenient.
   const originalPath = resolveContentReference(body.translation_of, sessionId);
   if (!originalPath) {
-    return `translation_of: nothing found at ${body.translation_of}`;
+    return {
+      status: 400,
+      body: { error: { type: 'BadRequest', message: `translation_of: nothing found at ${body.translation_of}` } },
+    };
+  }
+  if (
+    isMultilingual(sessionId) &&
+    Object.prototype.hasOwnProperty.call(translationsByLanguage(originalPath, sessionId), raw.language ?? '')
+  ) {
+    return {
+      status: 503,
+      body: {
+        context: `${API_ORIGIN}${parentPath === '/' ? '' : parentPath}`,
+        message: "'Translation already exists'",
+        type: 'KeyError',
+      },
+    };
   }
   const group =
     translationGroupOf(originalPath, sessionId)
@@ -4259,6 +4286,28 @@ function applyTranslationOnCreate(raw, body, path, sessionId) {
   setTranslationGroup(sessionId, originalPath, group);
   setTranslationGroup(sessionId, path, group);
   return null;
+}
+
+/**
+ * A required field the create left out, refused as plone.restapi refuses it
+ * (validate_all on create): a 400 naming the field, and nothing saved.
+ *
+ * Only the fields a create has nothing to fill in from: a File's file and an
+ * Image's image. The mock still gives a page with no title its id, as it
+ * always has.
+ */
+const REQUIRED_ON_CREATE = { File: ['file'], Image: ['image'] };
+
+function missingRequiredField(contentType, body) {
+  const field = (REQUIRED_ON_CREATE[contentType] || []).find((name) => body[name] == null);
+  if (!field) return null;
+  return {
+    status: 400,
+    body: {
+      type: 'BadRequest',
+      message: `[{'message': 'Required input is missing.', 'field': '${field}', 'error': 'ValidationError'}]`,
+    },
+  };
 }
 
 app.post('/{*path}', (req, res, next) => {
@@ -4280,6 +4329,9 @@ app.post('/{*path}', (req, res, next) => {
 
   const parentPath = req.path || '/';
   const contentType = body['@type'];
+
+  const missing = missingRequiredField(contentType, body);
+  if (missing) return res.status(missing.status).json(missing.body);
 
   if (contentType === 'Image') {
     // Return error for test trigger filename
@@ -4351,9 +4403,7 @@ app.post('/{*path}', (req, res, next) => {
     // Store in session-specific storage (or global if no session)
     const sessionId = getSessionId(req);
     const problem = applyTranslationOnCreate(imageContent, body, imagePath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, imagePath, imageContent);
 
     // Keep the bytes so @@images can serve back the scale URLs this response
@@ -4402,9 +4452,7 @@ app.post('/{*path}', (req, res, next) => {
 
     const sessionId = getSessionId(req);
     const problem = applyTranslationOnCreate(fileContent, body, filePath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, filePath, fileContent);
 
     if (process.env.DEBUG) {
@@ -4448,16 +4496,14 @@ app.post('/{*path}', (req, res, next) => {
     // to what it translates — neither side needs a second request to know about
     // the other.
     const problem = applyTranslationOnCreate(rawDoc, body, docPath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, docPath, rawDoc);
 
     if (process.env.DEBUG) {
       console.log(`Created Document: ${docPath}${sessionId ? ` (session: ${sessionId})` : ''}`);
     }
 
-    return res.status(201).json(enrichContent(rawDoc, docPath, baseUrl, parseExpand(req)));
+    return res.status(201).json(enrichContent(rawDoc, docPath, baseUrl, parseExpand(req), sessionId));
   }
 
   if (contentType === 'Folder') {
@@ -4487,16 +4533,14 @@ app.post('/{*path}', (req, res, next) => {
 
     const sessionId = getSessionId(req);
     const problem = applyTranslationOnCreate(rawFolder, body, folderPath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, folderPath, rawFolder);
 
     if (process.env.DEBUG) {
       console.log(`Created Folder: ${folderPath}${sessionId ? ` (session: ${sessionId})` : ''}`);
     }
 
-    return res.status(201).json(enrichContent(rawFolder, folderPath, baseUrl, parseExpand(req)));
+    return res.status(201).json(enrichContent(rawFolder, folderPath, baseUrl, parseExpand(req), sessionId));
   }
 
   // Unsupported content type - return 501 instead of passing to next

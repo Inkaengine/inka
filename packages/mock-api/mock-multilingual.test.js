@@ -188,19 +188,21 @@ describe('creating a translation', () => {
     const token = 'create-by-path-token';
     await asMultilingual(token);
 
+    // /en/services, not /en/about: that one has a German translation already,
+    // and Plone refuses a second.
     const created = await json('/de', {
       method: 'POST',
       token,
       body: {
         '@type': 'Document',
         title: 'Über alles',
-        translation_of: '/en/about',
+        translation_of: '/en/services',
         language: 'de',
       },
     });
     assert.equal(created.status, 201);
 
-    const back = await json('/en/about/@translations', { token });
+    const back = await json('/en/services/@translations', { token });
     assert.ok(
       back.data.items.some((i) => i['@id'].endsWith('/de/uber-alles')),
       'the new German page joined the English page\'s translation group',
