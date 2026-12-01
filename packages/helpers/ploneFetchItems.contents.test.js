@@ -15,6 +15,8 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { ploneFetchItems } from './index.js';
 
+const ANY = 'plone.app.querystring.operation.selection.any';
+
 const CONTENTS = {
   query: [
     {
@@ -157,7 +159,7 @@ describe('ploneFetchItems: any other question is still a search', () => {
   });
 
   test('a facet from a search block', async () => {
-    await fetcher({ extraCriteria: { 'facet.portal_type': ['Image'] } })({ querystring: CONTENTS }, { start: 0, size: 25 });
+    await fetcher({ extraCriteria: { criteria: [{ i: 'portal_type', o: ANY, v: ['Image'] }] } })({ querystring: CONTENTS }, { start: 0, size: 25 });
     expect(searched()).toBe(true);
   });
 });

@@ -301,9 +301,13 @@ export function searchSort(text, sortOn, sortOrder) {
  *   for relevance: the body names no sort, so Plone ranks the SearchableText
  *   matches (it needs a SearchableText; without one this throws).
  * @param {string} [extraCriteria.sort_order] - Override sort order
- * @param {string|string[]} [extraCriteria['facet.*']] - Facet filters (e.g., 'facet.portal_type': ['Document']),
- *   each a selection.any of its values; but `facet.SearchableText` (a keyword box
- *   inside the filters) joins the search text, as one string criterion.
+ * @param {Array<{i: string, o: string, v: *}>} [extraCriteria.criteria] - The
+ *   search block's facets, as the criteria the frontend built from them: it
+ *   knows each facet's kind, so it picks the operation (e.g. a type facet's
+ *   `{ i: 'portal_type', o: '…selection.any', v: ['Document'] }`, a text
+ *   facet's `{ i: 'Title', o: '…string.contains', v: 'annual report' }`).
+ *   Merged with the listing's own query, one criterion per index. A
+ *   `facet.*` key throws: facets come only as criteria.
  * @returns {Object|null} Request body for POST to @querystring-search, or
  *   null when the criteria together can match nothing (a facet value outside
  *   what the listing's own query allows): list nothing, ask nothing.
@@ -344,18 +348,14 @@ export function buildQuerystringSearchBody(
 
   // Merge extraCriteria into query.
   //
-  // The search text: the search box's, and a facet on SearchableText's (a
-  // keyword box inside the filters). SearchableText is Plone's full-text
-  // index, whose criterion is one search term, a string
-  // (plone.app.querystring hands it to munge_search_term), so its facet joins
-  // the search text instead of becoming the facets' selection.any list, which
-  // made @querystring-search answer 500.
-  const searchText = [
-    extraCriteria.SearchableText,
-    ...[extraCriteria['facet.SearchableText'] ?? []].flat(),
-  ]
-    .filter((part) => typeof part === 'string' && part.trim())
-    .join(' ');
+  // The search box's text. SearchableText is Plone's full-text index, whose
+  // criterion is one search term, a string (plone.app.querystring hands it to
+  // munge_search_term). A keyword box inside a frontend's filters is joined
+  // into it by the frontend.
+  const searchText =
+    typeof extraCriteria.SearchableText === 'string' && extraCriteria.SearchableText.trim()
+      ? extraCriteria.SearchableText
+      : '';
   if (searchText) {
     // queryType (plone6): "search" = Advanced (word/phrase) → the ZCTextIndex
     // `string.search` operation; anything else = Standard substring
@@ -370,38 +370,28 @@ export function buildQuerystringSearchBody(
     });
   }
 
-  // Add facet filters from extraCriteria (keys starting with 'facet.').
-  //
-  // A DATE-RANGE facet is a `facet.<field>.after` / `facet.<field>.before` key —
-  // a "from" and a "to" are TWO separate facets on the SAME index (so they don't
-  // collide on one `facet.<field>`), each carrying its direction in the key. They
-  // map to the Plone date operations `largerThan` / `lessThan` (a single scalar
-  // date value), which the catalog ANDs together into a range. Every other
-  // `facet.<field>` is a discrete-value facet → `selection.any` (an array).
-  const DATE_OPS = {
-    after: 'plone.app.querystring.operation.date.largerThan',
-    before: 'plone.app.querystring.operation.date.lessThan',
-  };
-  for (const [key, value] of Object.entries(extraCriteria)) {
-    if (!key.startsWith('facet.')) continue;
-    const field = key.replace('facet.', '');
-    if (field === 'SearchableText') continue; // the search text, above
-    const dateMatch = field.match(/^(.+)\.(after|before)$/);
-    if (dateMatch) {
-      // Date-range facet: `<index>.<after|before>` → a scalar date operation.
-      const [, index, direction] = dateMatch;
-      const v = Array.isArray(value) ? value[0] : value;
-      if (v) {
-        query.push({ i: index, o: DATE_OPS[direction], v });
-      }
-    } else {
-      query.push({
-        i: field,
-        o: 'plone.app.querystring.operation.selection.any',
-        v: Array.isArray(value) ? value : [value],
-      });
+  // The facets: the criteria the frontend built from them. It knows each
+  // facet's kind and is built for its backend, so it chooses the operation (a
+  // value facet's selection.any, a text facet's string.contains, a date
+  // range's largerThan / lessThan); they are merged with the listing's own
+  // query below. Facets used to come as `facet.<field>` keys this parsed, which
+  // lost what the frontend knew (a text facet became a list of values).
+  for (const key of Object.keys(extraCriteria)) {
+    if (key.startsWith('facet.')) {
+      throw new Error(
+        `buildQuerystringSearchBody: ${key}: facets come as extraCriteria.criteria, ` +
+          'the criteria the frontend built from them ({i, o, v}), not as facet.* keys',
+      );
     }
   }
+  (extraCriteria.criteria ?? []).forEach((c, n) => {
+    if (typeof c?.i !== 'string' || typeof c?.o !== 'string') {
+      throw new Error(
+        `buildQuerystringSearchBody: extraCriteria.criteria[${n}] needs an index (i) and an operation (o), got ${JSON.stringify(c)}`,
+      );
+    }
+    query.push({ ...c });
+  });
   // One criterion per index: a facet on an index the listing's own query
   // already restricts is combined with it, not appended, which would make
   // Plone keep only the facet (combineQueries).
@@ -537,7 +527,8 @@ export function calculatePaging(itemsTotal, bSize, currentPage = 0) {
  * @param {string} [options.extraCriteria.SearchableText] - Text search term
  * @param {string} [options.extraCriteria.sort_on] - Override sort field
  * @param {string} [options.extraCriteria.sort_order] - Override sort order ('ascending'|'descending')
- * @param {string|string[]} [options.extraCriteria['facet.*']] - Facet filters (e.g., 'facet.portal_type': ['Document'])
+ * @param {Array<{i: string, o: string, v: *}>} [options.extraCriteria.criteria] - The search block's
+ *   facets, as the criteria the frontend built (buildQuerystringSearchBody)
  * @param {string} options.itemTypeField - The listing field that holds its item type: the
  *   recipe's `typeField` (e.g. 'variation'). The editor stores the type there, picked or
  *   the one the listing's position allows; a listing without one is refused.
@@ -1155,7 +1146,7 @@ async function fetchQuerystringSearch(url, headers, payload) {
  * @param {Object} options
  * @param {string} options.apiUrl - Plone site URL (e.g., 'http://localhost:8080/Plone')
  * @param {string} [options.contextPath='/'] - Path for relative queries
- * @param {Object} [options.extraCriteria={}] - Additional query params (SearchableText, facet.*, sort_on, sort_order)
+ * @param {Object} [options.extraCriteria={}] - Additional query params (SearchableText, criteria, sort_on, sort_order)
  * @returns {Function} fetchItems(block, { start, size }) => Promise<{ items, total }>
  */
 const RELATIVE_PATH = 'plone.app.querystring.operation.string.relativePath';

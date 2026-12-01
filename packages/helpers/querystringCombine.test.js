@@ -74,7 +74,7 @@ describe('buildQuerystringSearchBody: one criterion per index', () => {
     const body = buildQuerystringSearchBody(
       { query: [{ i: 'portal_type', o: NONE, v: ['Image'] }] },
       {},
-      { 'facet.portal_type': 'Image' },
+      { criteria: [{ i: 'portal_type', o: ANY, v: ['Image'] }] },
     );
     expect(body).toBeNull();
   });
@@ -123,7 +123,7 @@ describe('buildQuerystringSearchBody combines a facet with the listing\'s own cr
     const body = buildQuerystringSearchBody(
       { query: [{ i: 'portal_type', o: NONE, v: ['Image'] }] },
       {},
-      { 'facet.portal_type': ['Document', 'Image'] },
+      { criteria: [{ i: 'portal_type', o: ANY, v: ['Document', 'Image'] }] },
     );
     expect(body.query.filter((c) => c.i === 'portal_type')).toEqual([
       { i: 'portal_type', o: ANY, v: ['Document'] },
@@ -138,16 +138,16 @@ describe('a facet outside the listing\'s own criterion matches nothing', () => {
   const base = { query: [{ i: 'portal_type', o: ANY, v: ['Document', 'News Item'] }] };
 
   test('a facet value the base allows narrows to it', () => {
-    const body = buildQuerystringSearchBody(base, {}, { 'facet.portal_type': 'News Item' });
+    const body = buildQuerystringSearchBody(base, {}, { criteria: [{ i: 'portal_type', o: ANY, v: ['News Item'] }] });
     expect(body.query).toEqual([{ i: 'portal_type', o: ANY, v: ['News Item'] }]);
   });
 
   test('a facet value the base does not allow: no query', () => {
-    expect(buildQuerystringSearchBody(base, {}, { 'facet.portal_type': 'Image' })).toBeNull();
+    expect(buildQuerystringSearchBody(base, {}, { criteria: [{ i: 'portal_type', o: ANY, v: ['Image'] }] })).toBeNull();
   });
 
   test('a facet on an index the base does not restrict is kept alongside', () => {
-    const body = buildQuerystringSearchBody(base, {}, { 'facet.Subject': 'ai' });
+    const body = buildQuerystringSearchBody(base, {}, { criteria: [{ i: 'Subject', o: ANY, v: ['ai'] }] });
     expect(body.query).toEqual([
       { i: 'portal_type', o: ANY, v: ['Document', 'News Item'] },
       { i: 'Subject', o: ANY, v: ['ai'] },

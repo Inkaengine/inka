@@ -6,7 +6,7 @@
 </template>
 
 <script setup>
-import { computed, ref, reactive, watch } from 'vue';
+import { computed, ref, reactive, watch, inject, unref } from 'vue';
 import { expandListingBlocks, ploneFetchItems, relatedItemsFetcher, searchShortcutsFetcher, rssFetcher, searchSort } from '@hydra-js/helpers';
 
 const props = defineProps({
@@ -23,15 +23,35 @@ const props = defineProps({
 
 const route = useRoute();
 
-function buildExtraCriteria(query) {
-  const criteria = {};
-  for (const [key, value] of Object.entries(query)) {
-    if (key === 'SearchableText' || key.startsWith('facet.')) {
-      criteria[key] = value;
-    }
+// The facets of the search block this listing is in (none elsewhere).
+const searchFacets = inject('searchFacets', null);
+const SELECTION_ANY = 'plone.app.querystring.operation.selection.any';
+
+const facetField = (facet) => (typeof facet.field === 'object' ? facet.field?.value || '' : facet.field || '');
+
+// The criteria the search block's facets ask for, from the URL's
+// `facet.<field>` values. This frontend knows each facet's kind, so it picks
+// the operation: a checkbox or select facet is any of its chosen values. (The
+// date-range and toggle widgets here set nothing.)
+function facetCriteria(query) {
+  const criteria = [];
+  for (const facet of unref(searchFacets) || []) {
+    const field = facetField(facet);
+    const type = facet.type || 'checkboxFacet';
+    if (!field || (type !== 'checkboxFacet' && type !== 'selectFacet')) continue;
+    const values = [query[`facet.${field}`] ?? []].flat().filter(Boolean);
+    if (values.length) criteria.push({ i: field, o: SELECTION_ANY, v: values });
   }
-  // The chosen sort, else relevance with a keyword, else the listing's own.
-  return { ...criteria, ...searchSort(query.SearchableText, query.sort_on, query.sort_order) };
+  return criteria;
+}
+
+function buildExtraCriteria(query) {
+  return {
+    ...('SearchableText' in query ? { SearchableText: query.SearchableText } : {}),
+    criteria: facetCriteria(query),
+    // The chosen sort, else relevance with a keyword, else the listing's own.
+    ...searchSort(query.SearchableText, query.sort_on, query.sort_order),
+  };
 }
 
 // Create own paging if none shared.
