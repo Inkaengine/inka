@@ -5,7 +5,7 @@
  *
  * A rule is an action, the earlier question it reads, a condition and a value:
  *
- *   { '@id', action: 'show' | 'lock' | 'readonly', when: <field_id>, is, to }
+ *   { '@id', action: 'show' | 'lock' | 'readonly', question: <field_id>, condition, value }
  *
  * - `show`: the question applies only while its show rules hold.
  * - `lock`: while its lock rules hold, the question takes no answer.
@@ -13,7 +13,7 @@
  *   own stored value.
  *
  * Rules with the same action must all hold. A rule whose question has not been
- * picked yet (no `when`, and not `always`) is not a rule yet: it decides
+ * picked yet (no `question`, and not `always`) is not a rule yet: it decides
  * nothing, as an author writing it expects.
  */
 
@@ -26,7 +26,7 @@ function given(answer) {
     .filter((value) => value.trim() !== '');
 }
 
-/** Each condition, given the earlier question's answers and the rule's `to`. */
+/** Each condition, given the earlier question's answers and the rule's `value`. */
 export const CONDITIONS = {
   always: () => true,
   value_is: (answers, to) => answers.includes(to),
@@ -39,21 +39,21 @@ export const ACTIONS = ['show', 'lock', 'readonly'];
 
 /** Does the rule say what it reads: a question, or `always`? */
 export function isComplete(rule) {
-  return rule.is === 'always' || Boolean(rule.when);
+  return rule.condition === 'always' || Boolean(rule.question);
 }
 
 /**
  * Does one rule hold, for answers { field_id: answer }?
- * @param {{is: string, when?: string, to?: string}} rule
+ * @param {{condition: string, question?: string, value?: string}} rule
  * @param {Record<string, unknown>} answers
  */
 export function ruleMet(rule, answers) {
-  const condition = CONDITIONS[rule.is];
+  const condition = CONDITIONS[rule.condition];
   if (!condition) {
-    throw new Error(`A question's rule has an unknown condition: ${JSON.stringify(rule.is)}`);
+    throw new Error(`A question's rule has an unknown condition: ${JSON.stringify(rule.condition)}`);
   }
-  const answered = rule.is === 'always' ? [] : given(answers[rule.when]);
-  return condition(answered, String(rule.to ?? ''));
+  const answered = rule.condition === 'always' ? [] : given(answers[rule.question]);
+  return condition(answered, String(rule.value ?? ''));
 }
 
 /**

@@ -4,13 +4,12 @@
  * fork's field.py, whose tests carry these same cases).
  *
  * A rule is an action (`show`, `lock`, `readonly`), the earlier question it
- * reads (`when`, that question's field_id), a condition (`is`) and a value
- * (`to`). Rules with the same action must all hold.
+ * reads (`question`, that question's field_id), a `condition` and a `value`. Rules with the same action must all hold.
  */
 import { describe, test, expect } from 'vitest';
 import { ruleMet, rulesHold } from './questionRules.js';
 
-const rule = (is, to, extra = {}) => ({ '@id': 'r', action: 'show', when: 'topic', is, ...(to === undefined ? {} : { to }), ...extra });
+const rule = (condition, value, extra = {}) => ({ '@id': 'r', action: 'show', question: 'topic', condition, ...(value === undefined ? {} : { value }), ...extra });
 
 describe('a rule', () => {
   test.each([
@@ -23,8 +22,8 @@ describe('a rule', () => {
     ['filled', undefined, '   ', false],
     ['empty', undefined, '', true],
     ['empty', undefined, 'anything', false],
-  ])('%s %s, answered %j: %s', (is, to, answer, met) => {
-    expect(ruleMet(rule(is, to), { topic: answer })).toBe(met);
+  ])('%s %s, answered %j: %s', (condition, value, answer, met) => {
+    expect(ruleMet(rule(condition, value), { topic: answer })).toBe(met);
   });
 
   test('an unanswered question has no answer', () => {
@@ -38,7 +37,7 @@ describe('a rule', () => {
   });
 
   test('always holds, with no earlier question', () => {
-    expect(ruleMet({ '@id': 'r', action: 'lock', is: 'always' }, {})).toBe(true);
+    expect(ruleMet({ '@id': 'r', action: 'lock', condition: 'always' }, {})).toBe(true);
   });
 
   test('an unknown condition is an error, not a guess', () => {
@@ -47,11 +46,11 @@ describe('a rule', () => {
 });
 
 describe("a question's rules for one action", () => {
-  const show = (is, when, to) => ({ '@id': when, action: 'show', when, is, to });
+  const show = (condition, question, value) => ({ '@id': question, action: 'show', question, condition, value });
 
   test('none: no answer either way', () => {
     expect(rulesHold([], 'show', {})).toBe(null);
-    expect(rulesHold([{ '@id': 'l', action: 'lock', is: 'always' }], 'show', {})).toBe(null);
+    expect(rulesHold([{ '@id': 'l', action: 'lock', condition: 'always' }], 'show', {})).toBe(null);
   });
 
   test('all of them must hold', () => {
@@ -63,13 +62,13 @@ describe("a question's rules for one action", () => {
   test('a rule with no question yet is not a rule yet', () => {
     // An author adds a rule, then picks its question: until then it decides
     // nothing, rather than hiding or locking the question on its own.
-    expect(rulesHold([{ '@id': 'new', action: 'show', is: 'value_is' }], 'show', {})).toBe(null);
-    const rules = [show('value_is', 'topic', 'other'), { '@id': 'new', action: 'show', is: 'filled' }];
+    expect(rulesHold([{ '@id': 'new', action: 'show', condition: 'value_is' }], 'show', {})).toBe(null);
+    const rules = [show('value_is', 'topic', 'other'), { '@id': 'new', action: 'show', condition: 'filled' }];
     expect(rulesHold(rules, 'show', { topic: 'other' })).toBe(true);
-    expect(rulesHold([{ '@id': 'l', action: 'lock', is: 'always' }], 'lock', {})).toBe(true);
+    expect(rulesHold([{ '@id': 'l', action: 'lock', condition: 'always' }], 'lock', {})).toBe(true);
   });
 
   test('an unknown action is an error', () => {
-    expect(() => rulesHold([{ '@id': 'x', action: 'hide', is: 'always' }], 'show', {})).toThrow(/hide/);
+    expect(() => rulesHold([{ '@id': 'x', action: 'hide', condition: 'always' }], 'show', {})).toThrow(/hide/);
   });
 });

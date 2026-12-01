@@ -20,7 +20,7 @@ const MODULE = path.join(import.meta.dirname, 'mock-plone-api.js');
 const BLOCK = 'form-block-0001';
 
 const SHORT = { validations: ['maxCharacters'], validationSettings: { 'maxCharacters-characters': 5 } };
-const SHOW_DETAILS = [{ '@id': 'r1', action: 'show', when: 'contact', is: 'value_is', to: 'Yes' }];
+const SHOW_DETAILS = [{ '@id': 'r1', action: 'show', question: 'contact', condition: 'value_is', value: 'Yes' }];
 
 /** A published page whose form asks `questions`. */
 function distribution(questions) {
@@ -104,14 +104,14 @@ describe("mock API: @submit-form applies a question's rules", () => {
   });
 
   it('a locked question takes no answer', () => {
-    const ref = { field_id: 'ref', field_type: 'text', label: 'Ref', rules: [{ '@id': 'l', action: 'lock', is: 'always' }] };
+    const ref = { field_id: 'ref', field_type: 'text', label: 'Ref', rules: [{ '@id': 'l', action: 'lock', condition: 'always' }] };
     assert.deepEqual(statuses([ref], [[answer('ref', 'typed in')]]), [400]);
   });
 
   it('a read-only question keeps its stored value', () => {
     const ref = {
       field_id: 'ref', field_type: 'text', label: 'Ref', value: 'ABC-1',
-      rules: [{ '@id': 'r', action: 'readonly', is: 'always' }],
+      rules: [{ '@id': 'r', action: 'readonly', condition: 'always' }],
     };
     assert.deepEqual(statuses([ref], [[answer('ref', 'ABC-1')], [answer('ref', 'XYZ-9')]]), [204, 400]);
   });

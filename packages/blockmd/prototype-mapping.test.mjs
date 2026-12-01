@@ -2658,7 +2658,7 @@ describe('a list whose item ids are data (keepIds)', () => {
       { field_id: 'contact', field_type: 'text', label: 'Contact you?' },
       {
         field_id: 'details', field_type: 'text', label: 'Details',
-        rules: [{ '@id': 'r1', action: 'show', when: 'contact', is: 'filled' }],
+        rules: [{ '@id': 'r1', action: 'show', question: 'contact', condition: 'filled' }],
       },
     ] } },
     blocks_layout: { items: ['form-1'] },
@@ -2673,7 +2673,7 @@ describe('a list whose item ids are data (keepIds)', () => {
     const { md, form } = reload(protos(true));
     expect(md).toContain('field_id="contact"');
     expect(form.subblocks.map((f) => f.field_id)).toEqual(['contact', 'details']);
-    expect(form.subblocks[1].rules).toEqual([{ '@id': 'r1', action: 'show', when: 'contact', is: 'filled' }]);
+    expect(form.subblocks[1].rules).toEqual([{ '@id': 'r1', action: 'show', question: 'contact', condition: 'filled' }]);
   });
 
   it('without it, the ids are left out and minted on load', () => {
