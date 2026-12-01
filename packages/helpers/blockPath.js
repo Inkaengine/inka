@@ -469,13 +469,22 @@ export function getContainerFieldConfig(
   }
 
   const schema = getResolvedSchema(blockPathMap[parentId], blockPathMap);
-  const fieldDef = schema?.properties?.[region];
+  // The region's own field. For a region nested in a widget:'object', walk the
+  // schema through the object wrappers (regionPath) first.
+  let regionSchema = schema;
+  for (const key of regionPath) {
+    regionSchema = regionSchema?.properties?.[key]?.schema;
+  }
+  const regionFieldDef = regionSchema?.properties?.[region];
 
   // For object_list items, we already have most info in pathInfo
   if (pathInfo.isObjectListItem) {
     return {
       region,
       parentId,
+      // What the region is refilled with when this empties it: its default, as
+      // when it was first filled (getAllContainerFields).
+      defaultBlocks: regionDefault(regionFieldDef),
       allowedBlocks: pathInfo.allowedSiblingTypes,
       defaultBlockType: pathInfo.blockType,
       maxLength: pathInfo.maxSiblings,
@@ -507,21 +516,17 @@ export function getContainerFieldConfig(
   const parentType = blockPathMap[parentId]?.blockType;
   const parentConfig = blocksConfig?.[parentType];
 
-  // Check schema-defined blocks field (looked up by region = schema field name).
-  // For a blocks_layout nested in a widget:'object', walk the schema through the
-  // object wrappers (regionPath) before the region lookup, and carry regionPath
-  // so the ops navigate to the object's own blocks dict.
+  // Check schema-defined blocks field (looked up by region = schema field name),
+  // and carry regionPath so the ops navigate to the object's own blocks dict.
   if (schema?.properties) {
-    let regionSchema = schema;
-    for (const key of regionPath) {
-      regionSchema = regionSchema?.properties?.[key]?.schema;
-    }
-    const regionFieldDef = regionSchema?.properties?.[region];
     if (regionFieldDef?.widget === 'blocks_layout') {
       return {
         region,
         parentId,
         ...(regionPath.length > 0 && { regionPath }),
+        // What the region is refilled with when a delete empties it: its
+        // default, as when it was first filled (getAllContainerFields).
+        defaultBlocks: regionDefault(regionFieldDef),
         ...resolveRegionConstraints(
           regionFieldDef,
           parentConfig,
