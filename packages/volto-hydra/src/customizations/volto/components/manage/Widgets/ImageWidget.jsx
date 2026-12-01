@@ -56,6 +56,10 @@ import clearSVG from '@plone/volto/icons/clear.svg';
 import AddLinkForm from '../AnchorPlugin/components/LinkButton/AddLinkForm';
 import Api from '@plone/volto/helpers/Api/Api';
 import {
+  storedImageShape,
+  imageValueInShape,
+} from '@volto-hydra/helpers/mappingConversions.js';
+import {
   checkAllowed,
   holdImage,
   NotAllowedThere,
@@ -123,7 +127,9 @@ const messages = defineMessages({
   },
 });
 
-const UnconnectedImageInput = (props) => {
+// Exported unconnected so a test can drive its handlers without a store
+// standing in for the object browser and the upload request.
+export const UnconnectedImageInput = (props) => {
   const {
     id,
     onChange,
@@ -393,12 +399,24 @@ const UnconnectedImageInput = (props) => {
             />,
           );
         } else {
-          onChange(id, [
-            {
-              '@id': normalizeUrl(url),
-              title: removeProtocol(url),
-            },
-          ]);
+          // An external URL has no uid and no scales, so the only open
+          // question is the shape THIS field stores -- and it is not a free
+          // choice. On Volto's image block `url` must be a bare string:
+          // restapi's ImageBlockDeserializer calls path2uid() on the value
+          // with no type check, so an object there raises AttributeError and
+          // every later save of the page returns 500, whatever the author
+          // then tries to change. A custom-named field keeps the object,
+          // which is the only form the server resolves under a name it does
+          // not know. storedImageShape() derives which, and a schema can say
+          // so outright with `return`.
+          onChange(
+            id,
+            imageValueInShape(
+              storedImageShape(id, props),
+              normalizeUrl(url),
+              removeProtocol(url),
+            ),
+          );
           onClose?.();
         }
       }

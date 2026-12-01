@@ -169,6 +169,63 @@ export function widgetToTargetType(widget, fieldDef) {
 const unwrap = (def) => (def?.widget === 'copyFromTargetField' ? def.baseWidget : def);
 
 /**
+ * The field NAMES whose plain string value plone.restapi resolves — and gives
+ * `image_scales` to — all on its own: `ResolveUIDSerializerBase.fields`.
+ *
+ * This list is the whole reason a widget:image field's stored shape is not a
+ * matter of taste. For a name in here, a bare string is resolved to the
+ * image's URL and the scale table is attached beside it on the block. For any
+ * OTHER name the string is left untouched: no resolution, no scales, so the
+ * only form that survives a round trip is an object, whose `@id` is resolved
+ * wherever it sits.
+ */
+export const SERVER_RESOLVED_STRING_FIELDS = new Set(['url', 'href', 'preview_image']);
+
+const IMAGE_SHAPES = new Set(['string', 'single', 'multiple']);
+
+/**
+ * The shape a `widget: 'image'` field stores: 'string', 'single' (one object)
+ * or 'multiple' (a list of them).
+ *
+ * Derived from the field's NAME, because that is what the server's own rule
+ * keys on (SERVER_RESOLVED_STRING_FIELDS). A schema can say so explicitly with
+ * `return`, the same option ObjectBrowserWidget already takes, for a field
+ * whose consumer knows better than the name does.
+ *
+ * Why it matters beyond scales: Volto's image block REQUIRES the string.
+ * restapi's ImageBlockDeserializer calls `path2uid(block["url"])` with no type
+ * check, so an object there raises AttributeError and every save of that page
+ * returns 500 — an outage that took 63 pages of a production site with it.
+ *
+ * @param {string} fieldName - the field's name in the block schema
+ * @param {Object} fieldDef - its definition (unwrapped if copy-from-target)
+ */
+export function storedImageShape(fieldName, fieldDef) {
+  const declared = unwrap(fieldDef)?.return;
+  if (declared !== undefined) {
+    if (!IMAGE_SHAPES.has(declared)) {
+      throw new Error(
+        `${fieldName}: return: ${JSON.stringify(declared)} is not a shape anything stores ` +
+          `(expected ${[...IMAGE_SHAPES].join(', ')})`,
+      );
+    }
+    return declared;
+  }
+  return SERVER_RESOLVED_STRING_FIELDS.has(fieldName) ? 'string' : 'multiple';
+}
+
+/**
+ * `url` as the given shape stores it, with `title` beside it where the shape
+ * has room for one. An absent title is left out rather than stored as
+ * undefined: the object is content, and a key with no value reads as one.
+ */
+export function imageValueInShape(shape, url, title) {
+  if (shape === 'string') return url;
+  const entry = title === undefined ? { '@id': url } : { '@id': url, title };
+  return shape === 'single' ? entry : [entry];
+}
+
+/**
  * kind → target kind → the conversions that give a value the field holds.
  * Every one is named: a listing stores its mapping, and its renderer, which
  * has no schema, converts by what is stored, so no entry may leave it out. An
