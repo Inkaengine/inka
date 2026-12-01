@@ -164,13 +164,16 @@ describe('searchShortcutsFetcher', () => {
   });
 
   test('a search page stored as a string is refused', async () => {
-    // A link field holds [{'@id'}]; a string would be a second shape to read.
+    // A link field holds references -- one object where its picker selects one
+    // thing, a list where it selects several. A bare string is neither: the
+    // widget cannot edit one, so reading it would be a second shape nobody
+    // writes.
     mockContent({ subjects: ['news'] });
     const fetcher = searchShortcutsFetcher({ apiUrl: API, contextPath: '/page' });
     await expect(fetcher(
       { pageField: 'subjects', index: 'Subject', searchUrl: '/search' },
       { start: 0, size: 10 },
-    )).rejects.toThrow(/\[\{"@id"/);
+    )).rejects.toThrow(/\{"@id"/);
   });
 });
 
@@ -216,7 +219,7 @@ describe('rssFetcher', () => {
   test('a feed address stored as a string is refused', async () => {
     global.fetch = async () => ({ ok: true, text: async () => RSS });
     await expect(rssFetcher()({ feedUrl: 'http://x/feed' }, { start: 0, size: 10 }))
-      .rejects.toThrow(/\[\{"@id"/);
+      .rejects.toThrow(/\{"@id"/);
   });
 
   test('degrades to empty on fetch failure (best-effort CORS)', async () => {

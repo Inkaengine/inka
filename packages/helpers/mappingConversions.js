@@ -216,19 +216,26 @@ export function storedLinkShape(fieldName, fieldDef) {
 
 /**
  * The references a link field's value names, as a list, whichever shape it is
- * in: one object, a list of them, or a bare string (which legacy content and
- * hand-written fixtures both hold).
+ * stored in: one object, or a list of them.
  *
- * For READING. A reader wants the references; which shape they arrived in is
- * the field's business, and asking every reader to know is how one field ends
+ * For READING: a reader wants the references, and which shape they arrived in
+ * is the field's business. Asking every reader to know is how one field ends
  * up read two ways.
+ *
+ * A bare STRING names no reference here, and is deliberately not read as one.
+ * It cost two bugs in one afternoon to learn that: a convenience conversion
+ * from string to `{ '@id': … }` made the editor's validation accept a plain
+ * string in a link field, and made _linkUrl stop refusing one -- both of which
+ * existing tests were asserting against, because the link widget cannot edit a
+ * string and a reader that tolerates one hides the data that needs fixing.
  */
 export function linkRefs(value) {
-  if (value === null || value === undefined || value === '') return [];
+  if (value === null || value === undefined) return [];
   const list = Array.isArray(value) ? value : [value];
-  return list
-    .filter((item) => item !== null && item !== undefined && item !== '')
-    .map((item) => (typeof item === 'string' ? { '@id': item } : item));
+  return list.filter(
+    (item) => !!item && typeof item === 'object' && !Array.isArray(item)
+      && typeof item['@id'] === 'string',
+  );
 }
 
 /**

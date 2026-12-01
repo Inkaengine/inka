@@ -65,8 +65,19 @@ describe('linkRefs', () => {
     expect(linkRefs([])).toEqual([]);
   });
 
-  test('a bare string is a reference too — legacy content holds them', () => {
-    expect(linkRefs('/about')).toEqual([{ '@id': '/about' }]);
+  test('a bare string names no reference, and is not read as one', () => {
+    // The link widget cannot edit a string, so a reader that tolerated one
+    // would hide data that needs fixing -- and a convenience conversion here
+    // made the editor's validation accept a string and made _linkUrl stop
+    // refusing one, against what both already asserted.
+    expect(linkRefs('/about')).toEqual([]);
+    expect(linkRefs(['/about', { '@id': '/ok' }])).toEqual([{ '@id': '/ok' }]);
+  });
+
+  test('ignores anything else that names no reference', () => {
+    expect(linkRefs({ title: 'no id' })).toEqual([]);
+    expect(linkRefs(42)).toEqual([]);
+    expect(linkRefs('')).toEqual([]);
   });
 
   test('drops the holes a cleared selection leaves', () => {

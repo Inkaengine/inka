@@ -32,7 +32,7 @@ const TAGGED = [
   // limit — with `align` etc. as tag attributes.
   '<block is="maps" title="${a/text}" url="${a/link}" />',
   // Video: also a link, its preview an image -- each a link list, `[{'@id'}]`.
-  '<block is="video" url="${a/link}" preview_image="${img?/link}" />',
+  '<block is="video" url="${a/link}" preview_image="${img?/ref}" />',
   // Callout (admonition): a `variation` attr + a body region of child blocks —
   // so it emits `<block is="callout" variation="note"> …markdown… </block>`
   // instead of a data-json blob.
@@ -77,7 +77,7 @@ const TAGGED = [
   [
     '<block is="slider">',
     '  <region name="slides" widget="object_list" idField="@id" typeField="@type">',
-    '    <block is="slide" title="${h/text}" head_title="${strong?/text}" description="${p/textarea}" buttonText="${a?/text}" href="${a?/link}" preview_image="${img/link}" />',
+    '    <block is="slide" title="${h/text}" head_title="${strong?/text}" description="${p/textarea}" buttonText="${a?/text}" href="${a?/link}" preview_image="${img/ref}" />',
     '  </region>',
     '</block>',
   ].join('\n'),

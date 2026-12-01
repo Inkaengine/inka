@@ -43,6 +43,16 @@ describe('prototype mapping', () => {
     ]);
   });
 
+  it('a preview_image is one reference too, not a list of one', () => {
+    // It is a single picker, so the dict is the shape the widget now writes;
+    // `/link`, which gives a selection LIST, was the shape this prototype used
+    // while every link field was assumed to hold a list.
+    const protos = parsePrototypes('<block is="video" preview_image="${img/ref}" />');
+    expect(matchBlocks(protos, '![](/poster.png)')).toEqual([
+      { '@type': 'video', preview_image: { '@id': '/poster.png' } },
+    ]);
+  });
+
   it('an optional `ref` with no image stores nothing rather than an empty object', () => {
     const protos = parsePrototypes('<block is="hero" heading="${h/text}" image="${img?/ref}" />');
     expect(matchBlocks(protos, '## Just a heading')).toEqual([
