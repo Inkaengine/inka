@@ -21,13 +21,13 @@ const block = { '@type': 'listing', querystring: { query: [{ i: 'portal_type', o
 
 describe('ploneFetchItems: a facet outside the listing', () => {
   test('lists nothing, and asks the API nothing', async () => {
-    const fetchItems = ploneFetchItems({ apiUrl: 'http://api', contextPath: '/blog', extraCriteria: { 'facet.portal_type': 'Image' } });
+    const fetchItems = ploneFetchItems({ apiUrl: 'http://api', contextPath: '/blog', extraCriteria: { criteria: [{ i: 'portal_type', o: ANY, v: ['Image'] }] } });
     await expect(fetchItems(block, { start: 0, size: 10 })).resolves.toEqual({ items: [], total: 0 });
     expect(calls).toEqual([]);
   });
 
   test('a facet inside it still searches', async () => {
-    const fetchItems = ploneFetchItems({ apiUrl: 'http://api', contextPath: '/blog', extraCriteria: { 'facet.portal_type': 'News Item' } });
+    const fetchItems = ploneFetchItems({ apiUrl: 'http://api', contextPath: '/blog', extraCriteria: { criteria: [{ i: 'portal_type', o: ANY, v: ['News Item'] }] } });
     const result = await fetchItems(block, { start: 0, size: 10 });
     expect(result.total).toBe(1);
     expect(calls).toHaveLength(1);

@@ -1,1 +1,0 @@
-A text facet, a keyword box on a text index such as Title or Description, can be searched: a frontend sends it as `facet.<field>.text`, and `buildQuerystringSearchBody` makes it one `string.contains` of its words. As a plain `facet.<field>` it was a `selection.any` list of values, which a text index can't search. Value and date facets are unchanged. Closes #854.

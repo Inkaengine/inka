@@ -11,10 +11,8 @@ import {
 
 // Unit tests for buildQuerystringSearchBody — the pure builder that turns a
 // listing's queryConfig + paging + extraCriteria into the @querystring-search
-// request body. Focus: the facet → Plone query-operation mapping, including the
-// DATE-RANGE facets (a `facet.<field>.after` / `.before` key → the scalar date
-// operations largerThan / lessThan, so a "from" and a "to" facet on the same
-// index build a range).
+// request body: the search text, sort and paging, and the facets' criteria the
+// frontend built, merged with the listing's own query.
 
 const criterion = (body, i) => body.query.find((q) => q.i === i);
 const criteria = (body, i) => body.query.filter((q) => q.i === i);
@@ -214,269 +212,83 @@ describe('buildQuerystringSearchBody — queryType (Standard vs Advanced)', () =
   });
 });
 
-describe('buildQuerystringSearchBody — discrete (value) facets', () => {
-  test('facet.<field> array → selection.any with the array', () => {
+// A search block's facets come as the criteria the frontend built from them
+// (`extraCriteria.criteria`, Plone's {i, o, v}). The frontend knows each
+// facet's kind and is built for its backend, so it picks the operation: a value
+// facet's selection.any, a text facet's string.contains, a date range's
+// largerThan / lessThan. The builder merges them with the listing's own query.
+const P = 'plone.app.querystring.operation.';
+
+describe('buildQuerystringSearchBody — the criteria the frontend built', () => {
+  test('a value facet is sent as built', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.portal_type': ['Document', 'News Item'],
+      criteria: [{ i: 'portal_type', o: `${P}selection.any`, v: ['Document', 'News Item'] }],
     });
-    const q = criterion(body, 'portal_type');
-    expect(q.o).toBe('plone.app.querystring.operation.selection.any');
-    expect(q.v).toEqual(['Document', 'News Item']);
+    expect(criteria(body, 'portal_type')).toEqual([
+      { i: 'portal_type', o: `${P}selection.any`, v: ['Document', 'News Item'] },
+    ]);
   });
 
-  test('a scalar facet value is wrapped in an array', () => {
+  test('a text facet on Title is one string criterion', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.review_state': 'published',
+      criteria: [{ i: 'Title', o: `${P}string.contains`, v: 'annual report' }],
     });
-    expect(criterion(body, 'review_state').v).toEqual(['published']);
-  });
-});
-
-// SearchableText is Plone's full-text index: its criterion is a search TERM, a
-// string, which plone.app.querystring hands to munge_search_term. A facet on it
-// (a keyword box inside the filters) sent as selection.any's list made
-// @querystring-search answer 500: "'list' object has no attribute 'replace'".
-describe('buildQuerystringSearchBody — a facet on SearchableText', () => {
-  test('is search text: one string criterion, not selection.any', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.SearchableText': ['dog'],
-    });
-    const found = body.query.filter((q) => q.i === 'SearchableText');
-    expect(found).toHaveLength(1);
-    expect(found[0].o).toBe('plone.app.querystring.operation.string.contains');
-    expect(found[0].v).toBe('dog');
+    expect(criteria(body, 'Title')).toEqual([
+      { i: 'Title', o: `${P}string.contains`, v: 'annual report' },
+    ]);
   });
 
-  test("joins the search box's words in the one criterion", () => {
+  test("is not joined to the search box's text", () => {
     const body = buildQuerystringSearchBody({}, {}, {
       SearchableText: 'dog',
-      'facet.SearchableText': 'cat',
-    });
-    const found = body.query.filter((q) => q.i === 'SearchableText');
-    expect(found).toHaveLength(1);
-    expect(found[0].v).toBe('dog cat');
-  });
-
-  test('takes the Advanced operation as the search box does', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.SearchableText': ['dog'],
-      queryType: 'search',
-    });
-    expect(criterion(body, 'SearchableText').o).toBe(
-      'plone.app.querystring.operation.string.search',
-    );
-  });
-
-  test('is a search text relevance can rank', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.SearchableText': ['dog'],
-      sort_on: null,
-    });
-    expect(body.sort_on).toBeUndefined();
-    expect(criterion(body, 'SearchableText').v).toBe('dog');
-  });
-
-  test('an empty one adds nothing', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.SearchableText': [''] });
-    expect(criterion(body, 'SearchableText')).toBeUndefined();
-  });
-});
-
-// A text facet (a keyword box limited to one text index: Title, Description)
-// says so in its key, as a date facet says its direction: `facet.<field>.text`.
-// The frontend knows the facet's kind; its words are one string criterion, not
-// selection.any's list of values a text index can't search.
-describe('buildQuerystringSearchBody — text facets (facet.<field>.text)', () => {
-  const CONTAINS = 'plone.app.querystring.operation.string.contains';
-
-  test('on Title: one string.contains criterion on the bare index', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title.text': ['annual report'] });
-    expect(criteria(body, 'Title')).toEqual([{ i: 'Title', o: CONTAINS, v: 'annual report' }]);
-    expect(criterion(body, 'Title.text')).toBeUndefined();
-  });
-
-  test('a scalar value', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Description.text': 'grants' });
-    expect(criteria(body, 'Description')).toEqual([{ i: 'Description', o: CONTAINS, v: 'grants' }]);
-  });
-
-  test('is not joined to the search text', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      SearchableText: 'dog',
-      'facet.Title.text': 'cat',
+      criteria: [{ i: 'Title', o: `${P}string.contains`, v: 'cat' }],
     });
     expect(criterion(body, 'SearchableText').v).toBe('dog');
     expect(criterion(body, 'Title').v).toBe('cat');
   });
 
-  test('Advanced search keeps string.contains: it is the search box that is Advanced', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title.text': 'cat', queryType: 'search' });
-    expect(criterion(body, 'Title').o).toBe(CONTAINS);
-  });
-
-  test('on SearchableText: joins the search text', () => {
+  test('a date range: both bounds on the one index', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      SearchableText: 'dog',
-      'facet.SearchableText.text': 'cat',
+      criteria: [
+        { i: 'created', o: `${P}date.largerThan`, v: '2024-01-02' },
+        { i: 'created', o: `${P}date.lessThan`, v: '2024-01-28' },
+      ],
     });
-    expect(criteria(body, 'SearchableText')).toHaveLength(1);
-    expect(criterion(body, 'SearchableText').v).toBe('dog cat');
-  });
-
-  test('an empty one adds nothing', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title.text': ['  '] });
-    expect(body.query.filter((q) => q.i.startsWith('Title'))).toEqual([]);
-  });
-});
-
-describe('buildQuerystringSearchBody — date-range facets', () => {
-  test("'after' → date.largerThan on the bare index, scalar value", () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': '2024-01-02',
-    });
-    const q = criterion(body, 'created');
-    expect(q.o).toBe('plone.app.querystring.operation.date.largerThan');
-    expect(q.v).toBe('2024-01-02');
-    // The index is `created`, never `created.after`.
-    expect(criterion(body, 'created.after')).toBeUndefined();
-  });
-
-  test("'before' → date.lessThan on the bare index, scalar value", () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.before': '2024-01-28',
-    });
-    const q = criterion(body, 'created');
-    expect(q.o).toBe('plone.app.querystring.operation.date.lessThan');
-    expect(q.v).toBe('2024-01-28');
-  });
-
-  test('combined after + before → BOTH date criteria on the same index (a range)', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': '2024-01-02',
-      'facet.created.before': '2024-01-28',
-    });
-    const cs = criteria(body, 'created');
-    expect(cs).toHaveLength(2);
-    expect(cs.map((q) => q.o).sort()).toEqual([
-      'plone.app.querystring.operation.date.largerThan',
-      'plone.app.querystring.operation.date.lessThan',
+    expect(criteria(body, 'created')).toEqual([
+      { i: 'created', o: `${P}date.largerThan`, v: '2024-01-02' },
+      { i: 'created', o: `${P}date.lessThan`, v: '2024-01-28' },
     ]);
-    expect(
-      cs.find((q) => q.o.endsWith('largerThan')).v,
-    ).toBe('2024-01-02');
-    expect(cs.find((q) => q.o.endsWith('lessThan')).v).toBe('2024-01-28');
   });
 
-  test('an array-wrapped date value uses the first element (scalar op)', () => {
+  test('facets on different indexes are all kept', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': ['2024-01-02'],
+      criteria: [
+        { i: 'portal_type', o: `${P}selection.any`, v: ['Event'] },
+        { i: 'created', o: `${P}date.largerThan`, v: '2024-01-02' },
+      ],
     });
-    expect(criterion(body, 'created').v).toBe('2024-01-02');
+    expect(criterion(body, 'portal_type').o).toBe(`${P}selection.any`);
+    expect(criterion(body, 'created').o).toBe(`${P}date.largerThan`);
   });
 
-  test('a date facet and a discrete facet coexist correctly', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.portal_type': ['Event'],
-      'facet.created.after': '2024-01-02',
-    });
-    expect(criterion(body, 'portal_type').o).toBe(
-      'plone.app.querystring.operation.selection.any',
-    );
-    expect(criterion(body, 'created').o).toBe(
-      'plone.app.querystring.operation.date.largerThan',
-    );
+  test('are not changed by the builder', () => {
+    const built = [{ i: 'portal_type', o: `${P}selection.any`, v: ['Document'] }];
+    buildQuerystringSearchBody({ query: [{ i: 'portal_type', o: `${P}selection.any`, v: ['Document', 'Image'] }] }, {}, { criteria: built });
+    expect(built).toEqual([{ i: 'portal_type', o: `${P}selection.any`, v: ['Document'] }]);
   });
 });
 
-describe('buildQuerystringSearchBody — date-facet edge cases', () => {
-  // A cleared date input legitimately means "no filter", so an empty value must
-  // drop the criterion rather than send an empty `v` the catalog would choke on.
-  // Pinned because the `if (v)` guard is otherwise invisible: the criterion just
-  // silently isn't there.
-  test.each([
-    ['empty string', ''],
-    ['empty array', []],
-    ['undefined', undefined],
-    ['null', null],
-  ])('a %s date value adds no criterion at all', (_label, value) => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': value,
-    });
-    expect(criteria(body, 'created')).toHaveLength(0);
-    expect(criteria(body, 'created.after')).toHaveLength(0);
+describe('buildQuerystringSearchBody — facet keys are gone', () => {
+  test('a facet.* key fails, saying to pass the criteria', () => {
+    expect(() =>
+      buildQuerystringSearchBody({}, {}, { 'facet.portal_type': ['Document'] }),
+    ).toThrow(/facet\.portal_type.*extraCriteria\.criteria/);
   });
 
-  test('an empty "after" still lets a populated "before" through', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': '',
-      'facet.created.before': '2024-01-28',
-    });
-    const cs = criteria(body, 'created');
-    expect(cs).toHaveLength(1);
-    expect(cs[0].o).toBe('plone.app.querystring.operation.date.lessThan');
-    expect(cs[0].v).toBe('2024-01-28');
-  });
-
-  // Only a trailing `.after`/`.before` marks a date facet. Any other dotted
-  // field stays a discrete facet on the WHOLE dotted name — so tightening or
-  // loosening the regex can't silently reroute normal facets.
-  test.each([
-    'facet.foo.bar',
-    'facet.created.between',
-    'facet.after.something',
-  ])('%s stays a discrete selection.any facet', (key) => {
-    const body = buildQuerystringSearchBody({}, {}, { [key]: ['x'] });
-    const field = key.slice('facet.'.length);
-    const q = criterion(body, field);
-    expect(q).toBeTruthy();
-    expect(q.o).toBe('plone.app.querystring.operation.selection.any');
-    expect(q.v).toEqual(['x']);
-  });
-
-  // `^(.+)\.(after|before)$` is greedy, so only the LAST segment is read as the
-  // direction and everything before it is the index verbatim. Documents the
-  // behaviour for a malformed key rather than leaving it to chance.
-  test('a doubled direction suffix takes only the last segment as the direction', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after.before': '2024-01-02',
-    });
-    const q = criterion(body, 'created.after');
-    expect(q.o).toBe('plone.app.querystring.operation.date.lessThan');
-    expect(criterion(body, 'created')).toBeUndefined();
-  });
-
-  // A bare `facet.after` has no index before the direction, so the regex can't
-  // match (`(.+)` needs at least one character) and it stays discrete.
-  test('a bare direction with no index stays a discrete facet', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.after': '2024-01-02' });
-    const q = criterion(body, 'after');
-    expect(q.o).toBe('plone.app.querystring.operation.selection.any');
-    expect(q.v).toEqual(['2024-01-02']);
-  });
-
-  // The value is passed through verbatim — no date parsing or validation here.
-  // Pinned so that if validation is ever added, this test is the one that fails
-  // and forces the decision to be explicit.
-  test('a non-date value is passed through unvalidated', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': 'banana',
-    });
-    expect(criterion(body, 'created').v).toBe('banana');
-  });
-
-  test('extra array elements are ignored — the op takes a single scalar', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': ['2024-01-02', '2024-06-01'],
-    });
-    const cs = criteria(body, 'created');
-    expect(cs).toHaveLength(1);
-    expect(cs[0].v).toBe('2024-01-02');
-  });
-
-  test('a non-facet key is left out of the query entirely', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'created.after': '2024-01-02' });
-    expect(criteria(body, 'created')).toHaveLength(0);
-    expect(criteria(body, 'created.after')).toHaveLength(0);
+  test('a criterion without an index or an operation fails', () => {
+    expect(() =>
+      buildQuerystringSearchBody({}, {}, { criteria: [{ i: 'Title', v: 'x' }] }),
+    ).toThrow(/criteria\[0\]/);
   });
 });
 

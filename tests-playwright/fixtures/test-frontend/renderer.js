@@ -2790,6 +2790,30 @@ function renderFacetWidget(facet) {
 }
 
 /**
+ * The criteria this search block's facets ask for, from the URL's
+ * `facet.<field>` values. The block knows each facet's kind, so it picks the
+ * operation: a checkbox or select facet is any of its chosen values. (The
+ * date-range and toggle widgets here set nothing.)
+ *
+ * @param {Array} facets - The search block's facets
+ * @returns {Array<{i: string, o: string, v: string[]}>}
+ */
+function facetCriteria(facets) {
+    const params = new URLSearchParams(window.location.search);
+    const criteria = [];
+    for (const facet of facets) {
+        const field = typeof facet.field === 'object' ? facet.field?.value : facet.field;
+        const type = facet.type || 'checkboxFacet';
+        if (!field || (type !== 'checkboxFacet' && type !== 'selectFacet')) continue;
+        const values = params.getAll(`facet.${field}`).filter(Boolean);
+        if (values.length) {
+            criteria.push({ i: field, o: 'plone.app.querystring.operation.selection.any', v: values });
+        }
+    }
+    return criteria;
+}
+
+/**
  * Render a search block with facets and listing container.
  * The listing child is expanded via expandListingBlocks before rendering.
  *
@@ -2900,7 +2924,10 @@ async function renderSearchBlock(block, blockId) {
     // expandListingBlocks returns { items, paging } where each item has @uid
     if (window._expandListingBlocks && listingLayout.length > 0) {
         const PAGE_SIZE = 6;
-        const result = await window._expandListingBlocks(blocks, listingLayout, `${blockId}-listing`, { start: 0, size: PAGE_SIZE });
+        const result = await window._expandListingBlocks(
+            blocks, listingLayout, `${blockId}-listing`, { start: 0, size: PAGE_SIZE }, undefined,
+            { criteria: facetCriteria(facets) },
+        );
         const expandedItems = result.items;
 
         for (const childBlock of expandedItems) {

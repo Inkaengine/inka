@@ -144,16 +144,16 @@ The editor saves the item type, the mapping and the item defaults into the listi
 | --- | --- | --- |
 | `apiUrl` | — | Plone site URL (e.g. `'http://localhost:8080/Plone'`) |
 | `contextPath` | `'/'` | Path for relative queries |
-| `extraCriteria` | `{}` | Additional query params — `SearchableText`, `sort_on`, `sort_order`, `facet.*` keys |
+| `extraCriteria` | `{}` | Additional query params — `SearchableText`, `queryType`, `sort_on`, `sort_order`, and `criteria`: the search block's facets as the criteria the frontend built (see below) |
 | `mappingField` | `'fieldMapping'` | Field on the listing block that holds its mapping (the recipe's `mappingField`); a folder-contents listing checks the page's own items carry every mapped field |
 
 </block>
 
 A listing with no `querystring` defaults to showing the current folder's contents in folder order.
 
-The listing's own query is the base, and a `facet.*` narrows within it. Plone keeps one criterion per index, so a facet on an index the listing already restricts is combined with it, never appended: a type facet on a listing of Documents and News Items keeps only the values both allow. A facet value the listing doesn't allow (a stale or hand-edited `?facet.portal_type=Image`) matches nothing, so the listing is empty and the API isn't asked. `buildQuerystringSearchBody` returns `null` for that case.
+The listing's own query is the base, and a facet's criterion narrows within it. Plone keeps one criterion per index, so a facet on an index the listing already restricts is combined with it, never appended: a type facet on a listing of Documents and News Items keeps only the values both allow. A facet value the listing doesn't allow (a stale or hand-edited `?facet.portal_type=Image`) matches nothing, so the listing is empty and the API isn't asked. `buildQuerystringSearchBody` returns `null` for that case.
 
-A `facet.*` is a value facet: it selects any of its values (`selection.any`). Two kinds say so in their key, because the frontend knows its facet's kind: a date-range facet is `facet.<field>.after` / `facet.<field>.before`, and a text facet, a keyword box on one text index such as `Title` or `Description`, is `facet.<field>.text`, which searches its words as one `string.contains`. A text facet on `SearchableText` (or `facet.SearchableText`) joins the search box's words instead.
+A search block's facets come as `extraCriteria.criteria`: the criteria the frontend built from them, in Plone's `{ i, o, v }` shape. The frontend knows each facet's kind and is built for its backend, so it picks the operation. A type facet is `{ i: 'portal_type', o: 'plone.app.querystring.operation.selection.any', v: ['Document'] }`, a text facet (a keyword box on `Title` or `Description`) is `{ i: 'Title', o: 'plone.app.querystring.operation.string.contains', v: 'annual report' }`, and a date range is a `date.largerThan` and a `date.lessThan` on the one index. A keyword box on `SearchableText` is joined into `SearchableText` by the frontend. How the facets are kept in the URL is the frontend's own business; the helper never reads it, and a `facet.*` key in `extraCriteria` throws.
 
 A search is sorted by the `sort_on` in `extraCriteria`, else by the listing's own, else by date (newest first). To rank the results by relevance, pass `sort_on: null` with a `SearchableText`: the request then names no sort, which is how Plone ranks a text search. Without a `SearchableText` there is nothing to rank, and `sort_on: null` throws.
 

@@ -988,7 +988,7 @@
 
 </template>
 <script setup>
-import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, onMounted, unref } from 'vue';
+import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, provide, onMounted, unref } from 'vue';
 import { isEditMode, getAuthHeaders } from '@hydra-js/hydra.js';
 import { staticBlocks, expandTemplatesSync, isEmptySlate, hasSearchKeyword, keepsChosenSort } from '@hydra-js/helpers';
 import RichText from './richtext.vue';
@@ -1143,6 +1143,13 @@ const expand = (layout, blocks, idField) => expandTemplatesSync(layout, {
   blocks, templateState, templates: unref(injectedTemplates),
   ...(idField && { idField }),
 });
+
+// A search block's facets, for the listing inside it: it builds their criteria
+// from the URL (ListingBlock). Provided by the search block only, so a listing
+// elsewhere on the page has no facets.
+if (props.block?.['@type'] === 'search') {
+  provide('searchFacets', computed(() => props.block.facets || []));
+}
 
 // Grid block: combined paging across all children (mirrors README Grid pattern)
 // Reactive so ListingBlock can update totalPages etc. via Object.assign
