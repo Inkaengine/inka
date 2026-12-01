@@ -1,0 +1,1 @@
+A block inside a template's block whose region sits inside an object (an accordion's panels, in its `data`) now has that block as its parent, not the template, as it already did for other regions. Selecting it where it is hidden, such as on a tab not shown, opens that tab again.
