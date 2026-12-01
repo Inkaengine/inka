@@ -1,5 +1,12 @@
 import { buildQuerystringSearchBody } from './index.js';
 
+// The site's @querystring indexes the facets here are on (stock Plone's
+// operations): the builder reads each facet's index kind from these.
+const INDEXES = {
+  portal_type: { operations: ['plone.app.querystring.operation.selection.any', 'plone.app.querystring.operation.selection.none'] },
+  Subject: { operations: ['plone.app.querystring.operation.selection.any', 'plone.app.querystring.operation.selection.none'] },
+};
+
 // What the builder sends for a listing whose query is these criteria together
 // (as a site's frontend adds its own to a listing's query).
 const combineQueries = (...queries) => buildQuerystringSearchBody({ query: queries.flat() }, {}, {}).query;
@@ -75,6 +82,7 @@ describe('buildQuerystringSearchBody: one criterion per index', () => {
       { query: [{ i: 'portal_type', o: NONE, v: ['Image'] }] },
       {},
       { 'facet.portal_type': 'Image' },
+      INDEXES,
     );
     expect(body).toBeNull();
   });
@@ -124,6 +132,7 @@ describe('buildQuerystringSearchBody combines a facet with the listing\'s own cr
       { query: [{ i: 'portal_type', o: NONE, v: ['Image'] }] },
       {},
       { 'facet.portal_type': ['Document', 'Image'] },
+      INDEXES,
     );
     expect(body.query.filter((c) => c.i === 'portal_type')).toEqual([
       { i: 'portal_type', o: ANY, v: ['Document'] },
@@ -138,16 +147,16 @@ describe('a facet outside the listing\'s own criterion matches nothing', () => {
   const base = { query: [{ i: 'portal_type', o: ANY, v: ['Document', 'News Item'] }] };
 
   test('a facet value the base allows narrows to it', () => {
-    const body = buildQuerystringSearchBody(base, {}, { 'facet.portal_type': 'News Item' });
+    const body = buildQuerystringSearchBody(base, {}, { 'facet.portal_type': 'News Item' }, INDEXES);
     expect(body.query).toEqual([{ i: 'portal_type', o: ANY, v: ['News Item'] }]);
   });
 
   test('a facet value the base does not allow: no query', () => {
-    expect(buildQuerystringSearchBody(base, {}, { 'facet.portal_type': 'Image' })).toBeNull();
+    expect(buildQuerystringSearchBody(base, {}, { 'facet.portal_type': 'Image' }, INDEXES)).toBeNull();
   });
 
   test('a facet on an index the base does not restrict is kept alongside', () => {
-    const body = buildQuerystringSearchBody(base, {}, { 'facet.Subject': 'ai' });
+    const body = buildQuerystringSearchBody(base, {}, { 'facet.Subject': 'ai' }, INDEXES);
     expect(body.query).toEqual([
       { i: 'portal_type', o: ANY, v: ['Document', 'News Item'] },
       { i: 'Subject', o: ANY, v: ['ai'] },

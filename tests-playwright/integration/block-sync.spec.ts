@@ -621,6 +621,33 @@ test.describe('Block Sync - Search Block with Listing Container', () => {
     await expect(filteredResults).toHaveCount(0, { timeout: 10000 });
   });
 
+  // The Image case above ends with no results, which a listing that failed
+  // would show too. A facet within the listing's own types keeps its results:
+  // the frontend asked @querystring what kind of index portal_type is, and the
+  // listing searched.
+  test('a facet value the listing allows keeps its results', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToView('/search-test-page');
+    const iframe = helper.getIframe();
+    const results = iframe.locator('[data-block-uid="results-listing"]');
+    await expect(results.first()).toBeVisible({ timeout: 10000 });
+    const initialCount = await results.count();
+
+    // The search the facet makes, whichever way the frontend reloads its
+    // listing. A frontend that could not place the facet never sends it.
+    const searched = page.waitForResponse(
+      (r) => r.url().includes('@querystring-search') && r.request().method() === 'POST',
+      { timeout: 10000 },
+    );
+    await iframe.locator('.facet-checkbox[data-field="portal_type"][value="Document"]').click();
+    expect((await searched).ok()).toBe(true);
+    await expect(
+      iframe.locator('.facet-checkbox[data-field="portal_type"][value="Document"]'),
+    ).toBeChecked({ timeout: 10000 });
+    await expect(results).toHaveCount(initialCount, { timeout: 10000 });
+  });
+
   test('can add a facet using add button', async ({ page }) => {
     const helper = new AdminUIHelper(page);
 

@@ -301,17 +301,67 @@ export function searchSort(text, sortOn, sortOrder) {
  *   for relevance: the body names no sort, so Plone ranks the SearchableText
  *   matches (it needs a SearchableText; without one this throws).
  * @param {string} [extraCriteria.sort_order] - Override sort order
- * @param {string|string[]} [extraCriteria['facet.*']] - Facet filters (e.g., 'facet.portal_type': ['Document']),
- *   each a selection.any of its values; but `facet.SearchableText` (a keyword box
- *   inside the filters) joins the search text, as one string criterion.
+ * @param {string|string[]} [extraCriteria['facet.*']] - Facet filters (e.g., 'facet.portal_type': ['Document']).
+ *   The kind of index a facet is on says what it becomes: on a value index
+ *   (one offering selection.any) a selection.any of its values; on a text index
+ *   (Title, Description: string.contains / string.search) one string criterion
+ *   of its words. `facet.SearchableText` (a keyword box inside the filters)
+ *   joins the search text instead. A date-range facet is `facet.<field>.after`
+ *   / `.before`.
+ * @param {Object} [indexes] - The `indexes` of the site's @querystring answer:
+ *   each index's `operations` tell a value index from a text one. Needed for
+ *   any facet other than the search text and date ranges; without it, or for
+ *   an index it doesn't list or can't place, this throws, naming the facet.
  * @returns {Object|null} Request body for POST to @querystring-search, or
  *   null when the criteria together can match nothing (a facet value outside
  *   what the listing's own query allows): list nothing, ask nothing.
  */
+const TEXT_CONTAINS = 'plone.app.querystring.operation.string.contains';
+const TEXT_SEARCH = 'plone.app.querystring.operation.string.search';
+
+/**
+ * A value or text facet's criterion, from the kind of index it is on, as the
+ * site's @querystring lists it: a value index (selection.any) selects any of
+ * its values; a text index (string.contains / string.search) searches its
+ * words, one string, with the operation the search box would take where the
+ * index offers it. Null for a text facet with no words.
+ */
+function facetCriterion(field, value, indexes, queryType) {
+  const where = `buildQuerystringSearchBody: facet.${field}`;
+  if (!indexes) {
+    throw new Error(
+      `${where} needs the site's @querystring indexes to tell a value index from a text index, and none were given`,
+    );
+  }
+  const index = indexes[field];
+  if (!index) {
+    throw new Error(`${where}: @querystring has no index "${field}"`);
+  }
+  const operations = index.operations || [];
+  if (operations.includes(ANY)) {
+    return { i: field, o: ANY, v: Array.isArray(value) ? value : [value] };
+  }
+  const text = operations.filter((o) => o === TEXT_CONTAINS || o === TEXT_SEARCH);
+  if (text.length) {
+    const words = [value]
+      .flat()
+      .filter((part) => typeof part === 'string' && part.trim())
+      .join(' ');
+    if (!words) return null;
+    const wanted = queryType === 'search' ? TEXT_SEARCH : TEXT_CONTAINS;
+    return { i: field, o: text.includes(wanted) ? wanted : text[0], v: words };
+  }
+  throw new Error(
+    `${where}: the index "${field}" is neither a value index (selection.any) nor a text index ` +
+      `(string.contains, string.search); its operations are ${JSON.stringify(operations)}`,
+  );
+}
+
 export function buildQuerystringSearchBody(
   queryConfig,
   paging = {},
   extraCriteria = {},
+  indexes,
 ) {
   const { b_start = 0, b_size = 10 } = paging;
 
@@ -395,11 +445,8 @@ export function buildQuerystringSearchBody(
         query.push({ i: index, o: DATE_OPS[direction], v });
       }
     } else {
-      query.push({
-        i: field,
-        o: 'plone.app.querystring.operation.selection.any',
-        v: Array.isArray(value) ? value : [value],
-      });
+      const criterion = facetCriterion(field, value, indexes, extraCriteria.queryType);
+      if (criterion) query.push(criterion);
     }
   }
   // One criterion per index: a facet on an index the listing's own query
@@ -1386,6 +1433,9 @@ export function ploneFetchItems({
   apiUrl,
   contextPath = '/',
   extraCriteria = {},
+  // The site's @querystring `indexes`: what kind of index each facet is on
+  // (buildQuerystringSearchBody). Needed when extraCriteria has facets.
+  indexes,
   contextContent,
   // The listing field holding its mapping: the recipe's mappingField.
   mappingField = 'fieldMapping',
@@ -1402,6 +1452,7 @@ export function ploneFetchItems({
         b_size: size,
       },
       extraCriteria,
+      indexes,
     );
     if (body === null) return { items: [], total: 0 };
     const own = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent });

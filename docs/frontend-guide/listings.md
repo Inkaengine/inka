@@ -136,7 +136,7 @@ The editor saves the item type, the mapping and the item defaults into the listi
 
 ## ploneFetchItems Helper
 
-`ploneFetchItems({ apiUrl, contextPath, extraCriteria, mappingField })` creates a fetcher function for Plone's `@querystring-search` endpoint, suitable as a value in the `fetchItems` map.
+`ploneFetchItems({ apiUrl, contextPath, extraCriteria, indexes, mappingField })` creates a fetcher function for Plone's `@querystring-search` endpoint, suitable as a value in the `fetchItems` map.
 
 <block is="slateTable" table.fixed table.celled>
 
@@ -145,6 +145,7 @@ The editor saves the item type, the mapping and the item defaults into the listi
 | `apiUrl` | — | Plone site URL (e.g. `'http://localhost:8080/Plone'`) |
 | `contextPath` | `'/'` | Path for relative queries |
 | `extraCriteria` | `{}` | Additional query params — `SearchableText`, `sort_on`, `sort_order`, `facet.*` keys |
+| `indexes` | — | The `indexes` of the site's `@querystring` answer. Needed when `extraCriteria` has a `facet.*` other than `facet.SearchableText` and date ranges (see below) |
 | `mappingField` | `'fieldMapping'` | Field on the listing block that holds its mapping (the recipe's `mappingField`); a folder-contents listing checks the page's own items carry every mapped field |
 
 </block>
@@ -152,6 +153,8 @@ The editor saves the item type, the mapping and the item defaults into the listi
 A listing with no `querystring` defaults to showing the current folder's contents in folder order.
 
 The listing's own query is the base, and a `facet.*` narrows within it. Plone keeps one criterion per index, so a facet on an index the listing already restricts is combined with it, never appended: a type facet on a listing of Documents and News Items keeps only the values both allow. A facet value the listing doesn't allow (a stale or hand-edited `?facet.portal_type=Image`) matches nothing, so the listing is empty and the API isn't asked. `buildQuerystringSearchBody` returns `null` for that case.
+
+What a facet becomes depends on the kind of index it is on, which the site's `@querystring` lists with each index's operations. On a value index (one offering `selection.any`: portal_type, Subject) it selects any of its values. On a text index (one offering `string.contains` or `string.search`: Title, Description) it searches its words, as one string, with Advanced search's `string.search` where the index offers it. `facet.SearchableText` joins the search box's words instead, and a date range is `facet.<field>.after` / `.before`; those two need no `indexes`. Any other facet without `indexes`, on an index `@querystring` doesn't list, or on one that is neither kind, throws, naming the facet.
 
 A search is sorted by the `sort_on` in `extraCriteria`, else by the listing's own, else by date (newest first). To rank the results by relevance, pass `sort_on: null` with a `SearchableText`: the request then names no sort, which is how Plone ranks a text search. Without a `SearchableText` there is nothing to rank, and `sort_on: null` throws.
 

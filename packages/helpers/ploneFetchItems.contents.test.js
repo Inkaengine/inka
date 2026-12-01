@@ -15,6 +15,13 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { ploneFetchItems } from './index.js';
 
+// The site's @querystring indexes the facets here are on (stock Plone's
+// operations): the builder reads each facet's index kind from these.
+const INDEXES = {
+  portal_type: { operations: ['plone.app.querystring.operation.selection.any', 'plone.app.querystring.operation.selection.none'] },
+  Subject: { operations: ['plone.app.querystring.operation.selection.any', 'plone.app.querystring.operation.selection.none'] },
+};
+
 const CONTENTS = {
   query: [
     {
@@ -157,7 +164,7 @@ describe('ploneFetchItems: any other question is still a search', () => {
   });
 
   test('a facet from a search block', async () => {
-    await fetcher({ extraCriteria: { 'facet.portal_type': ['Image'] } })({ querystring: CONTENTS }, { start: 0, size: 25 });
+    await fetcher({ extraCriteria: { 'facet.portal_type': ['Image'] }, indexes: INDEXES })({ querystring: CONTENTS }, { start: 0, size: 25 });
     expect(searched()).toBe(true);
   });
 });
