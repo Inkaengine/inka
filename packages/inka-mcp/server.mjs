@@ -12,7 +12,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { McpServer, inputRequired, inputResponse } from '@modelcontextprotocol/server';
+import { McpServer, inputRequired, inputResponse, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/server';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { adminPool } from './adminPool.mjs';
 import { subjectOf } from './tokenStore.mjs';
@@ -233,14 +233,18 @@ export function createServer(adminFor, { pictures, media, localFiles, userOf, re
    * Only a client that says it can ask (the elicitation capability) is asked
    * through. For one that can't, the tool goes ahead as it did before there
    * was a question: its own permission prompt is all there is.
+   *
+   * A client says what it can do with each request (2026-07-28: Claude Code,
+   * over stdio too), or once as the connection begins (2025's).
    */
-  const canAsk = () => {
-    const asks = server.server.getClientCapabilities()?.elicitation;
+  const canAsk = (extra) => {
+    const can = extra.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities();
+    const asks = can?.elicitation;
     // A client that names the ways it asks must name a form; one that names none asks by form.
     return !!asks && (!!asks.form || !asks.url);
   };
   const personAgrees = (extra) => (question) => {
-    if (!canAsk()) return;
+    if (!canAsk(extra)) return;
     const answer = inputResponse(extra.mcpReq.inputResponses, AGREED);
     if (answer.kind !== 'elicit') throw new AskThePerson(question);
     if (answer.action !== 'accept') {

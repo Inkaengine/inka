@@ -10,6 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createServer } from './server.mjs';
 
 /** A site of one private page, /news, holding two items, and what was done to it. */
@@ -38,15 +39,17 @@ function aSite(over = {}) {
  * A client connected to the server over `site`. `answers`, when given, is how
  * the person answers each question, in order ('accept', 'decline' or
  * 'cancel'): the client then says it can ask. `asked` collects the questions.
+ * `clientOptions` are the Client's own: what it says it can do, and the
+ * revision it speaks (2025's, unless pinned).
  */
-async function connected(site, answers) {
-  const server = createServer(() => ({ withSite: (work) => work(site) }), {
-    pictures: null, media: null, localFiles: null, userOf: () => 'jane', reporting: null,
-  });
+async function connected(site, answers, clientOptions = {}) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverSide);
+  // Served as stdio.mjs serves a host: on the revision the client opens with.
+  serveStdio(() => createServer(() => ({ withSite: (work) => work(site) }), {
+    pictures: null, media: null, localFiles: null, userOf: () => 'jane', reporting: null,
+  }), { transport: serverSide });
   const asked = [];
-  const client = new Client({ name: 'test', version: '0' }, { capabilities: answers ? { elicitation: {} } : {} });
+  const client = new Client({ name: 'test', version: '0' }, { capabilities: answers ? { elicitation: {} } : {}, ...clientOptions });
   if (answers) {
     const left = [...answers];
     client.setRequestHandler('elicitation/create', async ({ params }) => {
@@ -88,6 +91,30 @@ describe('delete_page', () => {
     const { client, asked } = await connected(site, ['accept']);
     await call(client, 'delete_page', { ...DELETE, breakLinks: true });
     expect(asked).toEqual(['Delete "News" (/news), leaving broken links on 1 page? This cannot be undone.']);
+  });
+
+  // On 2026-07-28 nothing is said as the connection begins: each request says
+  // what its client can do. Claude Code speaks it over stdio, naming the ways
+  // it asks, and was not asked while the server looked only at the connection.
+  it('asks a client of 2026-07-28, which says what it can do with each request', async () => {
+    const site = aSite();
+    const { client, asked } = await connected(site, ['accept'], {
+      capabilities: { elicitation: { form: {}, url: {} } }, versionNegotiation: { mode: { pin: '2026-07-28' } },
+    });
+    const result = await call(client, 'delete_page', DELETE);
+    expect(asked).toEqual(['Delete "News" (/news) and the 2 items inside it? This cannot be undone.']);
+    expect(result.isError).toBeFalsy();
+    expect(site.did).toEqual([{ remove: '/news' }]);
+  });
+
+  it('deletes nothing for a client of 2026-07-28 whose person says no', async () => {
+    const site = aSite();
+    const { client } = await connected(site, ['decline'], {
+      capabilities: { elicitation: { form: {}, url: {} } }, versionNegotiation: { mode: { pin: '2026-07-28' } },
+    });
+    const result = await call(client, 'delete_page', DELETE);
+    expect(result.isError).toBe(true);
+    expect(site.did).toEqual([]);
   });
 
   // The person is asked about what will happen, not about what the site refuses anyway.
