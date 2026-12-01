@@ -531,3 +531,383 @@ describe('the Language index', () => {
     assert.ok(data.items.length > 0);
   });
 });
+
+/*
+ * Language-independent fields, end to end, as plone.app.multilingual and
+ * plone.restapi handle them: what @types reports, what a translation is
+ * created with, what an edit does to the rest of the group, and what a
+ * search in one language finds.
+ */
+
+// A multilingual site that marks more fields language independent than stock
+// Plone does: a site add-on can mark a schema it doesn't own, such as the
+// File's `file`. Mock-only, per session, like the rest of @mock-site-features.
+const asSiteMarking = async (token, languageIndependent) => {
+  const { status } = await json('/@mock-site-features', {
+    method: 'POST',
+    token,
+    body: { multilingual: true, languages: ['en', 'de'], languageIndependent },
+  });
+  assert.equal(status, 200);
+};
+
+const languageIndependent = (schema, field) =>
+  schema.properties[field]?.multilingual_options?.language_independent === true;
+
+const bytes = async (path, token) => {
+  const res = await fetch(`${baseUrl}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
+};
+
+const pathOf = (url) => new URL(url).pathname;
+
+// An English PDF to translate, created in the session like an editor's upload.
+const REPORT = Buffer.from('%PDF-1.4 the report');
+const createEnglishReport = (token) =>
+  json('/en', {
+    method: 'POST',
+    token,
+    body: {
+      '@type': 'File',
+      title: 'Report',
+      file: {
+        filename: 'report.pdf',
+        'content-type': 'application/pdf',
+        encoding: 'base64',
+        data: REPORT.toString('base64'),
+      },
+    },
+  });
+
+describe('@types: the fields plone.app.multilingual marks itself', () => {
+  it("reports an Event's dates as language independent", async () => {
+    // p.a.m. marks IEventBasic's dates itself (dx/languageindependent.py), with
+    // the marker interface only: no schema directive. plone.restapi reports
+    // them only once it reads the marker as well as the directive.
+    const { status, data } = await json('/@types/Event', { token: mintToken('admin') });
+    assert.equal(status, 200);
+    for (const field of ['start', 'end']) {
+      assert.ok(languageIndependent(data, field), `Event ${field} is language independent`);
+    }
+    assert.ok(!languageIndependent(data, 'title'), 'an Event title is translated');
+  });
+});
+
+describe('@types: fields a site marks language independent', () => {
+  it("reports the File's file and the Image's image when the site marks them", async () => {
+    const token = mintToken('admin');
+    await asSiteMarking(token, { File: ['file'], Image: ['image'] });
+    const file = await json('/@types/File', { token });
+    const image = await json('/@types/Image', { token });
+    assert.ok(languageIndependent(file.data, 'file'), 'File file');
+    assert.ok(languageIndependent(image.data, 'image'), 'Image image');
+  });
+
+  it('leaves them translatable on a site that does not, as stock Plone does', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const file = await json('/@types/File', { token });
+    const image = await json('/@types/Image', { token });
+    assert.ok(!languageIndependent(file.data, 'file'), 'File file');
+    assert.ok(!languageIndependent(image.data, 'image'), 'Image image');
+  });
+});
+
+describe("creating a translation takes the original's language-independent fields", () => {
+  // plone.restapi runs plone.app.multilingual's field copy when a create
+  // carries translation_of, as p.a.m.'s own add form does: before the posted
+  // data, so the original's values win and a required one can be left out.
+  const englishPageWithTags = async (token) => {
+    const created = await json('/en', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', title: 'Tagged', subjects: ['alpha', 'beta'] },
+    });
+    assert.equal(created.status, 201);
+    return pathOf(created.data['@id']);
+  };
+
+  it('fills in one the create leaves out', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const original = await englishPageWithTags(token);
+
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', title: 'Markiert', translation_of: original, language: 'de' },
+    });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.data.subjects, ['alpha', 'beta']);
+
+    const back = await json(pathOf(created.data['@id']), { token });
+    assert.deepEqual(back.data.subjects, ['alpha', 'beta'], 'and keeps it');
+  });
+
+  it("keeps the original's value over one the create sends", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const original = await englishPageWithTags(token);
+
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': 'Document',
+        title: 'Markiert',
+        subjects: ['anders'],
+        translation_of: original,
+        language: 'de',
+      },
+    });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.data.subjects, ['alpha', 'beta']);
+    assert.equal(created.data.title, 'Markiert', 'a translated field is the one sent');
+  });
+
+  it("shares the original's file when the create sends none", async () => {
+    const token = mintToken('admin');
+    await asSiteMarking(token, { File: ['file'] });
+    const original = await createEnglishReport(token);
+    assert.equal(original.status, 201);
+
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': 'File',
+        title: 'Bericht',
+        translation_of: pathOf(original.data['@id']),
+        language: 'de',
+      },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.file?.filename, 'report.pdf');
+    assert.equal(created.data.file?.size, original.data.file.size);
+    const download = pathOf(created.data.file.download);
+    assert.ok(download.startsWith('/de/'), `served from the translation, got ${download}`);
+    const served = await bytes(download, token);
+    assert.equal(served.status, 200);
+    assert.deepEqual(served.body, REPORT, 'the same bytes as the original');
+  });
+
+  it("shares the original's file when the create sends it back as it was read", async () => {
+    // The admin's create-translation form starts from the original's
+    // serialized fields, so it can post the file as GET gave it: a download
+    // URL and no data. That must not leave the translation without a file.
+    const token = mintToken('admin');
+    await asSiteMarking(token, { File: ['file'] });
+    const original = await createEnglishReport(token);
+    const read = await json(pathOf(original.data['@id']), { token });
+
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': 'File',
+        title: 'Bericht',
+        file: read.data.file,
+        translation_of: pathOf(original.data['@id']),
+        language: 'de',
+      },
+    });
+    assert.equal(created.status, 201);
+    const served = await bytes(pathOf(created.data.file.download), token);
+    assert.equal(served.status, 200);
+    assert.deepEqual(served.body, REPORT);
+  });
+
+  it("shares the original's image when the create sends none", async () => {
+    const token = mintToken('admin');
+    await asSiteMarking(token, { Image: ['image'] });
+    const original = await json('/en/logo.jpg', { token });
+    const originalBytes = await bytes('/en/logo.jpg/@@download/image', token);
+    assert.equal(originalBytes.status, 200);
+
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Image', title: 'Logo', translation_of: '/en/logo.jpg', language: 'de' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.image?.filename, original.data.image.filename);
+    const served = await bytes(`${pathOf(created.data['@id'])}/@@download/image`, token);
+    assert.equal(served.status, 200);
+    assert.deepEqual(served.body, originalBytes.body, 'the same image as the original');
+  });
+
+  it('keeps a file of its own where the site does not mark the field', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const original = await createEnglishReport(token);
+
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': 'File',
+        title: 'Bericht',
+        file: {
+          filename: 'bericht.pdf',
+          'content-type': 'application/pdf',
+          encoding: 'base64',
+          data: Buffer.from('%PDF-1.4 der Bericht').toString('base64'),
+        },
+        translation_of: pathOf(original.data['@id']),
+        language: 'de',
+      },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.file.filename, 'bericht.pdf');
+  });
+});
+
+describe('editing a language-independent field keeps its translations in step', () => {
+  // plone.app.multilingual's LanguageIndependentModifier: an edit to any item
+  // in a group copies its language-independent fields to the others, and each
+  // one that changed is modified (its modified date moves), as a translation
+  // whose own text did not change.
+  it('copies an edit on the original to its translation, which counts as modified', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const before = await json('/de/ueber-uns', { token });
+
+    const patched = await json('/en/about', {
+      method: 'PATCH',
+      token,
+      body: { subjects: ['neu'] },
+    });
+    assert.ok(patched.status < 300, `PATCH answered ${patched.status}`);
+
+    const after = await json('/de/ueber-uns', { token });
+    assert.deepEqual(after.data.subjects, ['neu']);
+    assert.notEqual(after.data.modified, before.data.modified, 'the translation was modified');
+    assert.equal(after.data.title, before.data.title, 'and nothing translated changed');
+  });
+
+  it('copies an edit on a translation back to the original', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+
+    await json('/de/ueber-uns', { method: 'PATCH', token, body: { subjects: ['zurück'] } });
+    const english = await json('/en/about', { token });
+    assert.deepEqual(english.data.subjects, ['zurück']);
+  });
+
+  it('leaves the translations alone when only translated fields change', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const before = await json('/de/ueber-uns', { token });
+
+    await json('/en/about', { method: 'PATCH', token, body: { title: 'About everything' } });
+    const after = await json('/de/ueber-uns', { token });
+    assert.equal(after.data.title, before.data.title);
+    assert.equal(after.data.modified, before.data.modified, 'and not modified');
+  });
+});
+
+describe('deleting a translation takes it out of its group', () => {
+  it('no longer lists it on the original', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const created = await json('/de', {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', title: 'Kurzlebig', translation_of: '/en/services', language: 'de' },
+    });
+    assert.equal(created.status, 201);
+
+    const removed = await fetch(`${baseUrl}${pathOf(created.data['@id'])}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    assert.equal(removed.status, 204);
+
+    const group = await json('/en/services/@translations', { token });
+    assert.deepEqual(group.data.items, []);
+  });
+});
+
+describe('language-neutral items, outside every language folder', () => {
+  // plone.app.multilingual's setup leaves what stays at the site root (shared
+  // templates, assets) in no language. Indexed as '' (rather than Missing), a
+  // search can ask for one language AND the neutral items.
+  it('are not found by a search for one language', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { data } = await json('/@search?Language=en&path.depth=1', { token });
+    const paths = data.items.map((i) => pathOf(i['@id']));
+    assert.ok(paths.includes('/en'), `the English folder is English: ${paths}`);
+    assert.ok(!paths.includes('/search'), `a root item is in no language: ${paths}`);
+  });
+
+  it("are found by a search for a language and ''", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { data } = await json('/@search?Language=de&Language=&path.depth=1', { token });
+    const paths = data.items.map((i) => pathOf(i['@id']));
+    assert.ok(paths.includes('/de'), `German: ${paths}`);
+    assert.ok(paths.includes('/search'), `neutral: ${paths}`);
+    assert.ok(!paths.includes('/en'), `not English: ${paths}`);
+  });
+});
+
+describe('@querystring-search and the Language index', () => {
+  // How a listing keeps to the page's language: a Language criterion, added
+  // when it is rendered (never saved into the block).
+  const search = (token, languages) =>
+    json('/@querystring-search', {
+      method: 'POST',
+      token,
+      body: {
+        query: [
+          { i: 'Language', o: 'plone.app.querystring.operation.selection.any', v: languages },
+        ],
+        b_size: 1000,
+      },
+    });
+
+  it('answers with that language only', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { status, data } = await search(token, ['de']);
+    assert.equal(status, 200);
+    assert.ok(data.items.length > 0, 'there is German content to find');
+    for (const item of data.items) {
+      assert.ok(pathOf(item['@id']).startsWith('/de'), `${item['@id']} is not German`);
+    }
+  });
+
+  it("takes in the neutral items when asked for ''", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { data } = await search(token, ['de', '']);
+    const paths = data.items.map((i) => pathOf(i['@id']));
+    assert.ok(paths.includes('/search'), `neutral: ${paths}`);
+    assert.ok(!paths.some((p) => p === '/en' || p.startsWith('/en/')), `not English: ${paths}`);
+  });
+});
+
+describe("one type's schema failing", () => {
+  // Plone answers 500 for a type whose schema plone.restapi cannot serialise
+  // (@types/Collection, for one). The admin must keep saving when one does.
+  it('answers 500 for that type, in that session only', async () => {
+    const token = mintToken('admin');
+    const { status } = await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { failingTypes: ['News Item'] },
+    });
+    assert.equal(status, 200);
+
+    const failing = await json('/@types/News%20Item', { token });
+    assert.equal(failing.status, 500);
+    assert.ok(failing.data?.message || failing.data?.error, "Plone's error body");
+    assert.equal((await json('/@types/Document', { token })).status, 200, 'other types answer');
+
+    const elsewhere = await json('/@types/News%20Item', { token: mintToken('admin') });
+    assert.equal(elsewhere.status, 200, 'another session is unaffected');
+  });
+});
