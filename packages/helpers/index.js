@@ -20,7 +20,7 @@
 import { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
 export { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
 // A form question's rules, read alike by a frontend's form and the mock's @submit-form.
-export { ruleMet, rulesHold } from './questionRules.js';
+export { isComplete, ruleMet, rulesHold } from './questionRules.js';
 
 ////////////////////////////////////////////////////////////////////////////////
 // Internal: SSR-safe logging + auth header

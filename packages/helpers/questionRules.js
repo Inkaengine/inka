@@ -12,7 +12,9 @@
  * - `readonly`: while its read-only rules hold, the answer is the question's
  *   own stored value.
  *
- * Rules with the same action must all hold.
+ * Rules with the same action must all hold. A rule whose question has not been
+ * picked yet (no `when`, and not `always`) is not a rule yet: it decides
+ * nothing, as an author writing it expects.
  */
 
 /** An answer as the non-empty strings it gives: a list answer gives each. */
@@ -34,6 +36,11 @@ export const CONDITIONS = {
 };
 
 export const ACTIONS = ['show', 'lock', 'readonly'];
+
+/** Does the rule say what it reads: a question, or `always`? */
+export function isComplete(rule) {
+  return rule.is === 'always' || Boolean(rule.when);
+}
 
 /**
  * Does one rule hold, for answers { field_id: answer }?
@@ -63,7 +70,7 @@ export function rulesHold(rules, action, answers) {
       throw new Error(`A question's rule has an unknown action: ${JSON.stringify(rule.action)}`);
     }
   }
-  const chosen = rules.filter((rule) => rule.action === action);
+  const chosen = rules.filter((rule) => rule.action === action && isComplete(rule));
   if (chosen.length === 0) return null;
   return chosen.every((rule) => ruleMet(rule, answers));
 }

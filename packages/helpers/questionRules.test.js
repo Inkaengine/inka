@@ -60,6 +60,15 @@ describe("a question's rules for one action", () => {
     expect(rulesHold(rules, 'show', { topic: 'other', consent: 'yes' })).toBe(true);
   });
 
+  test('a rule with no question yet is not a rule yet', () => {
+    // An author adds a rule, then picks its question: until then it decides
+    // nothing, rather than hiding or locking the question on its own.
+    expect(rulesHold([{ '@id': 'new', action: 'show', is: 'value_is' }], 'show', {})).toBe(null);
+    const rules = [show('value_is', 'topic', 'other'), { '@id': 'new', action: 'show', is: 'filled' }];
+    expect(rulesHold(rules, 'show', { topic: 'other' })).toBe(true);
+    expect(rulesHold([{ '@id': 'l', action: 'lock', is: 'always' }], 'lock', {})).toBe(true);
+  });
+
   test('an unknown action is an error', () => {
     expect(() => rulesHold([{ '@id': 'x', action: 'hide', is: 'always' }], 'show', {})).toThrow(/hide/);
   });
