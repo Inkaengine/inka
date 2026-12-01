@@ -424,9 +424,17 @@ The stored value is a name (`plone.app.vocabularies.Keywords`), not a URL, so co
 
 `@vocabularies/<name>` supports `?title=` (a case-insensitive substring filter, applied server-side) and `b_start` / `b_size` batching. A type-ahead should send `?title=` per keystroke rather than fetch every term — a long vocabulary is exactly the case where a list is the wrong control.
 
-## Link fields hold one shape
+## Link fields: one reference, or a list where the field holds several
 
-A link field is `widget: "object_browser"` with `mode: "link"`; add `allowExternals: true` when an address outside the site is allowed too. It stores a list of links, `[{ "@id": "/about" }]`, whether the link is to a page on the site or an external URL: an address typed in is stored as `[{ "@id": "https://example.com", "title": "example.com" }]`. A link picked from the site may carry its summary as well (`title`, `@type`, …). That's the only shape: unset, or an empty list, means no link, and a plain string is never stored.
+A link field is `widget: "object_browser"` with `mode: "link"`; add `allowExternals: true` when an address outside the site is allowed too.
+
+**What it stores follows `mode`, because `mode` is what decides how many the author can pick.** `mode: "link"` and `mode: "image"` are single pickers, so they store **one** reference: `{ "@id": "/about" }`, whether the link is to a page on the site or an external URL — an address typed in is stored as `{ "@id": "https://example.com", "title": "example.com" }`. `mode: "multiple"` (the widget's own default) is the multi picker, so it stores a **list** of them. A field can also say so outright with `return: "single"` or `return: "multiple"`, which the widget already reads.
+
+A link picked from the site may carry its summary as well (`title`, `@type`, …). Unset, `null`, or an empty list means no link, and a plain string is never written.
+
+Reading: take the references and use the first, rather than indexing into a shape you have assumed. `linkRefs` (`@volto-hydra/helpers/mappingConversions.js`) does that for all of them.
+
+> **Content written before this** holds a list of one on single-picker fields — that was the shape Inka required of every link field, before it was noticed that the list is the picker's own *selection* list rather than how a reference is encoded. Both are read, and a one-item list on a single picker is still accepted, so nothing has to be migrated to keep editing. A list of *several* on a single picker is refused: the widget cannot produce one.
 
 The `url` widget is deprecated: declare a link as above instead.
 
@@ -435,10 +443,21 @@ Read the address from the first entry:
 ### Javascript
 
 ```javascript
-const href = block.href?.length ? block.href[0]['@id'] : null;
+import { linkRefs } from '@volto-hydra/helpers/mappingConversions.js';
+
+const href = linkRefs(block.href)[0]?.['@id'] ?? null;
 ```
 
-The editor writes this shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. The editor's save and the content check refuse any other, so content from somewhere else (an import, a conversion script) has to be converted first. A field meant to hold a plain URL string is a plain string field, not a link field.
+Without the helper, read either shape rather than one:
+
+```javascript
+const first = Array.isArray(block.href) ? block.href[0] : block.href;
+const href = first?.['@id'] ?? null;
+```
+
+The editor writes the field's own shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. Anything that names no reference is refused by the editor's save and by the content check, so content from somewhere else (an import, a conversion script) has to name references first. A field meant to hold a plain URL string is a plain string field, not a link field.
+
+One thing still writes a list regardless: a block *conversion* (`convertFieldValue`'s `link` target) produces `[{ "@id": url }]`, because a listing's stored mapping is converted by a renderer that has no schema to ask. That lands as a one-item list on a single-picker field, which is accepted.
 
 ## Picking a block, and a value from it (`blockPicker`)
 

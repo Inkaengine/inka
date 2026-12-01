@@ -38,8 +38,10 @@ afterEach(() => {
 
 const page = { start: 0, size: 10 };
 
-// `searchUrl` is a LINK field, stored as [{ '@id': url }]; `_linkUrl` throws on
-// anything else rather than guessing. Passing a bare string here failed all nine
+// `searchUrl` is a LINK field. It holds ONE link, so it is stored as one
+// reference object; a list of one is read too, because that is what content
+// written before #881 holds. `_linkUrl` throws on anything that names no
+// reference rather than guessing — passing a bare string here failed all nine
 // of these at once, which is the behaviour working as intended.
 
 describe('searchShortcutsFetcher', () => {
@@ -116,5 +118,20 @@ describe('searchShortcutsFetcher', () => {
 
     expect(calls[0].url).toBe('http://api/blog/++api++');
     expect(items.map((i) => i.title)).toEqual(['one', 'two']);
+  });
+});
+
+
+describe('either stored shape', () => {
+  test('one reference object reads the same as a list of one', async () => {
+    const fetchItems = searchShortcutsFetcher({ apiUrl: 'http://api' });
+    const fromObject = await fetchItems({ searchUrl: { '@id': '/search', title: 'Search' } }, page);
+    const fromList = await fetchItems({ searchUrl: [{ '@id': '/search' }] }, page);
+    expect(fromObject).toEqual(fromList);
+  });
+
+  test('a value naming no reference still throws, naming the field', async () => {
+    const fetchItems = searchShortcutsFetcher({ apiUrl: 'http://api' });
+    await expect(fetchItems({ searchUrl: { title: 'no id' } }, page)).rejects.toThrow(/searchUrl/);
   });
 });

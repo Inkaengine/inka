@@ -12,6 +12,7 @@
  */
 
 import { fieldMappingErrors } from './fieldMappingErrors.js';
+import { linkRefs, storedLinkShape } from './mappingConversions.js';
 
 /**
  * The field types a fieldRules `error` is surfaced on. Volto picks a
@@ -103,15 +104,38 @@ export function blockFieldErrors({ schema, blockData, validateFieldsPerFieldset,
       errors[fieldName] = [field.hydraRuleError];
     }
   }
-  // A link field (object_browser) holds the list its widget writes, `[{ "@id": … }]`.
-  // One shape, so a reader, a conversion and a markdown rule read one thing.
+  // A link field (object_browser) holds references in the shape its MODE calls
+  // for: one object where the author picks one thing ('link', 'image'), a list
+  // where they pick several ('multiple', the widget's own default).
+  //
+  // This rule used to require the list unconditionally, written when the list
+  // looked like how a reference is encoded. It is not: it is
+  // ObjectBrowserWidget's own selection list, capped by maximumSelectionSize,
+  // and a field holding ONE link was storing a list of one because this rule
+  // demanded it. storedLinkShape says which, and `return` can say so outright.
+  //
+  // A one-item list on a single picker is still accepted, because that is what
+  // every consumer's content holds today and an error on content that was
+  // correct yesterday would stop authors editing pages that are fine. A list
+  // of SEVERAL on a single picker is refused: the widget cannot produce one,
+  // so that is bad data rather than old data.
   for (const [fieldName, field] of Object.entries(schema.properties || {})) {
     const value = blockData[fieldName];
     if (field?.widget !== 'object_browser' || value == null) continue;
-    const isLinkList = Array.isArray(value) && value.every((item) => typeof item?.['@id'] === 'string');
-    if (!isLinkList) {
+    const refs = linkRefs(value);
+    if (refs.length === 0) continue; // nothing picked is not an error
+    const shape = storedLinkShape(fieldName, field);
+    const namesReferences = refs.every((item) => typeof item?.['@id'] === 'string');
+    if (!namesReferences) {
+      const wanted = shape === 'single' ? '{"@id": "/path"}' : '[{"@id": "/path"}]';
       errors[fieldName] = [...(errors[fieldName] || []),
-        `a link is stored as [{"@id": "/path"}], not as ${JSON.stringify(value).slice(0, 60)}`];
+        `a link is stored as ${wanted}, not as ${JSON.stringify(value).slice(0, 60)}`];
+    } else if (shape === 'single' && refs.length > 1) {
+      errors[fieldName] = [...(errors[fieldName] || []),
+        `this field holds one link, so it is stored as {"@id": "/path"}, not ${refs.length} of them`];
+    } else if (shape === 'multiple' && !Array.isArray(value)) {
+      errors[fieldName] = [...(errors[fieldName] || []),
+        `this field holds several links, so it is stored as [{"@id": "/path"}], not one on its own`];
     }
   }
   // A mapping widget's block always has a mapping, and a valid one: what is

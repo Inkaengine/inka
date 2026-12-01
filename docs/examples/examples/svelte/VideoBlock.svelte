@@ -1,7 +1,8 @@
 <script>
   import { getImageUrl } from './utils.js';
   export let block;
-  $: url = block.url?.[0]?.['@id'] ?? '';  // a link field: [{ '@id': url }]
+  // A link field holds one reference, or a list where it holds several.
+  $: url = (Array.isArray(block.url) ? block.url[0] : block.url)?.['@id'] ?? '';
   $: youtubeId = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([^&?/]+)/)?.[1];
   // The preview image is what shows before the video plays. Empty means absent.
   $: preview = block.preview_image ? getImageUrl(block.preview_image) : '';

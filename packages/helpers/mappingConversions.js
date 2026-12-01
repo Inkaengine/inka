@@ -183,6 +183,54 @@ export const SERVER_RESOLVED_STRING_FIELDS = new Set(['url', 'href', 'preview_im
 
 const IMAGE_SHAPES = new Set(['string', 'single', 'multiple']);
 
+const LINK_SHAPES = new Set(['single', 'multiple']);
+
+/**
+ * The shape an `object_browser` field stores: 'single' (one reference object)
+ * or 'multiple' (a list of them).
+ *
+ * `mode` decides, because that is what decides how many the author can pick:
+ * 'link' and 'image' are single pickers, 'multiple' is the multi one, and the
+ * widget's own default is 'multiple'. A schema can say so outright with
+ * `return`, which ObjectBrowserWidget already reads (:214-218).
+ *
+ * The list is not a reference-encoding convention -- it is the widget's own
+ * SELECTION list, capped by maximumSelectionSize. A field that holds one link
+ * inherited it from the widget, not from anything that needed a list, and two
+ * readers here then assumed it unconditionally.
+ */
+export function storedLinkShape(fieldName, fieldDef) {
+  const def = unwrap(fieldDef);
+  const declared = def?.return;
+  if (declared !== undefined) {
+    if (!LINK_SHAPES.has(declared)) {
+      throw new Error(
+        `${fieldName}: return: ${JSON.stringify(declared)} is not a shape a link field stores ` +
+          `(expected ${[...LINK_SHAPES].join(', ')})`,
+      );
+    }
+    return declared;
+  }
+  return def?.mode === 'link' || def?.mode === 'image' ? 'single' : 'multiple';
+}
+
+/**
+ * The references a link field's value names, as a list, whichever shape it is
+ * in: one object, a list of them, or a bare string (which legacy content and
+ * hand-written fixtures both hold).
+ *
+ * For READING. A reader wants the references; which shape they arrived in is
+ * the field's business, and asking every reader to know is how one field ends
+ * up read two ways.
+ */
+export function linkRefs(value) {
+  if (value === null || value === undefined || value === '') return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list
+    .filter((item) => item !== null && item !== undefined && item !== '')
+    .map((item) => (typeof item === 'string' ? { '@id': item } : item));
+}
+
 /**
  * The shape a `widget: 'image'` field stores: 'string', 'single' (one object)
  * or 'multiple' (a list of them).
