@@ -1,13 +1,13 @@
 /**
- * The mock's @submit-form applies a question's show-when rule as formsupport
- * does: by the trigger's `field_id`.
+ * The mock's @submit-form applies a question's rules as the backend (the
+ * formsupport fork) does: one list, `rules`, read with the shared evaluator
+ * (@volto-hydra/helpers questionRules.js), each rule naming the earlier
+ * question it reads by `field_id`.
  *
- * formsupport's skip logic matches `val.id == field.show_when_when`, but each
- * submitted field's `id` is the `field_id` it was submitted under
- * (format_fields), never a stored `id`. The mock looked the trigger up by a
- * stored `id`, and refused the submission when no question had one; so a form
- * stored without that copy of each field_id failed here and worked on Plone.
- * A trigger that wasn't submitted leaves the field shown, and so validated.
+ * A question its show rules hide is not checked; a locked question takes no
+ * answer (a browser sends nothing for a disabled control); a read-only one
+ * keeps its stored value. A question with no rules list keeps its one
+ * show-when rule (`show_when_*`, as volto-form-block stores it), read as before.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -19,8 +19,11 @@ import { describe, it } from 'node:test';
 const MODULE = path.join(import.meta.dirname, 'mock-plone-api.js');
 const BLOCK = 'form-block-0001';
 
-/** A published page with a form: `details` is asked only when `contact` is "Yes", and is at most 5 characters. */
-function distribution() {
+const SHORT = { validations: ['maxCharacters'], validationSettings: { 'maxCharacters-characters': 5 } };
+const SHOW_DETAILS = [{ '@id': 'r1', action: 'show', question: 'contact', condition: 'value_is', value: 'Yes' }];
+
+/** A published page whose form asks `questions`. */
+function distribution(questions) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-submit-rules-'));
   for (const name of ['discussions.json', 'portlets.json', 'principals.json', 'redirects.json']) {
     fs.writeFileSync(path.join(dist, name), '{}');
@@ -37,14 +40,7 @@ function distribution() {
     blocks: {
       [BLOCK]: {
         '@type': 'form', store: true,
-        subblocks: [
-          { field_id: 'contact', field_type: 'yes_no', label: 'Contact you?' },
-          {
-            field_id: 'details', field_type: 'text', label: 'Details',
-            show_when_when: 'contact', show_when_is: 'value_is', show_when_to: 'Yes',
-            validations: ['maxCharacters'], validationSettings: { 'maxCharacters-characters': 5 },
-          },
-        ],
+        subblocks: questions,
       },
     },
     blocks_layout: { items: [BLOCK] },
@@ -52,9 +48,9 @@ function distribution() {
   return content;
 }
 
-/** POST each of `submissions` (their `data`) to the page's @submit-form; their statuses. */
-function statuses(submissions) {
-  const content = distribution();
+/** POST each of `submissions` (their `data`) to a form asking `questions`; their statuses. */
+function statuses(questions, submissions) {
+  const content = distribution(questions);
   const run = spawnSync(
     process.execPath,
     ['-e', `const m = require(${JSON.stringify(MODULE)});
@@ -89,10 +85,13 @@ function statuses(submissions) {
 const answer = (field_id, value) => ({ field_id, label: field_id, value });
 const TOO_LONG = 'far too long';
 
-describe('mock API: @submit-form applies show-when rules by field_id', () => {
-  it('validates a question its rule shows, and skips one it hides', () => {
+describe("mock API: @submit-form applies a question's rules", () => {
+  const contact = { field_id: 'contact', field_type: 'yes_no', label: 'Contact you?' };
+  const details = { field_id: 'details', field_type: 'text', label: 'Details', ...SHORT, rules: SHOW_DETAILS };
+
+  it('checks a question its rules show, and skips one they hide', () => {
     assert.deepEqual(
-      statuses([
+      statuses([contact, details], [
         [answer('contact', 'Yes'), answer('details', TOO_LONG)],
         [answer('contact', 'No'), answer('details', TOO_LONG)],
       ]),
@@ -100,7 +99,40 @@ describe('mock API: @submit-form applies show-when rules by field_id', () => {
     );
   });
 
-  it('validates a question whose trigger was not submitted', () => {
-    assert.deepEqual(statuses([[answer('details', TOO_LONG)]]), [400]);
+  it('a trigger that was not answered does not show the question', () => {
+    assert.deepEqual(statuses([contact, details], [[answer('details', TOO_LONG)]]), [204]);
+  });
+
+  it('a locked question takes no answer', () => {
+    const ref = { field_id: 'ref', field_type: 'text', label: 'Ref', rules: [{ '@id': 'l', action: 'lock', condition: 'always' }] };
+    assert.deepEqual(statuses([ref], [[answer('ref', 'typed in')]]), [400]);
+  });
+
+  it('a read-only question keeps its stored value', () => {
+    const ref = {
+      field_id: 'ref', field_type: 'text', label: 'Ref', value: 'ABC-1',
+      rules: [{ '@id': 'r', action: 'readonly', condition: 'always' }],
+    };
+    assert.deepEqual(statuses([ref], [[answer('ref', 'ABC-1')], [answer('ref', 'XYZ-9')]]), [204, 400]);
+  });
+
+  it("a question with no rules list keeps its show-when rule, read as before", () => {
+    // volto-form-block stores a question's one rule as show_when_*; other
+    // sites' forms use it. The trigger question is matched by field_id, and
+    // one that wasn't submitted leaves the question shown.
+    const old = { field_id: 'details', field_type: 'text', label: 'Details', ...SHORT, show_when_when: 'contact', show_when_is: 'value_is', show_when_to: 'Yes' };
+    assert.deepEqual(
+      statuses([contact, old], [
+        [answer('contact', 'Yes'), answer('details', TOO_LONG)],
+        [answer('contact', 'No'), answer('details', TOO_LONG)],
+        [answer('details', TOO_LONG)],
+      ]),
+      [400, 204, 400],
+    );
+  });
+
+  it('a question with both a rules list and show_when fields is an error', () => {
+    const both = { ...details, show_when_when: 'contact', show_when_to: 'No' };
+    assert.deepEqual(statuses([contact, both], [[answer('contact', 'Yes'), answer('details', 'x')]]), [500]);
   });
 });
