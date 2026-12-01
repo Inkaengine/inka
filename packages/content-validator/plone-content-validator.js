@@ -26,7 +26,7 @@ import { pathToFileURL } from 'node:url';
 import { getChildFields, getChildBlockEntries, isUnlabelledDefinition, adoptTemplate } from '@volto-hydra/helpers';
 import { validateTemplatePlaceholders } from '@volto-hydra/helpers/formDataValidation.js';
 import { buildBlockPathMap, buildIdFieldMap, getResolvedSchema } from '@volto-hydra/helpers/buildBlockPathMap.js';
-import { storedImageShape } from '@volto-hydra/helpers/mappingConversions.js';
+import { storedImageShape, storedLinkShape } from '@volto-hydra/helpers/mappingConversions.js';
 import { fieldMappingProblems, reservedFieldProblems } from '@volto-hydra/helpers/conversionValidation.js';
 import { INKA_BLOCK_TYPES, undeclaredBlockProblems } from '@volto-hydra/helpers/inkaBlocks.js';
 import { collectFieldRules, fieldsRulesMayAdd } from '@volto-hydra/helpers/fieldRules.js';
@@ -781,14 +781,33 @@ function imageDimensions(file) {
           // Disjoint from the check just above, which is about an OBJECT that
           // holds no reference; this one is about a string where a list belongs.
           // An empty string is simply no link.
-          if (ARRAY_SHAPED_WIDGETS.has(def.widget) && typeof v === 'string' && v !== '') {
-            stats.linksBroken += 1;
-            fail(rel,
-              `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds "${v}" as a bare ` +
-                `string, but its ${def.widget} widget stores an array of links — ` +
-                `store it as ${ARRAY_SHAPED_WIDGETS.get(def.widget)}`,
-            );
-            continue;
+          if (ARRAY_SHAPED_WIDGETS.has(def.widget)) {
+            // HOW MANY follows the widget's own arguments: `mode` says whether
+            // the author picks one thing ('link', 'image') or several
+            // ('multiple', the widget's default), and `return` can say so
+            // outright. This used to name the list unconditionally, which is
+            // why fields holding one link stored a list of one -- and it then
+            // contradicted the editor's own rule, which had been corrected.
+            const want = storedLinkShape(field, def);
+            const wanted = want === 'single' ? '{ "@id": "…" }' : '[{ "@id": "…" }]';
+            if (typeof v === 'string' && v !== '') {
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds "${v}" as a bare ` +
+                  `string, but its ${def.widget} widget stores a reference — store it as ${wanted}`,
+              );
+              continue;
+            }
+            if (want === 'single' && Array.isArray(v) && v.length > 1) {
+              // The widget cannot produce this on a single picker: bad data,
+              // not the one-item list content still holds, which is read.
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${v.length} links, ` +
+                  `but it holds one — store it as ${wanted} (a list of one is read too)`,
+              );
+              continue;
+            }
           }
           // Then the shape the WIDGET'S OWN ARGUMENTS call for. For an image
           // field those are the field's name (plone.restapi resolves a bare

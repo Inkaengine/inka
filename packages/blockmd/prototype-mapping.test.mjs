@@ -1968,11 +1968,15 @@ describe('hero and slide parts are optional, as the blocks allow', () => {
     subheading: 'A headless page builder.', buttonText: 'Try the demo', buttonLink: [{ '@id': 'https://admin.inka.sh/login' }] }));
 
   it('a hero with an image and no description', () => roundTrip({ '@type': 'hero', heading: 'Welcome',
-    subheading: 'Discover amazing content', buttonText: 'Get Started', buttonLink: [{ '@id': '/docs' }], image: 'https://example.com/hero.png' }));
+    subheading: 'Discover amazing content', buttonText: 'Get Started', buttonLink: [{ '@id': '/docs' }],
+    // A custom-named image field holds ONE reference: under a name the server
+    // does not resolve, the object is the only shape anything resolves.
+    image: { '@id': 'https://example.com/hero.png' } }));
 
   // docs/examples/slider.md: a slide whose button has text but no link yet.
   it('a slide with button text and no link', () => roundTrip({ '@type': 'slider', slides: [
-    { '@type': 'slide', title: 'Launch', head_title: 'New', description: 'Discover.', buttonText: 'Learn More', preview_image: [{ '@id': 'https://example.com/1.png' }] },
+    { '@type': 'slide', title: 'Launch', head_title: 'New', description: 'Discover.', buttonText: 'Learn More',
+      preview_image: { '@id': 'https://example.com/1.png' } },
   ] }));
 });
 

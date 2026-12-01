@@ -1439,18 +1439,31 @@ describe('plone-content-validator checkIntegrity()', () => {
     // A link field (object_browser) stores a list of links too, and never a
     // plain string (docs/frontend-guide/custom-blocks.md). The schema names the
     // widget and the widget fixes the shape, whatever the block is called.
-    it('FAILS on a bare string in a link field, and names the link shape', () => {
+    it('FAILS on a bare string in a link field, and names the shape the field holds', () => {
+      // The shape named follows the widget's arguments: `button.href` is a
+      // single picker here, so one reference. This used to name the list
+      // unconditionally, which is why fields holding one link stored a list of
+      // one -- and it then disagreed with the editor's own rule.
       for (const href of ['/page-a', 'resolveuid/pageauid1234567', 'https://www.example.gov.au/x']) {
         const errors = check({ '@type': 'button', href });
         assert.ok(
-          errors.some((e) => e.includes('stores an array') && e.includes('[{ "@id": "…" }]')),
+          errors.some((e) => e.includes('stores a reference') && e.includes('{ "@id": "…" }')),
           `${href} should fail the widget-shape check:\n${errors.join('\n')}`,
         );
       }
     });
 
-    it('passes a link field holding a list of links', () => {
+    it('passes a link field holding one reference, or a list as content still holds it', () => {
+      assert.deepEqual(check({ '@type': 'button', href: { '@id': '/page-a' } }), []);
       assert.deepEqual(check({ '@type': 'button', href: [{ '@id': '/page-a' }] }), []);
+    });
+
+    it('FAILS on several links where the field holds one', () => {
+      const errors = check({ '@type': 'button', href: [{ '@id': '/page-a' }, { '@id': '/' }] });
+      assert.ok(
+        errors.some((e) => /holds 2 links/.test(e)),
+        `several on a single picker should fail:\n${errors.join('\n')}`,
+      );
     });
 
     it('still accepts an empty string: the field simply holds no link', () => {

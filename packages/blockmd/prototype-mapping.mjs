@@ -1156,6 +1156,17 @@ function linkUrl(v) {
   return v[0]['@id'];
 }
 
+/** The address a `/ref` field holds: ONE reference object, `{'@id': url}`, as a
+ *  single picker stores it -- or a list of one, which content written before
+ *  that distinction still holds and which must therefore still emit. */
+function refUrl(v) {
+  const one = Array.isArray(v) ? v[0] : v;
+  if (!one || typeof one['@id'] !== 'string') {
+    throw new NoFit(`not an image reference: ${JSON.stringify(v)}`);
+  }
+  return one['@id'];
+}
+
 /** The heading hashes for a node kind (`h2` -> `##`, relative `h` -> depth). */
 const hashes = (node, depth) => '#'.repeat(/^h[1-6]$/.test(node) ? Number(node[1]) : depth);
 
@@ -1187,7 +1198,13 @@ function emitNode(block, entry, depth) {
     const link = { type: 'link', url, title, children: text(txt) };
     return mdOf(/^h/.test(entry.node) ? heading([link]) : para(link));
   }
-  if (entry.node === 'img') return mdOf(para(image(block[p.src])));
+  if (entry.node === 'img') {
+    // `src` holds the bare string (the image BLOCK's url, which the server
+    // requires); `ref` holds one reference object, which is what a
+    // custom-named image field stores. Without this the url came out
+    // undefined and six docs pages stopped round-tripping.
+    return mdOf(para(image(p.src ? block[p.src] : refUrl(block[p.ref]))));
+  }
   if (entry.node === 'hr') return mdOf({ type: 'thematicBreak' });
   if (/^h([1-6])?$/.test(entry.node)) return mdOf(heading(text(txt)));
   if (entry.node === 'pre') {
@@ -1684,6 +1701,12 @@ function refView(protos, obj) {
       if (!ref || ref.part === null) continue;
       if (out[f] === '') delete out[f];
       else if (ref.part === 'link' && Array.isArray(out[f])) out[f] = out[f].map((x) => ({ '@id': x?.['@id'] }));
+      // Same for one reference: only the id is authored, and the summary
+      // (title, image_scales) is the API's to resolve at read time.
+      else if (ref.part === 'ref' && out[f] && typeof out[f] === 'object') {
+        const one = Array.isArray(out[f]) ? out[f][0] : out[f];
+        out[f] = { '@id': one?.['@id'] };
+      }
     }
   }
   return out;
