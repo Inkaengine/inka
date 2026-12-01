@@ -189,19 +189,6 @@
 
         // Parse search criteria from URL query params
         // Supports: SearchableText, sort_on, sort_order, facet.*
-        // The site's @querystring indexes (each index's operations), once.
-        function querystringIndexes() {
-            if (!window._querystringIndexes) {
-                window._querystringIndexes = fetch(`${window._apiOrigin}/++api++/@querystring`, {
-                    headers: { Accept: 'application/json' },
-                }).then(async (res) => {
-                    if (!res.ok) throw new Error(`@querystring answered ${res.status}`);
-                    return (await res.json()).indexes;
-                });
-            }
-            return window._querystringIndexes;
-        }
-
         function getSearchCriteriaFromUrl() {
             const criteria = {};
             const params = new URLSearchParams(window.location.search);
@@ -278,12 +265,7 @@
             const extraCriteria = getSearchCriteriaFromUrl();
             tfLog('extraCriteria from URL:', JSON.stringify(extraCriteria), 'search:', window.location.search);
             window._searchCriteria = extraCriteria; // Store for form handlers
-            // A facet is placed by the kind of index it is on, which the
-            // site's @querystring lists: asked for once, when there is a facet.
-            const indexes = Object.keys(extraCriteria).some((k) => k.startsWith('facet.'))
-                ? await querystringIndexes()
-                : undefined;
-            const fetchItems = ploneFetchItems({ apiUrl: window._apiOrigin, contextPath, extraCriteria, indexes });
+            const fetchItems = ploneFetchItems({ apiUrl: window._apiOrigin, contextPath, extraCriteria });
             // Example listing-variant fetchers (see packages/helpers/index.js).
             const exampleFetchers = {
                 relatedItemsListing: relatedItemsFetcher({ apiUrl: window._apiOrigin, contextPath }),
@@ -300,7 +282,7 @@
                 // from the PARENT folder (not the current page) so the current
                 // page isn't dropped as the query's excluded "self".
                 const fi = contextOverride
-                    ? ploneFetchItems({ apiUrl: window._apiOrigin, contextPath: contextOverride, extraCriteria, indexes })
+                    ? ploneFetchItems({ apiUrl: window._apiOrigin, contextPath: contextOverride, extraCriteria })
                     : fetchItems;
                 // Forward `seen` so a listing run continues the SAME page window
                 // that a preceding staticBlocks run started — combined paging over a

@@ -56,21 +56,11 @@ const listingPage = computed(() => {
 
 const paging = props.paging || reactive({ start: listingPage.value * DEFAULT_PAGE_SIZE, size: DEFAULT_PAGE_SIZE });
 
-// The site's @querystring indexes: a facet is placed by the kind of index it
-// is on. Asked for only when the URL has a facet.
-async function querystringIndexes(extraCriteria) {
-  if (!Object.keys(extraCriteria).some((k) => k.startsWith('facet.'))) return undefined;
-  const answer = await $fetch(`${props.apiUrl}/++api++/@querystring`, { headers: { Accept: 'application/json' } });
-  return answer.indexes;
-}
-
 async function fetchListing(query) {
-  const extraCriteria = buildExtraCriteria(query);
-  const indexes = await querystringIndexes(extraCriteria);
   const opts = {
     blocks: { [props.id]: props.block },
     fetchItems: {
-      listing: ploneFetchItems({ apiUrl: props.apiUrl, contextPath: props.contextPath, extraCriteria, indexes }),
+      listing: ploneFetchItems({ apiUrl: props.apiUrl, contextPath: props.contextPath, extraCriteria: buildExtraCriteria(query) }),
       relatedItemsListing: relatedItemsFetcher({ apiUrl: props.apiUrl, contextPath: props.contextPath }),
       searchShortcuts: searchShortcutsFetcher({ apiUrl: props.apiUrl, contextPath: props.contextPath }),
       rssFeed: rssFetcher(),

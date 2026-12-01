@@ -214,122 +214,21 @@ describe('buildQuerystringSearchBody — queryType (Standard vs Advanced)', () =
   });
 });
 
-// The indexes as @querystring lists them (a stock Plone's operations): which
-// kind of index a facet is on is read from these.
-const P = 'plone.app.querystring.operation.';
-const INDEXES = {
-  portal_type: { operations: [`${P}selection.any`, `${P}selection.none`] },
-  review_state: { operations: [`${P}selection.any`, `${P}selection.none`] },
-  Subject: { operations: [`${P}selection.any`, `${P}selection.all`, `${P}selection.none`] },
-  Title: { operations: [`${P}string.contains`] },
-  Description: { operations: [`${P}string.contains`] },
-  SearchableText: { operations: [`${P}string.contains`, `${P}string.search`] },
-  getId: { operations: [`${P}string.is`, `${P}string.isNot`] },
-};
-
 describe('buildQuerystringSearchBody — discrete (value) facets', () => {
   test('facet.<field> array → selection.any with the array', () => {
-    const body = buildQuerystringSearchBody(
-      {},
-      {},
-      { 'facet.portal_type': ['Document', 'News Item'] },
-      INDEXES,
-    );
+    const body = buildQuerystringSearchBody({}, {}, {
+      'facet.portal_type': ['Document', 'News Item'],
+    });
     const q = criterion(body, 'portal_type');
     expect(q.o).toBe('plone.app.querystring.operation.selection.any');
     expect(q.v).toEqual(['Document', 'News Item']);
   });
 
   test('a scalar facet value is wrapped in an array', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.review_state': 'published' }, INDEXES);
-    expect(criterion(body, 'review_state').v).toEqual(['published']);
-  });
-});
-
-// Title and Description are text indexes: they take words to search for, not
-// values to select. A text facet on one (a keyword box limited to titles or
-// summaries) is one string criterion with the index's text operation.
-describe('buildQuerystringSearchBody — a facet on a text index', () => {
-  test('on Title: one string.contains criterion, its words a string', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title': ['annual report'] }, INDEXES);
-    expect(criteria(body, 'Title')).toEqual([
-      { i: 'Title', o: `${P}string.contains`, v: 'annual report' },
-    ]);
-  });
-
-  test('on Description, given as a scalar', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Description': 'grants' }, INDEXES);
-    expect(criteria(body, 'Description')).toEqual([
-      { i: 'Description', o: `${P}string.contains`, v: 'grants' },
-    ]);
-  });
-
-  test('is not joined to the search text', () => {
-    const body = buildQuerystringSearchBody(
-      {},
-      {},
-      { SearchableText: 'dog', 'facet.Title': 'cat' },
-      INDEXES,
-    );
-    expect(criterion(body, 'SearchableText').v).toBe('dog');
-    expect(criterion(body, 'Title').v).toBe('cat');
-  });
-
-  test('Advanced search takes string.search where the index offers it', () => {
-    const indexes = { ...INDEXES, Title: { operations: [`${P}string.contains`, `${P}string.search`] } };
-    const body = buildQuerystringSearchBody(
-      {},
-      {},
-      { 'facet.Title': 'cat', queryType: 'search' },
-      indexes,
-    );
-    expect(criterion(body, 'Title').o).toBe(`${P}string.search`);
-  });
-
-  test("Advanced search keeps string.contains where it is the index's only one", () => {
-    const body = buildQuerystringSearchBody(
-      {},
-      {},
-      { 'facet.Title': 'cat', queryType: 'search' },
-      INDEXES,
-    );
-    expect(criterion(body, 'Title').o).toBe(`${P}string.contains`);
-  });
-
-  test('an empty one adds nothing', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title': ['  '] }, INDEXES);
-    expect(criterion(body, 'Title')).toBeUndefined();
-  });
-});
-
-// The helper reads a facet's index kind from @querystring. When it can't, it
-// says which facet, rather than sending a criterion Plone can't read.
-describe('buildQuerystringSearchBody — a facet whose index kind is unknown', () => {
-  test('without the indexes, a facet fails, naming its field', () => {
-    expect(() =>
-      buildQuerystringSearchBody({}, {}, { 'facet.portal_type': ['Document'] }),
-    ).toThrow(/facet\.portal_type.*indexes/);
-  });
-
-  test('an index @querystring does not list fails, naming it', () => {
-    expect(() =>
-      buildQuerystringSearchBody({}, {}, { 'facet.Topic': ['a'] }, INDEXES),
-    ).toThrow(/facet\.Topic.*no index "Topic"/);
-  });
-
-  test('an index with neither value nor text operations fails, naming them', () => {
-    expect(() =>
-      buildQuerystringSearchBody({}, {}, { 'facet.getId': ['x'] }, INDEXES),
-    ).toThrow(/facet\.getId.*string\.is/);
-  });
-
-  test('the search text and date facets need no indexes', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.SearchableText': 'dog',
-      'facet.created.after': '2024-01-02',
+      'facet.review_state': 'published',
     });
-    expect(criterion(body, 'SearchableText').v).toBe('dog');
-    expect(criterion(body, 'created').v).toBe('2024-01-02');
+    expect(criterion(body, 'review_state').v).toEqual(['published']);
   });
 });
 
@@ -383,6 +282,53 @@ describe('buildQuerystringSearchBody — a facet on SearchableText', () => {
   });
 });
 
+// A text facet (a keyword box limited to one text index: Title, Description)
+// says so in its key, as a date facet says its direction: `facet.<field>.text`.
+// The frontend knows the facet's kind; its words are one string criterion, not
+// selection.any's list of values a text index can't search.
+describe('buildQuerystringSearchBody — text facets (facet.<field>.text)', () => {
+  const CONTAINS = 'plone.app.querystring.operation.string.contains';
+
+  test('on Title: one string.contains criterion on the bare index', () => {
+    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title.text': ['annual report'] });
+    expect(criteria(body, 'Title')).toEqual([{ i: 'Title', o: CONTAINS, v: 'annual report' }]);
+    expect(criterion(body, 'Title.text')).toBeUndefined();
+  });
+
+  test('a scalar value', () => {
+    const body = buildQuerystringSearchBody({}, {}, { 'facet.Description.text': 'grants' });
+    expect(criteria(body, 'Description')).toEqual([{ i: 'Description', o: CONTAINS, v: 'grants' }]);
+  });
+
+  test('is not joined to the search text', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      SearchableText: 'dog',
+      'facet.Title.text': 'cat',
+    });
+    expect(criterion(body, 'SearchableText').v).toBe('dog');
+    expect(criterion(body, 'Title').v).toBe('cat');
+  });
+
+  test('Advanced search keeps string.contains: it is the search box that is Advanced', () => {
+    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title.text': 'cat', queryType: 'search' });
+    expect(criterion(body, 'Title').o).toBe(CONTAINS);
+  });
+
+  test('on SearchableText: joins the search text', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      SearchableText: 'dog',
+      'facet.SearchableText.text': 'cat',
+    });
+    expect(criteria(body, 'SearchableText')).toHaveLength(1);
+    expect(criterion(body, 'SearchableText').v).toBe('dog cat');
+  });
+
+  test('an empty one adds nothing', () => {
+    const body = buildQuerystringSearchBody({}, {}, { 'facet.Title.text': ['  '] });
+    expect(body.query.filter((q) => q.i.startsWith('Title'))).toEqual([]);
+  });
+});
+
 describe('buildQuerystringSearchBody — date-range facets', () => {
   test("'after' → date.largerThan on the bare index, scalar value", () => {
     const body = buildQuerystringSearchBody({}, {}, {
@@ -429,12 +375,10 @@ describe('buildQuerystringSearchBody — date-range facets', () => {
   });
 
   test('a date facet and a discrete facet coexist correctly', () => {
-    const body = buildQuerystringSearchBody(
-      {},
-      {},
-      { 'facet.portal_type': ['Event'], 'facet.created.after': '2024-01-02' },
-      INDEXES,
-    );
+    const body = buildQuerystringSearchBody({}, {}, {
+      'facet.portal_type': ['Event'],
+      'facet.created.after': '2024-01-02',
+    });
     expect(criterion(body, 'portal_type').o).toBe(
       'plone.app.querystring.operation.selection.any',
     );
@@ -475,16 +419,14 @@ describe('buildQuerystringSearchBody — date-facet edge cases', () => {
 
   // Only a trailing `.after`/`.before` marks a date facet. Any other dotted
   // field stays a discrete facet on the WHOLE dotted name — so tightening or
-  // loosening the regex can't silently reroute normal facets. (Each is a value
-  // index here, so the facet is placed by its kind, not by the key's shape.)
-  const valueIndex = (name) => ({ [name]: { operations: [`${P}selection.any`] } });
+  // loosening the regex can't silently reroute normal facets.
   test.each([
     'facet.foo.bar',
     'facet.created.between',
     'facet.after.something',
   ])('%s stays a discrete selection.any facet', (key) => {
+    const body = buildQuerystringSearchBody({}, {}, { [key]: ['x'] });
     const field = key.slice('facet.'.length);
-    const body = buildQuerystringSearchBody({}, {}, { [key]: ['x'] }, valueIndex(field));
     const q = criterion(body, field);
     expect(q).toBeTruthy();
     expect(q.o).toBe('plone.app.querystring.operation.selection.any');
@@ -506,12 +448,7 @@ describe('buildQuerystringSearchBody — date-facet edge cases', () => {
   // A bare `facet.after` has no index before the direction, so the regex can't
   // match (`(.+)` needs at least one character) and it stays discrete.
   test('a bare direction with no index stays a discrete facet', () => {
-    const body = buildQuerystringSearchBody(
-      {},
-      {},
-      { 'facet.after': '2024-01-02' },
-      { after: { operations: [`${P}selection.any`] } },
-    );
+    const body = buildQuerystringSearchBody({}, {}, { 'facet.after': '2024-01-02' });
     const q = criterion(body, 'after');
     expect(q.o).toBe('plone.app.querystring.operation.selection.any');
     expect(q.v).toEqual(['2024-01-02']);
