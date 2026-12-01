@@ -1547,6 +1547,15 @@ function contentLanguageOf(urlPath, sessionId) {
   return tokenOf(rawContentForComponents(urlPath, sessionId)?.language) || root.slice(1);
 }
 
+/**
+ * What the catalog's Language index holds for an item: its language, and ''
+ * for one in no language (the assets folders' content included), so a
+ * search can ask for `Language: [lang, '']`.
+ */
+function catalogLanguageOf(urlPath, sessionId) {
+  return contentLanguageOf(urlPath, sessionId) ?? '';
+}
+
 /** The language something added to `folderPath` gets. */
 function languageForNewItemIn(folderPath, sessionId) {
   const parts = assetsPathParts(folderPath, sessionId);
@@ -5924,6 +5933,10 @@ app.post('{/*path}/@querystring-search', (req, res) => {
     Subject: (item) => item.subjects || item.Subject || [],
     // A UUIDIndex: `selection.none` on it is how a query leaves out one item.
     UID: (item) => [item.UID],
+    // Not in @querystring's registry, but the catalog has the index and
+    // @querystring-search applies it (checked on Plone 6.2): how a listing
+    // keeps to its page's language.
+    Language: (item) => [catalogLanguageOf(new URL(item['@id']).pathname, getSessionId(req))],
     // The keyword indexes the site gave vocabularies (siteIndexVocabularies).
     ...Object.fromEntries(
       siteIndexVocabularies()
@@ -6398,8 +6411,10 @@ app.get('{/*path}/@search', (req, res) => {
   // The `Language` index, which is how Plone keeps the languages apart in the
   // CATALOG — language root folders and a navigation root per language
   // separate what is browsed; this separates what is found.
-  // plone.app.multilingual filters searches by language and takes
-  // `Language=all` to opt out. A search that says nothing about language is
+  // A search asks for one or more languages, '' being the items in none.
+  // `Language=all` is not special in Plone 6 (LinguaPlone's opt-out has no
+  // successor): it finds the items in a language called "all", none. A search
+  // that covers every language leaves Language out. A search that says nothing about language is
   // left alone: every single-language spec in this suite is one of those, and
   // filtering them by a default would answer a question they never asked.
   // A search looks under where it was asked (`/news/@search`), or under the
@@ -6423,7 +6438,7 @@ app.get('{/*path}/@search', (req, res) => {
   items = items.filter((item) => mayView(item, getSessionId(req)));
 
   const languageQuery = req.query.Language;
-  if (languageQuery && languageQuery !== 'all') {
+  if (languageQuery !== undefined) {
     const wanted = Array.isArray(languageQuery) ? languageQuery : [languageQuery];
     const sessionId = getSessionId(req);
     items = items.filter((item) => {
@@ -6431,7 +6446,7 @@ app.get('{/*path}/@search', (req, res) => {
       // the object has, whatever metadata the result happens to carry —
       // plone.restapi's search summaries do not include it.
       const itemPath = String(item['@id'] || '').replace(baseUrl, '') || '/';
-      return wanted.includes(languageOf(itemPath, sessionId));
+      return wanted.includes(catalogLanguageOf(itemPath, sessionId));
     });
   }
 

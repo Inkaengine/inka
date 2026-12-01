@@ -500,8 +500,8 @@ describe('an image is content too', () => {
 describe('the Language index', () => {
   // How Plone actually keeps the languages apart. Language root folders and a
   // navigation root per language separate what is BROWSED; the catalog's
-  // `Language` index separates what is FOUND — p.a.m. filters searches by
-  // language, and `Language=all` opts out. Scoping by path alone is not the
+  // `Language` index separates what is FOUND: a search asks for a language,
+  // and leaves the term out to cover them all. Scoping by path alone is not the
   // same mechanism: it agrees only as long as every item sits under its own
   // language folder, and says nothing about a search made from the site root.
   it('answers a search in one language with that language only', async () => {
