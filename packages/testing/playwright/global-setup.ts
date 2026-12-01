@@ -24,6 +24,7 @@ import {
   collectListingContainerIssues,
   discoverBlocks,
 } from '../discover-blocks.js';
+import { sampleLimit } from '../sample-picks.js';
 import { discoveryPath } from '../discovery';
 import { harnessUrls } from '../ports';
 
@@ -158,8 +159,8 @@ export interface DiscoveryOptions {
   /**
    * How many examples of each block type to render, picked for the field
    * values they cover (sample-picks.js). 0 renders none; more covers more
-   * choices, about 2.5s each. Default: SANITY_SAMPLES, else 2 (the richest and
-   * the simplest, near enough).
+   * choices, about 2.5s each. Default: SANITY_SAMPLES, else no limit (every
+   * value the content holds, see sampleLimit).
    */
   samples?: number;
 }
@@ -234,10 +235,7 @@ export async function discoverForFrontends(options: DiscoveryOptions): Promise<v
     options.maxPages ??
     (process.env.DISCOVER_MAX_PAGES ? parseInt(process.env.DISCOVER_MAX_PAGES, 10) : Infinity);
   const maxLabel = Number.isFinite(maxPages) ? `max ${maxPages} pages` : 'all pages';
-  const samples = options.samples ?? (process.env.SANITY_SAMPLES ? parseInt(process.env.SANITY_SAMPLES, 10) : 2);
-  if (!Number.isInteger(samples) || samples < 0) {
-    throw new Error(`[SETUP] SANITY_SAMPLES is a whole number of examples per block type; got ${JSON.stringify(process.env.SANITY_SAMPLES)}`);
-  }
+  const samples = options.samples ?? sampleLimit(process.env.SANITY_SAMPLES);
   const mockParent =
     options.mockParentUrl ??
     process.env.MOCK_PARENT_URL ??

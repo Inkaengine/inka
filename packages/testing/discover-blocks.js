@@ -1515,7 +1515,7 @@ async function discoverBlocks(
   styleMenuClasses = [],
   pageSchema = { properties: {} },
   slateOffer = {},
-  samples = 2,
+  samples = Infinity,
 ) {
   // What this frontend says an author can pick. See AUTHORABLE_SLATE_STYLES.
   AUTHORABLE_SLATE_STYLES = new Set(styleMenuClasses);

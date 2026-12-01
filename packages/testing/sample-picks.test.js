@@ -12,7 +12,7 @@
  * neither has.
  */
 import { describe, test, expect } from 'vitest';
-import { sampleTargets, pickSamples } from './sample-picks.js';
+import { sampleTargets, pickSamples, sampleLimit } from './sample-picks.js';
 
 const schema = {
   properties: {
@@ -96,5 +96,25 @@ describe('picking', () => {
   test('ties keep the order the examples were found in', () => {
     const candidates = [c('first', '/a', ['x']), c('second', '/b', ['x'])];
     expect(pickSamples(candidates, 1, new Set()).map((p) => p.blockId)).toEqual(['first']);
+  });
+});
+
+describe('SANITY_SAMPLES', () => {
+  // The point is more examples, not the old two: picking stops by itself once
+  // nothing new is left, so unset means every value the content holds.
+  test('unset: no limit, so every value in the content is covered', () => {
+    expect(sampleLimit(undefined)).toBe(Infinity);
+  });
+
+  test('a number caps the examples per block type; 0 renders none', () => {
+    expect(sampleLimit('3')).toBe(3);
+    expect(sampleLimit('0')).toBe(0);
+  });
+
+  test('anything else is an error, not a guess', () => {
+    expect(() => sampleLimit('lots')).toThrow(/SANITY_SAMPLES/);
+    expect(() => sampleLimit('-1')).toThrow(/SANITY_SAMPLES/);
+    expect(() => sampleLimit('2.5')).toThrow(/SANITY_SAMPLES/);
+    expect(() => sampleLimit('')).toThrow(/SANITY_SAMPLES/);
   });
 });

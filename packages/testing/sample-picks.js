@@ -116,3 +116,20 @@ export function pickSamples(candidates, n, loaded) {
   }
   return picks;
 }
+
+/**
+ * How many examples of each block type to render, from SANITY_SAMPLES. Unset,
+ * no limit: picking stops once no example covers anything new, so every value
+ * the content holds is rendered by some example. A number caps it; 0 renders
+ * none.
+ *
+ * @param {string | undefined} setting
+ * @returns {number}
+ */
+export function sampleLimit(setting) {
+  if (setting === undefined) return Infinity;
+  if (!/^\d+$/.test(setting)) {
+    throw new Error(`SANITY_SAMPLES is a whole number of examples per block type, or unset for every value; got ${JSON.stringify(setting)}`);
+  }
+  return Number(setting);
+}
