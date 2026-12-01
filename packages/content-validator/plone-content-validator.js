@@ -789,6 +789,19 @@ function imageDimensions(file) {
             );
             continue;
           }
+          // Then the one field whose shape the SERVER refuses rather than
+          // merely failing to resolve.
+          if (STRING_ONLY_BLOCK_FIELDS.get(block['@type'])?.has(field) && typeof v !== 'string') {
+            stats.linksBroken += 1;
+            fail(rel,
+              `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${shape(v)}, but ` +
+                `plone.restapi's ImageBlockDeserializer calls path2uid() on it with no type check — ` +
+                `so EVERY save of this page returns 500 until it is a plain string ` +
+                `(store the reference as a string, with image_field beside it on the block)`,
+              { blockType: block['@type'], field, unsavableShape: def.widget },
+            );
+            continue;
+          }
           // Every reference the field holds, in whichever shape it stores it.
           for (const ref of refStrings(v)) {
             const where = `  ${rel}: block ${bid} (${block['@type']}) ${field}`;
@@ -1657,6 +1670,21 @@ const PLONE_RESOLVES_BY_NAME = new Set(['url', 'href', 'preview_image']);
 const ARRAY_SHAPED_WIDGETS = new Map([
   ['object_browser', '[{ "@id": "…" }]'],
 ]);
+
+// The other direction, and the one with an outage behind it. plone.restapi
+// registers exactly ONE string-only block handler: ImageBlockDeserializerBase,
+// block_type "image", which calls `path2uid(block["url"])` with no type check.
+// An array or object there raises `AttributeError: 'list' object has no
+// attribute 'startswith'` and EVERY later save of that page returns 500,
+// whatever the author then tries to change on it.
+//
+// Keyed by BLOCK TYPE and field, not by widget or by name, because that is how
+// the registration is scoped. Every other media field goes through
+// ResolveUIDDeserializerBase, which walks lists and objects correctly, and for
+// a CUSTOM-named field the object is the only shape the server resolves at all
+// (ResolveUIDSerializerBase.fields is just url/href/preview_image) — so a
+// broader rule here would refuse the one shape those fields need.
+const STRING_ONLY_BLOCK_FIELDS = new Map([['image', new Set(['url'])]]);
 
 /**
  * Every block stored under a container, at any depth — the ONE place the

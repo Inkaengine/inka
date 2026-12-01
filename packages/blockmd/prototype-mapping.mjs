@@ -461,6 +461,17 @@ function resolvePart(node, ref) {
     case 'text': return PHRASING.has(node.type) ? phrasingText(node) : proseText(node);
     case 'textarea': return nodeText(node);
     case 'src': return node.url;
+    // The same address as ONE reference object, for an image field whose name
+    // plone.restapi does not resolve (hero.image, summary.image): there the
+    // object is the shape the editor writes and a frontend reads, since a bare
+    // string under such a name is resolved by nobody. `src` stays for the
+    // image BLOCK's `url`, which must be a plain string -- its deserializer
+    // calls path2uid() on it with no type check.
+    case 'ref': {
+      const u = node.url || null;
+      if (u === null) { if (ref.optional) return null; throw new NoFit(`no image url in ${kindOf(node)}`); }
+      return { '@id': u };
+    }
     case 'alt': return node.alt;
     case 'lang': return node.lang;
     // A link widget: the object-browser form Volto stores, `[{'@id': url}]`.

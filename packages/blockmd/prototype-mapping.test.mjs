@@ -20,6 +20,36 @@ describe('prototype mapping', () => {
     ]);
   });
 
+  // Which shape an image address is stored in is the FIELD's, not the
+  // markdown's. The image block's `url` must be a plain string -- its
+  // deserializer calls path2uid() on it with no type check, so an object there
+  // makes every save of the page 500. A custom-named image field
+  // (hero.image, summary.image) is the opposite: plone.restapi resolves a bare
+  // string only in url/href/preview_image, so under any other name the
+  // reference object is the only shape anything resolves. `src` gives the
+  // string, `ref` gives the object, and the prototype says which the field
+  // takes -- blockmd has no schema to ask.
+  it('maps an image address as a plain string with `src`', () => {
+    const protos = parsePrototypes('<block is="image" url="${img/src}" />');
+    expect(matchBlocks(protos, '![](/img.png)')).toEqual([
+      { '@type': 'image', url: '/img.png' },
+    ]);
+  });
+
+  it('maps the same address as one reference object with `ref`', () => {
+    const protos = parsePrototypes('<block is="hero" image="${img/ref}" />');
+    expect(matchBlocks(protos, '![](/img.png)')).toEqual([
+      { '@type': 'hero', image: { '@id': '/img.png' } },
+    ]);
+  });
+
+  it('an optional `ref` with no image stores nothing rather than an empty object', () => {
+    const protos = parsePrototypes('<block is="hero" heading="${h/text}" image="${img?/ref}" />');
+    expect(matchBlocks(protos, '## Just a heading')).toEqual([
+      { '@type': 'hero', heading: 'Just a heading' },
+    ]);
+  });
+
   it('maps a paragraph + image to one image block via a two-node prototype', () => {
     const protos = parsePrototypes(
       '<block is="image" description="${p/text}" url="${img/src}" alt="${img/alt}" />',

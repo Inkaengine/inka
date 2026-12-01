@@ -446,13 +446,10 @@ Read the address from the first entry:
 import { linkRefs } from '@volto-hydra/helpers/mappingConversions.js';
 
 const href = linkRefs(block.href)[0]?.['@id'] ?? null;
-```
 
-Without the helper, read either shape rather than one:
-
-```javascript
+// Or without the helper — read either shape, rather than the one you assumed:
 const first = Array.isArray(block.href) ? block.href[0] : block.href;
-const href = first?.['@id'] ?? null;
+const sameHref = first?.['@id'] ?? null;
 ```
 
 The editor writes the field's own shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. Anything that names no reference is refused by the editor's save and by the content check, so content from somewhere else (an import, a conversion script) has to name references first. A field meant to hold a plain URL string is a plain string field, not a link field.

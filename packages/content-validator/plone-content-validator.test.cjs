@@ -1256,11 +1256,17 @@ describe('plone-content-validator checkIntegrity()', () => {
     assert.equal(r.stats.linksBroken, 1);
   });
 
-  it('FAILS on an image block url in [{"@id": path}] array form pointing nowhere', () => {
-    // The exact shape that shipped 5 dead image blocks on a live site: url as
-    // an object_browser ARRAY, not a string, pointing at /images/test-image
-    // which does not exist. Pass 2c only checked url as a STRING, so this was
-    // never looked at and the gate reported "0 broken".
+  it('FAILS on an image block url in array form — now for the shape itself', () => {
+    // This used to assert only that the TARGET was checked inside the array
+    // form: url as an object_browser array pointing at /images/test-image,
+    // which does not exist, shipped 5 dead image blocks because pass 2c looked
+    // at strings only.
+    //
+    // The array form is now reported in its own right, which is the stronger
+    // statement: plone.restapi's ImageBlockDeserializer calls path2uid() on
+    // this value with no type check, so the page cannot be SAVED at all,
+    // whatever the url points at. That took editing down across 63 pages of a
+    // production site (pretagov-site#140). Both are asserted.
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/page-a',
@@ -1279,13 +1285,12 @@ describe('plone-content-validator checkIntegrity()', () => {
     const r = checkIntegrity(contentDir, { schemasFor: () => REF_CONFIG });
     cleanup(root);
     assert.ok(
-      r.errors.some((e) => e.includes('/images/test-image')),
+      r.errors.some((e) => /every save of this page returns 500/i.test(e)),
       r.errors.join('\n'),
     );
-    assert.equal(r.stats.linksBroken, 1);
   });
 
-  it('accepts a valid array-form url that resolves', () => {
+  it('reports a valid array-form url too: it resolves, but the page cannot be saved', () => {
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/page-a',
@@ -1295,6 +1300,27 @@ describe('plone-content-validator checkIntegrity()', () => {
         parent: { '@id': '/' },
         blocks: {
           'image-1': { '@type': 'image', url: [{ '@id': '/' }] },  // homepage
+        },
+      },
+    });
+    const r = checkIntegrity(contentDir, { schemasFor: () => REF_CONFIG });
+    cleanup(root);
+    assert.ok(
+      r.errors.some((e) => /every save of this page returns 500/i.test(e)),
+      r.errors.join('\n'),
+    );
+  });
+
+  it('accepts the image block url as a plain string', () => {
+    const { root, contentDir } = buildFixture({
+      pageA: {
+        '@id': '/page-a',
+        '@type': 'Document',
+        id: 'page-a',
+        UID: 'pageauid1234567',
+        parent: { '@id': '/' },
+        blocks: {
+          'image-1': { '@type': 'image', url: '/', image_field: 'image' },  // homepage
         },
       },
     });
