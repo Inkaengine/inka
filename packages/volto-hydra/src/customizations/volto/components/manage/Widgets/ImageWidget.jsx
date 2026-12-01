@@ -58,6 +58,7 @@ import Api from '@plone/volto/helpers/Api/Api';
 import {
   storedImageShape,
   imageValueInShape,
+  imageOnChangeArgs,
 } from '@volto-hydra/helpers/mappingConversions.js';
 import {
   checkAllowed,
@@ -182,10 +183,15 @@ export const UnconnectedImageInput = (props) => {
           image_scales: { image: [image] },
         });
       } else {
-        onChange(id, imageId, {
-          image_field: 'image',
-          image_scales: { image: [image] },
-        });
+        onChange(
+          ...[
+            id,
+            ...imageOnChangeArgs(storedImageShape(id, props), imageId, {
+              image_field: 'image',
+              image_scales: { image: [image] },
+            }),
+          ],
+        );
       }
       // Close form after successful upload (for inline use)
       onClose?.();
@@ -260,7 +266,15 @@ export const UnconnectedImageInput = (props) => {
         checkAllowed(file, folder, (path) => new Api().get(`${path}/@types`))
           .then(() => {
             setUploading(false);
-            onChange(id, holdImage(file, folder));
+            // The ref must sit where withUploaded will find it: bare on a
+            // string field, at `@id` on an object one (pendingImages.js).
+            onChange(
+              id,
+              imageValueInShape(
+                storedImageShape(id, props),
+                holdImage(file, folder),
+              ),
+            );
             onClose?.();
           })
           .catch((error) => {
@@ -370,11 +384,16 @@ export const UnconnectedImageInput = (props) => {
           .then((resp) => {
             if (resp.items?.length > 0) {
               const item = resp.items[0];
-              onChange(id, flatUrl, {
-                title: item.title,
-                image_field: item.image_field || 'image',
-                image_scales: item.image_scales,
-              });
+              onChange(
+                ...[
+                  id,
+                  ...imageOnChangeArgs(storedImageShape(id, props), flatUrl, {
+                    title: item.title,
+                    image_field: item.image_field || 'image',
+                    image_scales: item.image_scales,
+                  }),
+                ],
+              );
               onClose?.();
             } else {
               toast.error(
@@ -410,12 +429,14 @@ export const UnconnectedImageInput = (props) => {
           // not know. storedImageShape() derives which, and a schema can say
           // so outright with `return`.
           onChange(
-            id,
-            imageValueInShape(
-              storedImageShape(id, props),
-              normalizeUrl(url),
-              removeProtocol(url),
-            ),
+            ...[
+              id,
+              ...imageOnChangeArgs(
+                storedImageShape(id, props),
+                normalizeUrl(url),
+                { title: removeProtocol(url) },
+              ),
+            ],
           );
           onClose?.();
         }
@@ -430,11 +451,16 @@ export const UnconnectedImageInput = (props) => {
     (url, item) => {
       const flatUrl = flattenToAppURL(url);
       // Use metadata directly from object browser item (no search needed)
-      onChange(id, flatUrl, {
-        title: item?.title,
-        image_field: item?.image_field || 'image',
-        image_scales: item?.image_scales,
-      });
+      onChange(
+        ...[
+          id,
+          ...imageOnChangeArgs(storedImageShape(id, props), flatUrl, {
+            title: item?.title,
+            image_field: item?.image_field || 'image',
+            image_scales: item?.image_scales,
+          }),
+        ],
+      );
       onClose?.();
     },
     [id, onChange, onClose],

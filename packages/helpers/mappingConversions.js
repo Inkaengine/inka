@@ -211,7 +211,10 @@ export function storedImageShape(fieldName, fieldDef) {
     }
     return declared;
   }
-  return SERVER_RESOLVED_STRING_FIELDS.has(fieldName) ? 'string' : 'multiple';
+  // A single reference, not a list of one. `multiple` exists for a field that
+  // really holds several; nothing here does, and a selection list wrapping one
+  // image was only ever the picker's own value shape leaking into storage.
+  return SERVER_RESOLVED_STRING_FIELDS.has(fieldName) ? 'string' : 'single';
 }
 
 /**
@@ -223,6 +226,38 @@ export function imageValueInShape(shape, url, title) {
   if (shape === 'string') return url;
   const entry = title === undefined ? { '@id': url } : { '@id': url, title };
   return shape === 'single' ? entry : [entry];
+}
+
+/**
+ * The whole `onChange(id, value, meta)` call for an image field, as
+ * `[value, meta]`.
+ *
+ * Where the metadata goes follows the shape, and is not a free choice either.
+ * `image_field` and `image_scales` beside the field (onChange's third
+ * argument, which imageMetadata.js puts on the block, as core's
+ * Blocks/Image/Edit.jsx:30-35 does) only mean anything where the server
+ * resolves the block-level value -- the three names in
+ * SERVER_RESOLVED_STRING_FIELDS. Under any other name they would sit next to a
+ * value the server never resolved, describing nothing. There the metadata goes
+ * INSIDE the object, which is where the serializer puts it on the way back.
+ *
+ * A pending reference (pendingImages.js) travels the same way: withUploaded
+ * recurses, so a ref at `@id` has the uploaded image's URL put in its place
+ * and its scales set inside that same object.
+ *
+ * @param {'string'|'single'|'multiple'} shape - from storedImageShape()
+ * @param {string} url - the image's URL, path, or pending ref
+ * @param {Object} [meta] - `{ title, image_field, image_scales }`, any absent
+ */
+export function imageOnChangeArgs(shape, url, meta) {
+  const present = Object.fromEntries(
+    Object.entries(meta ?? {}).filter(([, value]) => value !== undefined),
+  );
+  if (shape === 'string') {
+    return [url, Object.keys(present).length ? present : undefined];
+  }
+  const entry = { '@id': url, ...present };
+  return [shape === 'single' ? entry : [entry], undefined];
 }
 
 /**

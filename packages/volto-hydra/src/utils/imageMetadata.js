@@ -8,6 +8,14 @@
 import { isPendingImage } from './pendingImages';
 
 /**
+ * The URL an image field's value names, whichever shape it is in: a bare
+ * string, one reference object, or a list of them. The three are all in use —
+ * see storedImageShape() in @volto-hydra/helpers/mappingConversions.js.
+ */
+const imageRef = (value) =>
+  Array.isArray(value) ? value[0]?.['@id'] : (value?.['@id'] ?? value);
+
+/**
  * `holder` (the block, or the object the field is in) with the metadata `meta`
  * gives for the image `value` beside the field. An image held until save has
  * none yet, and the replaced image's would draw in its place: dropped. Save
@@ -17,7 +25,7 @@ export function withImageMetadata(holder, value, meta) {
   if (meta?.image_scales) {
     return { ...holder, image_field: meta.image_field, image_scales: meta.image_scales };
   }
-  if (isPendingImage(Array.isArray(value) ? value[0]?.['@id'] : value)) {
+  if (isPendingImage(imageRef(value))) {
     const { image_field, image_scales, ...rest } = holder;
     return rest;
   }
