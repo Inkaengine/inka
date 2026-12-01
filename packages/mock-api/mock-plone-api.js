@@ -6636,7 +6636,8 @@ app.post('{/*path}/@submit-form', (req, res) => {
   }
 
   // The authored answer rules, as the backend (the formsupport fork) applies
-  // them: each question's `rules`, read with the shared evaluator. A question
+  // them: each question's `rules`, read with the shared evaluator, or for a
+  // question with none, its one show-when rule as before. A question
   // its show rules hide is not checked; a locked one takes no answer (a
   // browser sends nothing for a disabled control); a read-only one keeps its
   // stored value.
@@ -6648,10 +6649,32 @@ app.post('{/*path}/@submit-form', (req, res) => {
     );
     const answers = Object.fromEntries(data.map((e) => [e.field_id, e.value]));
     const errors = {};
+    const answered = new Map(data.map((e) => [e.field_id, e.value]));
     for (const entry of data) {
       const field = byId.get(entry.field_id);
       if (!field) continue;
-      const rules = field.rules || [];
+      const oldShowWhen = ['show_when_when', 'show_when_is', 'show_when_to'].some((key) => field[key]);
+      if (field.rules && oldShowWhen) {
+        throw new Error(`Question ${entry.field_id} has both a rules list and show_when fields`);
+      }
+      if (!field.rules) {
+        // No rules list: the one show-when rule volto-form-block stores, read
+        // as the backend always has. The trigger is matched by field_id; one
+        // that wasn't submitted leaves the question shown.
+        const when = field.show_when_when;
+        if (when && when !== 'always' && answered.has(when)) {
+          const target = String(answered.get(when) ?? '');
+          const shown =
+            field.show_when_is === 'value_is_not'
+              ? target !== (field.show_when_to ?? '')
+              : target === (field.show_when_to ?? '');
+          if (!shown) continue;
+        }
+        const fieldErrors = runFieldValidations(field, entry.value);
+        if (fieldErrors) errors[entry.field_id] = fieldErrors;
+        continue;
+      }
+      const rules = field.rules;
       if (rulesHold(rules, 'show', answers) === false) continue;
       if (rulesHold(rules, 'lock', answers)) {
         errors[entry.field_id] = { locked: "This question can't be answered now" };

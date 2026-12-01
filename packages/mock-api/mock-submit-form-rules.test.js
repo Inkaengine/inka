@@ -6,7 +6,8 @@
  *
  * A question its show rules hide is not checked; a locked question takes no
  * answer (a browser sends nothing for a disabled control); a read-only one
- * keeps its stored value.
+ * keeps its stored value. A question with no rules list keeps its one
+ * show-when rule (`show_when_*`, as volto-form-block stores it), read as before.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -115,8 +116,23 @@ describe("mock API: @submit-form applies a question's rules", () => {
     assert.deepEqual(statuses([ref], [[answer('ref', 'ABC-1')], [answer('ref', 'XYZ-9')]]), [204, 400]);
   });
 
-  it('the old show_when fields are not read', () => {
+  it("a question with no rules list keeps its show-when rule, read as before", () => {
+    // volto-form-block stores a question's one rule as show_when_*; other
+    // sites' forms use it. The trigger question is matched by field_id, and
+    // one that wasn't submitted leaves the question shown.
     const old = { field_id: 'details', field_type: 'text', label: 'Details', ...SHORT, show_when_when: 'contact', show_when_is: 'value_is', show_when_to: 'Yes' };
-    assert.deepEqual(statuses([contact, old], [[answer('contact', 'No'), answer('details', TOO_LONG)]]), [400]);
+    assert.deepEqual(
+      statuses([contact, old], [
+        [answer('contact', 'Yes'), answer('details', TOO_LONG)],
+        [answer('contact', 'No'), answer('details', TOO_LONG)],
+        [answer('details', TOO_LONG)],
+      ]),
+      [400, 204, 400],
+    );
+  });
+
+  it('a question with both a rules list and show_when fields is an error', () => {
+    const both = { ...details, show_when_when: 'contact', show_when_to: 'No' };
+    assert.deepEqual(statuses([contact, both], [[answer('contact', 'Yes'), answer('details', 'x')]]), [500]);
   });
 });
