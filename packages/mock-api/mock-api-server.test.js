@@ -764,6 +764,18 @@ describe('image blocks', () => {
     // startup, and content a test needs broken is created at runtime
     // (assertServedContentValid says so in as many words).
     const path = '/_test_data/image-block-arrayurl';
+
+    // First the string form the fixture holds, which is what a real backend
+    // requires — asserted here rather than in its own test because the PATCH
+    // below persists for the session, so a separate test would read whichever
+    // ran first.
+    const asStored = await fetch(`${baseUrl}${path}`, { headers: { Accept: 'application/json' } });
+    assert.equal(asStored.status, 200);
+    const stored = (await asStored.json()).blocks['image-1'];
+    assert.equal(typeof stored.url, 'string', 'the fixture holds the string form');
+    assert.ok(stored.image_scales, 'a string reference resolves to image_scales too');
+    assert.equal(stored.image_scales.image[0].width, 400);
+
     const patched = await fetch(`${baseUrl}${path}`, {
       method: 'PATCH',
       headers: {
@@ -793,17 +805,6 @@ describe('image blocks', () => {
     assert.equal(block.image_scales.image[0].width, 400);
   });
 
-  it('resolves the string form the editor writes, with its scales', async () => {
-    // What the fixture now holds, and what a real backend requires.
-    const res = await fetch(`${baseUrl}/_test_data/image-block-arrayurl`, {
-      headers: { Accept: 'application/json' },
-    });
-    assert.equal(res.status, 200);
-    const block = (await res.json()).blocks['image-1'];
-    assert.equal(typeof block.url, 'string');
-    assert.ok(block.image_scales, 'a string reference resolves to image_scales too');
-    assert.equal(block.image_scales.image[0].width, 400);
-  });
 
   it('leaves an image block with an external url untouched', async () => {
     const res = await fetch(`${baseUrl}/_test_data/image-block-resolveuid`, {
