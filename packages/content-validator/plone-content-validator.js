@@ -26,6 +26,7 @@ import { pathToFileURL } from 'node:url';
 import { getChildFields, getChildBlockEntries, isUnlabelledDefinition, adoptTemplate } from '@volto-hydra/helpers';
 import { validateTemplatePlaceholders } from '@volto-hydra/helpers/formDataValidation.js';
 import { buildBlockPathMap, buildIdFieldMap, getResolvedSchema } from '@volto-hydra/helpers/buildBlockPathMap.js';
+import { storedImageShape } from '@volto-hydra/helpers/mappingConversions.js';
 import { fieldMappingProblems, reservedFieldProblems } from '@volto-hydra/helpers/conversionValidation.js';
 import { INKA_BLOCK_TYPES, undeclaredBlockProblems } from '@volto-hydra/helpers/inkaBlocks.js';
 import { collectFieldRules, fieldsRulesMayAdd } from '@volto-hydra/helpers/fieldRules.js';
@@ -788,6 +789,43 @@ function imageDimensions(file) {
                 `store it as ${ARRAY_SHAPED_WIDGETS.get(def.widget)}`,
             );
             continue;
+          }
+          // Then the shape the WIDGET'S OWN ARGUMENTS call for. For an image
+          // field those are the field's name (plone.restapi resolves a bare
+          // string only in url/href/preview_image) and an explicit `return`
+          // where a schema knows better than the name does — storedImageShape
+          // reads both. A list of SEVERAL where the field holds one is the
+          // case worth reporting: the widget cannot produce it, so it is bad
+          // data rather than the one-item list that content still holds and
+          // that is accepted.
+          if (def.widget === 'image') {
+            const want = storedImageShape(field, def);
+            // Only an EXPLICIT `return: "string"` makes a non-string wrong.
+            // The name-derived answer says what the editor should WRITE, not
+            // what the server refuses: in a field named url/href/preview_image
+            // the server resolves a bare string, and it resolves an `@id`
+            // inside an object just the same, so BOTH work there. Reading the
+            // derivation as a refusal reported four `teaser.preview_image`
+            // arrays that plone.volto handles perfectly well — through
+            // PreviewImageResolveUIDDeserializer, the generic base, which
+            // walks lists. The server's one hard refusal is the block-scoped
+            // rule below.
+            if (def.return === 'string' && typeof v !== 'string') {
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${shape(v)}, ` +
+                  `but its schema declares return: "string"`,
+              );
+              continue;
+            }
+            if (want !== 'multiple' && Array.isArray(v) && v.length > 1) {
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${v.length} images, ` +
+                  `but it holds one — store it as { "@id": "…" } (a list of one is read too)`,
+              );
+              continue;
+            }
           }
           // Then the one field whose shape the SERVER refuses rather than
           // merely failing to resolve.

@@ -86,3 +86,72 @@ describe("the image block's url", () => {
     assert.equal(unsavable(r).length, 0, r.errors.join('\n'));
   });
 });
+
+/**
+ * The same question asked of the widget's own arguments, not just of the one
+ * field the server refuses.
+ *
+ * `storedImageShape` reads them: the field's NAME (plone.restapi resolves a
+ * bare string only in url/href/preview_image) and an explicit `return`, which
+ * a schema uses when it knows better than the name does. A value that is not
+ * the shape those arguments call for is wrong whatever it points at.
+ */
+describe("a widget:image field's own arguments", () => {
+  const WITH_RETURN = {
+    hero: {
+      group: 'media',
+      blockSchema: {
+        properties: {
+          image: { title: 'Image', widget: 'image' },
+          thumb: { title: 'Thumb', widget: 'image', return: 'string' },
+          gallery: { title: 'Gallery', widget: 'image', return: 'multiple' },
+        },
+      },
+    },
+  };
+  const runWith = (blocks) =>
+    checkIntegrity([page(blocks)], { idFieldMap: {}, schemasFor: () => WITH_RETURN });
+  const shapeErrors = (r) =>
+    r.errors.filter((e) => /holds \d+ images|but it holds one|return: "string"/i.test(e));
+
+  it('reports several images where the field holds one', () => {
+    // The widget cannot produce this — bad data, not an older shape.
+    const r = runWith({
+      h: { '@type': 'hero', image: [{ '@id': '/images/a' }, { '@id': '/images/b' }] },
+    });
+    assert.equal(shapeErrors(r).length, 1, r.errors.join('\n'));
+  });
+
+  it('accepts one object, and a list of one as content still holds it', () => {
+    assert.equal(shapeErrors(runWith({ h: { '@type': 'hero', image: { '@id': '/' } } })).length, 0);
+    assert.equal(shapeErrors(runWith({ h: { '@type': 'hero', image: [{ '@id': '/' }] } })).length, 0);
+  });
+
+  it('a name the server resolves accepts BOTH shapes, since the server does', () => {
+    // preview_image is in ResolveUIDSerializerBase.fields, so a bare string is
+    // resolved there — and so is an `@id` inside an object. The name-derived
+    // shape says what the editor should WRITE; reading it as a refusal
+    // reported four teaser.preview_image arrays that plone.volto handles.
+    const schemas = {
+      teaser: { group: 'common', blockSchema: { properties: { preview_image: { widget: 'image' } } } },
+    };
+    const run = (v) => checkIntegrity([page({ t: { '@type': 'teaser', preview_image: v } })],
+      { idFieldMap: {}, schemasFor: () => schemas });
+    const bad = (r) => r.errors.filter((e) => /plain string|return: "string"|holds one/i.test(e));
+    assert.equal(bad(run('/')).length, 0, 'a string is resolved in this field');
+    assert.equal(bad(run([{ '@id': '/' }])).length, 0, 'so is an @id inside an object');
+    assert.equal(bad(run({ '@id': '/' })).length, 0);
+  });
+
+  it('honours an explicit return: string', () => {
+    const r = runWith({ h: { '@type': 'hero', thumb: { '@id': '/' } } });
+    assert.equal(shapeErrors(r).length, 1, r.errors.join('\n'));
+  });
+
+  it('honours an explicit return: multiple — several is what it holds', () => {
+    const r = runWith({
+      h: { '@type': 'hero', gallery: [{ '@id': '/' }, { '@id': '/images/b' }] },
+    });
+    assert.equal(shapeErrors(r).length, 0, r.errors.join('\n'));
+  });
+});
