@@ -588,7 +588,7 @@ describe('@types: the fields plone.app.multilingual marks itself', () => {
     // them only once it reads the marker as well as the directive.
     const { status, data } = await json('/@types/Event', { token: mintToken('admin') });
     assert.equal(status, 200);
-    for (const field of ['start', 'end']) {
+    for (const field of ['start', 'end', 'whole_day', 'open_end']) {
       assert.ok(languageIndependent(data, field), `Event ${field} is language independent`);
     }
     assert.ok(!languageIndependent(data, 'title'), 'an Event title is translated');
@@ -909,5 +909,48 @@ describe("one type's schema failing", () => {
 
     const elsewhere = await json('/@types/News%20Item', { token: mintToken('admin') });
     assert.equal(elsewhere.status, 200, 'another session is unaffected');
+  });
+});
+
+describe('a create that leaves out a required field', () => {
+  // plone.restapi validates every field on create (validate_all): a File with
+  // no file, or an Image with no image, is refused and nothing is saved. That
+  // is also what a translation gets for a field that is NOT language
+  // independent: nothing is copied for it, so it has to be sent.
+  const refusedFor = (res, field) => {
+    assert.equal(res.status, 400);
+    assert.equal(res.data?.type, 'BadRequest');
+    assert.match(String(res.data?.message), new RegExp(`'field': '${field}'`), 'names the field');
+  };
+
+  for (const [type, field] of [['File', 'file'], ['Image', 'image']]) {
+    it(`refuses a ${type} with no ${field}, and saves nothing`, async () => {
+      const token = mintToken('admin');
+      const res = await json('/en', {
+        method: 'POST',
+        token,
+        body: { '@type': type, id: `no-${field}`, title: `No ${field}` },
+      });
+      refusedFor(res, field);
+      assert.equal((await json(`/en/no-${field}`, { token })).status, 404, 'nothing saved');
+    });
+  }
+
+  it('refuses a translation with no file where the site does not mark it', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const original = await createEnglishReport(token);
+
+    const res = await json('/de', {
+      method: 'POST',
+      token,
+      body: {
+        '@type': 'File',
+        title: 'Bericht',
+        translation_of: pathOf(original.data['@id']),
+        language: 'de',
+      },
+    });
+    refusedFor(res, 'file');
   });
 });
