@@ -69,8 +69,9 @@ function serializeNode(node, index) {
     return null;
   }
   if (node.text !== undefined) {
-    // Only render data-node-id when nodeId is a valid path (text leaves don't
-    // get nodeIds from addNodeIds). Rendering "undefined" breaks hydra.js lookups.
+    // A run with marks has a nodeId (addNodeIds gives one to a run carrying
+    // marks, so the editor keeps them when its text is typed into); a plain run
+    // has none, and rendering "undefined" would break hydra.js lookups.
     const nodeIdProps = node.nodeId != null ? { "data-node-id": `${node.nodeId}` } : {};
     return (
       <span key={index} {...nodeIdProps} {...styleClasses(node)}>

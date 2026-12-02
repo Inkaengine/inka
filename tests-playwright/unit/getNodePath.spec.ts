@@ -229,6 +229,69 @@ test.describe('getNodePath() - DOM to Slate path conversion (real hydra.js)', ()
     expect(result.updatedText).toBe('Hello world TYPED');
   });
 
+  // A run with marks (Volto's style menu stores `style-<class>` on the text) is
+  // drawn as an element carrying the run's own id. Its text IS the run, so the
+  // caret in it is at the run's path, not a child of it as in a <strong>; and
+  // typing in it keeps its mark.
+  async function inStyledRun(body: any, act: string) {
+    return body.evaluate((_el: any, action: string) => {
+      const bridge = (window as any).bridge;
+      const blockId = 'test-styled-run';
+      bridge.formData = {
+        ...bridge.formData,
+        blocks: {
+          ...bridge.formData.blocks,
+          [blockId]: {
+            '@type': 'slate',
+            value: [{ type: 'p', nodeId: '0', children: [
+              { text: 'D', 'style-dropcap': true, nodeId: '0.0' },
+              { text: 'esign' },
+            ] }],
+          },
+        },
+      };
+      bridge.blockPathMap = {
+        ...bridge.blockPathMap,
+        _schemas: { ...(bridge.blockPathMap?._schemas || {}), 'styled-run-schema': { properties: { value: { widget: 'slate' } } } },
+        [blockId]: { path: ['blocks', blockId], _schemaRef: 'styled-run-schema' },
+      };
+      bridge.selectedBlockUid = blockId;
+      bridge.focusedFieldName = 'value';
+      bridge.isInlineEditing = true;
+      const blockEl = document.createElement('div');
+      blockEl.setAttribute('data-block-uid', blockId);
+      blockEl.innerHTML = '<div data-edit-text="value"><p data-node-id="0"><span class="dropcap" data-node-id="0.0">D</span>esign</p></div>';
+      document.body.appendChild(blockEl);
+      const span = blockEl.querySelector('span')!;
+      const runText = span.firstChild!;
+      const plainText = span.nextSibling!;
+      let out: any;
+      if (action === 'path') {
+        out = { run: bridge.getNodePath(runText), plain: bridge.getNodePath(plainText) };
+      } else {
+        runText.textContent = 'Dr';
+        bridge.handleTextChange(blockEl.querySelector('[data-edit-text="value"]'), span, runText);
+        out = bridge.formData.blocks[blockId].value[0].children;
+      }
+      blockEl.remove();
+      return out;
+    }, act);
+  }
+
+  test('the caret in a styled run is at the run, not inside it', async () => {
+    const paths = await inStyledRun(helper.getIframe().locator('body'), 'path');
+    expect(paths.run).toEqual([0, 0]);
+    expect(paths.plain).toEqual([0, 1]);
+  });
+
+  test('typing in a styled run keeps its style', async () => {
+    const children = await inStyledRun(helper.getIframe().locator('body'), 'type');
+    expect(children).toEqual([
+      { text: 'Dr', 'style-dropcap': true, nodeId: '0.0' },
+      { text: 'esign' },
+    ]);
+  });
+
   test('readSlateValueFromDOM reads correct text through invalid data-node-id spans (Next.js pattern)', async () => {
     const iframe = helper.getIframe();
     const body = iframe.locator('body');
