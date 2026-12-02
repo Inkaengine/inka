@@ -263,13 +263,17 @@ function getLinkUrl(value) {
 /**
  * The address a link field holds, exactly as stored: for an embed or a media
  * file, which is loaded from where it is, not navigated to on this site.
+ *
+ * Either shape is read, because both are stored: ONE reference object where the
+ * field's picker selects one thing, a list where it selects several.
  */
 function getLinkAddress(value) {
     if (value == null || (Array.isArray(value) && value.length === 0)) return '';
-    if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-        throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+    const ref = Array.isArray(value) ? value[0] : value;
+    if (typeof ref?.['@id'] !== 'string') {
+        throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
     }
-    return value[0]['@id'];
+    return ref['@id'];
 }
 
 /**
@@ -1928,7 +1932,7 @@ async function renderContextNavigationBlock(block, blockId) {
     if (block.includeTop && flat.length > 0) {
         const pathSegsOf2 = (entry) => {
             const h = Array.isArray(entry.block.href) && entry.block.href.length > 0
-                ? entry.block.href[0]['@id'] : null;
+                ? (Array.isArray(entry.block.href) ? entry.block.href[0] : entry.block.href)['@id'] : null;
             return h ? new URL(h, window.location.origin).pathname.split('/').filter(Boolean) : [];
         };
         const segsList = flat.map(pathSegsOf2);
@@ -1957,7 +1961,7 @@ async function renderContextNavigationBlock(block, blockId) {
         // A fresh navItem has no href yet — treat it as depth 0 (a new top-level item)
         // rather than crashing on href[0].
         const h = Array.isArray(entry.block.href) && entry.block.href.length > 0
-            ? entry.block.href[0]['@id'] : null;
+            ? (Array.isArray(entry.block.href) ? entry.block.href[0] : entry.block.href)['@id'] : null;
         return h ? new URL(h, window.location.origin).pathname.split('/').filter(Boolean) : [];
     };
     let allSegs = flat.map(pathSegsOf);

@@ -45,7 +45,7 @@ export default function Page() {
       )
     return (
       <div key={id} data-block-uid={editing ? id : undefined}>
-        <a href={block.link?.[0]?.['@id']} data-edit-link={editing ? 'link' : undefined}>
+        <a href={(Array.isArray(block.link) ? block.link[0] : block.link)?.['@id']} data-edit-link={editing ? 'link' : undefined}>
           <img src={block.image} data-edit-media={editing ? 'image' : undefined} />
           <h3 data-edit-text={editing ? 'title' : undefined}>{block.title}</h3>
           <p data-edit-text={editing ? 'description' : undefined}>{block.description}</p>

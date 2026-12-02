@@ -13,7 +13,7 @@ function HighlightBlock({ block }) {
   const description = block.description || [];
   const imageSrc = getImageUrl(block.image);
   const ctaText = block.cta_title || '';
-  const ctaLink = block.cta_link?.[0]?.['@id'] || '';
+  const ctaLink = (Array.isArray(block.cta_link) ? block.cta_link[0] : block.cta_link)?.['@id'] || '';
   const gradient = highlightGradients[block.styles?.descriptionColor] || 'linear-gradient(135deg, #334, #556)';
   const bgStyle = imageSrc
     ? { backgroundImage: `url(${imageSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' }

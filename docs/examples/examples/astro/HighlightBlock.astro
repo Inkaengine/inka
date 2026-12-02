@@ -6,7 +6,7 @@
  */
 import SlateNode from './SlateNode.astro';
 const { block } = Astro.props;
-const ctaLink = block.cta_link?.[0]?.['@id'] || '';
+const ctaLink = (Array.isArray(block.cta_link) ? block.cta_link[0] : block.cta_link)?.['@id'] || '';
 const gradients: Record<string, string> = {
   'highlight-custom-color-1': 'linear-gradient(135deg, #1e3a5f, #2563eb)',
   'highlight-custom-color-2': 'linear-gradient(135deg, #064e3b, #059669)',

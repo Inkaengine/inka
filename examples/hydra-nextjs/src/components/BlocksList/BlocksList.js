@@ -218,10 +218,15 @@ function formatDate(dateStr, showTime) {
  */
 function linkUrl(value) {
   if (value == null || (Array.isArray(value) && value.length === 0)) return "";
-  if (!Array.isArray(value) || typeof value[0]?.["@id"] !== "string") {
-    throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+  // Read in either shape, because both are stored: ONE reference object where
+  // the field's picker selects one thing, a list where it selects several. A
+  // field holding one link used to store a list of one, from when the object
+  // browser was thought to give only lists.
+  const ref = Array.isArray(value) ? value[0] : value;
+  if (typeof ref?.["@id"] !== "string") {
+    throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
   }
-  return value[0]["@id"];
+  return ref["@id"];
 }
 
 /**

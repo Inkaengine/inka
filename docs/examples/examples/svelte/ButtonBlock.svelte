@@ -1,6 +1,6 @@
 <script>
   export let block;
-  $: href = block.href?.[0]?.['@id'] || block.href || '#';
+  $: href = (Array.isArray(block.href) ? block.href[0] : block.href)?.['@id'] || block.href || '#';
 </script>
 
 <div data-block-uid={block['@uid']} class="button-block">

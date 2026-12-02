@@ -4,7 +4,7 @@
   export let block;
 
   $: subheadingHtml = (block.subheading || '').replace(/\n/g, '<br>');
-  $: buttonLink = block.buttonLink?.[0]?.['@id'] || '';
+  $: buttonLink = (Array.isArray(block.buttonLink) ? block.buttonLink[0] : block.buttonLink)?.['@id'] || '';
   $: heroImageSrc = getImageUrl(block.image);
 </script>
 

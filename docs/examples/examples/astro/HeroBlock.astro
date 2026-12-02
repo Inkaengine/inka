@@ -12,7 +12,7 @@ import SlateNode from './SlateNode.astro';
 import { getImageUrl } from './utils.js';
 const { block } = Astro.props;
 const subheadingHtml = (block.subheading || '').replace(/\n/g, '<br>');
-const buttonLink = block.buttonLink?.[0]?.['@id'] || '';
+const buttonLink = (Array.isArray(block.buttonLink) ? block.buttonLink[0] : block.buttonLink)?.['@id'] || '';
 const heroImageSrc = getImageUrl(block.image);
 const description = block.description || [];
 ---

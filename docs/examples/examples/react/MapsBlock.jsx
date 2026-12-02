@@ -1,5 +1,5 @@
 function MapsBlock({ block }) {
-  const url = block.url?.[0]?.['@id'] ?? '';  // a link field: [{ '@id': url }]
+  const url = (Array.isArray(block.url) ? block.url[0] : block.url)?.['@id'] ?? '';  // a link field: [{ '@id': url }]
 
   return (
     <div data-block-uid={block['@uid']} className="maps-block">

@@ -15,7 +15,7 @@
  */
 const { block } = Astro.props;
 const itemPath = new URL(
-  block.href?.[0]?.['@id'] || '/',
+  (Array.isArray(block.href) ? block.href[0] : block.href)?.['@id'] || '/',
   'http://localhost',
 ).pathname;
 const here = (Astro.url?.pathname || '').replace(/\/edit$/, '');

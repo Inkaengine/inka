@@ -26,7 +26,7 @@
 <script setup>
 import { computed } from 'vue';
 const props = defineProps({ block: Object });
-const ctaLink = computed(() => props.block.cta_link?.[0]?.['@id'] || '');
+const ctaLink = computed(() => (Array.isArray(props.block.cta_link) ? props.block.cta_link[0] : props.block.cta_link)?.['@id'] || '');
 
 const gradients = {
   'highlight-custom-color-1': 'linear-gradient(135deg, #1e3a5f, #2563eb)',

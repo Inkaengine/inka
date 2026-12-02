@@ -84,7 +84,7 @@ export function searchShortcutsFetcher({ apiUrl, contextPath }) {
     }
     // Each value → a shortcut link; @id is the facet-search URL.
     const all = values.map((v) => ({
-      '@id': `${block.searchUrl[0]['@id']}?facet.${index}=${encodeURIComponent(v)}`,
+      '@id': `${(Array.isArray(block.searchUrl) ? block.searchUrl[0] : block.searchUrl)['@id']}?facet.${index}=${encodeURIComponent(v)}`,
       title: v,
     }));
     return { items: all.slice(start, start + size), total: all.length };

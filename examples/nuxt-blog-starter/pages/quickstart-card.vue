@@ -4,7 +4,7 @@
        :data-block-uid="editing ? id : undefined">
     <!-- The card block is rendered editable; anything else is shown as raw JSON. -->
     <a v-if="page.blocks[id]['@type'] === 'card'"
-       :href="page.blocks[id].link?.[0]?.['@id']"
+       :href="page.blocks[id](Array.isArray(.link) ? .link[0] : .link)?.['@id']"
        :data-edit-link="editing ? 'link' : undefined">
       <!-- data-edit-media: click to pick/upload image · data-edit-text: edit text in place -->
       <img :src="page.blocks[id].image" :data-edit-media="editing ? 'image' : undefined" />

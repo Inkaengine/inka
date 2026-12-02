@@ -1032,10 +1032,13 @@ export default {
     // on the site and an outside address alike; unset or empty is no link.
     linkUrl(value) {
       if (value == null || (Array.isArray(value) && value.length === 0)) return '';
-      if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-        throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+      // Either shape: ONE reference object where the picker selects one
+      // thing, a list where it selects several.
+      const ref = Array.isArray(value) ? value[0] : value;
+      if (typeof ref?.['@id'] !== 'string') {
+        throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
       }
-      return value[0]['@id'];
+      return ref['@id'];
     },
     getYouTubeId(url) {
       if (!url) return null;

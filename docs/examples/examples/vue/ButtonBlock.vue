@@ -9,5 +9,5 @@
 <script setup>
 import { computed } from 'vue';
 const props = defineProps({ block: Object });
-const href = computed(() => props.block.href?.[0]?.['@id'] || props.block.href || '#');
+const href = computed(() => (Array.isArray(props.block.href) ? props.block.href[0] : props.block.href)?.['@id'] || props.block.href || '#');
 </script>

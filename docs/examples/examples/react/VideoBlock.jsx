@@ -1,7 +1,7 @@
 import { getImageUrl } from './utils.js';
 
 function VideoBlock({ block }) {
-  const url = block.url?.[0]?.['@id'] ?? '';  // a link field: [{ '@id': url }]
+  const url = (Array.isArray(block.url) ? block.url[0] : block.url)?.['@id'] ?? '';  // a link field: [{ '@id': url }]
   const youtubeId = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([^&?/]+)/)?.[1];
   // The preview image is what shows before the video plays. Empty means absent.
   const preview = block.preview_image ? getImageUrl(block.preview_image) : '';

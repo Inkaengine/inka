@@ -21,6 +21,6 @@ import { computed } from 'vue';
 import { getImageUrl } from './utils.js';
 const props = defineProps({ block: Object });
 const subheadingHtml = computed(() => (props.block.subheading || '').replace(/\n/g, '<br>'));
-const buttonLink = computed(() => props.block.buttonLink?.[0]?.['@id'] || '');
+const buttonLink = computed(() => (Array.isArray(props.block.buttonLink) ? props.block.buttonLink[0] : props.block.buttonLink)?.['@id'] || '');
 const heroImageSrc = computed(() => getImageUrl(props.block.image));
 </script>

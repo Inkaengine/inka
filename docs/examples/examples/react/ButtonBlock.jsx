@@ -1,6 +1,6 @@
 function ButtonBlock({ block }) {
   const title = block.title || 'Button';
-  const href = block.href?.[0]?.['@id'] || block.href || '#';
+  const href = (Array.isArray(block.href) ? block.href[0] : block.href)?.['@id'] || block.href || '#';
 
   return (
     <div data-block-uid={block['@uid']} className="button-block">
