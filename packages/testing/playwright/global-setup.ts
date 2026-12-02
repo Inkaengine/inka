@@ -24,6 +24,7 @@ import {
   collectListingContainerIssues,
   discoverBlocks,
 } from '../discover-blocks.js';
+import { sampleLimit } from '../sample-picks.js';
 import { discoveryPath } from '../discovery';
 import { harnessUrls } from '../ports';
 
@@ -155,6 +156,13 @@ export interface DiscoveryOptions {
   mockParentUrl?: string;
   /** Stop after this many pages. Default: DISCOVER_MAX_PAGES, else every page. */
   maxPages?: number;
+  /**
+   * How many examples of each block type to render, picked for the field
+   * values they cover (sample-picks.js). 0 renders none; more covers more
+   * choices, about 2.5s each. Default: SANITY_SAMPLES, else no limit (every
+   * value the content holds, see sampleLimit).
+   */
+  samples?: number;
 }
 
 /** What discoverPerFrontend needs from the world: each step, so a test can stand in for it. */
@@ -227,6 +235,7 @@ export async function discoverForFrontends(options: DiscoveryOptions): Promise<v
     options.maxPages ??
     (process.env.DISCOVER_MAX_PAGES ? parseInt(process.env.DISCOVER_MAX_PAGES, 10) : Infinity);
   const maxLabel = Number.isFinite(maxPages) ? `max ${maxPages} pages` : 'all pages';
+  const samples = options.samples ?? sampleLimit(process.env.SANITY_SAMPLES);
   const mockParent =
     options.mockParentUrl ??
     process.env.MOCK_PARENT_URL ??
@@ -256,7 +265,7 @@ export async function discoverForFrontends(options: DiscoveryOptions): Promise<v
   const { blocks, perFrontend, blocksConfig, frontendKeys } = await discoverPerFrontend(targets, {
     reachable,
     fetchRegistry: (url) => fetchBlocksConfig(mockParent, url, schemaApi),
-    discover: (cfg, keys, menu, page, offer) => discoverBlocks(discoverApi, maxPages, cfg, keys, menu, page, offer),
+    discover: (cfg, keys, menu, page, offer) => discoverBlocks(discoverApi, maxPages, cfg, keys, menu, page, offer, samples),
   });
   if (blocks.length === 0) {
     throw new Error(
