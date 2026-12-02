@@ -4239,7 +4239,7 @@ export function templateIdToPath(id) {
  * URL-vs-path differences.  E.g. "http://localhost:8888/tpl/foo" matches
  * "/tpl/foo".
  */
-function templateIdsMatch(a, b) {
+export function templateIdsMatch(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
   return templateIdToPath(a) === templateIdToPath(b);

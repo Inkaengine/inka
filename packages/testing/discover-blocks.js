@@ -153,6 +153,23 @@ function regionHolderCases(kept, holders) {
 }
 
 /**
+ * Each block once, as it was first found: one found as a sample AND as a
+ * sub-type's filler is one render, and that render walks everything inside it.
+ * A block is its page and its id: ids are unique on a page, not across pages
+ * (two fixtures can both call their search "search-block").
+ *
+ * @param {Array<{pagePath: string, blockId: string}>} entries in the order found
+ */
+function oncePerBlock(entries) {
+  const byBlock = new Map();
+  for (const entry of entries) {
+    const key = `${entry.pagePath} ${entry.blockId}`;
+    if (!byBlock.has(key)) byBlock.set(key, entry);
+  }
+  return [...byBlock.values()];
+}
+
+/**
  * Offer a container that fills a region as that region's holder (see
  * regionHolderCases). The first one met is kept, unless it is locked and this
  * one is not: the sweep passes over a locked example, and every layout
@@ -546,61 +563,6 @@ function editableInstance(content, blockData) {
     return onOwnDefinition ? { needsUnlock: true } : null;
   }
   return { needsUnlock: false };
-}
-
-/**
- * Score an example block by content richness, so when multiple pages
- * contain the same (blockType, variation) we keep the most interesting
- * example for testing. Heuristic:
- *  - +1 per non-empty field
- *  - +number of unique slate node types across slate values (heading, list,
- *    link, bold, etc. — exercises more renderer paths)
- *
- * Handles circular-ish data defensively: a shallow walk is enough for slate.
- */
-function collectSlateNodeTypes(node, types) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectSlateNodeTypes(item, types);
-    return;
-  }
-  if (typeof node.type === 'string') types.add(node.type);
-  // Slate leaves carry inline marks as boolean keys
-  for (const key of ['bold', 'italic', 'underline', 'strikethrough', 'code']) {
-    if (node[key]) types.add(`leaf:${key}`);
-  }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectSlateNodeTypes(child, types);
-  }
-}
-
-function richnessScore(blockData) {
-  let score = 0;
-  const slateTypes = new Set();
-  const itemTypes = new Set();
-  for (const [key, value] of Object.entries(blockData || {})) {
-    if (key.startsWith('@') || key === 'blocks' || key === 'blocks_layout') continue;
-    if (value == null) continue;
-    if (typeof value === 'string' && value === '') continue;
-    if (Array.isArray(value) && value.length === 0) continue;
-    score += 1;
-    if (Array.isArray(value) && value.length && typeof value[0] === 'object' && value[0]) {
-      // Slate values: array of {children: [...]} — collect every node type
-      if ('children' in value[0]) {
-        collectSlateNodeTypes(value, slateTypes);
-      }
-      // Object_list items (form subblocks, hero_slider slides, etc.):
-      // collect every distinct @type / field_type / type so a fixture that
-      // exercises many variants scores higher than one with repeats.
-      for (const item of value) {
-        if (item && typeof item === 'object' && !Array.isArray(item)) {
-          const t = item['@type'] || item.field_type || item.type;
-          if (typeof t === 'string') itemTypes.add(`${key}:${t}`);
-        }
-      }
-    }
-  }
-  return score + slateTypes.size + itemTypes.size;
 }
 
 /**
@@ -1486,6 +1448,7 @@ function isContainmentExempt(entry, blockData, rules = { slots: [] }, pagePath =
 import { slateStyles } from './slate-styles.js';
 import { canvasFieldsSet } from './canvas-fields.js';
 import { offersSeveralWidths } from './imageSizes.mjs';
+import { pickSamples, sampleTargets } from './sample-picks.js';
 
 /** The text styles in every slate field of a block. */
 function stylesOfBlock(blockData) {
@@ -1583,6 +1546,7 @@ async function discoverBlocks(
   styleMenuClasses = [],
   pageSchema = { properties: {} },
   slateOffer = {},
+  samples = Infinity,
 ) {
   // What this frontend says an author can pick. See AUTHORABLE_SLATE_STYLES.
   AUTHORABLE_SLATE_STYLES = new Set(styleMenuClasses);
@@ -1605,6 +1569,10 @@ async function discoverBlocks(
   await loadMappingVocabularies(apiUrl, blocksConfig);
 
   const seen = new Map();
+  // Every editable example of each block type (and variation), with what it
+  // covers, in the order found; up to `samples` of each are picked after the
+  // walk (sample-picks.js).
+  const sampleCandidates = new Map();
   const slateIssues = [];
   const shapeIssues = [];
   // (blockType, field) → one example location, for fields present in data but
@@ -1872,15 +1840,8 @@ async function discoverBlocks(
         if (!blockType) continue;
 
         const variation = variationOf(blockData);
-        const score = richnessScore(blockData);
         const label = variation === 'default' ? blockType : `${blockType} (${variation})`;
 
-        // Track BOTH the richest example (most populated → exercises every
-        // edit annotation, widget shape, slate node type) AND the simplest
-        // (lowest score → catches degenerate cases like null slate values
-        // that fall through to "Not implemented" rendering). Same render
-        // test fires for each kind.
-        //
         // Locked copies stamped onto ordinary pages are still walked above for
         // shape/slate/containment validation, but are never the subject of the
         // render + editing checks (see editableInstance).
@@ -1932,37 +1893,46 @@ async function discoverBlocks(
           }
         }
 
-        for (const kind of ['rich', 'simple']) {
-          const key = `${blockType}:${variation}:${kind}`;
-          const existing = seen.get(key);
-          const better = kind === 'rich' ? score > (existing?._score ?? -Infinity)
-                                         : score < (existing?._score ?? Infinity);
-          if (existing && !better) continue;
-          if (existing) {
-            console.log(`[DISCOVER] Replaced ${label} (${kind}) with ${kind === 'rich' ? 'richer' : 'simpler'} example from ${pagePath} (score ${existing._score} → ${score})`);
-          } else {
-            console.log(`[DISCOVER] Found ${label} (${kind}) block "${blockId}" on ${pagePath} (score ${score})`);
-          }
-          seen.set(key, {
-            blockType,
-            variation,
-            kind,
-            blockId,
-            pagePath,
-            blockData,
-            isListing: blockType === 'listing',
-            // A locked block on its own definition page: the spec unlocks its
-            // template instance (id read from the bridge) before checking.
-            needsUnlock: editable.needsUnlock,
-            placement,
-            _score: score,
-          });
-        }
-
+        const sampleKey = `${blockType}:${variation}`;
+        if (!sampleCandidates.has(sampleKey)) sampleCandidates.set(sampleKey, []);
+        sampleCandidates.get(sampleKey).push({
+          blockType,
+          variation,
+          blockId,
+          pagePath,
+          blockData,
+          isListing: blockType === 'listing',
+          // A locked block on its own definition page: the spec unlocks its
+          // template instance (id read from the bridge) before checking.
+          needsUnlock: editable.needsUnlock,
+          placement,
+          label,
+          targets: sampleTargets(blockData, schema),
+        });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`[DISCOVER] Skipping ${pagePath}: ${msg}`);
+    }
+  }
+
+  // Each block type's samples: up to `samples` examples, picked for the field
+  // values they cover, an example on a page already picked costing less than
+  // one needing its own (sample-picks.js). Said, not silently left: the values
+  // no pick covers.
+  const loadedPages = new Set();
+  for (const [sampleKey, candidates] of sampleCandidates) {
+    const picks = pickSamples(candidates, samples, loadedPages);
+    picks.forEach(({ targets, label, ...pick }, i) => {
+      const kind = `sample ${i + 1}`;
+      console.log(`[DISCOVER] Found ${label} (${kind}) block "${pick.blockId}" on ${pick.pagePath} (${targets.size} values)`);
+      seen.set(`${sampleKey}:${kind}`, { ...pick, kind, _score: 0 });
+    });
+    if (samples === 0) continue;
+    const covered = new Set(picks.flatMap((pick) => [...pick.targets]));
+    const missed = new Set(candidates.flatMap((c) => [...c.targets]).filter((t) => !covered.has(t)));
+    if (missed.size) {
+      console.log(`[DISCOVER] ${candidates[0].label}: ${missed.size} value(s) in the content no sample covers at SANITY_SAMPLES=${samples}: ${[...missed].join(', ')}`);
     }
   }
 
@@ -1978,7 +1948,7 @@ async function discoverBlocks(
   }
 
   // Placement pass: every place a block type sits in the content is rendered
-  // once, as that block. The rich/simple picks cover the places they sit in;
+  // once, as that block. The samples cover the places they sit in;
   // each other place adds its first instance, checked like any other.
   const placed = new Set([...seen.values()].map((e) => JSON.stringify([e.blockType, e.placement])));
   for (const [placementKey, example] of placementExamples) {
@@ -1993,14 +1963,7 @@ async function discoverBlocks(
     seen.set(`${holder.kind}:${holder.blockType}`, { ...holder, _score: 0 });
   }
 
-  // Dedupe by blockId — when the same parent uid shows up as rich AND as a
-  // sub-type filler (or simple + sub-type), one render test exercises the
-  // full pathMap walk and covers everything inside.
-  const byUid = new Map();
-  for (const entry of seen.values()) {
-    if (!byUid.has(entry.blockId)) byUid.set(entry.blockId, entry);
-  }
-  const result = Array.from(byUid.values()).map(({ _score, ...rest }) => rest);
+  const result = oncePerBlock([...seen.values()]).map(({ _score, ...rest }) => rest);
   for (const styleCase of styleExampleCases(result, styleCandidates)) {
     console.log(`[DISCOVER] Found ${styleCase.blockType} block "${styleCase.blockId}" on ${styleCase.pagePath} (adds text style ${styleCase.forStyle})`);
     result.push(styleCase);
@@ -2249,6 +2212,7 @@ async function discoverBlocks(
 }
 
 export {
+  oncePerBlock,
   offerRegionHolder,
   paragraphShapeOf,
   editableInstance,

@@ -813,10 +813,12 @@ function renderChildren(children) {
         //    (characterData mutation). The MutationObserver must handle both.
         // 3. Select-all + type replaces the entire <span> content, which is a
         //    childList change that characterData-only observers miss entirely.
-        // A leaf carrying an inline design-system style needs an element to put
-        // the class on; a plain leaf still renders as bare text.
-        const leafStyles = child.text !== undefined ? styleClassAttr(child) : '';
-        if (leafStyles) {
+        // A run carrying marks — Volto's style menu stores `style-<class>` on the
+        // text, a plugin its own with Editor.addMark — is drawn as an element
+        // with the run's data-node-id (the bridge gives such a run one), so the
+        // bridge can read its marks back when its text is typed into. A plain
+        // run has no id and still renders as bare text in a span.
+        if (child.text !== undefined) {
             // Escape: a slate text leaf is TEXT, not markup. A real frontend
             // interpolates it ({{ node.text }}) and the framework escapes; this
             // fixture builds an innerHTML string, so it must escape itself. Without
@@ -827,19 +829,15 @@ function renderChildren(children) {
             // outside the editable region, and a bare data-block-uid is read as a
             // block that never round-trips.
             let content = leafHtml(child.text || '');
-            return `<span${leafStyles}>${content}</span>`;
-        }
-        if (child.text !== undefined) {
-            let content = leafHtml(child.text || '');
-
-            // Also handle old format (marks) for backward compatibility
             if (child.bold) content = `<span style="font-weight: bold">${content}</span>`;
             if (child.italic) content = `<span style="font-style: italic">${content}</span>`;
+            if (child.underline) content = `<span style="text-decoration: underline">${content}</span>`;
             if (child.code) content = `<code>${content}</code>`;
-            if (child.del) content = `<span style="text-decoration: line-through">${content}</span>`;
+            if (child.del || child.strikethrough) content = `<span style="text-decoration: line-through">${content}</span>`;
+            if (child.highlight) content = `<mark>${content}</mark>`;
 
             const nodeIdAttr = child.nodeId !== undefined ? ` data-node-id="${child.nodeId}"` : '';
-            return `<span${nodeIdAttr}>${content}</span>`;
+            return `<span${nodeIdAttr}${styleClassAttr(child)}>${content}</span>`;
         }
 
         // Unknown node type - render children if present, otherwise return empty
@@ -1929,7 +1927,7 @@ async function renderContextNavigationBlock(block, blockId) {
                 parentPath,
             );
             for (const item of expanded) {
-                flat.push({ block: item, blockId: item['@uid'] });
+                flat.push({ block: item, blockId: item['@uid'], fromListing: true });
             }
         } else {
             throw new Error(`contextNavigation child of @type "${child['@type']}" is not allowed (expected navItem or listing)`);
@@ -1963,7 +1961,10 @@ async function renderContextNavigationBlock(block, blockId) {
                     label: rootData.title,
                     href: [{ '@id': rootData['@id'] }],
                 },
-                blockId: `${uid}-top`,
+                // Not a block: the section's own title, from its root page.
+                // It is part of this nav, so it carries no block id or edit
+                // annotations of its own (selecting it selects the nav).
+                blockId: null,
             });
         }
     }
@@ -1986,7 +1987,8 @@ async function renderContextNavigationBlock(block, blockId) {
     // folder while still returning its deeper, non-excluded descendants.
     // Those would otherwise surface as stray roots. Drop any entry with a
     // missing ancestor between the section root and itself — hiding a
-    // folder should hide its whole subtree.
+    // folder should hide its whole subtree. Only a listing's results: a link
+    // an author added by hand is always shown, wherever it points.
     let pruned = flat;
     {
         const pathSet = new Set(allSegs.map((s) => '/' + s.join('/')));
@@ -1996,7 +1998,7 @@ async function renderContextNavigationBlock(block, blockId) {
             }
             return true;
         };
-        const keep = allSegs.map(hasAllAncestors);
+        const keep = allSegs.map((segs, i) => !flat[i].fromListing || hasAllAncestors(segs));
         pruned = flat.filter((_e, i) => keep[i]);
         allSegs = allSegs.filter((_s, i) => keep[i]);
     }
@@ -2005,7 +2007,8 @@ async function renderContextNavigationBlock(block, blockId) {
     // descendants of unrelated siblings (typical docs sidebar UX). An
     // entry survives if it sits on the ancestor chain of the current page,
     // is a sibling along that chain, or is a descendant of the current
-    // page. `expandCurrentOnly` defaults true (schema default).
+    // page. `expandCurrentOnly` defaults true (schema default). Like the
+    // prune, it narrows a listing's results, never a hand-added link.
     const expandCurrentOnly = block.expandCurrentOnly !== false;
     const visible = expandCurrentOnly
         ? filterByCurrentPath(pruned, allSegs, minDepth)
@@ -2058,7 +2061,8 @@ function filterByCurrentPath(flat, allSegs, minDepth) {
         .split('/').filter(Boolean);
     const startIdx = minDepth - 1;
 
-    return flat.filter((_entry, idx) => {
+    return flat.filter((entry, idx) => {
+        if (!entry.fromListing) return true;
         const itemSegs = allSegs[idx];
         const lastItemIdx = itemSegs.length - 1;
         for (let i = startIdx; i < itemSegs.length; i++) {
@@ -2115,6 +2119,11 @@ function renderNavItemBlock(block, blockId) {
     //   data-edit-text="label"  — clicking the label text inline-edits it
     // No data-linkable-allow: that would steal the click before either edit
     // annotation could fire — block-sanity flags that contradiction.
+    // The section's top (includeTop) is no block: a link with nothing to edit,
+    // so it navigates while editing too (data-linkable-allow).
+    if (uid === null) {
+        return `<a href="${escapeAttr(itemPath || '#')}" class="${classes}"${ariaCurrent} data-linkable-allow>${escapeHtml(label)}</a>`;
+    }
     return `<a href="${escapeAttr(itemPath || '#')}" data-block-uid="${escapeAttr(uid)}" class="${classes}"${ariaCurrent} data-edit-link="href">` +
         `<span data-edit-text="label">${escapeHtml(label)}</span>` +
         `</a>`;

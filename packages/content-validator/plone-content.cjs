@@ -7,7 +7,7 @@
  *                                            — every block field no schema declares, and
  *                                              everything the editor would refuse or rewrite
  *   plone-content all      [<content-dir>]   — validate + check (+ schema with --schemas)
- *   plone-content search-text [<content-dir>] --schemas <schemas.json>
+ *   plone-content search-text [<content-dir>] --schemas <schemas.json> [--format text|html]
  *   plone-content field-mappings [<content-dir>] --schemas <schemas.json>
  *   plone-content convert-block --schemas <schemas.json> --to <type>
  *                                            — one block (JSON on stdin) converted to
@@ -65,6 +65,8 @@ const takeFlag = (name) => {
   return value;
 };
 const schemasPath = takeFlag('--schemas');
+// search-text: what to write, as the frontend's `searchableTextFormat` (plain text unless html).
+const searchTextFormat = takeFlag('--format');
 const noSchemas = argv.includes('--no-schemas') && (argv.splice(argv.indexOf('--no-schemas'), 1), true);
 const fieldsPath = takeFlag('--fields');
 // The report as data — { <check>: { errors, warnings, stats } } for each
@@ -188,7 +190,7 @@ if (cmd === 'search-text') {
   const { searchTextOptions, withSearchableText } = require('@volto-hydra/helpers/searchableText.js');
   const intl = { formatMessage: (m) => m?.defaultMessage || '' };
   const pages = rewritePages(path.resolve(dirArg || 'content'), (page) =>
-    withSearchableText(page, searchTextOptions(schemas, intl, page)),
+    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined })),
   );
   console.log(`search-text: ${pages} page(s) written`);
   return;

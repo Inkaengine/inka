@@ -33,6 +33,7 @@ import {
   resolveObjectListConstraints,
   stripBlockPathMapForPostMessage,
   stripEmptyBlocks,
+  stripForcedLayoutCopies,
 } from '../../utils/blockPath';
 import { stripFixedInsideSlots } from '@volto-hydra/helpers';
 import { getDefaultBlockType } from '../../utils/injectedVoltoConfig';
@@ -224,12 +225,19 @@ export function registerAgentApi(live) {
 
     /**
      * The page as a save would persist it: without the empty slot blocks the
-     * editor keeps for its canvas, and with fixed flags scrubbed inside slots —
-     * the same two steps the Form's save takes. What a preview renders.
+     * editor keeps for its canvas, without the copy of a forced layout, and with
+     * fixed flags scrubbed inside slots — the same steps the Form's save takes.
+     * What a preview renders.
      */
     getDraft() {
       const { properties, blocksConfig, intl } = live.current;
-      return stripFixedInsideSlots(stripEmptyBlocks(properties, blocksConfig, intl));
+      return stripFixedInsideSlots(
+        stripForcedLayoutCopies(
+          stripEmptyBlocks(properties, blocksConfig, intl),
+          blocksConfig,
+          intl,
+        ),
+      );
     },
 
     /**

@@ -62,6 +62,34 @@ test.describe('contextNavigation block', () => {
     await expect(selfLink).toHaveClass(/\blevel-1\b/);
   });
 
+  test('a hand-added link is shown wherever it points', async ({ page }) => {
+    // nav-6 has two hand-added links, one to a page in another section, under
+    // a folder the nav doesn't list. The orphan prune and the smart-expansion
+    // filter (on by default) narrow a listing's results; they never hide a
+    // link an author added, which could not then be selected.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const iframe = helper.getIframe();
+    await expect(iframe.locator('[data-block-uid="nav-6"]')).toBeVisible({ timeout: 10_000 });
+    await expect(iframe.locator('[data-block-uid="item6-self"]')).toBeVisible();
+    await expect(iframe.locator('[data-block-uid="item6-elsewhere"]')).toBeVisible();
+  });
+
+  test("the section's top link is part of the nav, not a block of its own", async ({ page }) => {
+    // includeTop draws the section root's title first. It is no block: a
+    // block id on it is one the editor can't select (it isn't in the page).
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const nav = helper.getIframe().locator('[data-block-uid="nav-5"]');
+    await expect(nav.locator('a.nav-item').first()).toBeVisible({ timeout: 10_000 });
+    await expect(nav.locator('a.nav-item').first()).not.toHaveAttribute('data-block-uid');
+    await expect(nav.locator('a.nav-item').first()).not.toHaveAttribute('data-edit-link');
+    // Nothing to edit, so it navigates while editing, like a pager.
+    await expect(nav.locator('a.nav-item').first()).toHaveAttribute('data-linkable-allow', '');
+  });
+
   test('summary renders as section header on desktop; both summary + list visible', async ({ page }) => {
     // The cnav <summary> doubles as the visible section header (the
     // editable block.ariaLabel text). On desktop it's styled as a

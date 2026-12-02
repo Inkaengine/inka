@@ -305,9 +305,7 @@ onMounted(() => {
                             footer: {
                                 title: 'Footer',
                                 allowedBlocks: ['slate', 'image', 'socialLinks'],
-                                allowedLayouts: route.path.startsWith('/_test_data/another-page')
-                                    ? ['/_test_data/templates/footer-layout']
-                                    : ['/inka-templates/site-footer'],
+                                allowedLayouts: footerAllowedLayouts.value,
                             },
                         },
                     },
@@ -342,6 +340,10 @@ const footerAllowedLayouts = computed(() => {
     // Test page uses its own test footer layout
     if (normalizedPath.startsWith('/_test_data/another-page')) {
         return ['/_test_data/templates/footer-layout'];
+    }
+    // ...and one whose footer layout is all locked
+    if (normalizedPath.startsWith('/_test_data/locked-footer-page')) {
+        return ['/_test_data/templates/locked-footer-layout'];
     }
     // All other pages get the site footer
     return ['/inka-templates/site-footer'];

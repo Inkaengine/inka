@@ -23,8 +23,12 @@
       <summary class="context-navigation-summary"
                :data-block-selector="exposedUids"><span data-edit-text="ariaLabel">{{ block.ariaLabel }}</span></summary>
       <ul role="list" :id="`${blockId}-list`" class="context-navigation-list">
-        <li v-for="entry in entries" :key="entry.blockId">
-          <a :href="entry.itemPath"
+        <li v-for="entry in entries" :key="entry.blockId ?? 'top'">
+          <!-- The section's top (includeTop) is no block: a link with nothing to
+               edit, so it navigates while editing too (data-linkable-allow). -->
+          <a v-if="entry.blockId === null" :href="entry.itemPath" :class="entry.classes"
+             :aria-current="entry.active ? 'page' : null" data-linkable-allow>{{ entry.block.label }}</a>
+          <a v-else :href="entry.itemPath"
              :data-block-uid="entry.blockId"
              :class="entry.classes"
              :aria-current="entry.active ? 'page' : null"
@@ -158,7 +162,7 @@ async function expandChildren() {
         // placeholder carrying its uid: draw it as the selectable placeholder
         // (extras), not as a nav link with no label.
         if (item['@type'] === 'empty') extras.push({ block: item, blockId: item['@uid'] });
-        else flat.push({ block: item, blockId: item['@uid'] });
+        else flat.push({ block: item, blockId: item['@uid'], fromListing: true });
       }
     } else {
       // Not a nav child (navItem/listing). Don't reject it — delegate to the central
@@ -197,7 +201,9 @@ async function expandChildren() {
           label: rootData.title,
           href: [{ '@id': rootData['@id'] }],
         },
-        blockId: `${props.blockId}-top`,
+        // Not a block: the section's own title, from its root page. It is
+        // part of this nav, so it carries no block id or edit annotations.
+        blockId: null,
       });
     }
   }
@@ -211,7 +217,9 @@ async function expandChildren() {
   // folder while still returning its deeper, non-excluded descendants —
   // those would otherwise surface as stray roots. Drop any entry with a
   // missing ancestor between the section root and itself, so hiding a
-  // folder hides its whole subtree.
+  // folder hides its whole subtree. Like the expansion filter below, it
+  // narrows a listing's results only: a link an author added by hand is
+  // always shown, wherever it points.
   const pathSet = new Set(paths.map((p) => p.replace(/\/$/, '')));
   const hasAllAncestors = (itemSegs) => {
     for (let d = minDepth; d < itemSegs.length; d++) {
@@ -237,7 +245,7 @@ async function expandChildren() {
   };
 
   const entries = flat.flatMap((entry, i) => {
-    if (!passes(segs[i]) || !hasAllAncestors(segs[i])) return [];
+    if (entry.fromListing && (!passes(segs[i]) || !hasAllAncestors(segs[i]))) return [];
     const itemPath = paths[i];
     const stripped = itemPath.replace(/\/$/, '');
     const active = stripped === here;

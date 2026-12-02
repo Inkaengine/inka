@@ -1170,3 +1170,18 @@ const initBlocks = {
 ```
 
 Content that never passes through the editor, such as an import, has no `searchableText` until it's saved. To fill it, run `plone-content search-text <content-dir> --schemas <schemas>` over the content before importing it. It reads every page under the folder, at any depth, and writes only the pages it changes, each in its file's own indentation. Run `plone-content field-mappings` too: a listing's stored mapping is the other thing the editor stores that an import doesn't have (see [Listings › Where the mapping lives](./listings.md#where-the-mapping-lives)).
+
+### Search text as HTML, for translation
+
+A frontend can ask for each block's `searchableText` as HTML that marks each field, so the same value is what search reads and what a machine translator translates: set `searchableTextFormat: 'html'` in its settings (`voltoConfig: { settings: { searchableTextFormat: 'html' } }` in `initBridge`). The default, `'text'`, is the plain words. Content that never passes through the editor takes the same choice: `plone-content search-text … --format html`, and `SEARCHABLE_TEXT_FORMAT=html` for the mock API.
+
+plone.restapi indexes `searchableText` as it is, so a Plone backend needs an add-on that reads it as HTML, such as [collective.blockpagetranslator](https://github.com/collective/collective.blockpagetranslator), installed before the editor writes HTML. Search then finds the same words as with plain text.
+
+Each field is an element holding its text, with the field's place in the block in `data-field`, for example `<div data-field="title">Annual report</div>`:
+
+- **`data-field`** is the field's path in the block, as a JSON Pointer writes it without its leading slash: object keys and list positions (`table/rows/0/cells/1/value`), never an object list's item ids, so a reader needs no schema. A block in a region the indexer doesn't visit is under its key in `blocks` (`box/blocks/<key>/title`). A `~` or `/` in a key is written `~0` or `~1`.
+- **Plain text** is the element's text. A textarea keeps its line breaks.
+- **`data-format="slate"`** holds rich text as HTML, its words and structure only: each element is marked with its position in the value in document order (`data-slate="0"`), and a text leaf with marks of its own with its position among the leaves (`data-slate-leaf`). What an element holds besides its words, such as a link's address, is not in the text: a reader takes it from the slate it writes into. So the text changes only when the words or the structure do.
+- **`data-format="reference"`** is a picked item's title. It is found, but it is the item's own, so it is marked `translate="no"`.
+
+A block element or a line break parts words; any other element runs on with the text around it, so a bold syllable or a link stays inside its word. `htmlText` in `@volto-hydra/helpers/searchableText.js` gives the words.

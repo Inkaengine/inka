@@ -31,6 +31,7 @@ import { mintToken, verifyToken } from './mock-tokens.js';
 import { imageSize, pngOfSize, scaledSize } from './scaled-image.js';
 import { withoutTemplateOwnedBlocks } from './template-owned.js';
 import { rulesHold } from '@volto-hydra/helpers/questionRules.js';
+import { htmlText } from '@volto-hydra/helpers/searchableText.js';
 
 const app = express();
 
@@ -99,6 +100,9 @@ function parseContentMounts() {
 
 const CONTENT_MOUNTS = parseContentMounts();
 const CONTENT_SCHEMAS = process.env.CONTENT_SCHEMAS || null;
+// The search text the frontend's editor writes (its `searchableTextFormat`): plain text
+// unless "html". Content read from disk is given it in the same format.
+const SEARCHABLE_TEXT_FORMAT = process.env.SEARCHABLE_TEXT_FORMAT || undefined;
 // Template slots whose blocks are placed where the editor wouldn't put them, on
 // purpose (a docs site's examples): their placement and length go unchecked, every
 // other rule still applies. Comma-separated, as `plone-content --exempt-slot`.
@@ -935,7 +939,8 @@ function blocksSearchableText(blocks) {
     if (!isMap(block)) return;
     if (isMap(block.data?.blocks)) Object.values(block.data.blocks).forEach(visit);
     if (isMap(block.blocks)) Object.values(block.blocks).forEach(visit);
-    if (block.searchableText) texts.push(block.searchableText);
+    // Its words: plain text, or HTML that marks each field (helpers' searchableText.js).
+    if (block.searchableText) texts.push(htmlText(block.searchableText));
     // A Text block nothing was typed in has no value, and no text.
     else if (block['@type'] === 'slate' && 'value' in block) texts.push(slateText(block.value));
   };
@@ -2819,7 +2824,7 @@ function loadMarkdownMount(mount) {
       // A value the export left out for being its schema's default, put back
       // as the editor saves it; then the search text, which reads the full block.
       const full = mdRuntime.fromSchemas.withSchemaDefaults(page, contentSchemas);
-      items.set(p, mdRuntime.fromSchemas.withMissingSearchText(full, contentSchemas));
+      items.set(p, mdRuntime.fromSchemas.withMissingSearchText(full, contentSchemas, { format: SEARCHABLE_TEXT_FORMAT }));
     }
   }
   const urlFor = (p) => (mountPath === '/' ? p : mountPath + (p === '/' ? '' : p));
@@ -3887,7 +3892,7 @@ async function exportContent(req, res) {
         // the author's and are written as they are.
         const own = contentSchemas
           ? withoutLinkSummaries(
-            withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas), contentSchemas, { keep: statedDefaults(protos) }),
+            withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas, { format: SEARCHABLE_TEXT_FORMAT }), contentSchemas, { keep: statedDefaults(protos) }),
             { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id) })
           : ownBlocks;
         const blocks = structuredClone(own.blocks);
