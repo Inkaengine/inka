@@ -195,9 +195,13 @@ describe('checkEditorRules()', () => {
     });
   });
 
-  describe('a link field holds the link list, the one shape its widget writes', () => {
-    // An object_browser field stores `[{ "@id": "/path" }]`. A plain string worked only
-    // where a reader guessed at both shapes, and a markdown rule reads one.
+  describe('a link field holds references, in the shape its picker calls for', () => {
+    // An object_browser field stores references, never a plain string -- the
+    // widget cannot edit one, and a string worked only where a reader guessed
+    // at both shapes. HOW MANY follows `mode`: a single picker ('link',
+    // 'image') stores one object, a multi picker a list of them. This used to
+    // require the list unconditionally, which is why fields holding one link
+    // stored a list of one.
     const linkSchemas = {
       ...SCHEMAS,
       _page: { blockSchema: { properties: { items: { ...SCHEMAS._page.blockSchema.properties.items, allowedBlocks: ['card'] } } } },
@@ -210,7 +214,19 @@ describe('checkEditorRules()', () => {
       assert.equal(errors.length, 1, errors.join('\n'));
       assert.match(errors[0], /card/);
       assert.match(errors[0], /url/);
-      assert.match(errors[0], /\[\{"@id"/);
+      // `mode: 'link'` is a single picker, so the shape named is one object.
+      assert.match(errors[0], /\{"@id"/);
+    });
+
+    it('a list of several on a single picker is reported', async () => {
+      // The widget cannot produce this: bad data, not the old one-item list.
+      const errors = await errorsFor([{ '@id': '/components' }, { '@id': '/other' }]);
+      assert.equal(errors.length, 1, errors.join('\n'));
+      assert.match(errors[0], /one link/);
+    });
+
+    it('one reference object is accepted', async () => {
+      assert.deepEqual(await errorsFor({ '@id': '/components' }), []);
     });
 
     it('the link list is not, and neither is an empty one', async () => {
@@ -295,7 +311,7 @@ describe('checkEditorRules()', () => {
       assert.match(r.warnings[0], /Volto's validators/);
     });
 
-    it("still applies Inka's own field rules: a link is a list", async () => {
+    it("still applies Inka's own field rules: a link is a reference, not a string", async () => {
       const linkSchemas = {
         ...SCHEMAS,
         _page: { blockSchema: { properties: { items: { ...SCHEMAS._page.blockSchema.properties.items, allowedBlocks: ['card'] } } } },
@@ -303,7 +319,7 @@ describe('checkEditorRules()', () => {
       };
       const r = await checkEditorRules(page({ c: { '@type': 'card', title: 'T', url: '/components' } }, ['c']), linkSchemas, { volto: null });
       assert.equal(r.errors.length, 1, r.errors.join('\n'));
-      assert.match(r.errors[0], /\[\{"@id"/);
+      assert.match(r.errors[0], /\{"@id"/);
     });
 
     it('still applies every other rule', async () => {

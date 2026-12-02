@@ -19,6 +19,7 @@ import {
   getAtPath,
   ensureMutablePath,
   canContainAll,
+  templateIdsMatch,
 } from './index.js';
 import {
   buildBlockPathMap as _buildBlockPathMap,
@@ -1779,6 +1780,76 @@ export function stripEmptyBlocks(formData, blocksConfig, intl) {
       blockId,
       containerConfig,
     );
+  }
+  return result;
+}
+
+/**
+ * Drop the stored copy of a forced layout: a region whose schema forces one
+ * layout (`allowedLayouts` naming one template) is saved empty while all it
+ * holds is that layout's locked content, `fixed` + `readOnly` through and
+ * through. Every renderer applies a forced layout to an empty region from the
+ * template itself, so the copy holds nothing the template doesn't, and a page
+ * opened and saved would otherwise store the whole layout again. A region
+ * holding anything the page owns (a block of its own, a slot it filled, a fixed
+ * block it may edit) is kept as it is.
+ *
+ * @param {Object} formData - The form data
+ * @param {Object} blocksConfig - Block configuration from registry
+ * @param {Object} intl - The intl object from react-intl
+ * @returns {Object} New formData with those regions emptied
+ */
+export function stripForcedLayoutCopies(formData, blocksConfig, intl) {
+  let result = formData;
+  const pathMap = buildBlockPathMap(formData, blocksConfig, intl);
+  const children = (id) =>
+    Object.entries(pathMap)
+      .filter(([, info]) => info.parentId === id)
+      .map(([childId]) => childId);
+  const lockedCopy = (id, layout) => {
+    const block = getBlockById(formData, pathMap, id);
+    return (
+      !!block &&
+      block.fixed === true &&
+      block.readOnly === true &&
+      templateIdsMatch(block.templateId, layout) &&
+      children(id).every((child) => lockedCopy(child, layout))
+    );
+  };
+  const owners = [
+    PAGE_BLOCK_UID,
+    ...Object.keys(pathMap).filter(
+      (id) => id !== PAGE_BLOCK_UID && pathMap[id].path,
+    ),
+  ];
+  for (const owner of owners) {
+    const fields = getAllContainerFields(owner, pathMap, formData, blocksConfig, intl);
+    for (const field of fields) {
+      if (field.allowedLayouts?.length !== 1 || !field.allowedLayouts[0]) continue;
+      const [layout] = field.allowedLayouts;
+      const node =
+        owner === PAGE_BLOCK_UID ? result : getBlockById(result, pathMap, owner);
+      if (!node) continue;
+      const container = getRegionContainer(node, field.regionPath || []);
+      const ids = container?.blocks_layout?.[field.region];
+      if (!Array.isArray(ids) || ids.length === 0) continue;
+      if (!ids.every((id) => lockedCopy(id, layout))) continue;
+      const blocks = { ...container.blocks };
+      for (const id of ids) delete blocks[id];
+      const emptied = {
+        ...container,
+        blocks,
+        blocks_layout: { ...container.blocks_layout, [field.region]: [] },
+      };
+      const regionPath = field.regionPath || [];
+      const updatedNode = regionPath.length
+        ? setBlockByPath(node, regionPath, emptied)
+        : emptied;
+      result =
+        owner === PAGE_BLOCK_UID
+          ? updatedNode
+          : setBlockByPath(result, pathMap[owner].path, updatedNode);
+    }
   }
   return result;
 }

@@ -1,5 +1,7 @@
 <template>
-  <template v-if="!node.type"><!-- "\n" is a line break (Shift+Enter in the editor), drawn as <br>; a break at the very end needs a second <br> to show. --><template v-for="(line, i) in node.text.split('\n')" :key="i"><br v-if="i" />{{ line }}</template><br v-if="node.text.endsWith('\n')" /></template>
+  <!-- A run with marks has a nodeId: drawn as an element carrying it, so the editor keeps its marks when its text is typed into. An inline style is a `style-<class>` mark. -->
+  <span v-if="!node.type && node.nodeId != null" :data-node-id="node.nodeId" :class="Object.keys(node).filter((k) => k.startsWith('style-') && node[k]).map((k) => k.slice(6))"><template v-for="(line, i) in node.text.split('\n')" :key="i"><br v-if="i" />{{ line }}</template><br v-if="node.text.endsWith('\n')" /></span>
+  <template v-else-if="!node.type"><!-- "\n" is a line break (Shift+Enter in the editor), drawn as <br>; a break at the very end needs a second <br> to show. --><template v-for="(line, i) in node.text.split('\n')" :key="i"><br v-if="i" />{{ line }}</template><br v-if="node.text.endsWith('\n')" /></template>
   <a v-else-if="node.type === 'link'" :href="node.data?.url" :data-node-id="node.nodeId">
     <SlateNode v-for="(c, i) in node.children" :key="i" :node="c" />
   </a>

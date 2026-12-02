@@ -4537,6 +4537,7 @@ export class Bridge {
     // Register document-level keyboard handlers early so no keystrokes are lost
     // during block transitions (field destroyed → new field not ready yet).
     this._ensureDocumentKeyboardBlocker();
+    this._ensureTypedSpaceListener();
 
     if (window.self !== window.top) {
       // ... (iframe-specific setup: navigation detection, token retrieval, etc.)
@@ -7282,6 +7283,27 @@ export class Bridge {
     return null;
   }
 
+  /**
+   * Is the slate node at `parts`, in the field `el` is drawn in, a text run
+   * (stored with marks, so addNodeIds gave it an id)? Read from the stored
+   * value, since a run and an inline element look alike in the DOM.
+   */
+  isStoredTextRun(el, parts) {
+    const fieldEl = el.closest?.('[data-edit-text]');
+    const blockUid = el.closest?.('[data-block-uid]')?.getAttribute('data-block-uid');
+    if (!fieldEl || !blockUid) return false;
+    const resolved = this.resolveFieldPath(fieldEl.getAttribute('data-edit-text'), blockUid);
+    const block = this.getBlockData(resolved.blockId);
+    let nodes = block ? this.getFieldValueByPath(block, resolved.fieldName) : null;
+    let found = null;
+    for (const i of parts) {
+      found = Array.isArray(nodes) ? nodes[i] : null;
+      if (!found) return false;
+      nodes = found.children;
+    }
+    return typeof found?.text === 'string' && !found.children;
+  }
+
   getNodePath(node) {
     const path = [];
     let current = node;
@@ -7334,6 +7356,13 @@ export class Bridge {
       ) {
         // Parse the parent's path from its node ID
         const parts = parentNodeId.split('.').map((p) => parseInt(p, 10));
+
+        // A run with marks is drawn as an element with the run's own id: its
+        // text IS that node, not a child of it as in a <strong>.
+        if (this.isStoredTextRun(parent, parts)) {
+          path.push(...parts);
+          return path;
+        }
 
         // Text node index within the parent element (filtered for Vue artifacts)
         const textIndex = this.getSlateIndexAmongSiblings(node, parent);
@@ -7922,6 +7951,54 @@ export class Bridge {
    * @param {string} text - Text content that may contain ZWS
    * @returns {string} - Text with ZWS removed
    */
+  /**
+   * Note when the author types a non-breaking space (Option+Space, or a
+   * keyboard that sends one): the next read keeps a new U+00A0 rather than
+   * taking it for the browser's (see keepAuthoredSpaces).
+   */
+  _ensureTypedSpaceListener() {
+    if (this._typedSpaceListener) return;
+    this._typedSpaceListener = (e) => {
+      if (e.inputType === 'insertText' && typeof e.data === 'string' && e.data.includes('\u00A0')) {
+        this._typedNbsp = true;
+      }
+    };
+    document.addEventListener('beforeinput', this._typedSpaceListener, true);
+  }
+
+  /**
+   * Text read from the page, with the spaces the author put there kept.
+   *
+   * A browser draws a typed space as a non-breaking space (U+00A0) to keep it
+   * visible — at the end of a line, beside another space (Chrome alternates
+   * them, changing a space already there) — so a non-breaking space read from
+   * the page may be the browser's. Where the text before the keystroke
+   * (`stored`) has a space or a non-breaking space, the stored one is kept:
+   * an author's (stored, pasted, written in the sidebar) stays, and a plain
+   * space the browser redrew stays plain. In the text that is new, a
+   * non-breaking space is the browser's unless the author typed one
+   * (`typedNbsp`). The bridge's own zero-width caret targets are removed.
+   *
+   * @param {string} domText the text as the page has it
+   * @param {string|undefined} stored the same text before the keystroke, if known
+   * @param {boolean} typedNbsp the author typed a non-breaking space
+   */
+  keepAuthoredSpaces(domText, stored, typedNbsp = false) {
+    const text = (domText || '').replace(/[\uFEFF\u200B]/g, '');
+    const fresh = (t) => (typedNbsp ? t : t.replace(/\u00A0/g, ' '));
+    if (typeof stored !== 'string') return fresh(text);
+    const space = (c) => c === ' ' || c === '\u00A0';
+    const same = (a, b) => a === b || (space(a) && space(b));
+    let start = 0;
+    while (start < text.length && start < stored.length && same(text[start], stored[start])) start++;
+    let end = 0;
+    while (
+      end < text.length - start && end < stored.length - start
+      && same(text[text.length - 1 - end], stored[stored.length - 1 - end])
+    ) end++;
+    return stored.slice(0, start) + fresh(text.slice(start, text.length - end)) + stored.slice(stored.length - end);
+  }
+
   stripZeroWidthSpaces(text) {
     if (!text) return text;
     // Remove ZWS characters and convert NBSP to regular space
@@ -8420,6 +8497,12 @@ export class Bridge {
    */
   buildNodeMetadataMap(slateValue, map = {}) {
     if (!map._inlineNodeIds) map._inlineNodeIds = new Set();
+    // Runs of text with marks (addNodeIds gives them ids): read back as a run,
+    // its marks from here, not as an element.
+    if (!map._leafNodeIds) map._leafNodeIds = new Set();
+    // The stored text of each plain text child, keyed by its element and the
+    // nodeId of the child before it ('^' at the start), for keepAuthoredSpaces.
+    if (!map._storedTexts) map._storedTexts = {};
     if (Array.isArray(slateValue)) {
       for (const item of slateValue) this.buildNodeMetadataMap(item, map);
     } else if (slateValue && typeof slateValue === 'object') {
@@ -8431,6 +8514,20 @@ export class Bridge {
           }
         }
         map[slateValue.nodeId] = meta;
+        if (slateValue.hasOwnProperty('text') && !slateValue.children) {
+          map._leafNodeIds.add(slateValue.nodeId);
+          map._storedTexts[`${slateValue.nodeId} run`] = slateValue.text;
+        }
+        if (Array.isArray(slateValue.children)) {
+          let after = '^';
+          for (const child of slateValue.children) {
+            if (child.nodeId) after = child.nodeId;
+            else if (typeof child.text === 'string') {
+              const key = `${slateValue.nodeId} ${after}`;
+              map._storedTexts[key] = (map._storedTexts[key] ?? '') + child.text;
+            }
+          }
+        }
       }
       if (slateValue.children) {
         // Recurse first so child entries exist in the map
@@ -8440,7 +8537,7 @@ export class Bridge {
         const hasText = slateValue.children.some(c => c.hasOwnProperty('text'));
         if (hasText) {
           for (const child of slateValue.children) {
-            if (child.nodeId) {
+            if (child.nodeId && !child.hasOwnProperty('text')) {
               map._inlineNodeIds.add(child.nodeId);
             }
           }
@@ -8657,8 +8754,20 @@ export class Bridge {
     const strip = (text) => (keepCaretTargets
       ? (text || '').replace(/\u00A0/g, ' ')
       : this.stripZeroWidthSpaces(text));
+    // Otherwise the text is taken as the page has it, and keepAuthoredSpaces
+    // decides each space against the stored text once it is merged below.
+    const take = keepCaretTargets ? strip : (text) => text || '';
+    const authored = (text, storedKey) => (keepCaretTargets
+      ? text
+      : this.keepAuthoredSpaces(text, metadataMap._storedTexts?.[storedKey], metadataMap._typedNbsp));
     const nodeId = el.getAttribute('data-node-id');
     const fullMeta = (nodeId && metadataMap[nodeId]) || {};
+    // A run of text with marks: its text from the DOM, its marks as stored.
+    // Marks are not drawn as attribute values, so matchMetadataFromDom has
+    // nothing to match them against.
+    if (nodeId && metadataMap._leafNodeIds?.has(nodeId)) {
+      return { ...fullMeta, text: authored(take(this.textWithBreaks(el)), `${nodeId} run`), nodeId };
+    }
     let metadata;
     if (matchMetadataFromDom) {
       const domValues = this._collectDomAttributeValues(el);
@@ -8672,8 +8781,7 @@ export class Bridge {
 
     for (const child of el.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) {
-        const raw = child.textContent || '';
-        const text = strip(raw);
+        const text = take(child.textContent || '');
         children.push({ text });
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         // A <br> is a line break: "\n" in the text leaf, Volto's own form (its
@@ -8715,7 +8823,7 @@ export class Bridge {
           // Slate requires around inline elements like strong/link. Read through
           // textWithBreaks, not textContent: a frontend draws a leaf's line
           // breaks as <br> INSIDE this wrapper, and textContent drops them.
-          const text = strip(this.textWithBreaks(child));
+          const text = take(this.textWithBreaks(child));
           children.push({ text });
         }
       }
@@ -8725,10 +8833,23 @@ export class Bridge {
     const merged = [];
     for (const child of children) {
       const prev = merged[merged.length - 1];
-      if (prev && prev.hasOwnProperty('text') && child.hasOwnProperty('text') && !child.type) {
+      // A run with marks (it has an id) keeps its own text: merging would move
+      // that text in or out of its marks.
+      if (prev && prev.hasOwnProperty('text') && child.hasOwnProperty('text') && !child.type
+          && !prev.nodeId && !child.nodeId) {
         prev.text += child.text;
       } else {
         merged.push(child);
+      }
+    }
+
+    // Each plain text child against the stored text in the same place: after
+    // the same element (or at the start), in this element.
+    let after = '^';
+    for (const child of merged) {
+      if (child.nodeId) after = child.nodeId;
+      else if (child.hasOwnProperty('text') && !child.type) {
+        child.text = authored(child.text, `${nodeId} ${after}`);
       }
     }
 
@@ -8740,7 +8861,9 @@ export class Bridge {
     // Not inside an inline itself, though: there whitespace-only text is what
     // the author typed (a space after toggling bold on).
     const inlineNodeIds = metadataMap._inlineNodeIds || new Set();
-    const hasInlineChild = merged.some(c => c.nodeId && inlineNodeIds.has(c.nodeId));
+    // A run with marks is text too: the spaces beside it are what was typed.
+    const leafNodeIds = metadataMap._leafNodeIds || new Set();
+    const hasInlineChild = merged.some(c => c.nodeId && (inlineNodeIds.has(c.nodeId) || leafNodeIds.has(c.nodeId)));
     const isInlineItself = nodeId && inlineNodeIds.has(nodeId);
     if (!hasInlineChild && !isInlineItself) {
       for (let i = merged.length - 1; i >= 0; i--) {
@@ -8791,8 +8914,11 @@ export class Bridge {
    * This is the single source of truth for DOM → Slate conversion.
    * Used by both handleTextChange and waitForContentReady.
    */
-  readSlateValueFromDOM(fieldEl, existingValue, { matchMetadataFromDom = false, keepCaretTargets = false } = {}) {
+  readSlateValueFromDOM(fieldEl, existingValue, { matchMetadataFromDom = false, keepCaretTargets = false, typedNbsp = false } = {}) {
     const metadataMap = this.buildNodeMetadataMap(existingValue);
+    // The author typed a non-breaking space since the last read: a new one is
+    // theirs, not the browser's (keepAuthoredSpaces).
+    metadataMap._typedNbsp = typedNbsp;
 
     // Two valid DOM patterns:
     // 1. Field element IS the first node: <div data-edit-text="value" data-node-id="0">...</div>
@@ -11939,6 +12065,12 @@ export class Bridge {
       // that would hide the toolbar with no BLOCK_SELECTED to restore it (the
       // debounced handler below also skips when _blockSelectorNavigating is true).
       if ((this.selectedBlockUid || this.multiSelectedBlockUids.length > 0) && !this._blockSelectorNavigating) {
+        // Hiding is a STATE the admin cannot leave on its own: HIDE_BLOCK_UI
+        // sets blockUI to null there and only a BLOCK_SELECTED brings the
+        // toolbar and outline back, so the hide is recorded and owed. Not
+        // logged: it happens on every scroll event, and what is worth seeing is
+        // a restore that had to wait, or never came.
+        this._blockUiHidden = true;
         window.parent.postMessage(
           { type: 'HIDE_BLOCK_UI' },
           this.adminOrigin,
@@ -11955,6 +12087,8 @@ export class Bridge {
       // Skip during block selector navigation - carousel animations cause stale position updates
       this.scrollTimeout = setTimeout(() => {
         if (this._isDragging || this._blockSelectorNavigating) {
+          // Those paths own the restore: a drag ends by re-selecting, and
+          // selector navigation settles through waitForBlockVisibleAndSelect.
           return; // Don't send BLOCK_SELECTED during drag or carousel navigation
         }
 
@@ -11962,6 +12096,7 @@ export class Bridge {
         // (checked before selectedBlockUid — Ctrl+Click sets selectedBlockUid to null)
         if (this.multiSelectedBlockUids.length > 1) {
           this._sendMultiBlockSelected();
+          this._blockUiHidden = false;
           return;
         }
 
@@ -11998,12 +12133,52 @@ export class Bridge {
               extra.selectionModeRects = selectionModeRects;
             }
             this.sendBlockSelected('scrollHandler', element, { blockUid: this.selectedBlockUid, ...extra });
+            this._blockUiHidden = false;
+          } else {
+            // The element can be absent here: a frontend that re-renders while
+            // the page scrolls (a resize reflow, new form data) replaces its
+            // nodes, and this fires 150ms after the last SCROLL event, not
+            // after the render. Returning left the admin with blockUI null and
+            // nothing to bring it back — the block still selected in Redux,
+            // with no toolbar and no outline, for good. The comment above this
+            // handler has described that hazard all along.
+            this.restoreHiddenBlockUi();
           }
         }
       }, 150);
     };
 
     window.addEventListener('scroll', handleScroll);
+  }
+
+  /**
+   * Bring back overlays this frontend hid, once the selected block's element is
+   * in the DOM again. Bounded: after ~2s it warns rather than polling forever,
+   * because by then the block is gone rather than re-rendering.
+   */
+  restoreHiddenBlockUi(attempt = 0) {
+    if (!this._blockUiHidden || !this.selectedBlockUid) return;
+    // A drag or a selector navigation restores its own; this must not race it.
+    if (this._isDragging || this._blockSelectorNavigating) return;
+    const elements = this.getAllBlockElements(this.selectedBlockUid);
+    const element = elements[0] || null;
+    if (element) {
+      // Only reached when the element was missing at the settle, so this is
+      // rare by construction -- and the attempt count is the useful part: it
+      // says how long the frontend's re-render took.
+      if (attempt > 0) log('block UI restored after', attempt, 'attempt(s):', this.selectedBlockUid);
+      this.sendBlockSelected('blockUiRestore', element, { blockUid: this.selectedBlockUid });
+      this._blockUiHidden = false;
+      return;
+    }
+    if (attempt >= 40) {
+      console.warn(
+        '[HYDRA] block UI stayed hidden: no element for the selected block after 2s:',
+        this.selectedBlockUid,
+      );
+      return;
+    }
+    setTimeout(() => this.restoreHiddenBlockUi(attempt + 1), 50);
   }
 
   /**
@@ -13907,6 +14082,13 @@ export class Bridge {
                          !json.hasOwnProperty('children') &&
                          !json.hasOwnProperty('type');
       if (isTextNode) {
+        // A run carrying marks (Volto's style menu stores `style-<class>` on the
+        // text, a plugin may add its own with Editor.addMark) is drawn as an
+        // element, so it gets an id like one: the DOM reader rebuilds its marks
+        // from it. A plain run needs none.
+        const hasMarks = Object.keys(json).some((k) => k !== 'text' && k !== 'nodeId');
+        if (hasMarks) json.nodeId = path;
+        else delete json.nodeId;
         return json;
       }
 
@@ -14988,7 +15170,8 @@ export class Bridge {
         return;
       }
 
-      const freshValue = this.readSlateValueFromDOM(target, currentValue);
+      const freshValue = this.readSlateValueFromDOM(target, currentValue, { typedNbsp: this._typedNbsp });
+      this._typedNbsp = false;
 
       const freshStr = JSON.stringify(freshValue);
       const currentStr = JSON.stringify(currentValue);
@@ -15022,7 +15205,14 @@ export class Bridge {
       const resolved = this.resolveFieldPath(editableField, blockUid);
       const targetData = this.getBlockData(resolved.blockId);
       if (targetData) {
-        this.setFieldValueByPath(targetData, resolved.fieldName, this.stripZeroWidthSpaces(target.innerText));
+        // The spaces the author put there are kept (keepAuthoredSpaces).
+        const stored = this.getFieldValueByPath(targetData, resolved.fieldName);
+        this.setFieldValueByPath(
+          targetData,
+          resolved.fieldName,
+          this.keepAuthoredSpaces(target.innerText, typeof stored === 'string' ? stored : undefined, this._typedNbsp),
+        );
+        this._typedNbsp = false;
         log('handleTextChange: updated field:', resolved.fieldName);
       }
     }

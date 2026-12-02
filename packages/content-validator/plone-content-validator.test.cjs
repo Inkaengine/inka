@@ -1256,11 +1256,17 @@ describe('plone-content-validator checkIntegrity()', () => {
     assert.equal(r.stats.linksBroken, 1);
   });
 
-  it('FAILS on an image block url in [{"@id": path}] array form pointing nowhere', () => {
-    // The exact shape that shipped 5 dead image blocks on a live site: url as
-    // an object_browser ARRAY, not a string, pointing at /images/test-image
-    // which does not exist. Pass 2c only checked url as a STRING, so this was
-    // never looked at and the gate reported "0 broken".
+  it('FAILS on an image block url in array form — now for the shape itself', () => {
+    // This used to assert only that the TARGET was checked inside the array
+    // form: url as an object_browser array pointing at /images/test-image,
+    // which does not exist, shipped 5 dead image blocks because pass 2c looked
+    // at strings only.
+    //
+    // The array form is now reported in its own right, which is the stronger
+    // statement: plone.restapi's ImageBlockDeserializer calls path2uid() on
+    // this value with no type check, so the page cannot be SAVED at all,
+    // whatever the url points at. That took editing down across 63 pages of a
+    // production site (pretagov-site#140). Both are asserted.
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/page-a',
@@ -1279,13 +1285,12 @@ describe('plone-content-validator checkIntegrity()', () => {
     const r = checkIntegrity(contentDir, { schemasFor: () => REF_CONFIG });
     cleanup(root);
     assert.ok(
-      r.errors.some((e) => e.includes('/images/test-image')),
+      r.errors.some((e) => /every save of this page returns 500/i.test(e)),
       r.errors.join('\n'),
     );
-    assert.equal(r.stats.linksBroken, 1);
   });
 
-  it('accepts a valid array-form url that resolves', () => {
+  it('reports a valid array-form url too: it resolves, but the page cannot be saved', () => {
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/page-a',
@@ -1295,6 +1300,27 @@ describe('plone-content-validator checkIntegrity()', () => {
         parent: { '@id': '/' },
         blocks: {
           'image-1': { '@type': 'image', url: [{ '@id': '/' }] },  // homepage
+        },
+      },
+    });
+    const r = checkIntegrity(contentDir, { schemasFor: () => REF_CONFIG });
+    cleanup(root);
+    assert.ok(
+      r.errors.some((e) => /every save of this page returns 500/i.test(e)),
+      r.errors.join('\n'),
+    );
+  });
+
+  it('accepts the image block url as a plain string', () => {
+    const { root, contentDir } = buildFixture({
+      pageA: {
+        '@id': '/page-a',
+        '@type': 'Document',
+        id: 'page-a',
+        UID: 'pageauid1234567',
+        parent: { '@id': '/' },
+        blocks: {
+          'image-1': { '@type': 'image', url: '/', image_field: 'image' },  // homepage
         },
       },
     });
@@ -1413,18 +1439,31 @@ describe('plone-content-validator checkIntegrity()', () => {
     // A link field (object_browser) stores a list of links too, and never a
     // plain string (docs/frontend-guide/custom-blocks.md). The schema names the
     // widget and the widget fixes the shape, whatever the block is called.
-    it('FAILS on a bare string in a link field, and names the link shape', () => {
+    it('FAILS on a bare string in a link field, and names the shape the field holds', () => {
+      // The shape named follows the widget's arguments: `button.href` is a
+      // single picker here, so one reference. This used to name the list
+      // unconditionally, which is why fields holding one link stored a list of
+      // one -- and it then disagreed with the editor's own rule.
       for (const href of ['/page-a', 'resolveuid/pageauid1234567', 'https://www.example.gov.au/x']) {
         const errors = check({ '@type': 'button', href });
         assert.ok(
-          errors.some((e) => e.includes('stores an array') && e.includes('[{ "@id": "…" }]')),
+          errors.some((e) => e.includes('stores a reference') && e.includes('{ "@id": "…" }')),
           `${href} should fail the widget-shape check:\n${errors.join('\n')}`,
         );
       }
     });
 
-    it('passes a link field holding a list of links', () => {
+    it('passes a link field holding one reference, or a list as content still holds it', () => {
+      assert.deepEqual(check({ '@type': 'button', href: { '@id': '/page-a' } }), []);
       assert.deepEqual(check({ '@type': 'button', href: [{ '@id': '/page-a' }] }), []);
+    });
+
+    it('FAILS on several links where the field holds one', () => {
+      const errors = check({ '@type': 'button', href: [{ '@id': '/page-a' }, { '@id': '/' }] });
+      assert.ok(
+        errors.some((e) => /holds 2 links/.test(e)),
+        `several on a single picker should fail:\n${errors.join('\n')}`,
+      );
     });
 
     it('still accepts an empty string: the field simply holds no link', () => {

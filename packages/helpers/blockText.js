@@ -11,7 +11,9 @@ import { isObjectListRegion, regionIdField } from './regionWidgets.js';
  * fields a block type names for its text, in order, in place of the default.
  */
 
-export const joined = (parts) => parts.map((part) => part.trim()).filter(Boolean).join(' ');
+// A part is a string, or a piece (a field's text, with its path and HTML; fieldPiece).
+export const joined = (parts) =>
+  parts.map((part) => (typeof part === 'string' ? part : part.text).trim()).filter(Boolean).join(' ');
 
 // Slate's words. Its own shape says where one word can end: blocks (paragraphs, list
 // items, lists) are separate words; inline content (text leaves, with any inline
@@ -55,6 +57,77 @@ export function fieldText(value) {
   return slateText(value);
 }
 
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escapeText = (text) => String(text).replace(/[&<>]/g, (c) => ESCAPES[c]);
+const escapeAttr = (text) => String(text).replace(/[&<>"]/g, (c) => ESCAPES[c]);
+
+// A path as JSON Pointer writes one, without its leading slash: keys and indexes, a `~` and a
+// `/` inside a key escaped (`~0`, `~1`).
+const pointer = (path) => path.map((key) => String(key).replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
+
+// The tag a slate element is written as: what it is in HTML, so a translator reads its
+// meaning. Anything else is a span when it runs on with text, a div when it holds blocks.
+const SLATE_TAGS = {
+  p: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', h5: 'h5', h6: 'h6', ul: 'ul', ol: 'ol', li: 'li',
+  blockquote: 'blockquote', strong: 'strong', b: 'b', em: 'em', i: 'i', u: 'u', s: 's', del: 'del',
+  sub: 'sub', sup: 'sup', code: 'code', link: 'a', a: 'a',
+};
+
+// Slate as HTML: its words and structure, nothing else. Each element is marked with its
+// position in the value, in document order (`data-slate="<n>"`), and a text leaf with marks of
+// its own with its position among the leaves (`data-slate-leaf="<n>"`): a reader takes what
+// an element holds besides its children (a link's address, …) from the slate it writes into,
+// which is the same slate, so the text changes only when the words or the structure do.
+export function slateHtml(nodes, counters = { element: 0, leaf: 0 }) {
+  if (!Array.isArray(nodes)) return '';
+  return nodes.map((node) => {
+    if (typeof node?.text === 'string') {
+      const leaf = counters.leaf++;
+      const marked = Object.keys(node).some((key) => key !== 'text');
+      return marked
+        ? `<span data-slate-leaf="${leaf}">${escapeText(node.text)}</span>`
+        : escapeText(node.text);
+    }
+    if (!node || typeof node !== 'object') return '';
+    const tag = SLATE_TAGS[node.type] ?? (holdsBlocks(node) ? 'div' : 'span');
+    const element = counters.element++;
+    return `<${tag} data-slate="${element}">${slateHtml(node.children, counters)}</${tag}>`;
+  }).join('');
+}
+
+const isSlate = (value) =>
+  Array.isArray(value) && value.length > 0
+  && value.every((node) => node && typeof node === 'object' && (Array.isArray(node.children) || typeof node.text === 'string'));
+
+/**
+ * A field's text, with where it is and how a translator reads it: `{ path, text, html }`. The
+ * HTML is an element holding the text, its path in the block in `data-field`; slate keeps its
+ * markup (`data-format="slate"`); a picked item's title is the item's own, found but not
+ * translated (`data-format="reference"`, `translate="no"`).
+ */
+export function fieldPiece(value, path) {
+  const field = `data-field="${escapeAttr(pointer(path))}"`;
+  if (typeof value === 'string') {
+    return { path, text: value, html: `<div ${field}>${escapeText(value)}</div>` };
+  }
+  if (Array.isArray(value) && value.length && value.every((node) => typeof node === 'string')) {
+    return {
+      path,
+      text: value.join(' '),
+      html: value.map((item, i) => (item.trim() ? fieldPiece(item, [...path, i]).html : '')).join(''),
+    };
+  }
+  const text = fieldText(value);
+  if (!text.trim()) return { path, text: '', html: '' };
+  if (Array.isArray(value) && value.some((node) => typeof node?.title === 'string')) {
+    return { path, text, html: `<div ${field} data-format="reference" translate="no">${escapeText(text)}</div>` };
+  }
+  if (isSlate(value)) {
+    return { path, text, html: `<div ${field} data-format="slate">${slateHtml(value)}</div>` };
+  }
+  return { path, text, html: `<div ${field}>${escapeText(text)}</div>` };
+}
+
 // A block the template owns: it is on every page using it, so it finds none of them.
 export const templateOwned = (block) => block.fixed && block.readOnly;
 
@@ -67,56 +140,65 @@ export function schemaOf(block, id, options) {
 }
 
 // The text of a block no visit will reach, and of everything in it.
-function unreachedBlockText(block, id, options, parts) {
+function unreachedBlockText(block, id, options, parts, path = []) {
   const type = block['@type'];
   if (type === 'empty') return;
   nodeText(block, schemaOf(block, id, options), !templateOwned(block), options, parts, {
     namedFields: options.fieldsFor?.(type),
+    path,
   });
 }
 
 // A block, or an object or item inside one. `own` is whether its fields are the page's; its
 // children decide for themselves. `visited` is a node whose regions restapi walks itself.
-export function nodeText(node, schema, own, options, parts, { idField, namedFields, visited } = {}) {
+// `path` is where the node is in the block whose text this is: each field is pushed as a
+// piece (fieldPiece) at its own path.
+export function nodeText(node, schema, own, options, parts, { idField, namedFields, visited, path = [] } = {}) {
   const properties = schema.properties || {};
   if (own) {
     const fields = namedFields?.filter((id) => id in properties) ?? translatableFieldIds(schema);
     for (const id of fields) {
-      if (id !== idField) parts.push(fieldText(node[id]));
+      if (id !== idField) parts.push(fieldPiece(node[id], [...path, id]));
     }
   }
   for (const [field, def] of Object.entries(properties)) {
     if (def?.widget === 'object' && def.schema) {
       if (node[field]) {
-        nodeText(node[field], def.schema, own, options, parts, { visited: visited && field === 'data' });
+        nodeText(node[field], def.schema, own, options, parts, {
+          visited: visited && field === 'data',
+          path: [...path, field],
+        });
       }
     } else if (def?.widget === 'object_list') {
-      objectListText(node, field, def, own, options, parts);
+      objectListText(node, field, def, own, options, parts, path);
     } else if (def?.widget === 'blocks_layout' && !visited) {
-      regionText(node, field, options, parts);
+      regionText(node, field, options, parts, path);
     }
   }
   // Regions the schema doesn't declare (a container's default `items`). Its objects'
   // are reached through the objects above.
   for (const field of getChildFields(node)) {
     if (!field.regionPath && !(field.region in properties) && !visited) {
-      regionText(node, field.region, options, parts);
+      regionText(node, field.region, options, parts, path);
     }
   }
 }
 
-export function regionText(node, region, options, parts) {
+// A region's blocks are in the node's `blocks`, under their keys.
+export function regionText(node, region, options, parts, path = []) {
   for (const { id, block } of getChildBlockEntries(node, { region })) {
-    unreachedBlockText(block, id, options, parts);
+    unreachedBlockText(block, id, options, parts, [...path, 'blocks', id]);
   }
 }
 
 
-function objectListText(node, field, def, own, options, parts) {
-  for (const item of node[field] || []) {
+// An object list's items are reached by position, not by their ids: a reader needs no schema.
+function objectListText(node, field, def, own, options, parts, path = []) {
+  for (const [index, item] of (node[field] || []).entries()) {
+    const at = [...path, field, index];
     const type = item[def.typeField || '@type'];
-    if (type) unreachedBlockText({ ...item, '@type': type }, item[regionIdField(def, `field "${field}"`)], options, parts);
-    else if (def.schema) nodeText(item, def.schema, own, options, parts, { idField: def.idField });
+    if (type) unreachedBlockText({ ...item, '@type': type }, item[regionIdField(def, `field "${field}"`)], options, parts, at);
+    else if (def.schema) nodeText(item, def.schema, own, options, parts, { idField: def.idField, path: at });
     else throw new Error(`Block text: no type or schema for an item of "${field}"`);
   }
 }

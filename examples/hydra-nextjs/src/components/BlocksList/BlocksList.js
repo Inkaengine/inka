@@ -10,6 +10,14 @@ import { isEditMode, getAuthHeaders } from "#utils/hydra";
 import SwiperSlider from "@/components/SwiperSlider";
 import { pageFromPath } from "#utils/paging";
 
+/**
+ * The reference a link/image field names, or undefined: ONE object where the
+ * field's picker selects one thing, the first of the list where it selects
+ * several. Taking `[0]` alone reads a single reference as absent.
+ */
+const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
+
+
 // Template context for nested block expansion
 const TemplateContext = createContext({ templates: {}, templateState: {} });
 
@@ -183,7 +191,7 @@ function imageProps(block, backendBaseUrl) {
  * Teaser helpers: use block data if overwrite is set OR if hrefObj has no content data
  */
 function getTeaserTitle(block) {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) return block.title || hrefObj?.title || "";
@@ -191,7 +199,7 @@ function getTeaserTitle(block) {
 }
 
 function getTeaserDescription(block) {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) return block.description || hrefObj?.description || "";
@@ -218,10 +226,15 @@ function formatDate(dateStr, showTime) {
  */
 function linkUrl(value) {
   if (value == null || (Array.isArray(value) && value.length === 0)) return "";
-  if (!Array.isArray(value) || typeof value[0]?.["@id"] !== "string") {
-    throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+  // Read in either shape, because both are stored: ONE reference object where
+  // the field's picker selects one thing, a list where it selects several. A
+  // field holding one link used to store a list of one, from when the object
+  // browser was thought to give only lists.
+  const ref = Array.isArray(value) ? value[0] : value;
+  if (typeof ref?.["@id"] !== "string") {
+    throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
   }
-  return value[0]["@id"];
+  return ref["@id"];
 }
 
 /**
@@ -1323,8 +1336,8 @@ function Block({ block, id, data, apiUrl, contextPath, inListing = false }) {
       const teaserDesc = getTeaserDescription(block);
       const teaserImgProps = block.preview_image
         ? imageProps(block.preview_image, apiUrl)
-        : block.href?.[0]?.hasPreviewImage
-          ? imageProps(block.href[0], apiUrl)
+        : refOf(block.href)?.hasPreviewImage
+          ? imageProps(refOf(block.href), apiUrl)
           : null;
       return (
         <div

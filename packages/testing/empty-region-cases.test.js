@@ -6,7 +6,7 @@
  * fixtures usually are.
  */
 import { describe, test, expect } from 'vitest';
-import { buildEmptyRegionCases, regionHolderCases, offerRegionHolder } from './discover-blocks.js';
+import { buildEmptyRegionCases, regionHolderCases, offerRegionHolder, oncePerBlock } from './discover-blocks.js';
 
 const block = (pagePath, blockData = {}) => ({ blockType: 'slate', pagePath, blockId: 'b1', blockData });
 const pageCase = (blocks) => buildEmptyRegionCases({}, blocks).find((c) => c.parentType === 'page');
@@ -111,8 +111,10 @@ describe('a container example for every region some content fills', () => {
   test('a region no kept example fills adds the first container that fills it', () => {
     const kept = [layout('left-one', { leftSidebar: ['nav'] })];
     const holders = new Map([
-      ['layout|leftSidebar', layout('left-one', { leftSidebar: ['nav'] })],
-      ['layout|rightSidebar', layout('right-one', { rightSidebar: ['aside'] })],
+      // The KEY is only an identity: regionHolderCases reads each entry's own
+      // `field`, so the join's separator is no longer part of the contract.
+      ['a', { ...layout('left-one', { leftSidebar: ['nav'] }), field: 'leftSidebar' }],
+      ['b', { ...layout('right-one', { rightSidebar: ['aside'] }), field: 'rightSidebar' }],
     ]);
     const added = regionHolderCases(kept, holders);
     expect(added).toMatchObject([{ blockId: 'right-one', kind: 'holds:rightSidebar' }]);
@@ -122,7 +124,7 @@ describe('a container example for every region some content fills', () => {
 
   test('a region a kept example already fills adds nothing', () => {
     const kept = [layout('both', { leftSidebar: ['nav'], rightSidebar: ['aside'] })];
-    const holders = new Map([['layout|rightSidebar', layout('other', { rightSidebar: ['x'] })]]);
+    const holders = new Map([['a', { ...layout('other', { rightSidebar: ['x'] }), field: 'rightSidebar' }]]);
     expect(regionHolderCases(kept, holders)).toEqual([]);
   });
 
@@ -135,7 +137,7 @@ describe('a container example for every region some content fills', () => {
       blockData: { readOnly: true, blocks_layout: { rightSidebar: ['aside'] } },
     };
     const kept = [layout('left-one', { leftSidebar: ['nav'] }), locked];
-    const holders = new Map([['layout|rightSidebar', layout('right-one', { rightSidebar: ['aside'] })]]);
+    const holders = new Map([['a', { ...layout('right-one', { rightSidebar: ['aside'] }), field: 'rightSidebar' }]]);
     const added = regionHolderCases(kept, holders);
     expect(added).toMatchObject([{ blockId: 'right-one', kind: 'holds:rightSidebar' }]);
     const right = buildEmptyRegionCases(layoutConfig, [...kept, ...added]).find((c) => c.field === 'rightSidebar');
@@ -171,5 +173,23 @@ describe('which container is kept as a region\'s holder', () => {
     offerRegionHolder(holders, 'layout|leftSidebar', open('second'));
     offerRegionHolder(holders, 'layout|leftSidebar', locked);
     expect(holders.get('layout|leftSidebar')).toMatchObject({ blockId: 'first' });
+  });
+});
+
+describe('each block discovery found is rendered once', () => {
+  // A block's id is unique on its page, not across pages: two fixtures can both
+  // call their search "search-block". Rendering one in place of the other
+  // dropped the only search that fills its quickAnswer region, and the sweep
+  // emptied that region on a search that never draws it.
+  test('the same id on two pages is two blocks', () => {
+    const a = { blockType: 'search', pagePath: '/search', blockId: 'search-block', kind: 'sample 1' };
+    const b = { blockType: 'search', pagePath: '/query-reveal', blockId: 'search-block', kind: 'holds:quickAnswer' };
+    expect(oncePerBlock([a, b])).toEqual([a, b]);
+  });
+
+  test('the same block found twice is rendered once, as it was first found', () => {
+    const a = { blockType: 'grid', pagePath: '/p', blockId: 'g1', kind: 'sample 1' };
+    const b = { blockType: 'grid', pagePath: '/p', blockId: 'g1', kind: 'in:page.items' };
+    expect(oncePerBlock([a, b])).toEqual([a]);
   });
 });

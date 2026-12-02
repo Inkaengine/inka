@@ -29,7 +29,7 @@ blocks-matched: |
     </region>
   </block>
 blocks-tagged: |
-  <block is="hero" heading="${h1/text}" subheading="${strong?/textarea}" description="${p?/slate}" buttonText="${a?/text}" buttonLink="${a?/link}" image="${img?/src}" />
+  <block is="hero" heading="${h1/text}" subheading="${strong?/textarea}" description="${p?/slate}" buttonText="${a?/text}" buttonLink="${a?/link}" image="${img?/link}" />
 ---
 
 # Hero Block

@@ -1,7 +1,7 @@
 <script>
   import SlateNode from './SlateNode.svelte';
   export let block;
-  $: ctaLink = block.cta_link?.[0]?.['@id'] || '';
+  $: ctaLink = (Array.isArray(block.cta_link) ? block.cta_link[0] : block.cta_link)?.['@id'] || '';
 
   const gradients = {
     'highlight-custom-color-1': 'linear-gradient(135deg, #1e3a5f, #2563eb)',

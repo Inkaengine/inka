@@ -35,6 +35,20 @@ describe('plone-content search-text', () => {
     assert.equal('plaintext' in blocks.b, false);
   });
 
+  it('writes HTML that marks each field with --format html', () => {
+    const dir = site({ blocks: { a: { '@type': 'card', title: 'Card text' } }, blocks_layout: { items: ['a'] } });
+    execFileSync('node', [CLI, 'search-text', ...run(dir), '--format', 'html']);
+    const { blocks } = JSON.parse(fs.readFileSync(path.join(dir, 'content', 'page', 'data.json'), 'utf8'));
+    assert.equal(blocks.a.searchableText, '<div data-field="title">Card text</div>');
+  });
+
+  it('refuses a format it does not write', () => {
+    const dir = site({ blocks: { a: { '@type': 'card', title: 'Card text' } }, blocks_layout: { items: ['a'] } });
+    const { status, stderr } = spawnSync('node', [CLI, 'search-text', ...run(dir), '--format', 'markdown'], { encoding: 'utf8' });
+    assert.notEqual(status, 0);
+    assert.match(stderr, /markdown/);
+  });
+
   it('fails on a block type the schemas do not hold', () => {
     const dir = site({ blocks: { a: { '@type': 'unknown' } }, blocks_layout: { items: ['a'] } });
     const { status, stderr } = spawnSync('node', [CLI, 'search-text', ...run(dir)], { encoding: 'utf8' });

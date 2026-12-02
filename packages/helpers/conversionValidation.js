@@ -361,6 +361,7 @@ const PRODUCES = {
   image: 'text',
   slate: 'slate',
   link: 'links',
+  links: 'links',
   image_link: 'links',
   array: 'list',
   // Passed through unchanged: nothing to compare.
@@ -372,6 +373,7 @@ const PRODUCES = {
 
 const ACCEPTS_BY_TARGET = {
   link: 'links',
+  links: 'links',
   image_link: 'links',
   image: 'text',
   string: 'text',

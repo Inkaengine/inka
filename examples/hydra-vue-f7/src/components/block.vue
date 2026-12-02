@@ -67,15 +67,15 @@
   <f7-card v-else-if="block['@type'] == 'teaser'"
            :data-block-uid="block._blockUid || block_uid"
            :data-block-readonly="block.overwrite ? undefined : ''">
-    <template v-if="block.preview_image || block.href?.[0]?.hasPreviewImage">
+    <template v-if="block.preview_image || refOf(block.href)?.hasPreviewImage">
       <f7-card-header valign="bottom">
         <a :href="getUrl(block.href)" data-edit-link="href">
           <img v-if="block.preview_image" data-edit-media="preview_image"
                v-for="props in [imageProps(block.preview_image)]" :key="props.url"
                :src="props.url" :srcset="props.srcset || undefined" :sizes="props.sizes || undefined"
                alt="" style="width:100%" />
-          <img v-else-if="block.href?.[0]?.hasPreviewImage" data-edit-media="preview_image"
-               v-for="props in [imageProps(block.href[0])]" :key="props.url"
+          <img v-else-if="refOf(block.href)?.hasPreviewImage" data-edit-media="preview_image"
+               v-for="props in [imageProps(refOf(block.href))]" :key="props.url"
                :src="props.url" :srcset="props.srcset || undefined" :sizes="props.sizes || undefined"
                alt="" style="width:100%" />
         </a>
@@ -690,6 +690,13 @@
 </template>
 
 <script>
+/**
+ * The reference a link/image field names, or undefined: ONE object where the
+ * field's picker selects one thing, the first of the list where it selects
+ * several. Taking `[0]` alone reads a single reference as absent.
+ */
+const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
+
 import { inject, ref, reactive, computed, watch, unref } from 'vue';
 import RichText from './richtext.vue';
 import ListingBlock from './ListingBlock.vue';
@@ -992,7 +999,7 @@ export default {
       return props.url || '';
     },
     getTeaserTitle(block) {
-      const hrefObj = block.href?.[0];
+      const hrefObj = refOf(block.href);
       const hrefObjHasContentData = hrefObj?.title !== undefined;
       const useBlockData = block.overwrite || !hrefObjHasContentData;
       if (useBlockData) {
@@ -1001,7 +1008,7 @@ export default {
       return hrefObj?.title || '';
     },
     getTeaserDescription(block) {
-      const hrefObj = block.href?.[0];
+      const hrefObj = refOf(block.href);
       const hrefObjHasContentData = hrefObj?.title !== undefined;
       const useBlockData = block.overwrite || !hrefObjHasContentData;
       if (useBlockData) {
@@ -1032,10 +1039,13 @@ export default {
     // on the site and an outside address alike; unset or empty is no link.
     linkUrl(value) {
       if (value == null || (Array.isArray(value) && value.length === 0)) return '';
-      if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-        throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+      // Either shape: ONE reference object where the picker selects one
+      // thing, a list where it selects several.
+      const ref = Array.isArray(value) ? value[0] : value;
+      if (typeof ref?.['@id'] !== 'string') {
+        throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
       }
-      return value[0]['@id'];
+      return ref['@id'];
     },
     getYouTubeId(url) {
       if (!url) return null;

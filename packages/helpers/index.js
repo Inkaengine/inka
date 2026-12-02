@@ -18,6 +18,7 @@
  */
 
 import { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
+import { linkRefs } from './mappingConversions.js';
 export { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
 // A form question's rules, read alike by a frontend's form and the mock's @submit-form.
 export { isComplete, ruleMet, rulesHold } from './questionRules.js';
@@ -776,22 +777,39 @@ export function convertFieldValue(value, targetType) {
       if (typeof value === 'string') return textToSlate(value);
       return textToSlate(String(value ?? ''));
 
+    // ONE reference: `{ '@id': url, title?: '...' }`.
+    //
+    // The multiplicity is in the TYPE now, so this no longer has to guess:
+    // `link` for a single picker, `links` for a multi one, derived from the
+    // picker's `mode` (widgetToTargetType). It produced a list either way
+    // while every link field was assumed to hold one, which is how fields
+    // holding one link came to store a list of one.
     case 'link':
-      // Volto link format: [{ '@id': url, title?: '...' }]
-      if (typeof value === 'string') return [{ '@id': value }];
-      if (Array.isArray(value)) {
-        // Strip image-specific metadata, keep only link fields
-        if (value.length > 0 && value[0]?.['@id']) {
-          return value.map((item) => {
-            const { image_field, image_scales, ...linkFields } = item;
-            return linkFields;
-          });
-        }
-        return value;
+    case 'links': {
+      const many = targetType === 'links';
+      // A link is not an image: its scales describe a picture, not an address.
+      const lean = (item) => {
+        const { image_field, image_scales, ...linkFields } = item;
+        return linkFields;
+      };
+      if (value === null || value === undefined) return value;
+      if (typeof value === 'string') {
+        const one = { '@id': value };
+        return many ? [one] : one;
       }
-      if (value && typeof value === 'object' && value['@id'])
-        return [{ '@id': value['@id'] }];
-      return [{ '@id': String(value) }];
+      if (Array.isArray(value)) {
+        if (value.length === 0) return value; // nothing selected
+        if (!value[0]?.['@id']) return value;
+        // A list of one is what content written before this holds; a single
+        // picker takes the first, since that is all it could ever have.
+        return many ? value.map(lean) : lean(value[0]);
+      }
+      if (value && typeof value === 'object' && value['@id']) {
+        return many ? [lean(value)] : lean(value);
+      }
+      const asRef = { '@id': String(value) };
+      return many ? [asRef] : asRef;
+    }
 
     case 'image':
       // ImageWidget format: plain string URL (siblings handled by pack/unpack in convertBlockType)
@@ -809,18 +827,26 @@ export function convertFieldValue(value, targetType) {
       return value;
 
     case 'image_link':
-      // object_browser image format: [{ '@id': url, image_field?: '...', image_scales?: {...} }]
+      // ONE reference object: `{ '@id': url, image_field?, image_scales? }`.
+      //
+      // This type is only ever reached for `object_browser` with
+      // `mode: 'image'` (widgetToTargetType), which is a single picker — so
+      // unlike `link`, whose mode may hold several, the shape follows from the
+      // target type alone and needs no field to ask. It produced a list of one
+      // while every link field was assumed to hold a list, which is how a
+      // mapping onto a video block's `preview_image` stored a selection list
+      // for one image.
       if (Array.isArray(value)) {
-        // Already array format — pass through
-        if (value.length > 0 && value[0]?.['@id']) return value;
-        // Slate array → extract text as URL
-        if (value.length > 0 && value[0]?.type && value[0]?.children) {
-          return [{ '@id': slateToText(value, ' ') }];
-        }
+        if (value.length === 0) return value; // nothing selected
+        // Slate array → its text is the URL.
+        if (value[0]?.type && value[0]?.children) return { '@id': slateToText(value, ' ') };
+        // A list of references: the field holds one, so take the first. Content
+        // written before this holds a list of one, which is exactly this case.
+        if (value[0]?.['@id']) return value[0];
         return value;
       }
-      if (typeof value === 'string') return [{ '@id': value }];
-      if (value && typeof value === 'object' && value['@id']) return [value];
+      if (typeof value === 'string') return { '@id': value };
+      if (value && typeof value === 'object' && value['@id']) return value;
       return value;
 
     case 'array':
@@ -1537,15 +1563,25 @@ export function relatedItemsFetcher({ apiUrl, contextPath = '/' } = {}) {
 }
 
 /**
- * The address a link field holds. A link field stores one shape, a list of
- * links, `[{ '@id': url }]`, for a page on the site and an outside address
- * alike; anything else is refused rather than read a second way.
+ * The address a link field holds, for a page on the site and an outside
+ * address alike. Anything that names no reference is refused rather than read
+ * a second way.
+ *
+ * Both shapes are read, because both are stored: ONE reference object where
+ * the field's picker selects one thing, a LIST where it selects several
+ * (storedLinkShape in mappingConversions.js). This used to insist on the list,
+ * written when the list looked like how a reference is encoded -- it is
+ * ObjectBrowserWidget's own selection list, and that assumption is what had
+ * fields holding one link store a list of one.
  */
 function _linkUrl(value, field) {
-  if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-    throw new Error(`${field}: a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+  const url = linkRefs(value)[0]?.['@id'];
+  if (typeof url !== 'string') {
+    throw new Error(
+      `${field}: a link is stored as {"@id": url}, or a list of them where the field holds several; got ${JSON.stringify(value)}`,
+    );
   }
-  return value[0]['@id'];
+  return url;
 }
 
 /**
@@ -4203,7 +4239,7 @@ export function templateIdToPath(id) {
  * URL-vs-path differences.  E.g. "http://localhost:8888/tpl/foo" matches
  * "/tpl/foo".
  */
-function templateIdsMatch(a, b) {
+export function templateIdsMatch(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
   return templateIdToPath(a) === templateIdToPath(b);

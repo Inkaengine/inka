@@ -133,7 +133,11 @@ function isLockedExample(b) {
  * emptied on an example that doesn't draw it. That container is rendered too.
  *
  * @param kept - the cases discovery kept
- * @param holders - "blockType|field" -> the container kept as its holder (offerRegionHolder)
+ * @param holders - a map of containers kept as a region's holder
+ *   (offerRegionHolder). Each ENTRY says which region it fills (`field`), so
+ *   the key is only an identity here and is never read: it used to be
+ *   "blockType|field" and parsed back, which made the join's separator part of
+ *   this function's contract with its callers and its tests.
  */
 function regionHolderCases(kept, holders) {
   const added = [];
@@ -141,12 +145,28 @@ function regionHolderCases(kept, holders) {
   // instance filling it is passed over there (buildEmptyRegionCases).
   const covered = (type, field) =>
     [...kept, ...added].some((b) => b.blockType === type && !isLockedExample(b) && holdsBlocksIn(b.blockData, field));
-  for (const [key, example] of holders) {
-    const [type, field] = key.split('|');
-    if (covered(type, field)) continue;
-    added.push({ ...example, kind: `holds:${field}` });
+  for (const example of holders.values()) {
+    if (covered(example.blockType, example.field)) continue;
+    added.push({ ...example, kind: `holds:${example.field}` });
   }
   return added;
+}
+
+/**
+ * Each block once, as it was first found: one found as a sample AND as a
+ * sub-type's filler is one render, and that render walks everything inside it.
+ * A block is its page and its id: ids are unique on a page, not across pages
+ * (two fixtures can both call their search "search-block").
+ *
+ * @param {Array<{pagePath: string, blockId: string}>} entries in the order found
+ */
+function oncePerBlock(entries) {
+  const byBlock = new Map();
+  for (const entry of entries) {
+    const key = `${entry.pagePath} ${entry.blockId}`;
+    if (!byBlock.has(key)) byBlock.set(key, entry);
+  }
+  return [...byBlock.values()];
 }
 
 /**
@@ -546,61 +566,6 @@ function editableInstance(content, blockData) {
 }
 
 /**
- * Score an example block by content richness, so when multiple pages
- * contain the same (blockType, variation) we keep the most interesting
- * example for testing. Heuristic:
- *  - +1 per non-empty field
- *  - +number of unique slate node types across slate values (heading, list,
- *    link, bold, etc. — exercises more renderer paths)
- *
- * Handles circular-ish data defensively: a shallow walk is enough for slate.
- */
-function collectSlateNodeTypes(node, types) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectSlateNodeTypes(item, types);
-    return;
-  }
-  if (typeof node.type === 'string') types.add(node.type);
-  // Slate leaves carry inline marks as boolean keys
-  for (const key of ['bold', 'italic', 'underline', 'strikethrough', 'code']) {
-    if (node[key]) types.add(`leaf:${key}`);
-  }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectSlateNodeTypes(child, types);
-  }
-}
-
-function richnessScore(blockData) {
-  let score = 0;
-  const slateTypes = new Set();
-  const itemTypes = new Set();
-  for (const [key, value] of Object.entries(blockData || {})) {
-    if (key.startsWith('@') || key === 'blocks' || key === 'blocks_layout') continue;
-    if (value == null) continue;
-    if (typeof value === 'string' && value === '') continue;
-    if (Array.isArray(value) && value.length === 0) continue;
-    score += 1;
-    if (Array.isArray(value) && value.length && typeof value[0] === 'object' && value[0]) {
-      // Slate values: array of {children: [...]} — collect every node type
-      if ('children' in value[0]) {
-        collectSlateNodeTypes(value, slateTypes);
-      }
-      // Object_list items (form subblocks, hero_slider slides, etc.):
-      // collect every distinct @type / field_type / type so a fixture that
-      // exercises many variants scores higher than one with repeats.
-      for (const item of value) {
-        if (item && typeof item === 'object' && !Array.isArray(item)) {
-          const t = item['@type'] || item.field_type || item.type;
-          if (typeof t === 'string') itemTypes.add(`${key}:${t}`);
-        }
-      }
-    }
-  }
-  return score + slateTypes.size + itemTypes.size;
-}
-
-/**
  * Discover one example of each (block type, variation) pair from a Plone API.
  *
  * @param {string} apiUrl - Base URL of the Plone API (e.g. "http://localhost:8888")
@@ -873,6 +838,7 @@ import {
   conversionFor,
   isAccepted,
   sourceKind,
+  storedImageShape,
   targetKind,
 } from '@volto-hydra/helpers/mappingConversions.js';
 // What expandListingBlocks sets on every item it makes, and Plone's link key.
@@ -1003,15 +969,29 @@ function collectWidgetShapeIssues(
       continue;
     }
 
-    // Images must be declared with the image widget so the editor offers an
-    // upload control and the frontend resolves scales. Detect an image
-    // reference by its Plone markers (image_scales / image_field) or a
-    // data:image URI, and require the declaring field to be `widget: 'image'`.
+    // A field that DECLARES it holds an address -- an image, a file, a picker,
+    // a url -- is checked against that declaration by the branches below, and
+    // by storedImageShape / storedLinkShape, which read the same schema. The
+    // value-side guesses here are for a field whose schema claims plain text:
+    // there, an image reference or a URL means the DECLARATION is wrong, and
+    // the value is the only evidence of it.
+    //
+    // They must not run on a declared address field, because a value there
+    // carries markers that say nothing about the field. The API fills a link
+    // reference with its target's summary, and that summary includes
+    // `image_field` and `image_scales` so a teaser can show the target's
+    // preview image -- which read as "this is an image" and failed `slide.href`
+    // on three CI jobs the moment a single picker stored one reference instead
+    // of a list of one (as a list, the markers sat on the entries, not on the
+    // value, so nothing noticed for as long as every link field held a list).
+    const ADDRESS_WIDGETS = ['image', 'file', 'object_browser', 'url', 'internal_url'];
+    const declaresAddress = ADDRESS_WIDGETS.includes(widget);
     const looksLikeImageRef =
-      (value && typeof value === 'object' && !Array.isArray(value) &&
+      !declaresAddress &&
+      ((value && typeof value === 'object' && !Array.isArray(value) &&
         ('image_scales' in value || 'image_field' in value)) ||
-      (typeof value === 'string' && value.startsWith('data:image/'));
-    if (looksLikeImageRef && widget !== 'image') {
+        (typeof value === 'string' && value.startsWith('data:image/')));
+    if (looksLikeImageRef) {
       issues.push(
         `field "${field}": image reference must be declared \`widget: 'image'\`, ` +
           `got ${widget ? `\`widget: '${widget}'\`` : 'no widget'}.`,
@@ -1025,11 +1005,10 @@ function collectWidgetShapeIssues(
     // internal_url (Volto's widget for a path on the site), object_browser
     // (incl. mode:'link'), image and file legitimately hold URLs/paths and are
     // handled by their own branches.
-    const urlWidgets = ['url', 'internal_url', 'object_browser', 'image', 'file'];
     const looksLikeUrl =
       typeof value === 'string' &&
       (/^https?:\/\//.test(value) || /^\/[^/]/.test(value));
-    if (looksLikeUrl && !urlWidgets.includes(widget)) {
+    if (looksLikeUrl && !declaresAddress) {
       issues.push(
         `field "${field}": value looks like a URL/link (${JSON.stringify(value.slice(0, 48))}` +
           `) — declare it as \`widget: 'url'\` (or \`widget: 'object_browser'\`, ` +
@@ -1043,30 +1022,75 @@ function collectWidgetShapeIssues(
         issues.push(describe('url string', value));
       }
     } else if (widget === 'object_browser') {
-      // Plone link format: [{"@id": "/path"}] (array of objects with @id).
-      // `mode: 'link'` fields additionally accept a plain string href — a link
-      // may be an external URL or come from a listing fieldMapping (@id -> a
-      // string), and the frontend's link resolver handles both. Only reject a
-      // string for non-link object browsers (content/image selection), where an
-      // @id array is required.
-      if (def?.mode === 'link' && typeof value === 'string') {
-        // valid href
-      } else if (!Array.isArray(value)) {
-        issues.push(describe('object_browser array', value));
-      } else if (value.length && (typeof value[0] !== 'object' || !value[0]['@id'])) {
-        issues.push(`field "${field}": object_browser items must be objects with "@id"`);
+      // What the field holds follows `mode`, because that is what decides how
+      // many the author can pick: ONE reference object where it selects one
+      // thing ('link', 'image'), a list of them where it selects several
+      // ('multiple', the widget's own default).
+      //
+      // This required the array in every mode, from when the object browser
+      // was thought to give only lists — so a field holding one link stored a
+      // list of one. A list of one is still accepted here, because that is
+      // what content written before the distinction holds; a list of SEVERAL
+      // on a single picker is not, since the widget cannot produce one.
+      //
+      // A plain string is NOT one of them, in any mode. It used to be accepted
+      // for `mode: 'link'`, because an external URL or a listing fieldMapping
+      // (@id -> a string) could put one there -- but an external URL is a
+      // reference too (`{"@id": "https://..."}`, which is what the widget
+      // writes), and the `link` conversion gives a reference now rather than a
+      // string. So one shape per field, and the editor's own rule
+      // (blockFieldErrors) and the content validator already said so: this was
+      // the only place that disagreed.
+      const selectsOne = def?.mode === 'link' || def?.mode === 'image';
+      const isRef = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v['@id'];
+      if (Array.isArray(value)) {
+        if (value.length && !isRef(value[0])) {
+          issues.push(`field "${field}": object_browser items must be objects with "@id"`);
+        } else if (selectsOne && value.length > 1) {
+          issues.push(
+            `field "${field}": holds one reference (mode: '${def.mode}'), got ${value.length}`,
+          );
+        }
+      } else if (selectsOne && isRef(value)) {
+        // One reference: what a single picker stores.
+      } else {
+        issues.push(
+          describe(selectsOne ? 'one reference object with "@id"' : 'object_browser array', value),
+        );
       }
     } else if (widget === 'image') {
-      // Image fields accept:
-      //  - string (data URI, absolute URL)
-      //  - single image object `{@id, image_field, image_scales}`
-      //  - array of image objects (Plone catalog format)
+      // ONE shape, and the field's schema says which: `storedImageShape` is the
+      // same function the widget writes with, and it keys on the NAME because
+      // that is what the server's own rule keys on. `url`, `href` and
+      // `preview_image` are resolved from a bare string (and get
+      // `image_scales`); under any other name only an object's `@id` is
+      // resolved, so a string there is an image nothing can scale.
+      //
+      // This branch USED to accept a string, one object AND an array, with a
+      // comment calling all three legitimate. That made it vacuous: the shape
+      // that 500s every save of a page (an object in an image block's `url`,
+      // which path2uid() calls with no type check) passed it, and so did three
+      // of this repo's own fixtures holding a bare string in a `single` field.
+      // A check that accepts every shape is not a check.
+      const shape = storedImageShape(field, def);
+      const empty = value === '' || (Array.isArray(value) && value.length === 0);
       const ok =
-        typeof value === 'string' ||
-        (Array.isArray(value) && (value.length === 0 || (typeof value[0] === 'object' && value[0]['@id']))) ||
-        (typeof value === 'object' && !Array.isArray(value) && value['@id']);
+        empty || // cleared: the editor writes '' for "no image", which is unset, not a shape
+        (shape === 'string'
+          ? typeof value === 'string'
+          : shape === 'single'
+            ? value && typeof value === 'object' && !Array.isArray(value) && typeof value['@id'] === 'string'
+            : Array.isArray(value) && value.every((v) => v && typeof v['@id'] === 'string'));
       if (!ok) {
-        issues.push(`field "${field}": image expected string (URL/data URI), object, or array of objects with "@id" — got ${Array.isArray(value) ? 'malformed array' : typeof value}`);
+        const want = {
+          string: 'a bare url string (the server resolves this name and attaches image_scales)',
+          single: 'ONE reference, {"@id": url} (a string under this name is resolved by nobody)',
+          multiple: 'a list of references, each with "@id"',
+        }[shape];
+        issues.push(
+          `field "${field}": an image field named "${field}" holds ${want} — got ` +
+            `${Array.isArray(value) ? `array(${value.length})` : typeof value}.`,
+        );
       }
     } else if (widget === 'file') {
       // This DS renders images through the shared image pipeline; an image
@@ -1288,7 +1312,12 @@ function collectWidgetShapeIssues(
       if (key === '@type' || key === '@uid' || key === idField || key === typeField) continue;
       if (UNDECLARED_EXEMPT.has(key) || props[key] || declaredByType[key]) continue;
       if (defaultsPrefix && key.startsWith(defaultsPrefix)) continue;
-      const dedupeKey = `${blockType} ${key}`;
+      // One entry per (type, field). JSON, not a joined string: it cannot
+      // collide whatever the names contain, and it needs no character that
+      // "cannot appear in either half" -- this was a literal NUL, which made
+      // the whole file binary to every search tool. Nothing parses this key;
+      // only `.values()` is read.
+      const dedupeKey = JSON.stringify([blockType, key]);
       if (!undeclaredFields.has(dedupeKey)) {
         undeclaredFields.set(dedupeKey, { blockType, field: key, pagePath, blockId });
       }
@@ -1455,6 +1484,7 @@ function isContainmentExempt(entry, blockData, rules = { slots: [] }, pagePath =
 import { slateStyles } from './slate-styles.js';
 import { canvasFieldsSet } from './canvas-fields.js';
 import { offersSeveralWidths } from './imageSizes.mjs';
+import { pickSamples, sampleTargets } from './sample-picks.js';
 
 /** The text styles in every slate field of a block. */
 function stylesOfBlock(blockData) {
@@ -1552,6 +1582,7 @@ async function discoverBlocks(
   styleMenuClasses = [],
   pageSchema = { properties: {} },
   slateOffer = {},
+  samples = Infinity,
 ) {
   // What this frontend says an author can pick. See AUTHORABLE_SLATE_STYLES.
   AUTHORABLE_SLATE_STYLES = new Set(styleMenuClasses);
@@ -1574,6 +1605,10 @@ async function discoverBlocks(
   await loadMappingVocabularies(apiUrl, blocksConfig);
 
   const seen = new Map();
+  // Every editable example of each block type (and variation), with what it
+  // covers, in the order found; up to `samples` of each are picked after the
+  // walk (sample-picks.js).
+  const sampleCandidates = new Map();
   const slateIssues = [];
   const shapeIssues = [];
   // (blockType, field) → one example location, for fields present in data but
@@ -1841,15 +1876,8 @@ async function discoverBlocks(
         if (!blockType) continue;
 
         const variation = variationOf(blockData);
-        const score = richnessScore(blockData);
         const label = variation === 'default' ? blockType : `${blockType} (${variation})`;
 
-        // Track BOTH the richest example (most populated → exercises every
-        // edit annotation, widget shape, slate node type) AND the simplest
-        // (lowest score → catches degenerate cases like null slate values
-        // that fall through to "Not implemented" rendering). Same render
-        // test fires for each kind.
-        //
         // Locked copies stamped onto ordinary pages are still walked above for
         // shape/slate/containment validation, but are never the subject of the
         // render + editing checks (see editableInstance).
@@ -1884,7 +1912,7 @@ async function discoverBlocks(
         let containerId = entry.parentId;
         while (containerId && pathMap[containerId]?.path === null) containerId = pathMap[containerId]?.parentId;
         const placement = `${pathMap[containerId]?.blockType || 'page'}.${entry.region || 'items'}`;
-        const placementKey = `${blockType}|${placement}`;
+        const placementKey = JSON.stringify([blockType, placement]);
         if (!placementExamples.has(placementKey)) {
           placementExamples.set(placementKey, {
             blockType, variation, blockId, pagePath, blockData, placement,
@@ -1892,46 +1920,55 @@ async function discoverBlocks(
           });
         }
         for (const field of regionsOf.get(blockType) || []) {
-          const holderKey = `${blockType}|${field}`;
+          const holderKey = JSON.stringify([blockType, field]);
           if (holdsBlocksIn(blockData, field)) {
             offerRegionHolder(regionHolders, holderKey, {
-              blockType, variation, blockId, pagePath, blockData, placement,
+              blockType, variation, blockId, pagePath, blockData, placement, field,
               isListing: blockType === 'listing', needsUnlock: editable.needsUnlock,
             });
           }
         }
 
-        for (const kind of ['rich', 'simple']) {
-          const key = `${blockType}:${variation}:${kind}`;
-          const existing = seen.get(key);
-          const better = kind === 'rich' ? score > (existing?._score ?? -Infinity)
-                                         : score < (existing?._score ?? Infinity);
-          if (existing && !better) continue;
-          if (existing) {
-            console.log(`[DISCOVER] Replaced ${label} (${kind}) with ${kind === 'rich' ? 'richer' : 'simpler'} example from ${pagePath} (score ${existing._score} → ${score})`);
-          } else {
-            console.log(`[DISCOVER] Found ${label} (${kind}) block "${blockId}" on ${pagePath} (score ${score})`);
-          }
-          seen.set(key, {
-            blockType,
-            variation,
-            kind,
-            blockId,
-            pagePath,
-            blockData,
-            isListing: blockType === 'listing',
-            // A locked block on its own definition page: the spec unlocks its
-            // template instance (id read from the bridge) before checking.
-            needsUnlock: editable.needsUnlock,
-            placement,
-            _score: score,
-          });
-        }
-
+        const sampleKey = `${blockType}:${variation}`;
+        if (!sampleCandidates.has(sampleKey)) sampleCandidates.set(sampleKey, []);
+        sampleCandidates.get(sampleKey).push({
+          blockType,
+          variation,
+          blockId,
+          pagePath,
+          blockData,
+          isListing: blockType === 'listing',
+          // A locked block on its own definition page: the spec unlocks its
+          // template instance (id read from the bridge) before checking.
+          needsUnlock: editable.needsUnlock,
+          placement,
+          label,
+          targets: sampleTargets(blockData, schema),
+        });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`[DISCOVER] Skipping ${pagePath}: ${msg}`);
+    }
+  }
+
+  // Each block type's samples: up to `samples` examples, picked for the field
+  // values they cover, an example on a page already picked costing less than
+  // one needing its own (sample-picks.js). Said, not silently left: the values
+  // no pick covers.
+  const loadedPages = new Set();
+  for (const [sampleKey, candidates] of sampleCandidates) {
+    const picks = pickSamples(candidates, samples, loadedPages);
+    picks.forEach(({ targets, label, ...pick }, i) => {
+      const kind = `sample ${i + 1}`;
+      console.log(`[DISCOVER] Found ${label} (${kind}) block "${pick.blockId}" on ${pick.pagePath} (${targets.size} values)`);
+      seen.set(`${sampleKey}:${kind}`, { ...pick, kind, _score: 0 });
+    });
+    if (samples === 0) continue;
+    const covered = new Set(picks.flatMap((pick) => [...pick.targets]));
+    const missed = new Set(candidates.flatMap((c) => [...c.targets]).filter((t) => !covered.has(t)));
+    if (missed.size) {
+      console.log(`[DISCOVER] ${candidates[0].label}: ${missed.size} value(s) in the content no sample covers at SANITY_SAMPLES=${samples}: ${[...missed].join(', ')}`);
     }
   }
 
@@ -1941,14 +1978,15 @@ async function discoverBlocks(
   const missingSubTypes = [];
   for (const { parentType, field, allowedBlocks } of allowedBlocksList) {
     for (const subType of allowedBlocks) {
-      if (!placementExamples.has(`${subType}|${parentType}.${field}`)) missingSubTypes.push({ parentType, field, subType });
+      const where = JSON.stringify([subType, `${parentType}.${field}`]);
+      if (!placementExamples.has(where)) missingSubTypes.push({ parentType, field, subType });
     }
   }
 
   // Placement pass: every place a block type sits in the content is rendered
-  // once, as that block. The rich/simple picks cover the places they sit in;
+  // once, as that block. The samples cover the places they sit in;
   // each other place adds its first instance, checked like any other.
-  const placed = new Set([...seen.values()].map((e) => `${e.blockType}|${e.placement}`));
+  const placed = new Set([...seen.values()].map((e) => JSON.stringify([e.blockType, e.placement])));
   for (const [placementKey, example] of placementExamples) {
     if (placed.has(placementKey)) continue;
     placed.add(placementKey);
@@ -1961,14 +1999,7 @@ async function discoverBlocks(
     seen.set(`${holder.kind}:${holder.blockType}`, { ...holder, _score: 0 });
   }
 
-  // Dedupe by blockId — when the same parent uid shows up as rich AND as a
-  // sub-type filler (or simple + sub-type), one render test exercises the
-  // full pathMap walk and covers everything inside.
-  const byUid = new Map();
-  for (const entry of seen.values()) {
-    if (!byUid.has(entry.blockId)) byUid.set(entry.blockId, entry);
-  }
-  const result = Array.from(byUid.values()).map(({ _score, ...rest }) => rest);
+  const result = oncePerBlock([...seen.values()]).map(({ _score, ...rest }) => rest);
   for (const styleCase of styleExampleCases(result, styleCandidates)) {
     console.log(`[DISCOVER] Found ${styleCase.blockType} block "${styleCase.blockId}" on ${styleCase.pagePath} (adds text style ${styleCase.forStyle})`);
     result.push(styleCase);
@@ -2176,7 +2207,7 @@ async function discoverBlocks(
     // breaks the editor — block-sync's inherited_fields fieldset stops
     // rendering — so it stays as it is.
     // Every type found in any place is rendered there as itself (the placement pass).
-    for (const key of placementExamples.keys()) discoveredTypes.add(key.split('|')[0]);
+    for (const key of placementExamples.keys()) discoveredTypes.add(JSON.parse(key)[0]);
     for (const r of seen.values()) {
       if (typeof r.kind === 'string' && r.kind.startsWith('sub:')) {
         discoveredTypes.add(r.kind.slice(4));
@@ -2217,6 +2248,7 @@ async function discoverBlocks(
 }
 
 export {
+  oncePerBlock,
   offerRegionHolder,
   paragraphShapeOf,
   editableInstance,

@@ -424,9 +424,17 @@ The stored value is a name (`plone.app.vocabularies.Keywords`), not a URL, so co
 
 `@vocabularies/<name>` supports `?title=` (a case-insensitive substring filter, applied server-side) and `b_start` / `b_size` batching. A type-ahead should send `?title=` per keystroke rather than fetch every term — a long vocabulary is exactly the case where a list is the wrong control.
 
-## Link fields hold one shape
+## Link fields: one reference, or a list where the field holds several
 
-A link field is `widget: "object_browser"` with `mode: "link"`; add `allowExternals: true` when an address outside the site is allowed too. It stores a list of links, `[{ "@id": "/about" }]`, whether the link is to a page on the site or an external URL: an address typed in is stored as `[{ "@id": "https://example.com", "title": "example.com" }]`. A link picked from the site may carry its summary as well (`title`, `@type`, …). That's the only shape: unset, or an empty list, means no link, and a plain string is never stored.
+A link field is `widget: "object_browser"` with `mode: "link"`; add `allowExternals: true` when an address outside the site is allowed too.
+
+**What it stores follows `mode`, because `mode` is what decides how many the author can pick.** `mode: "link"` and `mode: "image"` are single pickers, so they store **one** reference: `{ "@id": "/about" }`, whether the link is to a page on the site or an external URL — an address typed in is stored as `{ "@id": "https://example.com", "title": "example.com" }`. `mode: "multiple"` (the widget's own default) is the multi picker, so it stores a **list** of them. A field can also say so outright with `return: "single"` or `return: "multiple"`, which the widget already reads.
+
+A link picked from the site may carry its summary as well (`title`, `@type`, …). Unset, `null`, or an empty list means no link, and a plain string is never written.
+
+Reading: take the references and use the first, rather than indexing into a shape you have assumed. `linkRefs` (`@volto-hydra/helpers/mappingConversions.js`) does that for all of them.
+
+> **Content written before this** holds a list of one on single-picker fields — that was the shape Inka required of every link field, before it was noticed that the list is the picker's own *selection* list rather than how a reference is encoded. Both are read, and a one-item list on a single picker is still accepted, so nothing has to be migrated to keep editing. A list of *several* on a single picker is refused: the widget cannot produce one.
 
 The `url` widget is deprecated: declare a link as above instead.
 
@@ -435,10 +443,20 @@ Read the address from the first entry:
 ### Javascript
 
 ```javascript
-const href = block.href?.length ? block.href[0]['@id'] : null;
+import { linkRefs } from '@volto-hydra/helpers/mappingConversions.js';
+
+const href = linkRefs(block.href)[0]?.['@id'] ?? null;
+
+// Or without the helper — read either shape, rather than the one you assumed:
+const first = Array.isArray(block.href) ? block.href[0] : block.href;
+const sameHref = first?.['@id'] ?? null;
 ```
 
-The editor writes this shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. The editor's save and the content check refuse any other, so content from somewhere else (an import, a conversion script) has to be converted first. A field meant to hold a plain URL string is a plain string field, not a link field.
+The editor writes the field's own shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. Anything that names no reference is refused by the editor's save and by the content check, so content from somewhere else (an import, a conversion script) has to name references first. A field meant to hold a plain URL string is a plain string field, not a link field.
+
+A block *conversion* follows the same rule, and the TYPE carries the multiplicity so that a renderer with no schema to ask still knows which: `link` gives one reference, `links` gives the list, and `image_link` gives one image reference. Which type a field takes is derived from its picker's `mode` (`widgetToTargetType`), since that is what decides how many the author can pick.
+
+Still a list, and knowingly so: blockmd's `link` PART (`${a/link}` in a prototype) writes `[{ "@id": url }]`. A prototype and a conversion can therefore disagree on the same field until the two are brought together — which waits on the example renderers and the block-sanity shape check, both of which read the list today.
 
 ## Picking a block, and a value from it (`blockPicker`)
 
@@ -1101,8 +1119,9 @@ A listing's stored `fieldMapping` is different: it is expanded where there is no
 | `string` | Text; a list joined with `", "`, slate as its text |
 | `textarea` | Text, slate as its text with line breaks |
 | `slate` | A slate value; text wrapped in a paragraph |
-| `link` | `[{ "@id": value }]` (the object-browser link list) |
-| `image_link` | `[{ "@id", image_field, image_scales }]` (an image, its scales kept) |
+| `link` | `{ "@id": value }` — ONE reference, for a single picker (`mode: "link"`) |
+| `links` | `[{ "@id": value }, …]` — the list, for a multi picker (`mode: "multiple"`, the widget's default) |
+| `image_link` | `{ "@id", image_field, image_scales }` — one image reference, its scales kept (only ever `mode: "image"`, a single picker) |
 | `image` | A plain image URL, for an image widget's value inside a block conversion |
 | `array` | A list; a lone value wrapped in `[value]` |
 | `boolean` | The value as it is |
@@ -1151,3 +1170,18 @@ const initBlocks = {
 ```
 
 Content that never passes through the editor, such as an import, has no `searchableText` until it's saved. To fill it, run `plone-content search-text <content-dir> --schemas <schemas>` over the content before importing it. It reads every page under the folder, at any depth, and writes only the pages it changes, each in its file's own indentation. Run `plone-content field-mappings` too: a listing's stored mapping is the other thing the editor stores that an import doesn't have (see [Listings › Where the mapping lives](./listings.md#where-the-mapping-lives)).
+
+### Search text as HTML, for translation
+
+A frontend can ask for each block's `searchableText` as HTML that marks each field, so the same value is what search reads and what a machine translator translates: set `searchableTextFormat: 'html'` in its settings (`voltoConfig: { settings: { searchableTextFormat: 'html' } }` in `initBridge`). The default, `'text'`, is the plain words. Content that never passes through the editor takes the same choice: `plone-content search-text … --format html`, and `SEARCHABLE_TEXT_FORMAT=html` for the mock API.
+
+plone.restapi indexes `searchableText` as it is, so a Plone backend needs an add-on that reads it as HTML, such as [collective.blockpagetranslator](https://github.com/collective/collective.blockpagetranslator), installed before the editor writes HTML. Search then finds the same words as with plain text.
+
+Each field is an element holding its text, with the field's place in the block in `data-field`, for example `<div data-field="title">Annual report</div>`:
+
+- **`data-field`** is the field's path in the block, as a JSON Pointer writes it without its leading slash: object keys and list positions (`table/rows/0/cells/1/value`), never an object list's item ids, so a reader needs no schema. A block in a region the indexer doesn't visit is under its key in `blocks` (`box/blocks/<key>/title`). A `~` or `/` in a key is written `~0` or `~1`.
+- **Plain text** is the element's text. A textarea keeps its line breaks.
+- **`data-format="slate"`** holds rich text as HTML, its words and structure only: each element is marked with its position in the value in document order (`data-slate="0"`), and a text leaf with marks of its own with its position among the leaves (`data-slate-leaf`). What an element holds besides its words, such as a link's address, is not in the text: a reader takes it from the slate it writes into. So the text changes only when the words or the structure do.
+- **`data-format="reference"`** is a picked item's title. It is found, but it is the item's own, so it is marked `translate="no"`.
+
+A block element or a line break parts words; any other element runs on with the text around it, so a bold syllable or a link stays inside its word. `htmlText` in `@volto-hydra/helpers/searchableText.js` gives the words.

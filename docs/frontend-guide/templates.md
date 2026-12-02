@@ -409,6 +409,8 @@ Saved:     [Fixed Header*] [default]                     [Fixed Footer] [post_fo
 
 A **forced layout** (`allowedLayouts`) is applied **automatically across a whole blocks field** — unlike a **snippet** (`allowedTemplates`), which the *editor* inserts as a block where they choose (see the decision table above). Forcing is **your frontend's** call: you pass `allowedLayouts`, so you decide **which** layout to force and **when**.
 
+**A page doesn't store a forced layout it holds nothing of.** The admin merges the layout in when a page opens, so the editor sees it, but a region forced to one layout is saved empty while all it holds is that layout's `fixed` + `readOnly` blocks: your frontend applies the layout to the empty region from the template, as it does for a page that never held it. A copy a page stored before is dropped the next time it's saved. A region holding anything the page owns (a block of its own, a slot it filled, a `fixed` block it may edit) is saved as it is.
+
 Pass a static layout to always force one (e.g. a footer):
 
 ### Javascript

@@ -126,7 +126,15 @@ export function targetKind(wrapped) {
   const def = wrapped?.widget === 'copyFromTargetField' ? wrapped.baseWidget : wrapped;
   if (!def || def.choices || def.items?.choices || def.vocabulary) return null;
   if (def.widget === 'blocks_layout' || def.widget === 'object_list') return null;
-  if (def.widget === 'object_browser') return def.mode === 'image' ? 'image_link' : 'link';
+  // `mode` says how many the author can pick, so it says what the target
+  // holds: one image reference, one link, or several. 'multiple' is the
+  // widget's own default, so an undeclared mode means several. Answering
+  // 'link' for every non-image mode offered a multi field the conversion that
+  // gives ONE reference, which would quietly reduce it to its first.
+  if (def.widget === 'object_browser') {
+    if (def.mode === 'image') return 'image_link';
+    return def.mode === 'link' ? 'link' : 'links';
+  }
   if (def.widget === 'url') return 'link';
   if (def.widget === 'image') return 'image';
   if (def.widget === 'slate' || def.type === 'slate') return 'slate';
@@ -154,9 +162,11 @@ export function targetKind(wrapped) {
  */
 export function widgetToTargetType(widget, fieldDef) {
   if (widget === 'object_browser') {
-    // object_browser in image mode: array format [{ '@id': url, image_field?, image_scales? }]
+    // `mode` says how many the author can pick, so it says which type: one
+    // image reference, one link, or several. 'multiple' is the widget's own
+    // default, so an undeclared mode means several.
     if (fieldDef?.mode === 'image') return 'image_link';
-    return 'link';
+    return fieldDef?.mode === 'link' ? 'link' : 'links';
   }
   // ImageWidget: string value + sibling image_field/image_scales fields on the block
   if (widget === 'image') return 'image';
@@ -169,6 +179,172 @@ export function widgetToTargetType(widget, fieldDef) {
 const unwrap = (def) => (def?.widget === 'copyFromTargetField' ? def.baseWidget : def);
 
 /**
+ * The field NAMES whose plain string value plone.restapi resolves — and gives
+ * `image_scales` to — all on its own: `ResolveUIDSerializerBase.fields`.
+ *
+ * This list is the whole reason a widget:image field's stored shape is not a
+ * matter of taste. For a name in here, a bare string is resolved to the
+ * image's URL and the scale table is attached beside it on the block. For any
+ * OTHER name the string is left untouched: no resolution, no scales, so the
+ * only form that survives a round trip is an object, whose `@id` is resolved
+ * wherever it sits.
+ */
+export const SERVER_RESOLVED_STRING_FIELDS = new Set(['url', 'href', 'preview_image']);
+
+const IMAGE_SHAPES = new Set(['string', 'single', 'multiple']);
+
+const LINK_SHAPES = new Set(['single', 'multiple']);
+
+/**
+ * The shape an `object_browser` field stores: 'single' (one reference object)
+ * or 'multiple' (a list of them).
+ *
+ * `mode` decides, because that is what decides how many the author can pick:
+ * 'link' and 'image' are single pickers, 'multiple' is the multi one, and the
+ * widget's own default is 'multiple'. A schema can say so outright with
+ * `return`, which ObjectBrowserWidget already reads (:214-218).
+ *
+ * The list is not a reference-encoding convention -- it is the widget's own
+ * SELECTION list, capped by maximumSelectionSize. A field that holds one link
+ * inherited it from the widget, not from anything that needed a list, and two
+ * readers here then assumed it unconditionally.
+ */
+export function storedLinkShape(fieldName, fieldDef) {
+  const def = unwrap(fieldDef);
+  const declared = def?.return;
+  if (declared !== undefined) {
+    if (!LINK_SHAPES.has(declared)) {
+      throw new Error(
+        `${fieldName}: return: ${JSON.stringify(declared)} is not a shape a link field stores ` +
+          `(expected ${[...LINK_SHAPES].join(', ')})`,
+      );
+    }
+    return declared;
+  }
+  return def?.mode === 'link' || def?.mode === 'image' ? 'single' : 'multiple';
+}
+
+/**
+ * The references a link field's value names, as a list, whichever shape it is
+ * stored in: one object, or a list of them.
+ *
+ * For READING: a reader wants the references, and which shape they arrived in
+ * is the field's business. Asking every reader to know is how one field ends
+ * up read two ways.
+ *
+ * A bare STRING names no reference here, and is deliberately not read as one.
+ * It cost two bugs in one afternoon to learn that: a convenience conversion
+ * from string to `{ '@id': … }` made the editor's validation accept a plain
+ * string in a link field, and made _linkUrl stop refusing one -- both of which
+ * existing tests were asserting against, because the link widget cannot edit a
+ * string and a reader that tolerates one hides the data that needs fixing.
+ */
+export function linkRefs(value) {
+  if (value === null || value === undefined) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.filter(
+    (item) => !!item && typeof item === 'object' && !Array.isArray(item)
+      && typeof item['@id'] === 'string',
+  );
+}
+
+/**
+ * The shape a `widget: 'image'` field stores: 'string', 'single' (one object)
+ * or 'multiple' (a list of them).
+ *
+ * Derived from the field's NAME, because that is what the server's own rule
+ * keys on (SERVER_RESOLVED_STRING_FIELDS). A schema can say so explicitly with
+ * `return`, the same option ObjectBrowserWidget already takes, for a field
+ * whose consumer knows better than the name does.
+ *
+ * Why it matters beyond scales: Volto's image block REQUIRES the string.
+ * restapi's ImageBlockDeserializer calls `path2uid(block["url"])` with no type
+ * check, so an object there raises AttributeError and every save of that page
+ * returns 500 — an outage that took 63 pages of a production site with it.
+ *
+ * @param {string} fieldName - the field's name in the block schema
+ * @param {Object} fieldDef - its definition (unwrapped if copy-from-target)
+ */
+export function storedImageShape(fieldName, fieldDef) {
+  const declared = unwrap(fieldDef)?.return;
+  if (declared !== undefined) {
+    if (!IMAGE_SHAPES.has(declared)) {
+      throw new Error(
+        `${fieldName}: return: ${JSON.stringify(declared)} is not a shape anything stores ` +
+          `(expected ${[...IMAGE_SHAPES].join(', ')})`,
+      );
+    }
+    return declared;
+  }
+  // A single reference, not a list of one. `multiple` exists for a field that
+  // really holds several; nothing here does, and a selection list wrapping one
+  // image was only ever the picker's own value shape leaking into storage.
+  return SERVER_RESOLVED_STRING_FIELDS.has(fieldName) ? 'string' : 'single';
+}
+
+/**
+ * `url` as the given shape stores it, with `title` beside it where the shape
+ * has room for one. An absent title is left out rather than stored as
+ * undefined: the object is content, and a key with no value reads as one.
+ */
+export function imageValueInShape(shape, url, title) {
+  if (shape === 'string') return url;
+  const entry = title === undefined ? { '@id': url } : { '@id': url, title };
+  return shape === 'single' ? entry : [entry];
+}
+
+/**
+ * The address a field holds, read at the shape its SCHEMA declares -- the
+ * inverse of `imageValueInShape`. One shape, one way to read it: no sniffing,
+ * because the declaration already said which it is.
+ *
+ * A value that is not in its declared shape reads as absent. That is
+ * deliberate: the shape checks (blockFieldErrors, the content validator, block
+ * sanity) are what report a wrong shape, and a reader that quietly accepted any
+ * shape is how a field could hold two different ones for a week without anyone
+ * noticing.
+ */
+export function urlInShape(shape, value) {
+  if (value == null) return undefined;
+  if (shape === 'string') return typeof value === 'string' && value !== '' ? value : undefined;
+  const entry = shape === 'single' ? value : Array.isArray(value) ? value[0] : undefined;
+  const id = entry == null || typeof entry !== 'object' ? undefined : entry['@id'];
+  return typeof id === 'string' && id !== '' ? id : undefined;
+}
+
+/**
+ * The whole `onChange(id, value, meta)` call for an image field, as
+ * `[value, meta]`.
+ *
+ * Where the metadata goes follows the shape, and is not a free choice either.
+ * `image_field` and `image_scales` beside the field (onChange's third
+ * argument, which imageMetadata.js puts on the block, as core's
+ * Blocks/Image/Edit.jsx:30-35 does) only mean anything where the server
+ * resolves the block-level value -- the three names in
+ * SERVER_RESOLVED_STRING_FIELDS. Under any other name they would sit next to a
+ * value the server never resolved, describing nothing. There the metadata goes
+ * INSIDE the object, which is where the serializer puts it on the way back.
+ *
+ * A pending reference (pendingImages.js) travels the same way: withUploaded
+ * recurses, so a ref at `@id` has the uploaded image's URL put in its place
+ * and its scales set inside that same object.
+ *
+ * @param {'string'|'single'|'multiple'} shape - from storedImageShape()
+ * @param {string} url - the image's URL, path, or pending ref
+ * @param {Object} [meta] - `{ title, image_field, image_scales }`, any absent
+ */
+export function imageOnChangeArgs(shape, url, meta) {
+  const present = Object.fromEntries(
+    Object.entries(meta ?? {}).filter(([, value]) => value !== undefined),
+  );
+  if (shape === 'string') {
+    return [url, Object.keys(present).length ? present : undefined];
+  }
+  const entry = { '@id': url, ...present };
+  return [shape === 'single' ? entry : [entry], undefined];
+}
+
+/**
  * kind → target kind → the conversions that give a value the field holds.
  * Every one is named: a listing stores its mapping, and its renderer, which
  * has no schema, converts by what is stored, so no entry may leave it out. An
@@ -176,9 +352,15 @@ const unwrap = (def) => (def?.widget === 'copyFromTargetField' ? def.baseWidget 
  * `@id` (the page's address), and `link` drops its scales.
  */
 const ACCEPTED = {
-  address: { link: ['link'], string: ['string'], textarea: ['textarea'], slate: ['slate'] },
+  address: {
+    link: ['link'], links: ['links'],
+    string: ['string'], textarea: ['textarea'], slate: ['slate'],
+  },
   text: { string: ['string'], textarea: ['textarea'], slate: ['slate'] },
-  image: { image_link: ['image_link'], image: ['image_link'], link: ['image_link'] },
+  image: {
+    image_link: ['image_link'], image: ['image_link'],
+    link: ['image_link'], links: ['image_link'],
+  },
   date: { date: ['string'], string: ['string'], textarea: ['textarea'] },
   list: { list: ['array'], string: ['string'], textarea: ['textarea'], slate: ['slate'] },
   boolean: { boolean: ['boolean'] },
