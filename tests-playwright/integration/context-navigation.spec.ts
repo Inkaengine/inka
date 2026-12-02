@@ -63,16 +63,17 @@ test.describe('contextNavigation block', () => {
   });
 
   test('a hand-added link is shown wherever it points', async ({ page }) => {
-    // The docs example's nav has three hand-added links, two under a page the
-    // nav doesn't list (/docs/frontend-guide/). The orphan prune and the
-    // smart-expansion filter narrow a listing's results; they never hide a
+    // nav-6 has two hand-added links, one to a page in another section, under
+    // a folder the nav doesn't list. The orphan prune and the smart-expansion
+    // filter (on by default) narrow a listing's results; they never hide a
     // link an author added, which could not then be selected.
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await helper.navigateToEdit('/docs/examples/contextNavigation');
-    const nav = helper.getIframe().locator('nav.context-navigation').first();
-    await expect(nav).toBeVisible({ timeout: 10_000 });
-    await expect(nav.locator('ul.context-navigation-list > li')).toHaveCount(3);
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const iframe = helper.getIframe();
+    await expect(iframe.locator('[data-block-uid="nav-6"]')).toBeVisible({ timeout: 10_000 });
+    await expect(iframe.locator('[data-block-uid="item6-self"]')).toBeVisible();
+    await expect(iframe.locator('[data-block-uid="item6-elsewhere"]')).toBeVisible();
   });
 
   test("the section's top link is part of the nav, not a block of its own", async ({ page }) => {
