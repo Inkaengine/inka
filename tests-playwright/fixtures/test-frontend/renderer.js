@@ -2104,9 +2104,10 @@ function renderNavItemBlock(block, blockId) {
     //   data-edit-text="label"  — clicking the label text inline-edits it
     // No data-linkable-allow: that would steal the click before either edit
     // annotation could fire — block-sanity flags that contradiction.
-    // The section's top (includeTop) is no block: a plain link.
+    // The section's top (includeTop) is no block: a link with nothing to edit,
+    // so it navigates while editing too (data-linkable-allow).
     if (uid === null) {
-        return `<a href="${escapeAttr(itemPath || '#')}" class="${classes}"${ariaCurrent}>${escapeHtml(label)}</a>`;
+        return `<a href="${escapeAttr(itemPath || '#')}" class="${classes}"${ariaCurrent} data-linkable-allow>${escapeHtml(label)}</a>`;
     }
     return `<a href="${escapeAttr(itemPath || '#')}" data-block-uid="${escapeAttr(uid)}" class="${classes}"${ariaCurrent} data-edit-link="href">` +
         `<span data-edit-text="label">${escapeHtml(label)}</span>` +

@@ -86,6 +86,8 @@ test.describe('contextNavigation block', () => {
     await expect(nav.locator('a.nav-item').first()).toBeVisible({ timeout: 10_000 });
     await expect(nav.locator('a.nav-item').first()).not.toHaveAttribute('data-block-uid');
     await expect(nav.locator('a.nav-item').first()).not.toHaveAttribute('data-edit-link');
+    // Nothing to edit, so it navigates while editing, like a pager.
+    await expect(nav.locator('a.nav-item').first()).toHaveAttribute('data-linkable-allow', '');
   });
 
   test('summary renders as section header on desktop; both summary + list visible', async ({ page }) => {

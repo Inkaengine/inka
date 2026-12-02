@@ -24,9 +24,10 @@
                :data-block-selector="exposedUids"><span data-edit-text="ariaLabel">{{ block.ariaLabel }}</span></summary>
       <ul role="list" :id="`${blockId}-list`" class="context-navigation-list">
         <li v-for="entry in entries" :key="entry.blockId ?? 'top'">
-          <!-- The section's top (includeTop) is no block: a plain link. -->
+          <!-- The section's top (includeTop) is no block: a link with nothing to
+               edit, so it navigates while editing too (data-linkable-allow). -->
           <a v-if="entry.blockId === null" :href="entry.itemPath" :class="entry.classes"
-             :aria-current="entry.active ? 'page' : null">{{ entry.block.label }}</a>
+             :aria-current="entry.active ? 'page' : null" data-linkable-allow>{{ entry.block.label }}</a>
           <a v-else :href="entry.itemPath"
              :data-block-uid="entry.blockId"
              :class="entry.classes"
