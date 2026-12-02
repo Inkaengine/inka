@@ -1175,6 +1175,10 @@ async function fetchQuerystringSearch(url, headers, payload) {
  * @param {string} options.apiUrl - Plone site URL (e.g., 'http://localhost:8080/Plone')
  * @param {string} [options.contextPath='/'] - Path for relative queries
  * @param {Object} [options.extraCriteria={}] - Additional query params (SearchableText, criteria, sort_on, sort_order)
+ * @param {string} [options.language] - The page's language on a multilingual
+ *   site: the search asks for it and for the language-neutral items
+ *   (`Language: [language, '']`). A Language criterion of the listing's own,
+ *   or a facet's, wins. Folder-contents listings are unaffected.
  * @returns {Function} fetchItems(block, { start, size }) => Promise<{ items, total }>
  */
 const RELATIVE_PATH = 'plone.app.querystring.operation.string.relativePath';
@@ -1408,6 +1412,9 @@ export function ploneFetchItems({
   contextContent,
   // The listing field holding its mapping: the recipe's mappingField.
   mappingField = 'fieldMapping',
+  // On a multilingual site, the language of the page the listing is on:
+  // applied when it is fetched, never saved into the block.
+  language,
 } = {}) {
   if (!apiUrl) {
     throw new Error('ploneFetchItems requires apiUrl');
@@ -1442,6 +1449,16 @@ export function ploneFetchItems({
         start,
         size,
       });
+    }
+
+    // The page's language and the items in none (shared assets, what stays at
+    // the site root, indexed as ''), unless the listing or a facet names a
+    // language itself.
+    if (language && !body.query.some((c) => c.i === 'Language')) {
+      body.query = [
+        ...body.query,
+        { i: 'Language', o: SELECTION_ANY, v: [language, ''] },
+      ];
     }
 
     const headers = _getAuthHeaders();
