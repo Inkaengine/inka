@@ -126,7 +126,15 @@ export function targetKind(wrapped) {
   const def = wrapped?.widget === 'copyFromTargetField' ? wrapped.baseWidget : wrapped;
   if (!def || def.choices || def.items?.choices || def.vocabulary) return null;
   if (def.widget === 'blocks_layout' || def.widget === 'object_list') return null;
-  if (def.widget === 'object_browser') return def.mode === 'image' ? 'image_link' : 'link';
+  // `mode` says how many the author can pick, so it says what the target
+  // holds: one image reference, one link, or several. 'multiple' is the
+  // widget's own default, so an undeclared mode means several. Answering
+  // 'link' for every non-image mode offered a multi field the conversion that
+  // gives ONE reference, which would quietly reduce it to its first.
+  if (def.widget === 'object_browser') {
+    if (def.mode === 'image') return 'image_link';
+    return def.mode === 'link' ? 'link' : 'links';
+  }
   if (def.widget === 'url') return 'link';
   if (def.widget === 'image') return 'image';
   if (def.widget === 'slate' || def.type === 'slate') return 'slate';
@@ -325,9 +333,15 @@ export function imageOnChangeArgs(shape, url, meta) {
  * `@id` (the page's address), and `link` drops its scales.
  */
 const ACCEPTED = {
-  address: { link: ['link'], string: ['string'], textarea: ['textarea'], slate: ['slate'] },
+  address: {
+    link: ['link'], links: ['links'],
+    string: ['string'], textarea: ['textarea'], slate: ['slate'],
+  },
   text: { string: ['string'], textarea: ['textarea'], slate: ['slate'] },
-  image: { image_link: ['image_link'], image: ['image_link'], link: ['image_link'] },
+  image: {
+    image_link: ['image_link'], image: ['image_link'],
+    link: ['image_link'], links: ['image_link'],
+  },
   date: { date: ['string'], string: ['string'], textarea: ['textarea'] },
   list: { list: ['array'], string: ['string'], textarea: ['textarea'], slate: ['slate'] },
   boolean: { boolean: ['boolean'] },
