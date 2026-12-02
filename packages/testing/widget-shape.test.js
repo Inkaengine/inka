@@ -191,3 +191,52 @@ describe('urlInShape', () => {
     expect(urlInShape(shape, value)).toBeUndefined();
   });
 });
+
+// -----------------------------------------------------------------------------
+// `widget: 'image'` used to accept a string, one object AND an array, with a
+// comment calling all three legitimate -- so it passed the shape that 500s
+// every save of a page, and three of this repo's own fixtures held a bare
+// string in a field that declares one reference. The field's NAME decides,
+// through the same `storedImageShape` the widget writes with.
+// -----------------------------------------------------------------------------
+
+const imageIssues = (field, value, def = { widget: 'image' }) => {
+  const out = [];
+  collectWidgetShapeIssues(
+    { '@type': 'hero', [field]: value }, { properties: { [field]: { title: 'I', ...def } } },
+    '/page', 'b1', out, 'hero',
+  );
+  return out.flatMap((r) => r.issues);
+};
+
+describe("an image field's shape follows its name", () => {
+  test('a name the server resolves holds the bare string', () => {
+    expect(imageIssues('url', '/img.png')).toEqual([]);
+  });
+
+  test('and refuses the object that makes every save of the page 500', () => {
+    expect(imageIssues('url', { '@id': '/img.png' })[0]).toMatch(/bare url string/);
+  });
+
+  test('any other name holds ONE reference', () => {
+    expect(imageIssues('image', { '@id': '/img.png' })).toEqual([]);
+  });
+
+  test.each([
+    ['a bare string', '/img.png'],
+    ['a data: URI string', 'data:image/svg+xml,%3Csvg/%3E'],
+    ['a list of one', [{ '@id': '/img.png' }]],
+  ])('and refuses %s, which nothing resolves under that name', (_label, value) => {
+    expect(imageIssues('image', value)[0]).toMatch(/ONE reference/);
+  });
+
+  test('a cleared field is unset, not a wrong shape', () => {
+    // The editor writes '' for "no image" (the X button on the canvas).
+    expect(imageIssues('image', '')).toEqual([]);
+    expect(imageIssues('image', [])).toEqual([]);
+  });
+
+  test('`return` in the schema overrides the name', () => {
+    expect(imageIssues('image', '/img.png', { widget: 'image', return: 'string' })).toEqual([]);
+  });
+});

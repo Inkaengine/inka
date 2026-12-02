@@ -838,6 +838,7 @@ import {
   conversionFor,
   isAccepted,
   sourceKind,
+  storedImageShape,
   targetKind,
 } from '@volto-hydra/helpers/mappingConversions.js';
 // What expandListingBlocks sets on every item it makes, and Plone's link key.
@@ -1058,16 +1059,38 @@ function collectWidgetShapeIssues(
         );
       }
     } else if (widget === 'image') {
-      // Image fields accept:
-      //  - string (data URI, absolute URL)
-      //  - single image object `{@id, image_field, image_scales}`
-      //  - array of image objects (Plone catalog format)
+      // ONE shape, and the field's schema says which: `storedImageShape` is the
+      // same function the widget writes with, and it keys on the NAME because
+      // that is what the server's own rule keys on. `url`, `href` and
+      // `preview_image` are resolved from a bare string (and get
+      // `image_scales`); under any other name only an object's `@id` is
+      // resolved, so a string there is an image nothing can scale.
+      //
+      // This branch USED to accept a string, one object AND an array, with a
+      // comment calling all three legitimate. That made it vacuous: the shape
+      // that 500s every save of a page (an object in an image block's `url`,
+      // which path2uid() calls with no type check) passed it, and so did three
+      // of this repo's own fixtures holding a bare string in a `single` field.
+      // A check that accepts every shape is not a check.
+      const shape = storedImageShape(field, def);
+      const empty = value === '' || (Array.isArray(value) && value.length === 0);
       const ok =
-        typeof value === 'string' ||
-        (Array.isArray(value) && (value.length === 0 || (typeof value[0] === 'object' && value[0]['@id']))) ||
-        (typeof value === 'object' && !Array.isArray(value) && value['@id']);
+        empty || // cleared: the editor writes '' for "no image", which is unset, not a shape
+        (shape === 'string'
+          ? typeof value === 'string'
+          : shape === 'single'
+            ? value && typeof value === 'object' && !Array.isArray(value) && typeof value['@id'] === 'string'
+            : Array.isArray(value) && value.every((v) => v && typeof v['@id'] === 'string'));
       if (!ok) {
-        issues.push(`field "${field}": image expected string (URL/data URI), object, or array of objects with "@id" — got ${Array.isArray(value) ? 'malformed array' : typeof value}`);
+        const want = {
+          string: 'a bare url string (the server resolves this name and attaches image_scales)',
+          single: 'ONE reference, {"@id": url} (a string under this name is resolved by nobody)',
+          multiple: 'a list of references, each with "@id"',
+        }[shape];
+        issues.push(
+          `field "${field}": an image field named "${field}" holds ${want} — got ` +
+            `${Array.isArray(value) ? `array(${value.length})` : typeof value}.`,
+        );
       }
     } else if (widget === 'file') {
       // This DS renders images through the shared image pipeline; an image
