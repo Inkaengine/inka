@@ -4358,6 +4358,75 @@ function storeFieldBytes(sessionId, contentPath, field, upload, shared) {
 }
 
 /**
+ * An edit's file fields as Plone stores them. A file sent with new bytes
+ * (`data`) is kept as its name, type, size and download URL, and the bytes go
+ * to the blob store; one sent back as it was read (no data) is left as sent.
+ */
+function storeEditedFiles(sessionId, contentPath, edited, previous) {
+  const out = { ...edited };
+  for (const [field, value] of Object.entries(edited)) {
+    if (!isFileValue(value) || value.data == null) continue;
+    const upload = uploadedFile(value, value.filename, 'application/octet-stream');
+    sessionBlobs[`${sessionId}:${contentPath}:${field}`] = {
+      buffer: upload.buffer,
+      mime: upload.contentType,
+    };
+    const { data: _data, encoding: _encoding, ...meta } = value;
+    const before = previous?.[field] && typeof previous[field] === 'object' ? previous[field] : {};
+    out[field] = {
+      ...before,
+      ...meta,
+      'content-type': upload.contentType,
+      filename: upload.filename,
+      size: upload.size,
+      download: `${API_ORIGIN}${contentPath}/@@download/${field}`,
+    };
+  }
+  return out;
+}
+
+/**
+ * plone.app.multilingual's LanguageIndependentModifier: an edit to any item in
+ * a translation group copies its language-independent fields to the others,
+ * whichever item was edited. A translation whose fields changed is modified
+ * (its `modified` moves, though none of its own text did); one already
+ * holding those values is left alone. A shared file is the edited item's
+ * bytes, served from each translation's own path.
+ */
+function copyLanguageIndependentEdit(sessionId, sourcePath, sourceType, edited) {
+  if (!isMultilingual(sessionId)) return;
+  const fields = languageIndependentFields(sourceType, sessionId).filter((field) =>
+    Object.prototype.hasOwnProperty.call(edited, field),
+  );
+  if (!fields.length) return;
+  const now = new Date().toISOString();
+  for (const targetPath of Object.values(translationsByLanguage(sourcePath, sessionId))) {
+    if (targetPath === sourcePath) continue;
+    const target = getContent(targetPath, sessionId);
+    if (!target) continue;
+    const values = {};
+    for (const field of fields) {
+      const value = edited[field];
+      if (isFileValue(value)) {
+        values[field] = { ...value, download: `${API_ORIGIN}${targetPath}/@@download/${field}` };
+        const bytes = sessionBlobs[`${sessionId}:${sourcePath}:${field}`];
+        if (bytes) sessionBlobs[`${sessionId}:${targetPath}:${field}`] = bytes;
+      } else {
+        values[field] = value;
+      }
+    }
+    const changed = fields.some(
+      (field) => JSON.stringify(target[field]) !== JSON.stringify(values[field]),
+    );
+    if (!changed) continue;
+    const raw = JSON.parse(JSON.stringify({ ...target, ...values, modified: now }));
+    delete raw['@components'];
+    delete raw.lock;
+    setSessionContent(sessionId, targetPath, raw);
+  }
+}
+
+/**
  * A required field the create left out, refused as plone.restapi refuses it
  * (validate_all on create): a 400 naming the field, and nothing saved.
  *
@@ -7618,7 +7687,12 @@ app.patch('/{*path}', (req, res) => {
     // regions must live as sub-keys of the registered `blocks_layout` dict —
     // they ride along inside a registered field and persist, whereas a separate
     // top-level region field would be discarded here.
-    const registeredBody = dropUnregisteredFields(body, content);
+    const persists = sessionId && sessionId !== '_default';
+    // A file sent with new bytes is stored as Plone stores it, its bytes
+    // apart (only for a session that keeps its edits).
+    const registeredBody = persists
+      ? storeEditedFiles(sessionId, cleanPath, dropUnregisteredFields(body, content), content)
+      : dropUnregisteredFields(body, content);
     // Plone stamps `modified` on every save; a client comparing it before
     // saving (the agent API's version check) relies on that.
     const mergedContent = { ...content, ...registeredBody, modified: new Date().toISOString() };
@@ -7629,9 +7703,10 @@ app.patch('/{*path}', (req, res) => {
 
     // Persist to session storage for test verification when session is provided
     // Default session doesn't persist to maintain backward compatibility
-    if (sessionId && sessionId !== '_default') {
+    if (persists) {
       console.log(`[PATCH] Persisting to session: ${sessionId} path: ${cleanPath}`);
       setSessionContent(sessionId, cleanPath, mergedContent);
+      copyLanguageIndependentEdit(sessionId, cleanPath, content['@type'], registeredBody);
       // Verify it was saved
       const verifyInSession = sessionContent[sessionId]?.[cleanPath] ? 'YES' : 'NO';
       const verifyMsg = `[PATCH VERIFY] ${cleanPath} in session: ${verifyInSession}\n`;
