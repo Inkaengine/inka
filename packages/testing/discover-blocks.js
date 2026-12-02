@@ -133,7 +133,11 @@ function isLockedExample(b) {
  * emptied on an example that doesn't draw it. That container is rendered too.
  *
  * @param kept - the cases discovery kept
- * @param holders - "blockType|field" -> the container kept as its holder (offerRegionHolder)
+ * @param holders - a map of containers kept as a region's holder
+ *   (offerRegionHolder). Each ENTRY says which region it fills (`field`), so
+ *   the key is only an identity here and is never read: it used to be
+ *   "blockType|field" and parsed back, which made the join's separator part of
+ *   this function's contract with its callers and its tests.
  */
 function regionHolderCases(kept, holders) {
   const added = [];
@@ -141,10 +145,9 @@ function regionHolderCases(kept, holders) {
   // instance filling it is passed over there (buildEmptyRegionCases).
   const covered = (type, field) =>
     [...kept, ...added].some((b) => b.blockType === type && !isLockedExample(b) && holdsBlocksIn(b.blockData, field));
-  for (const [key, example] of holders) {
-    const [type, field] = key.split('|');
-    if (covered(type, field)) continue;
-    added.push({ ...example, kind: `holds:${field}` });
+  for (const example of holders.values()) {
+    if (covered(example.blockType, example.field)) continue;
+    added.push({ ...example, kind: `holds:${example.field}` });
   }
   return added;
 }
@@ -1909,7 +1912,7 @@ async function discoverBlocks(
         let containerId = entry.parentId;
         while (containerId && pathMap[containerId]?.path === null) containerId = pathMap[containerId]?.parentId;
         const placement = `${pathMap[containerId]?.blockType || 'page'}.${entry.region || 'items'}`;
-        const placementKey = `${blockType}|${placement}`;
+        const placementKey = JSON.stringify([blockType, placement]);
         if (!placementExamples.has(placementKey)) {
           placementExamples.set(placementKey, {
             blockType, variation, blockId, pagePath, blockData, placement,
@@ -1917,10 +1920,10 @@ async function discoverBlocks(
           });
         }
         for (const field of regionsOf.get(blockType) || []) {
-          const holderKey = `${blockType}|${field}`;
+          const holderKey = JSON.stringify([blockType, field]);
           if (holdsBlocksIn(blockData, field)) {
             offerRegionHolder(regionHolders, holderKey, {
-              blockType, variation, blockId, pagePath, blockData, placement,
+              blockType, variation, blockId, pagePath, blockData, placement, field,
               isListing: blockType === 'listing', needsUnlock: editable.needsUnlock,
             });
           }
@@ -1966,14 +1969,15 @@ async function discoverBlocks(
   const missingSubTypes = [];
   for (const { parentType, field, allowedBlocks } of allowedBlocksList) {
     for (const subType of allowedBlocks) {
-      if (!placementExamples.has(`${subType}|${parentType}.${field}`)) missingSubTypes.push({ parentType, field, subType });
+      const where = JSON.stringify([subType, `${parentType}.${field}`]);
+      if (!placementExamples.has(where)) missingSubTypes.push({ parentType, field, subType });
     }
   }
 
   // Placement pass: every place a block type sits in the content is rendered
   // once, as that block. The rich/simple picks cover the places they sit in;
   // each other place adds its first instance, checked like any other.
-  const placed = new Set([...seen.values()].map((e) => `${e.blockType}|${e.placement}`));
+  const placed = new Set([...seen.values()].map((e) => JSON.stringify([e.blockType, e.placement])));
   for (const [placementKey, example] of placementExamples) {
     if (placed.has(placementKey)) continue;
     placed.add(placementKey);
@@ -2201,7 +2205,7 @@ async function discoverBlocks(
     // breaks the editor — block-sync's inherited_fields fieldset stops
     // rendering — so it stays as it is.
     // Every type found in any place is rendered there as itself (the placement pass).
-    for (const key of placementExamples.keys()) discoveredTypes.add(key.split('|')[0]);
+    for (const key of placementExamples.keys()) discoveredTypes.add(JSON.parse(key)[0]);
     for (const r of seen.values()) {
       if (typeof r.kind === 'string' && r.kind.startsWith('sub:')) {
         discoveredTypes.add(r.kind.slice(4));
