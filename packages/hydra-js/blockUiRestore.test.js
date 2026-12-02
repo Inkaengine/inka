@@ -108,7 +108,7 @@ describe('a scroll while the frontend re-renders', () => {
 
   test('hides the UI and still restores it afterwards', () => {
     vi.useFakeTimers();
-    const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'http://localhost:8889/' });
+    const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'http://frontend.test/' });
     const posted = [];
     const sent = [];
     let element = null;
@@ -118,7 +118,8 @@ describe('a scroll while the frontend re-renders', () => {
     globalThis.window = dom.window;
     try {
       const bridge = Object.assign(Object.create(Bridge.prototype), {
-        adminOrigin: 'http://localhost:8891',
+        // Any origin: the postMessage target is stubbed, so no port belongs here.
+        adminOrigin: 'http://admin.test',
         selectedBlockUid: 'text-after',
         multiSelectedBlockUids: [],
         getAllBlockElements: () => (element ? [element] : []),

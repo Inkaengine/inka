@@ -12067,7 +12067,9 @@ export class Bridge {
       if ((this.selectedBlockUid || this.multiSelectedBlockUids.length > 0) && !this._blockSelectorNavigating) {
         // Hiding is a STATE the admin cannot leave on its own: HIDE_BLOCK_UI
         // sets blockUI to null there and only a BLOCK_SELECTED brings the
-        // toolbar and outline back, so the hide is recorded and owed.
+        // toolbar and outline back, so the hide is recorded and owed. Not
+        // logged: it happens on every scroll event, and what is worth seeing is
+        // a restore that had to wait, or never came.
         this._blockUiHidden = true;
         window.parent.postMessage(
           { type: 'HIDE_BLOCK_UI' },
@@ -12161,6 +12163,10 @@ export class Bridge {
     const elements = this.getAllBlockElements(this.selectedBlockUid);
     const element = elements[0] || null;
     if (element) {
+      // Only reached when the element was missing at the settle, so this is
+      // rare by construction -- and the attempt count is the useful part: it
+      // says how long the frontend's re-render took.
+      if (attempt > 0) log('block UI restored after', attempt, 'attempt(s):', this.selectedBlockUid);
       this.sendBlockSelected('blockUiRestore', element, { blockUid: this.selectedBlockUid });
       this._blockUiHidden = false;
       return;
