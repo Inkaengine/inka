@@ -150,6 +150,15 @@ describe('@translation-locator', () => {
       `expected the German root folder, got ${data['@id']}`,
     );
   });
+
+  it('answers 503 when no target language is given, as Plone does', async () => {
+    // plone.restapi reads request.form["target_language"]; the KeyError
+    // reaches Zope, which answers 503 (checked on Plone 6.2).
+    const { status, data } = await json('/en/services/@translation-locator');
+    assert.equal(status, 503);
+    assert.equal(data?.type, 'KeyError');
+    assert.equal(data?.message, "'target_language'");
+  });
 });
 
 describe('creating a translation', () => {
