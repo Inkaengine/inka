@@ -12,6 +12,7 @@ import { syncCreateSlateBlock } from '@plone/volto-slate/utils/volto-blocks';
 import { getBlockById, updateBlockById, getResolvedSchema } from '../../utils/blockPath';
 import { calculateDragHandlePosition, PAGE_BLOCK_UID } from '@volto-hydra/hydra-js';
 import { isSlateFieldType, isBlockPositionLocked, isBlockReadonly, getFieldValue, getFieldDef, isStarterUiField, topTemplateInstanceOf } from '@volto-hydra/helpers';
+import { refUrlOf } from '@volto-hydra/helpers/mappingConversions.js';
 import { expandSidebar } from '../Sidebar/expandSidebar';
 import { starterPickerTakesFocus } from '../../utils/starterUi';
 import { isStyleAllowed } from '@volto-hydra/helpers/slateStyles.js';
@@ -1949,10 +1950,11 @@ const SyncedSlateToolbar = ({
     {/* Skip for readonly blocks - they shouldn't show media editing UI */}
     {blockUI?.mediaFields && !isBlockReadonly(getBlock(selectedBlock), templateEditMode) && Object.entries(blockUI.mediaFields).map(([fieldName, fieldData]) => {
       const mediaValue = getFieldValue(getBlock(selectedBlock), fieldName);
-      const hasMediaValue = mediaValue && (
-        (Array.isArray(mediaValue) && mediaValue.length > 0) ||
-        (typeof mediaValue === 'string' && mediaValue !== '')
-      );
+      // Whatever shape the field holds: a bare string, ONE reference, or a
+      // list. Testing for an array or a string alone read a single reference
+      // as empty, so the "pick an image" overlay stayed over a field that had
+      // just been given an image.
+      const hasMediaValue = refUrlOf(mediaValue) !== undefined;
 
       // Get the media field element's rect from the message data
       const mediaRect = fieldData?.rect;

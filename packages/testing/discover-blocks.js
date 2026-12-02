@@ -972,10 +972,20 @@ function collectWidgetShapeIssues(
     // upload control and the frontend resolves scales. Detect an image
     // reference by its Plone markers (image_scales / image_field) or a
     // data:image URI, and require the declaring field to be `widget: 'image'`.
+    //
+    // A LINK field is exempt, and must be: the API fills a link reference with
+    // its target's summary, and that summary carries `image_field` and
+    // `image_scales` so a teaser can show the target's preview image. Those
+    // markers therefore say nothing about the field. This never fired while a
+    // link field held a LIST (the markers landed on the entries, not the value)
+    // and started firing the moment a single picker stored one reference.
+    const isLinkField =
+      widget === 'object_browser' && (def?.mode === 'link' || def?.mode === 'multiple');
     const looksLikeImageRef =
-      (value && typeof value === 'object' && !Array.isArray(value) &&
+      !isLinkField &&
+      ((value && typeof value === 'object' && !Array.isArray(value) &&
         ('image_scales' in value || 'image_field' in value)) ||
-      (typeof value === 'string' && value.startsWith('data:image/'));
+        (typeof value === 'string' && value.startsWith('data:image/')));
     if (looksLikeImageRef && widget !== 'image') {
       issues.push(
         `field "${field}": image reference must be declared \`widget: 'image'\`, ` +

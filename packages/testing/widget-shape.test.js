@@ -112,3 +112,39 @@ describe('a plain string is not a reference, in any mode', () => {
     expect(browserIssues('link', { '@id': 'https://example.com' })).toEqual([]);
   });
 })
+
+// -----------------------------------------------------------------------------
+// The API fills a link reference with its TARGET's summary, and that summary
+// carries `image_field` / `image_scales` so a teaser can show the target's
+// preview image. The image rule read those markers as "this field holds an
+// image, so declare widget: 'image'". It never fired while a link field held a
+// LIST -- the markers sat on the entries, not on the value -- and broke block
+// sanity on three CI jobs the moment a single picker stored one reference.
+// -----------------------------------------------------------------------------
+
+describe("a link reference carrying its target's summary", () => {
+  const SUMMARISED = {
+    '@id': '/about',
+    '@type': 'Document',
+    title: 'About us',
+    hasPreviewImage: true,
+    image_field: 'preview_image',
+    image_scales: { preview_image: [{ download: '/about/@@images/x.png', width: 400, height: 300 }] },
+  };
+
+  test.each(['link', 'multiple'])('is not an image reference (mode: %s)', (mode) => {
+    const value = mode === 'multiple' ? [SUMMARISED] : SUMMARISED;
+    expect(browserIssues(mode, value)).toEqual([]);
+  });
+
+  test('an image field under a name the server does not resolve is still caught', () => {
+    // The rule's actual purpose: an image stored somewhere not declared as one.
+    const out = [];
+    const schema = { properties: { image: { title: 'Image', widget: 'object_browser', mode: 'image' } } };
+    collectWidgetShapeIssues(
+      { '@type': 'hero', image: { '@id': '/i.png', image_field: 'image', image_scales: {} } },
+      schema, '/page', 'b1', out, 'hero',
+    );
+    expect(out.flatMap((r) => r.issues)[0]).toMatch(/must be declared `widget: 'image'`/);
+  });
+});
