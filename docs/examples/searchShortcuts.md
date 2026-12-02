@@ -36,7 +36,7 @@ Renders a set of values as links into a faceted search — a "tag cloud" of shor
 
 ## Live example
 
-<block is="searchShortcuts" :searchUrl='[{"@id":"/search"}]' />
+<block is="searchShortcuts" :searchUrl='{"@id":"/search"}' />
 
 <fields templateId="/inka-templates/block-reference-layout" templateInstanceId="tpl-inst-searchShortcuts" :fixed="false" :readOnly="false">
 

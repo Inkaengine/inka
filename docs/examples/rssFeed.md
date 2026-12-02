@@ -35,7 +35,7 @@ Renders entries from an external RSS feed. Its items are fetched at render time 
 
 ## Live example
 
-<block is="rssFeed" :feedUrl='[{"@id":"https://pypi.org/rss/project/plone/releases.xml"}]' variation="default" />
+<block is="rssFeed" :feedUrl='{"@id":"https://pypi.org/rss/project/plone/releases.xml"}' variation="default" />
 
 <fields templateId="/inka-templates/block-reference-layout" templateInstanceId="tpl-inst-rssFeed" :fixed="false" :readOnly="false">
 
