@@ -436,11 +436,12 @@ export function defineBlockSanityTests(options: SanityOptions): void {
             `${label} [${block.blockId}] with no results drew nothing while editing — the author has nothing to click to select it`,
           ).toBeAttached({ timeout: 10000 });
           await revealBlock(iframe, block.blockId);
-          const box = await drawn.first().boundingBox();
-          expect(
-            !!box && box.width > 0 && box.height > 0,
-            `${label} [${block.blockId}] with no results has no size to click while editing, got ${JSON.stringify(box)}`,
-          ).toBe(true);
+          // Visible: a box with a size, once drawn. Its results arrive after it
+          // is attached, so it is waited for, not measured once.
+          await expect(
+            drawn.first(),
+            `${label} [${block.blockId}] with no results has no size to click while editing`,
+          ).toBeVisible({ timeout: 10000 });
         });
       }
 
@@ -968,11 +969,10 @@ function defineEmptyRegionTests(options: SanityOptions): void {
             await expect.soft(el, `${where}: the frontend did not draw the seeded ${what} (${uid})`)
               .toBeAttached({ timeout: 10000 });
             if ((await iframe.locator(`[data-block-uid="${uid}"]`).count()) === 0) continue;
-            const box = await el.boundingBox();
-            expect.soft(
-              !!box && box.width > 0 && box.height > 0,
-              `${where}: the seeded ${what} (${uid}) has no size to click, got ${JSON.stringify(box)}`,
-            ).toBe(true);
+            // Visible: a box with a size, once drawn. A seeded listing's results
+            // arrive after it is attached, so it is waited for, not measured once.
+            await expect.soft(el, `${where}: the seeded ${what} (${uid}) has no size to click`)
+              .toBeVisible({ timeout: 10000 });
             if (type !== 'empty') continue;
             const content = await el.evaluate(contentOfEmptyPlaceholder);
             expect.soft(
