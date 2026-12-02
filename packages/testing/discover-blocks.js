@@ -1308,7 +1308,7 @@ function collectWidgetShapeIssues(
       if (key === '@type' || key === '@uid' || key === idField || key === typeField) continue;
       if (UNDECLARED_EXEMPT.has(key) || props[key] || declaredByType[key]) continue;
       if (defaultsPrefix && key.startsWith(defaultsPrefix)) continue;
-      const dedupeKey = `${blockType} ${key}`;
+      const dedupeKey = `${blockType}\u0000${key}`;
       if (!undeclaredFields.has(dedupeKey)) {
         undeclaredFields.set(dedupeKey, { blockType, field: key, pagePath, blockId });
       }
