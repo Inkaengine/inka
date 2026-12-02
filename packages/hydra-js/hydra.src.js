@@ -4537,6 +4537,7 @@ export class Bridge {
     // Register document-level keyboard handlers early so no keystrokes are lost
     // during block transitions (field destroyed → new field not ready yet).
     this._ensureDocumentKeyboardBlocker();
+    this._ensureTypedSpaceListener();
 
     if (window.self !== window.top) {
       // ... (iframe-specific setup: navigation detection, token retrieval, etc.)
@@ -7950,6 +7951,54 @@ export class Bridge {
    * @param {string} text - Text content that may contain ZWS
    * @returns {string} - Text with ZWS removed
    */
+  /**
+   * Note when the author types a non-breaking space (Option+Space, or a
+   * keyboard that sends one): the next read keeps a new U+00A0 rather than
+   * taking it for the browser's (see keepAuthoredSpaces).
+   */
+  _ensureTypedSpaceListener() {
+    if (this._typedSpaceListener) return;
+    this._typedSpaceListener = (e) => {
+      if (e.inputType === 'insertText' && typeof e.data === 'string' && e.data.includes('\u00A0')) {
+        this._typedNbsp = true;
+      }
+    };
+    document.addEventListener('beforeinput', this._typedSpaceListener, true);
+  }
+
+  /**
+   * Text read from the page, with the spaces the author put there kept.
+   *
+   * A browser draws a typed space as a non-breaking space (U+00A0) to keep it
+   * visible — at the end of a line, beside another space (Chrome alternates
+   * them, changing a space already there) — so a non-breaking space read from
+   * the page may be the browser's. Where the text before the keystroke
+   * (`stored`) has a space or a non-breaking space, the stored one is kept:
+   * an author's (stored, pasted, written in the sidebar) stays, and a plain
+   * space the browser redrew stays plain. In the text that is new, a
+   * non-breaking space is the browser's unless the author typed one
+   * (`typedNbsp`). The bridge's own zero-width caret targets are removed.
+   *
+   * @param {string} domText the text as the page has it
+   * @param {string|undefined} stored the same text before the keystroke, if known
+   * @param {boolean} typedNbsp the author typed a non-breaking space
+   */
+  keepAuthoredSpaces(domText, stored, typedNbsp = false) {
+    const text = (domText || '').replace(/[\uFEFF\u200B]/g, '');
+    const fresh = (t) => (typedNbsp ? t : t.replace(/\u00A0/g, ' '));
+    if (typeof stored !== 'string') return fresh(text);
+    const space = (c) => c === ' ' || c === '\u00A0';
+    const same = (a, b) => a === b || (space(a) && space(b));
+    let start = 0;
+    while (start < text.length && start < stored.length && same(text[start], stored[start])) start++;
+    let end = 0;
+    while (
+      end < text.length - start && end < stored.length - start
+      && same(text[text.length - 1 - end], stored[stored.length - 1 - end])
+    ) end++;
+    return stored.slice(0, start) + fresh(text.slice(start, text.length - end)) + stored.slice(stored.length - end);
+  }
+
   stripZeroWidthSpaces(text) {
     if (!text) return text;
     // Remove ZWS characters and convert NBSP to regular space
@@ -8451,6 +8500,9 @@ export class Bridge {
     // Runs of text with marks (addNodeIds gives them ids): read back as a run,
     // its marks from here, not as an element.
     if (!map._leafNodeIds) map._leafNodeIds = new Set();
+    // The stored text of each plain text child, keyed by its element and the
+    // nodeId of the child before it ('^' at the start), for keepAuthoredSpaces.
+    if (!map._storedTexts) map._storedTexts = {};
     if (Array.isArray(slateValue)) {
       for (const item of slateValue) this.buildNodeMetadataMap(item, map);
     } else if (slateValue && typeof slateValue === 'object') {
@@ -8462,7 +8514,20 @@ export class Bridge {
           }
         }
         map[slateValue.nodeId] = meta;
-        if (slateValue.hasOwnProperty('text') && !slateValue.children) map._leafNodeIds.add(slateValue.nodeId);
+        if (slateValue.hasOwnProperty('text') && !slateValue.children) {
+          map._leafNodeIds.add(slateValue.nodeId);
+          map._storedTexts[`${slateValue.nodeId} run`] = slateValue.text;
+        }
+        if (Array.isArray(slateValue.children)) {
+          let after = '^';
+          for (const child of slateValue.children) {
+            if (child.nodeId) after = child.nodeId;
+            else if (typeof child.text === 'string') {
+              const key = `${slateValue.nodeId} ${after}`;
+              map._storedTexts[key] = (map._storedTexts[key] ?? '') + child.text;
+            }
+          }
+        }
       }
       if (slateValue.children) {
         // Recurse first so child entries exist in the map
@@ -8689,13 +8754,19 @@ export class Bridge {
     const strip = (text) => (keepCaretTargets
       ? (text || '').replace(/\u00A0/g, ' ')
       : this.stripZeroWidthSpaces(text));
+    // Otherwise the text is taken as the page has it, and keepAuthoredSpaces
+    // decides each space against the stored text once it is merged below.
+    const take = keepCaretTargets ? strip : (text) => text || '';
+    const authored = (text, storedKey) => (keepCaretTargets
+      ? text
+      : this.keepAuthoredSpaces(text, metadataMap._storedTexts?.[storedKey], metadataMap._typedNbsp));
     const nodeId = el.getAttribute('data-node-id');
     const fullMeta = (nodeId && metadataMap[nodeId]) || {};
     // A run of text with marks: its text from the DOM, its marks as stored.
     // Marks are not drawn as attribute values, so matchMetadataFromDom has
     // nothing to match them against.
     if (nodeId && metadataMap._leafNodeIds?.has(nodeId)) {
-      return { ...fullMeta, text: strip(this.textWithBreaks(el)), nodeId };
+      return { ...fullMeta, text: authored(take(this.textWithBreaks(el)), `${nodeId} run`), nodeId };
     }
     let metadata;
     if (matchMetadataFromDom) {
@@ -8710,8 +8781,7 @@ export class Bridge {
 
     for (const child of el.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) {
-        const raw = child.textContent || '';
-        const text = strip(raw);
+        const text = take(child.textContent || '');
         children.push({ text });
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         // A <br> is a line break: "\n" in the text leaf, Volto's own form (its
@@ -8753,7 +8823,7 @@ export class Bridge {
           // Slate requires around inline elements like strong/link. Read through
           // textWithBreaks, not textContent: a frontend draws a leaf's line
           // breaks as <br> INSIDE this wrapper, and textContent drops them.
-          const text = strip(this.textWithBreaks(child));
+          const text = take(this.textWithBreaks(child));
           children.push({ text });
         }
       }
@@ -8770,6 +8840,16 @@ export class Bridge {
         prev.text += child.text;
       } else {
         merged.push(child);
+      }
+    }
+
+    // Each plain text child against the stored text in the same place: after
+    // the same element (or at the start), in this element.
+    let after = '^';
+    for (const child of merged) {
+      if (child.nodeId) after = child.nodeId;
+      else if (child.hasOwnProperty('text') && !child.type) {
+        child.text = authored(child.text, `${nodeId} ${after}`);
       }
     }
 
@@ -8834,8 +8914,11 @@ export class Bridge {
    * This is the single source of truth for DOM → Slate conversion.
    * Used by both handleTextChange and waitForContentReady.
    */
-  readSlateValueFromDOM(fieldEl, existingValue, { matchMetadataFromDom = false, keepCaretTargets = false } = {}) {
+  readSlateValueFromDOM(fieldEl, existingValue, { matchMetadataFromDom = false, keepCaretTargets = false, typedNbsp = false } = {}) {
     const metadataMap = this.buildNodeMetadataMap(existingValue);
+    // The author typed a non-breaking space since the last read: a new one is
+    // theirs, not the browser's (keepAuthoredSpaces).
+    metadataMap._typedNbsp = typedNbsp;
 
     // Two valid DOM patterns:
     // 1. Field element IS the first node: <div data-edit-text="value" data-node-id="0">...</div>
@@ -15038,7 +15121,8 @@ export class Bridge {
         return;
       }
 
-      const freshValue = this.readSlateValueFromDOM(target, currentValue);
+      const freshValue = this.readSlateValueFromDOM(target, currentValue, { typedNbsp: this._typedNbsp });
+      this._typedNbsp = false;
 
       const freshStr = JSON.stringify(freshValue);
       const currentStr = JSON.stringify(currentValue);
@@ -15072,7 +15156,14 @@ export class Bridge {
       const resolved = this.resolveFieldPath(editableField, blockUid);
       const targetData = this.getBlockData(resolved.blockId);
       if (targetData) {
-        this.setFieldValueByPath(targetData, resolved.fieldName, this.stripZeroWidthSpaces(target.innerText));
+        // The spaces the author put there are kept (keepAuthoredSpaces).
+        const stored = this.getFieldValueByPath(targetData, resolved.fieldName);
+        this.setFieldValueByPath(
+          targetData,
+          resolved.fieldName,
+          this.keepAuthoredSpaces(target.innerText, typeof stored === 'string' ? stored : undefined, this._typedNbsp),
+        );
+        this._typedNbsp = false;
         log('handleTextChange: updated field:', resolved.fieldName);
       }
     }
