@@ -20,6 +20,7 @@ import {
 import cors from 'cors';
 import express from 'express';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -4569,9 +4570,20 @@ app.post('/{*path}', (req, res, next) => {
     const imagePath = `${parentPath === '/' ? '' : parentPath}/${imageId}`.replace(/\/+/g, '/');
 
     const upload = uploadedFile(body.image, 'image.png', 'image/png');
-    // Dimensions: the shared image's, or defaults (the bytes are not decoded).
-    const width = body.image?.width || 800;
-    const height = body.image?.height || 600;
+    // Its size, read from the file as Plone reads it. A shared image (no new
+    // bytes) keeps the size it was stored with; a file whose header this
+    // cannot read (SVG) gets a default.
+    const measured = upload.buffer ? imageSize(upload.buffer) : null;
+    const width = measured?.width || body.image?.width || 800;
+    const height = measured?.height || body.image?.height || 600;
+    // Plone serves an image's download from a scale of its full width, named
+    // with a hash: @@images/image-<width>-<32 hex>.<ext>. The hash here is of
+    // the item and its file, so the URL changes when the image does.
+    const extension = upload.contentType.split('/')[1]?.replace(/\+.*$/, '') || 'png';
+    const scaleHash = createHash('md5')
+      .update(`${imagePath}:${upload.filename}:${upload.size}`)
+      .update(upload.buffer || '')
+      .digest('hex');
 
     // Create the image content
     const imageContent = {
@@ -4584,7 +4596,7 @@ app.post('/{*path}', (req, res, next) => {
       'description': body.description || '',
       'image': {
         'content-type': body.image?.['content-type'] || 'image/png',
-        'download': `${API_ORIGIN}${imagePath}/@@images/image`,
+        'download': `${API_ORIGIN}${imagePath}/@@images/image-${width}-${scaleHash}.${extension}`,
         'filename': body.image?.filename || 'image.png',
         'height': height,
         'width': width,
@@ -4605,7 +4617,7 @@ app.post('/{*path}', (req, res, next) => {
       'image_scales': {
         'image': [{
           'content-type': body.image?.['content-type'] || 'image/png',
-          'download': `@@images/image-${width}-hash.${body.image?.['content-type']?.split('/')[1] || 'png'}`,
+          'download': `@@images/image-${width}-${scaleHash}.${extension}`,
           'filename': body.image?.filename || 'image.png',
           'height': height,
           'width': width,
