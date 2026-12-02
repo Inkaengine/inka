@@ -242,7 +242,9 @@ describe('creating a translation', () => {
     assert.equal(created.status, 201);
     assert.deepEqual(created.data.subjects, ['design', 'build']);
 
-    const back = await json('/de/dienstleistungen', { token });
+    // Wherever it was created: /de/dienstleistungen is taken, so Plone names
+    // this one dienstleistungen-1.
+    const back = await json(new URL(created.data['@id']).pathname, { token });
     assert.deepEqual(
       back.data.subjects,
       ['design', 'build'],
@@ -1197,9 +1199,12 @@ describe('an item outside the language folders, on a multilingual site', () => {
 
 describe('the language-independent assets folder', () => {
   // plone.app.multilingual's setup puts a language-independent folder (LIF)
-  // in every language root folder. They are one folder seen from each
-  // language: what is added to one is in all of them, in no language. None
-  // of them is in navigation.
+  // in every language root folder. Each folder is its own object, in its
+  // language folder's language, linked to no other; none of them is in
+  // navigation. What is added to one is in all of them: one object, in no
+  // language, whose UID at each path is its own UID with that language added
+  // (`<uid>-en`, `<uid>-de`), each of which resolves to that path (checked on
+  // Plone 6.2 with plone.app.multilingual).
   const assetsFolderOf = async (language, token) => {
     const { data } = await json(`/${language}`, { token });
     const lifs = (data.items || []).filter((i) => i['@type'] === 'LIF');
@@ -1218,6 +1223,21 @@ describe('the language-independent assets folder', () => {
     }
   });
 
+  it("is in its language folder's language, a folder of its own, linked to no other", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const uids = [];
+    for (const language of ['en', 'de']) {
+      const assets = await assetsFolderOf(language, token);
+      const { data } = await json(assets, { token });
+      assert.equal(data.language?.token, language, `${assets} is in ${language}`);
+      uids.push(data.UID);
+      const translations = await json(`${assets}/@translations`, { token });
+      assert.deepEqual(translations.data.items, [], `${assets} is linked to no other`);
+    }
+    assert.notEqual(uids[0], uids[1], 'each is its own object');
+  });
+
   it('holds the same content in every language, in no language', async () => {
     const token = mintToken('admin');
     await asMultilingual(token);
@@ -1234,7 +1254,40 @@ describe('the language-independent assets folder', () => {
 
     const fromGerman = await json(`${german}/shared-asset`, { token });
     assert.equal(fromGerman.status, 200, 'the German assets folder has it too');
-    assert.equal(fromGerman.data.UID, created.data.UID, 'the same item');
+    assert.equal(fromGerman.data.language, null, 'in no language there either');
+
+    // One object: an edit through one path is seen at the other.
+    await json(`${german}/shared-asset`, { method: 'PATCH', token, body: { title: 'Geteilt' } });
+    assert.equal((await json(`${english}/shared-asset`, { token })).data.title, 'Geteilt');
+  });
+
+  it('gives an item its UID with the language added at each path, each resolving there', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const english = await assetsFolderOf('en', token);
+    const german = await assetsFolderOf('de', token);
+    const created = await json(english, {
+      method: 'POST',
+      token,
+      body: { '@type': 'Document', id: 'uid-asset', title: 'UID asset' },
+    });
+    assert.equal(created.status, 201);
+
+    const englishUid = created.data.UID;
+    assert.match(englishUid, /-en$/, `the UID at /en ends -en: ${englishUid}`);
+    const base = englishUid.slice(0, -'-en'.length);
+    const germanUid = (await json(`${german}/uid-asset`, { token })).data.UID;
+    assert.equal(germanUid, `${base}-de`, 'the same object, with -de at /de');
+
+    for (const [uid, path] of [
+      [englishUid, `${english}/uid-asset`],
+      [germanUid, `${german}/uid-asset`],
+    ]) {
+      const resolved = await json(`/resolveuid/${uid}`, { token });
+      assert.equal(resolved.status, 200, `resolveuid/${uid}`);
+      assert.equal(pathOf(resolved.data['@id']), path);
+    }
+    assert.equal((await json(`/resolveuid/${base}`, { token })).status, 404, 'the bare UID resolves nowhere');
   });
 
   it("is found by a search for '', once for each language's folder", async () => {

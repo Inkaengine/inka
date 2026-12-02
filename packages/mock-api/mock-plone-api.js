@@ -20,7 +20,7 @@ import {
 import cors from 'cors';
 import express from 'express';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -449,11 +449,32 @@ function setSessionContent(sessionId, urlPath, content) {
   if (!sessionContent[sessionId]) {
     sessionContent[sessionId] = {};
   }
-  // Inside the assets folders, one item is at a path under every language
-  // root folder (assetsMirrorPaths).
-  for (const itemPath of assetsMirrorPaths(urlPath, sessionId)) {
-    sessionContent[sessionId][itemPath] = content;
+  const parts = assetsPathParts(urlPath, sessionId);
+  if (!parts?.rest) {
+    sessionContent[sessionId][urlPath] = content;
     // Written again after a delete, it exists again.
+    sessionDeletions[sessionId]?.delete(urlPath);
+    return;
+  }
+  // Inside the assets folders, one item is at a path under every language
+  // root folder, and at each its UID is its own with that language added
+  // (`<uid>-en`, `<uid>-de`), which resolves to that path; the bare UID
+  // resolves nowhere (checked on Plone 6.2).
+  const roots = languageRootFolders(sessionId);
+  const languages = roots.map((root) => root.slice(1));
+  const suffix = languages.find((language) => String(content.UID || '').endsWith(`-${language}`));
+  const base = content.UID
+    ? suffix
+      ? content.UID.slice(0, -(suffix.length + 1))
+      : content.UID
+    : randomUUID().replace(/-/g, '');
+  for (const root of roots) {
+    const itemPath = `${root}/${ASSETS_ID}${parts.rest}`;
+    const UID = `${base}-${root.slice(1)}`;
+    // The caller's own object keeps the UID of the path it wrote, so a create
+    // answers with the UID it was made at.
+    sessionContent[sessionId][itemPath] = itemPath === urlPath ? Object.assign(content, { UID }) : { ...content, UID };
+    uidToPathMap[UID] = itemPath;
     sessionDeletions[sessionId]?.delete(itemPath);
   }
 }
@@ -1386,12 +1407,23 @@ function normalizeId(title) {
 }
 
 // Plone serialises `language` as a vocabulary term. Titles are the language's
-// own name, as Plone's vocabulary gives it.
-const LANGUAGE_TITLES = { en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano' };
+// own name, as Plone's vocabulary gives it: "Italiano", "اردو", and a
+// regional one with its region, "English (United Kingdom)" (checked on Plone
+// 6.2). The names come from Intl, in the language itself, capitalised as
+// Plone's list has them.
+function languageTitle(code) {
+  try {
+    const name = new Intl.DisplayNames([code], { type: 'language', languageDisplay: 'standard' }).of(code);
+    if (!name || name.toLowerCase() === code.toLowerCase()) return code;
+    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+  } catch {
+    return code; // not a language tag Intl knows
+  }
+}
 
 function languageField(token) {
   const code = token && token !== '##DEFAULT##' ? token : DEFAULT_LANGUAGE;
-  return { token: code, title: LANGUAGE_TITLES[code] || code };
+  return { token: code, title: languageTitle(code) };
 }
 
 /**
@@ -2643,20 +2675,28 @@ function resolveHrefLinks(obj, baseUrl) {
  * Get folder child items sorted by __metadata__.json ordering.
  * Like Plone's content serializer, returns summary representations of children.
  */
-function getFolderChildItems(folderPath, baseUrl) {
+function getFolderChildItems(folderPath, baseUrl, sessionId) {
   const normalizedFolder = folderPath.replace(/\/$/, '') || '/';
   const folderDepth = normalizedFolder === '/' ? 0 : normalizedFolder.split('/').filter(Boolean).length;
+  const deleted = (sessionId && sessionDeletions[sessionId]) || new Set();
 
-  const items = Object.keys(contentDirMap)
+  // What is on disk, then what this session added: Plone lists everything in
+  // the folder, so a page created a moment ago is among its items. What the
+  // session deleted is not.
+  const sessionPaths = sessionId ? Object.keys(sessionContent[sessionId] || {}) : [];
+  const childPaths = [...new Set([...Object.keys(contentDirMap), ...sessionPaths])];
+
+  const items = childPaths
     .filter((itemPath) => {
       if (itemPath === '/') return false;
       if (itemPath === normalizedFolder) return false;
+      if (deleted.has(itemPath)) return false;
       if (normalizedFolder !== '/' && !itemPath.startsWith(normalizedFolder + '/')) return false;
       const itemParts = itemPath.split('/').filter(Boolean);
       return itemParts.length === folderDepth + 1;
     })
     .map((itemPath) => {
-      const rawContent = loadRawContentFromDisk(itemPath);
+      const rawContent = rawContentForComponents(itemPath, sessionId);
       if (!rawContent) return null;
       return {
         '@id': `${baseUrl}${itemPath}`,
@@ -2781,7 +2821,7 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
   // Dynamically build items (folder children) like Plone does,
   // sorted by __metadata__.json ordering
   const isFolderish = transformed.is_folderish !== undefined ? transformed.is_folderish : true;
-  const childItems = isFolderish ? getFolderChildItems(cleanPath, baseUrl) : [];
+  const childItems = isFolderish ? getFolderChildItems(cleanPath, baseUrl, sessionId) : [];
   // A language root folder holds the language-independent assets folder
   // plone.app.multilingual's setup made in it.
   if (isFolderish && isMultilingual(sessionId) && languageRootFor(cleanPath, sessionId) === cleanPath) {
@@ -4492,12 +4532,22 @@ function idFromFileName(parentPath, fileName, sessionId) {
     .toLowerCase()
     .replace(/[^a-z0-9.]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'file';
+  return uniqueIdIn(parentPath, base, sessionId, { beforeExtension: true });
+}
+
+/**
+ * An id Plone derives (from a title or a file name), made unique in its
+ * folder as Plone's name chooser makes it: `same-title`, `same-title-1`, and
+ * for a file name the number goes before the extension (`logo-1.png`).
+ * Checked on Plone 6.2. An id the create names itself is not changed.
+ */
+function uniqueIdIn(parentPath, base, sessionId, { beforeExtension = false } = {}) {
   const inParent = (id) => `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
   const taken = (id) => {
     const itemPath = inParent(id);
     return !sessionDeletions[sessionId]?.has(itemPath) && !!rawContentForComponents(itemPath, sessionId);
   };
-  const dot = base.lastIndexOf('.');
+  const dot = beforeExtension ? base.lastIndexOf('.') : -1;
   const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ''];
   let id = base;
   for (let n = 1; taken(id); n += 1) id = `${stem}-${n}${ext}`;
@@ -4508,11 +4558,18 @@ function idFromFileName(parentPath, fileName, sessionId) {
  * A required field the create left out, refused as plone.restapi refuses it
  * (validate_all on create): a 400 naming the field, and nothing saved.
  *
- * Only the fields a create has nothing to fill in from: a File's file and an
- * Image's image. The mock still gives a page with no title its id, as it
- * always has.
+ * A File's file and an Image's image; and a page's, a template's (a
+ * Document under another name) and a folder's title, which their Dublin Core
+ * behaviour requires (checked on Plone 6.2 for a page). A File or Image needs
+ * no title: Plone takes its file's name.
  */
-const REQUIRED_ON_CREATE = { File: ['file'], Image: ['image'] };
+const REQUIRED_ON_CREATE = {
+  File: ['file'],
+  Image: ['image'],
+  Document: ['title'],
+  Template: ['title'],
+  Folder: ['title'],
+};
 
 function missingRequiredField(contentType, body) {
   const field = (REQUIRED_ON_CREATE[contentType] || []).find((name) => body[name] == null);
@@ -4698,7 +4755,9 @@ app.post('/{*path}', (req, res, next) => {
     // serialize through enrichContent so the response carries
     // @components / is_folderish / parent / items / etc., same as a
     // GET on the same path would.
-    const id = body.id || normalizeId(body.title) || `untitled-document-${Date.now()}`;
+    const id =
+      body.id ||
+      uniqueIdIn(parentPath, normalizeId(body.title) || `untitled-document-${Date.now()}`, getSessionId(req));
     const docPath = `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
     const now = new Date().toISOString();
     const baseUrl = `http://localhost:${PORT}`;
@@ -4740,7 +4799,9 @@ app.post('/{*path}', (req, res, next) => {
     // Plone derives an id from the title for any type, not for pages alone —
     // a folder called "Mannschaft" lives at /mannschaft, which is the path
     // every link to it will use.
-    const id = body.id || normalizeId(body.title) || `untitled-folder-${Date.now()}`;
+    const id =
+      body.id ||
+      uniqueIdIn(parentPath, normalizeId(body.title) || `untitled-folder-${Date.now()}`, getSessionId(req));
     const folderPath = `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
     const now = new Date().toISOString();
     const baseUrl = `http://localhost:${PORT}`;
@@ -7670,6 +7731,16 @@ function dropUnregisteredFields(body, baseline) {
 }
 
 /**
+ * What plone.restapi answers an edit: 204 with no body, unless the request
+ * asks for the item back with `Prefer: return=representation` (checked on
+ * Plone 6.2). Volto's saves do not ask, and read nothing from the answer.
+ */
+function answerEdit(req, res, item) {
+  if (/return=representation/i.test(req.get('Prefer') || '')) return res.json(item());
+  return res.status(204).send();
+}
+
+/**
  * PATCH /:path
  * Update content - persists to session storage for authenticated requests.
  * Default session ('_default') does NOT persist to ensure test isolation for
@@ -7715,7 +7786,7 @@ app.patch('/{*path}', (req, res) => {
     if (!sessionDeletions[sessionId]) sessionDeletions[sessionId] = new Set();
     sessionDeletions[sessionId].add(cleanPath);
     if (renamed.UID) uidToPathMap[renamed.UID] = renamedPath;
-    return res.json(
+    return answerEdit(req, res, () =>
       enrichContent(renamed, renamedPath, `http://localhost:${PORT}`, parseExpand(req), sessionId),
     );
   }
@@ -7729,7 +7800,7 @@ app.patch('/{*path}', (req, res) => {
   // back, and the site menu — which the order IS — never moved.
   if (content && body.ordering?.obj_id) {
     const { obj_id: objId, delta, subset_ids: subsetIds } = body.ordering;
-    const naturalIds = getFolderChildItems(cleanPath, `http://localhost:${PORT}`)
+    const naturalIds = getFolderChildItems(cleanPath, `http://localhost:${PORT}`, sessionId)
       .map((item) => String(item['@id'] || '').split('/').filter(Boolean).pop())
       .filter(Boolean);
     const current = sessionOrder[sessionId]?.[cleanPath] || naturalIds;
@@ -7801,7 +7872,7 @@ app.patch('/{*path}', (req, res) => {
       console.log(`[PATCH] NOT persisting (no session or default)`);
     }
 
-    res.json(mergedContent);
+    answerEdit(req, res, () => mergedContent);
   } else {
     res.status(404).json({
       error: {
