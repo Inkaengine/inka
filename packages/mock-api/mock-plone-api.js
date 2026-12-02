@@ -4289,6 +4289,75 @@ function applyTranslationOnCreate(raw, body, path, sessionId) {
 }
 
 /**
+ * The bytes stored for one field of an item: uploaded in this session, or the
+ * file on disk beside the item's content. Null when there are none.
+ */
+function storedFieldBytes(contentPath, fieldName, sessionId) {
+  const blob = sessionBlobs[`${sessionId}:${contentPath}:${fieldName}`];
+  if (blob) return blob;
+  let file = markdownBlobs.get(contentPath) || null;
+  if (!file) {
+    const dirInfo = contentDirMap[contentPath];
+    const dir = dirInfo ? path.join(dirInfo.dirPath, fieldName) : null;
+    const files = dir && fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    file = files.length ? path.join(dir, files[0]) : null;
+  }
+  if (!file) return null;
+  return {
+    buffer: fs.readFileSync(file),
+    mime: MARKDOWN_BLOB_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+  };
+}
+
+/** A file field as a create or an edit sends it: new bytes (`data`), or a file as read back (no data). */
+function uploadedFile(value, fallbackName, fallbackType) {
+  const buffer = value?.data != null ? Buffer.from(value.data, value.encoding || 'base64') : null;
+  return {
+    buffer,
+    filename: value?.filename || fallbackName,
+    contentType: value?.['content-type'] || fallbackType,
+    // The decoded bytes, as Plone counts them.
+    size: buffer ? buffer.length : value?.size || 0,
+  };
+}
+
+const isFileValue = (value) => !!value && typeof value === 'object' && 'filename' in value;
+
+/**
+ * The original's language-independent fields, for a create that carries
+ * translation_of on a multilingual site: plone.restapi (our fork) runs
+ * plone.app.multilingual's copy_fields before the posted data is applied, so
+ * the original's values win over any sent, and a required one (the File's
+ * file) can be left out. A file or image is the original's own: same name,
+ * same bytes, served from the translation's path.
+ */
+function languageIndependentValuesFor(body, sessionId) {
+  if (!isMultilingual(sessionId) || !body.translation_of) return null;
+  const originalPath = resolveContentReference(body.translation_of, sessionId);
+  const original = originalPath ? getContent(originalPath, sessionId) : null;
+  if (!original) return null; // applyTranslationOnCreate refuses it
+  const values = {};
+  const blobs = {};
+  for (const field of languageIndependentFields(original['@type'], sessionId)) {
+    if (original[field] === undefined) continue;
+    values[field] = JSON.parse(JSON.stringify(original[field]));
+    if (isFileValue(original[field])) {
+      const stored = storedFieldBytes(originalPath, field, sessionId);
+      if (stored) blobs[field] = stored;
+    }
+  }
+  return { values, blobs };
+}
+
+/** Keep a file field's bytes: what was uploaded, or what it shares with the original. */
+function storeFieldBytes(sessionId, contentPath, field, upload, shared) {
+  const bytes = upload.buffer
+    ? { buffer: upload.buffer, mime: upload.contentType }
+    : shared?.blobs?.[field];
+  if (bytes) sessionBlobs[`${sessionId}:${contentPath}:${field}`] = bytes;
+}
+
+/**
  * A required field the create left out, refused as plone.restapi refuses it
  * (validate_all on create): a 400 naming the field, and nothing saved.
  *
@@ -4316,7 +4385,7 @@ app.post('/{*path}', (req, res, next) => {
     return next();
   }
 
-  const body = jsonBody(req);
+  let body = jsonBody(req);
 
   if (process.env.DEBUG) {
     console.log(`POST content creation: path=${req.path}, @type=${body['@type']}`);
@@ -4329,6 +4398,10 @@ app.post('/{*path}', (req, res, next) => {
 
   const parentPath = req.path || '/';
   const contentType = body['@type'];
+
+  // A translation starts from the original's language-independent fields.
+  const shared = languageIndependentValuesFor(body, getSessionId(req));
+  if (shared) body = { ...body, ...shared.values };
 
   const missing = missingRequiredField(contentType, body);
   if (missing) return res.status(missing.status).json(missing.body);
@@ -4348,9 +4421,10 @@ app.post('/{*path}', (req, res, next) => {
     const imageId = `uploaded-image-${Date.now()}`;
     const imagePath = `${parentPath === '/' ? '' : parentPath}/${imageId}`.replace(/\/+/g, '/');
 
-    // Extract image dimensions from data if possible, otherwise use defaults
-    const width = 800;
-    const height = 600;
+    const upload = uploadedFile(body.image, 'image.png', 'image/png');
+    // Dimensions: the shared image's, or defaults (the bytes are not decoded).
+    const width = body.image?.width || 800;
+    const height = body.image?.height || 600;
 
     // Create the image content
     const imageContent = {
@@ -4379,7 +4453,7 @@ app.post('/{*path}', (req, res, next) => {
             'width': 800,
           },
         },
-        'size': body.image?.data?.length || 1000,
+        'size': upload.size || 1000,
       },
       'image_scales': {
         'image': [{
@@ -4408,12 +4482,7 @@ app.post('/{*path}', (req, res, next) => {
 
     // Keep the bytes so @@images can serve back the scale URLs this response
     // advertises. Session-scoped, like the content itself.
-    if (body.image?.data) {
-      sessionBlobs[`${sessionId}:${imagePath}:image`] = {
-        buffer: Buffer.from(body.image.data, body.image.encoding || 'base64'),
-        mime: body.image['content-type'] || 'image/png',
-      };
-    }
+    storeFieldBytes(sessionId, imagePath, 'image', upload, shared);
 
     if (process.env.DEBUG) {
       console.log(`Created Image: ${imagePath}${sessionId ? ` (session: ${sessionId})` : ''}`);
@@ -4433,6 +4502,7 @@ app.post('/{*path}', (req, res, next) => {
         .replace(/[^a-z0-9.]+/g, '-')
         .replace(/^-+|-+$/g, '');
     const filePath = `${parentPath === '/' ? '' : parentPath}/${fileId}`.replace(/\/+/g, '/');
+    const upload = uploadedFile(body.file, rawName, 'application/octet-stream');
     const fileContent = {
       ...postedFields(body),
       '@id': `${API_ORIGIN}${filePath}`,
@@ -4442,10 +4512,10 @@ app.post('/{*path}', (req, res, next) => {
       'title': body.title || rawName,
       'description': body.description || '',
       'file': {
-        'content-type': body.file?.['content-type'] || 'application/octet-stream',
+        'content-type': upload.contentType,
         'download': `${API_ORIGIN}${filePath}/@@download/file`,
-        'filename': body.file?.filename || rawName,
-        'size': body.file?.data?.length || 0,
+        'filename': upload.filename,
+        'size': upload.size,
       },
       'review_state': initialReviewState('File'),
     };
@@ -4454,6 +4524,7 @@ app.post('/{*path}', (req, res, next) => {
     const problem = applyTranslationOnCreate(fileContent, body, filePath, sessionId);
     if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, filePath, fileContent);
+    storeFieldBytes(sessionId, filePath, 'file', upload, shared);
 
     if (process.env.DEBUG) {
       console.log(`Created File: ${filePath}${sessionId ? ` (session: ${sessionId})` : ''}`);
@@ -7219,6 +7290,14 @@ app.get('{/*path}/@@download{/*rest}', (req, res) => {
   const pathMatch = req.path.match(/^(.+?)\/@@download\/(\w+)(?:\/.*)?$/);
   const contentPath = pathMatch ? pathMatch[1] : '';
   const fieldName = pathMatch ? pathMatch[2] : 'image';
+
+  // Bytes uploaded (or shared with a translation) in this session come first:
+  // they have no directory on disk.
+  const blob = sessionBlobs[`${getSessionId(req)}:${contentPath}:${fieldName}`];
+  if (blob) {
+    res.set('Content-Type', blob.mime);
+    return res.send(blob.buffer);
+  }
 
   // A markdown mount keeps the blob as an ordinary file beside its markdown, so
   // serve it directly — same as the @@images handler. Image blocks store their
