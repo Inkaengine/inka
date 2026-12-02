@@ -1698,7 +1698,9 @@ function _linkUrl(value, field) {
  * A linked `pageField` ⇒ THIS page's values of that field; no `pageField` ⇒ the
  * values the index actually holds, read from the catalog (see
  * `_indexValuesFromCatalog` — it used to read the index's vocabulary, which an
- * anonymous visitor may not be allowed to, #762).
+ * anonymous visitor may not be allowed to, #762). On a multilingual site, the
+ * page's `language` limits them to that language's items and the neutral ones
+ * (`Language: [language, '']`), as ploneFetchItems limits a listing.
  */
 /** How many brains a shortcuts strip scans for an index's values. */
 const SHORTCUT_VALUE_SCAN = 500;
@@ -1733,7 +1735,7 @@ const SHORTCUT_VALUE_SCAN = 500;
  * where content lives. `/search` has nothing beneath it, so site-wide mode
  * returned nothing at all.
  */
-async function _indexValuesFromCatalog({ apiUrl, index, headers }) {
+async function _indexValuesFromCatalog({ apiUrl, index, headers, language }) {
   // The site root, recursively: `absolutePath` with `/` is every object the
   // caller may see (checked against a live Plone 6.2 — 213 of them).
   const criterion = {
@@ -1753,7 +1755,9 @@ async function _indexValuesFromCatalog({ apiUrl, index, headers }) {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      query: [criterion],
+      query: language
+        ? [criterion, { i: 'Language', o: SELECTION_ANY, v: [language, ''] }]
+        : [criterion],
       b_start: 0,
       b_size: SHORTCUT_VALUE_SCAN,
       // The brains carry every catalog column, so `index` is on each one.
@@ -1789,7 +1793,7 @@ async function _indexValuesFromCatalog({ apiUrl, index, headers }) {
   return seen;
 }
 
-export function searchShortcutsFetcher({ apiUrl, contextPath = '/' } = {}) {
+export function searchShortcutsFetcher({ apiUrl, contextPath = '/', language } = {}) {
   if (!apiUrl) throw new Error('searchShortcutsFetcher requires apiUrl');
   return async function fetchItems(block, { start, size }) {
     const index = block.index || 'Subject';
@@ -1803,7 +1807,7 @@ export function searchShortcutsFetcher({ apiUrl, contextPath = '/' } = {}) {
       const v = content?.[block.pageField];
       values = Array.isArray(v) ? v : v == null ? [] : [v];
     } else {
-      values = await _indexValuesFromCatalog({ apiUrl, index, headers });
+      values = await _indexValuesFromCatalog({ apiUrl, index, headers, language });
     }
 
     const all = values.map((value) => ({
