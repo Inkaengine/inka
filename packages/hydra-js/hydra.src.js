@@ -11982,6 +11982,10 @@ export class Bridge {
       // that would hide the toolbar with no BLOCK_SELECTED to restore it (the
       // debounced handler below also skips when _blockSelectorNavigating is true).
       if ((this.selectedBlockUid || this.multiSelectedBlockUids.length > 0) && !this._blockSelectorNavigating) {
+        // Hiding is a STATE the admin cannot leave on its own: HIDE_BLOCK_UI
+        // sets blockUI to null there and only a BLOCK_SELECTED brings the
+        // toolbar and outline back, so the hide is recorded and owed.
+        this._blockUiHidden = true;
         window.parent.postMessage(
           { type: 'HIDE_BLOCK_UI' },
           this.adminOrigin,
@@ -11998,6 +12002,8 @@ export class Bridge {
       // Skip during block selector navigation - carousel animations cause stale position updates
       this.scrollTimeout = setTimeout(() => {
         if (this._isDragging || this._blockSelectorNavigating) {
+          // Those paths own the restore: a drag ends by re-selecting, and
+          // selector navigation settles through waitForBlockVisibleAndSelect.
           return; // Don't send BLOCK_SELECTED during drag or carousel navigation
         }
 
@@ -12005,6 +12011,7 @@ export class Bridge {
         // (checked before selectedBlockUid — Ctrl+Click sets selectedBlockUid to null)
         if (this.multiSelectedBlockUids.length > 1) {
           this._sendMultiBlockSelected();
+          this._blockUiHidden = false;
           return;
         }
 
@@ -12041,12 +12048,48 @@ export class Bridge {
               extra.selectionModeRects = selectionModeRects;
             }
             this.sendBlockSelected('scrollHandler', element, { blockUid: this.selectedBlockUid, ...extra });
+            this._blockUiHidden = false;
+          } else {
+            // The element can be absent here: a frontend that re-renders while
+            // the page scrolls (a resize reflow, new form data) replaces its
+            // nodes, and this fires 150ms after the last SCROLL event, not
+            // after the render. Returning left the admin with blockUI null and
+            // nothing to bring it back — the block still selected in Redux,
+            // with no toolbar and no outline, for good. The comment above this
+            // handler has described that hazard all along.
+            this.restoreHiddenBlockUi();
           }
         }
       }, 150);
     };
 
     window.addEventListener('scroll', handleScroll);
+  }
+
+  /**
+   * Bring back overlays this frontend hid, once the selected block's element is
+   * in the DOM again. Bounded: after ~2s it warns rather than polling forever,
+   * because by then the block is gone rather than re-rendering.
+   */
+  restoreHiddenBlockUi(attempt = 0) {
+    if (!this._blockUiHidden || !this.selectedBlockUid) return;
+    // A drag or a selector navigation restores its own; this must not race it.
+    if (this._isDragging || this._blockSelectorNavigating) return;
+    const elements = this.getAllBlockElements(this.selectedBlockUid);
+    const element = elements[0] || null;
+    if (element) {
+      this.sendBlockSelected('blockUiRestore', element, { blockUid: this.selectedBlockUid });
+      this._blockUiHidden = false;
+      return;
+    }
+    if (attempt >= 40) {
+      console.warn(
+        '[HYDRA] block UI stayed hidden: no element for the selected block after 2s:',
+        this.selectedBlockUid,
+      );
+      return;
+    }
+    setTimeout(() => this.restoreHiddenBlockUi(attempt + 1), 50);
   }
 
   /**
