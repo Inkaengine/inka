@@ -95,3 +95,20 @@ describe('a multi picker (mode: multiple, or undeclared)', () => {
     expect(browserIssues('multiple', REF)[0]).toMatch(/object_browser array/);
   });
 });
+
+describe('a plain string is not a reference, in any mode', () => {
+  // It was accepted for `mode: 'link'`, on the grounds that an external URL or
+  // a listing fieldMapping could put one there. An external URL IS a reference
+  // (`{"@id": "https://..."}`, which is what the widget writes), and the `link`
+  // conversion gives a reference now — so the exception had nothing left to
+  // cover, and the editor's own rule refused a string all along.
+  test.each(['link', 'image', 'multiple', undefined])('refused for mode: %s', (mode) => {
+    const issues = browserIssues(mode, '/about');
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(/reference|array/);
+  });
+
+  test('an external URL is stored as a reference, and accepted', () => {
+    expect(browserIssues('link', { '@id': 'https://example.com' })).toEqual([]);
+  });
+})

@@ -1057,14 +1057,17 @@ function collectWidgetShapeIssues(
       // what content written before the distinction holds; a list of SEVERAL
       // on a single picker is not, since the widget cannot produce one.
       //
-      // `mode: 'link'` also accepts a plain string href: a link may be an
-      // external URL or come from a listing fieldMapping (@id -> a string),
-      // and the frontend's link resolver handles both.
+      // A plain string is NOT one of them, in any mode. It used to be accepted
+      // for `mode: 'link'`, because an external URL or a listing fieldMapping
+      // (@id -> a string) could put one there -- but an external URL is a
+      // reference too (`{"@id": "https://..."}`, which is what the widget
+      // writes), and the `link` conversion gives a reference now rather than a
+      // string. So one shape per field, and the editor's own rule
+      // (blockFieldErrors) and the content validator already said so: this was
+      // the only place that disagreed.
       const selectsOne = def?.mode === 'link' || def?.mode === 'image';
       const isRef = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v['@id'];
-      if (def?.mode === 'link' && typeof value === 'string') {
-        // valid href
-      } else if (Array.isArray(value)) {
+      if (Array.isArray(value)) {
         if (value.length && !isRef(value[0])) {
           issues.push(`field "${field}": object_browser items must be objects with "@id"`);
         } else if (selectsOne && value.length > 1) {
