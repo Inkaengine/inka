@@ -988,6 +988,10 @@
 
 </template>
 <script setup>
+import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, provide, onMounted, unref } from 'vue';
+import { isEditMode, getAuthHeaders } from '@hydra-js/hydra.js';
+import { staticBlocks, expandTemplatesSync, isEmptySlate, hasSearchKeyword, keepsChosenSort } from '@hydra-js/helpers';
+
 /**
  * The reference a link/image field names, or undefined: ONE object where the
  * field's picker selects one thing, the first of the list where it selects
@@ -995,9 +999,6 @@
  */
 const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
 
-import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, provide, onMounted, unref } from 'vue';
-import { isEditMode, getAuthHeaders } from '@hydra-js/hydra.js';
-import { staticBlocks, expandTemplatesSync, isEmptySlate, hasSearchKeyword, keepsChosenSort } from '@hydra-js/helpers';
 import RichText from './richtext.vue';
 
 // Inject page-level context for nested components

@@ -130,6 +130,16 @@ const messages = defineMessages({
 
 // Exported unconnected so a test can drive its handlers without a store
 // standing in for the object browser and the upload request.
+/**
+ * The field whose shape this widget's value must take.
+ *
+ * `id` is the field name in the sidebar, but the canvas renders this widget
+ * with a synthetic `inline-image-<field>` id (SyncedSlateToolbar), and
+ * `storedImageShape` reads the NAME -- so a synthetic one answered "an object"
+ * for `image.url`, which has to be a string, and the held image never drew.
+ */
+const shapeFieldOf = (props) => props.fieldName ?? props.id;
+
 export const UnconnectedImageInput = (props) => {
   const {
     id,
@@ -186,7 +196,7 @@ export const UnconnectedImageInput = (props) => {
         onChange(
           ...[
             id,
-            ...imageOnChangeArgs(storedImageShape(id, props), imageId, {
+            ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), imageId, {
               image_field: 'image',
               image_scales: { image: [image] },
             }),
@@ -271,7 +281,7 @@ export const UnconnectedImageInput = (props) => {
             onChange(
               id,
               imageValueInShape(
-                storedImageShape(id, props),
+                storedImageShape(shapeFieldOf(props), props),
                 holdImage(file, folder),
               ),
             );
@@ -387,7 +397,7 @@ export const UnconnectedImageInput = (props) => {
               onChange(
                 ...[
                   id,
-                  ...imageOnChangeArgs(storedImageShape(id, props), flatUrl, {
+                  ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, {
                     title: item.title,
                     image_field: item.image_field || 'image',
                     image_scales: item.image_scales,
@@ -432,7 +442,7 @@ export const UnconnectedImageInput = (props) => {
             ...[
               id,
               ...imageOnChangeArgs(
-                storedImageShape(id, props),
+                storedImageShape(shapeFieldOf(props), props),
                 normalizeUrl(url),
                 { title: removeProtocol(url) },
               ),
@@ -454,7 +464,7 @@ export const UnconnectedImageInput = (props) => {
       onChange(
         ...[
           id,
-          ...imageOnChangeArgs(storedImageShape(id, props), flatUrl, {
+          ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, {
             title: item?.title,
             image_field: item?.image_field || 'image',
             image_scales: item?.image_scales,

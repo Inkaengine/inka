@@ -2013,6 +2013,9 @@ const SyncedSlateToolbar = ({
             )}
             <ImageInput
               id={`inline-image-${fieldName}`}
+              // The id is synthetic here; the widget needs the real field name
+              // to know what shape the value takes (image.url is a string).
+              fieldName={fieldName}
               value={null}
               showPreview={false}
               onChange={(id, url, metadata) => {

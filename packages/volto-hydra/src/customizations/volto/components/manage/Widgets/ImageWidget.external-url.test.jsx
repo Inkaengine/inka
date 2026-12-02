@@ -148,3 +148,36 @@ describe('picking an existing image', () => {
     );
   });
 });
+
+// -----------------------------------------------------------------------------
+// On the canvas this widget is rendered with a synthetic id,
+// `inline-image-<field>` (SyncedSlateToolbar), because it is not a sidebar
+// field there. storedImageShape reads the NAME, so the synthetic one answered
+// "an object" for `image.url` -- a string field -- and the held image never
+// drew on the canvas. The field name comes as its own prop.
+// -----------------------------------------------------------------------------
+
+describe('rendered inline, with a synthetic id', () => {
+  test('takes the shape of the FIELD, not of the id', () => {
+    const onChange = paste({ id: 'inline-image-url', fieldName: 'url' });
+    expect(onChange).toHaveBeenCalledWith('inline-image-url', EXTERNAL_URL, {
+      title: 'example.com/photo.jpg',
+    });
+  });
+
+  test('and a custom-named field still gets one reference', () => {
+    const onChange = paste({ id: 'inline-image-image', fieldName: 'image' });
+    expect(onChange).toHaveBeenCalledWith(
+      'inline-image-image',
+      { '@id': EXTERNAL_URL, title: 'example.com/photo.jpg' },
+      undefined,
+    );
+  });
+
+  test('without the prop it falls back to the id, as the sidebar passes it', () => {
+    const onChange = paste({ id: 'url' });
+    expect(onChange).toHaveBeenCalledWith('url', EXTERNAL_URL, {
+      title: 'example.com/photo.jpg',
+    });
+  });
+});
