@@ -5,7 +5,7 @@
  * link to summarise, what a block's schema is, for an example page to show, and
  * what a block's search text is.
  */
-import { searchTextOptions, withSearchableText } from '@volto-hydra/helpers/searchableText.js';
+import { htmlText, searchTextOptions, withSearchableText } from '@volto-hydra/helpers/searchableText.js';
 import { linkItemSnapshot } from '@volto-hydra/helpers/linkItem.js';
 import { buildBlockPathMap } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import { getBlockByPath, updateBlockById } from '@volto-hydra/helpers/blockPath.js';
@@ -230,13 +230,17 @@ export function withMissingSearchText(page, blocksConfig) {
   return keepStored(page, withSearchableText(page, searchTextOptions(blocksConfig, SEARCH_INTL, page)));
 }
 
-// `stored` without each `searchableText` that `derived` has the same, at the same place.
+// `stored` without each `searchableText` that `derived` has the same, at the same place. Plain
+// text that is the derived HTML's words is the same too: the default before it marked each
+// field, which the frontend now gives as HTML.
+const sameAsDerived = (value, derived) =>
+  derived !== undefined && (value === derived || value === htmlText(derived));
 function dropDerived(stored, derived) {
   if (Array.isArray(stored)) return stored.map((item, i) => dropDerived(item, derived?.[i]));
   if (!stored || typeof stored !== 'object') return stored;
   const out = {};
   for (const [key, value] of Object.entries(stored)) {
-    if (key === 'searchableText' && value === derived?.searchableText) continue;
+    if (key === 'searchableText' && sameAsDerived(value, derived?.searchableText)) continue;
     out[key] = dropDerived(value, derived?.[key]);
   }
   return out;

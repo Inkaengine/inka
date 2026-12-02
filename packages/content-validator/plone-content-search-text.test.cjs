@@ -2,6 +2,8 @@
 // pass through the editor.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+// The words a block is found by: its searchableText is HTML that marks each field.
+const { htmlText } = require('@volto-hydra/helpers/searchableText.js');
 const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -29,9 +31,9 @@ describe('plone-content search-text', () => {
     });
     execFileSync('node', [CLI, 'search-text', ...run(dir)]);
     const { blocks } = JSON.parse(fs.readFileSync(path.join(dir, 'content', 'page', 'data.json'), 'utf8'));
-    assert.equal(blocks.a.searchableText, 'Card text');
+    assert.equal(htmlText(blocks.a.searchableText), 'Card text');
     // A Text block's words are its searchableText, and the old copy restapi would read goes.
-    assert.equal(blocks.b.searchableText, 'Typed');
+    assert.equal(htmlText(blocks.b.searchableText), 'Typed');
     assert.equal('plaintext' in blocks.b, false);
   });
 
@@ -53,7 +55,7 @@ describe('plone-content search-text', () => {
     const dir = site({ blocks: { a: { '@type': 'card', title: 'Card text' } }, blocks_layout: { items: ['a'] } });
     execFileSync('node', [path.join(copy, 'plone-content.cjs'), 'search-text', ...run(dir)]);
     const { blocks } = JSON.parse(fs.readFileSync(path.join(dir, 'content', 'page', 'data.json'), 'utf8'));
-    assert.equal(blocks.a.searchableText, 'Card text');
+    assert.equal(htmlText(blocks.a.searchableText), 'Card text');
   });
 
   // A layout names its folders by path, so a page can sit at any depth; an export names
@@ -68,7 +70,7 @@ describe('plone-content search-text', () => {
     );
     execFileSync('node', [CLI, 'search-text', ...run(dir)]);
     const { blocks } = JSON.parse(fs.readFileSync(path.join(nested, 'data.json'), 'utf8'));
-    assert.equal(blocks.a.searchableText, 'Deep');
+    assert.equal(htmlText(blocks.a.searchableText), 'Deep');
   });
 
   // A site keeps its content in git: a rewrite in another indentation would change

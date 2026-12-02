@@ -1,6 +1,8 @@
-# A real Plone backend for trying the example frontends against, with the add-on
-# they use to bring their forced layouts with the page
-# (collective.restapi.searchexpansion; see docs/frontend-guide/templates.md).
+# A real Plone backend for trying the example frontends against, with the add-ons
+# they use: collective.restapi.searchexpansion, to bring their forced layouts with the
+# page (see docs/frontend-guide/templates.md), and collective.blockpagetranslator, which
+# indexes a block's searchableText as the HTML the editor writes (see
+# docs/frontend-guide/custom-blocks.md, "Search text").
 #
 #     make backend-start      # this file
 #     make backend-seed       # load the shared templates + docs
@@ -9,7 +11,8 @@
 # no add-on — that one is for checking the mock against vanilla Plone.
 #
 # ADDONS is the image's own mechanism: pip installs each entry into the venv Plone runs
-# from. The add-on has no profile, so nothing needs applying at site creation.
+# from, space-separated. Neither add-on has a profile, so nothing needs applying at site
+# creation.
 services:
   backend:
     image: plone/server-dev:6
@@ -18,7 +21,7 @@ services:
     environment:
       SITE: Plone
       CORS_ALLOW_ORIGIN: "*"
-      ADDONS: "git+https://github.com/collective/collective.restapi.searchexpansion.git@884367a297ac3c512bd54b062062380652a097c8"
+      ADDONS: "git+https://github.com/collective/collective.restapi.searchexpansion.git@884367a297ac3c512bd54b062062380652a097c8 git+https://github.com/collective/collective.blockpagetranslator.git@935f0ce77832ded85f0a7ccb640bbf0c4118439c"
     volumes:
       # Keep the ZODB across restarts so content created while trialling survives.
       - inka-plone-data:/data

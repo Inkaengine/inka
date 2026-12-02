@@ -31,6 +31,7 @@ import { mintToken, verifyToken } from './mock-tokens.js';
 import { imageSize, pngOfSize, scaledSize } from './scaled-image.js';
 import { withoutTemplateOwnedBlocks } from './template-owned.js';
 import { rulesHold } from '@volto-hydra/helpers/questionRules.js';
+import { htmlText } from '@volto-hydra/helpers/searchableText.js';
 
 const app = express();
 
@@ -935,7 +936,8 @@ function blocksSearchableText(blocks) {
     if (!isMap(block)) return;
     if (isMap(block.data?.blocks)) Object.values(block.data.blocks).forEach(visit);
     if (isMap(block.blocks)) Object.values(block.blocks).forEach(visit);
-    if (block.searchableText) texts.push(block.searchableText);
+    // The editor writes HTML that marks each field (helpers' searchableText.js): its words.
+    if (block.searchableText) texts.push(htmlText(block.searchableText));
     // A Text block nothing was typed in has no value, and no text.
     else if (block['@type'] === 'slate' && 'value' in block) texts.push(slateText(block.value));
   };
