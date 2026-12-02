@@ -14,12 +14,36 @@
     "start": {
       "title": "Event Start",
       "type": "string",
-      "widget": "datetime"
+      "widget": "datetime",
+      "multilingual_options": {
+        "language_independent": true
+      }
     },
     "end": {
       "title": "Event End",
       "type": "string",
-      "widget": "datetime"
+      "widget": "datetime",
+      "multilingual_options": {
+        "language_independent": true
+      }
+    },
+    "whole_day": {
+      "title": "Whole Day",
+      "type": "boolean",
+      "factory": "Yes/No",
+      "default": false,
+      "multilingual_options": {
+        "language_independent": true
+      }
+    },
+    "open_end": {
+      "title": "Open End",
+      "type": "boolean",
+      "factory": "Yes/No",
+      "default": false,
+      "multilingual_options": {
+        "language_independent": true
+      }
     },
     "location": {
       "title": "Location",
@@ -68,6 +92,8 @@
       "fields": [
         "start",
         "end",
+        "whole_day",
+        "open_end",
         "location",
         "contact_name",
         "contact_email",

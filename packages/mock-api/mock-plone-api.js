@@ -20,6 +20,7 @@ import {
 import cors from 'cors';
 import express from 'express';
 import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -448,9 +449,34 @@ function setSessionContent(sessionId, urlPath, content) {
   if (!sessionContent[sessionId]) {
     sessionContent[sessionId] = {};
   }
-  sessionContent[sessionId][urlPath] = content;
-  // Written again after a delete, it exists again.
-  sessionDeletions[sessionId]?.delete(urlPath);
+  const parts = assetsPathParts(urlPath, sessionId);
+  if (!parts?.rest) {
+    sessionContent[sessionId][urlPath] = content;
+    // Written again after a delete, it exists again.
+    sessionDeletions[sessionId]?.delete(urlPath);
+    return;
+  }
+  // Inside the assets folders, one item is at a path under every language
+  // root folder, and at each its UID is its own with that language added
+  // (`<uid>-en`, `<uid>-de`), which resolves to that path; the bare UID
+  // resolves nowhere (checked on Plone 6.2).
+  const roots = languageRootFolders(sessionId);
+  const languages = roots.map((root) => root.slice(1));
+  const suffix = languages.find((language) => String(content.UID || '').endsWith(`-${language}`));
+  const base = content.UID
+    ? suffix
+      ? content.UID.slice(0, -(suffix.length + 1))
+      : content.UID
+    : randomUUID().replace(/-/g, '');
+  for (const root of roots) {
+    const itemPath = `${root}/${ASSETS_ID}${parts.rest}`;
+    const UID = `${base}-${root.slice(1)}`;
+    // The caller's own object keeps the UID of the path it wrote, so a create
+    // answers with the UID it was made at.
+    sessionContent[sessionId][itemPath] = itemPath === urlPath ? Object.assign(content, { UID }) : { ...content, UID };
+    uidToPathMap[UID] = itemPath;
+    sessionDeletions[sessionId]?.delete(itemPath);
+  }
 }
 
 /**
@@ -1336,7 +1362,7 @@ function loadContentFromDisk(urlPath, expandList = [], sessionId, expandParams =
  */
 function rawContentForComponents(urlPath, sessionId) {
   const inSession = sessionId ? sessionContent[sessionId]?.[urlPath] : undefined;
-  return inSession || loadRawContentFromDisk(urlPath);
+  return inSession || loadRawContentFromDisk(urlPath) || assetsFolder(urlPath, sessionId);
 }
 
 /* ── Multilingual, as plone.app.multilingual serves it ───────────────────────
@@ -1381,12 +1407,23 @@ function normalizeId(title) {
 }
 
 // Plone serialises `language` as a vocabulary term. Titles are the language's
-// own name, as Plone's vocabulary gives it.
-const LANGUAGE_TITLES = { en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano' };
+// own name, as Plone's vocabulary gives it: "Italiano", "اردو", and a
+// regional one with its region, "English (United Kingdom)" (checked on Plone
+// 6.2). The names come from Intl, in the language itself, capitalised as
+// Plone's list has them.
+function languageTitle(code) {
+  try {
+    const name = new Intl.DisplayNames([code], { type: 'language', languageDisplay: 'standard' }).of(code);
+    if (!name || name.toLowerCase() === code.toLowerCase()) return code;
+    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+  } catch {
+    return code; // not a language tag Intl knows
+  }
+}
 
 function languageField(token) {
   const code = token && token !== '##DEFAULT##' ? token : DEFAULT_LANGUAGE;
-  return { token: code, title: LANGUAGE_TITLES[code] || code };
+  return { token: code, title: languageTitle(code) };
 }
 
 /**
@@ -1437,7 +1474,19 @@ const sessionSiteFeatures = {};
 const sessionTranslationGroups = {};
 
 function siteFeaturesFor(sessionId) {
-  return sessionSiteFeatures[sessionId] || { multilingual: false, languages: null };
+  return (
+    sessionSiteFeatures[sessionId] || {
+      multilingual: false,
+      languages: null,
+      languageIndependent: {},
+      failingTypes: [],
+    }
+  );
+}
+
+/** Whether this session's site has plone.app.multilingual installed. */
+function isMultilingual(sessionId) {
+  return !!siteFeaturesFor(sessionId).multilingual;
 }
 
 function translationGroupOf(urlPath, sessionId) {
@@ -1462,7 +1511,132 @@ function languageOf(urlPath, sessionId) {
   // Fall back to the language root folder the item sits in: an item created in
   // /de is German whether or not the creator said so.
   const root = urlPath.split('/').filter(Boolean)[0];
-  return availableLanguages().includes(root) ? root : DEFAULT_LANGUAGE;
+  return availableLanguages(sessionId).includes(root) ? root : DEFAULT_LANGUAGE;
+}
+
+/*
+ * What decides an item's language on a multilingual site, as
+ * plone.app.multilingual decides it.
+ *
+ * Its setup leaves whatever stays at the site root in no language (''), and
+ * its createdEvent gives anything added, moved or copied the language of the
+ * folder it lands in: a language root folder's, '' outside them, and none at
+ * all inside the language-independent assets folders. The language a create
+ * posts is ignored.
+ */
+
+// The language-independent folder plone.app.multilingual's setup puts in each
+// language root folder ("Assets"). One folder, seen from every language.
+const ASSETS_ID = 'assets';
+
+const tokenOf = (language) =>
+  language && typeof language === 'object' ? language.token : language;
+
+/** `/en/assets/x` → { language: 'en', rest: '/x' }; null outside the assets folders. */
+function assetsPathParts(urlPath, sessionId) {
+  if (!isMultilingual(sessionId)) return null;
+  const match = /^\/([^/]+)\/([^/]+)(\/.*)?$/.exec(String(urlPath || ''));
+  if (!match || match[2] !== ASSETS_ID) return null;
+  const root = `/${match[1]}`;
+  if (languageRootFor(root, sessionId) !== root) return null;
+  return { language: match[1], rest: match[3] || '' };
+}
+
+/**
+ * Every path one item has: inside the assets folders, the same item under
+ * each language root folder (`/en/assets/x`, `/de/assets/x`), as
+ * plone.app.multilingual's assets folders are one folder seen from every
+ * language. Anywhere else, its own path alone.
+ */
+function assetsMirrorPaths(urlPath, sessionId) {
+  const parts = assetsPathParts(urlPath, sessionId);
+  if (!parts?.rest) return [urlPath];
+  return languageRootFolders(sessionId).map((root) => `${root}/${ASSETS_ID}${parts.rest}`);
+}
+
+/** Keep bytes for one field of an item, at each of its paths. */
+function setFieldBytes(sessionId, contentPath, field, bytes) {
+  for (const itemPath of assetsMirrorPaths(contentPath, sessionId)) {
+    sessionBlobs[`${sessionId}:${itemPath}:${field}`] = bytes;
+  }
+}
+
+/** The assets folder itself, as a language root folder holds it. */
+function assetsFolder(urlPath, sessionId) {
+  const parts = assetsPathParts(urlPath, sessionId);
+  if (!parts || parts.rest) return null;
+  return {
+    '@type': 'LIF',
+    id: ASSETS_ID,
+    UID: `assets-${parts.language}`,
+    title: 'Assets',
+    description: '',
+    language: parts.language,
+    exclude_from_nav: true,
+    is_folderish: true,
+    review_state: 'published',
+  };
+}
+
+/** Every language root folder, as paths ('/en', '/de'). */
+function languageRootFolders(sessionId) {
+  const tops = new Set(
+    allContentPaths(sessionId)
+      .map((p) => p.split('/').filter(Boolean)[0])
+      .filter(Boolean)
+      .map((first) => `/${first}`),
+  );
+  return [...tops].filter((p) => languageRootFor(p, sessionId) === p).sort();
+}
+
+/**
+ * An item's language: a code, '' for language neutral, or null inside the
+ * assets folders. A single-language site keeps the rules it always had.
+ */
+function contentLanguageOf(urlPath, sessionId) {
+  if (!isMultilingual(sessionId)) return languageOf(urlPath, sessionId);
+  const assets = assetsPathParts(urlPath, sessionId);
+  if (assets) return assets.rest ? null : assets.language;
+  const root = languageRootFor(urlPath, sessionId);
+  if (!root) {
+    // Setup blanked whatever was at the root; only what this session put
+    // there since carries a language of its own.
+    const stored = sessionId ? sessionContent[sessionId]?.[urlPath] : undefined;
+    const own = stored ? tokenOf(stored.language) : undefined;
+    return own == null ? '' : own;
+  }
+  return tokenOf(rawContentForComponents(urlPath, sessionId)?.language) || root.slice(1);
+}
+
+/**
+ * What the catalog's Language index holds for an item: its language, and ''
+ * for one in no language (the assets folders' content included), so a
+ * search can ask for `Language: [lang, '']`.
+ */
+function catalogLanguageOf(urlPath, sessionId) {
+  return contentLanguageOf(urlPath, sessionId) ?? '';
+}
+
+/** The language something added to `folderPath` gets. */
+function languageForNewItemIn(folderPath, sessionId) {
+  const parts = assetsPathParts(folderPath, sessionId);
+  if (parts) return null;
+  const root = languageRootFor(folderPath, sessionId);
+  return root ? root.slice(1) : '';
+}
+
+/** `language` as plone.restapi serialises it: a vocabulary term, or '' / null. */
+function serializedLanguage(raw, urlPath, sessionId) {
+  if (isMultilingual(sessionId)) {
+    const language = contentLanguageOf(urlPath, sessionId);
+    if (language === null || language === '') return language;
+    return languageField(language);
+  }
+  return languageField(
+    typeof raw.language === 'object' && raw.language
+      ? raw.language.token
+      : raw.language || languageOf(urlPath, sessionId),
+  );
 }
 
 /** Every content path this session can see — disk plus its own writes. */
@@ -1473,28 +1647,57 @@ function allContentPaths(sessionId) {
   );
 }
 
-/** The other members of this item's translation group. */
-function translationsOf(urlPath, baseUrl, sessionId) {
+const isLanguageRootFolder = (urlPath, sessionId) =>
+  languageRootFor(urlPath, sessionId) === urlPath;
+
+/**
+ * Language → path for every item in this item's translation group, itself
+ * included (ITranslationManager.get_translations). The language root folders
+ * are one group of their own, linked by plone.app.multilingual's setup.
+ */
+function translationsByLanguage(urlPath, sessionId) {
+  if (isLanguageRootFolder(urlPath, sessionId)) {
+    return Object.fromEntries(
+      languageRootFolders(sessionId).map((p) => [contentLanguageOf(p, sessionId), p]),
+    );
+  }
+  const out = { [contentLanguageOf(urlPath, sessionId)]: urlPath };
   const group = translationGroupOf(urlPath, sessionId);
-  if (!group) return [];
-  return allContentPaths(sessionId)
-    .filter((p) => p !== urlPath && translationGroupOf(p, sessionId) === group)
-    .map((p) => ({
-      '@id': `${baseUrl}${p}`,
-      language: languageOf(p, sessionId),
-      title: rawContentForComponents(p, sessionId)?.title || p.split('/').pop(),
-    }))
+  if (group) {
+    for (const p of allContentPaths(sessionId)) {
+      if (p !== urlPath && translationGroupOf(p, sessionId) === group) {
+        out[contentLanguageOf(p, sessionId)] = p;
+      }
+    }
+  }
+  return out;
+}
+
+/** The other members of this item's translation group: `@id` and `language`, as pam.py lists them. */
+function translationsOf(urlPath, baseUrl, sessionId) {
+  const own = contentLanguageOf(urlPath, sessionId);
+  return Object.entries(translationsByLanguage(urlPath, sessionId))
+    .filter(([language]) => language !== own)
+    .map(([language, p]) => ({ '@id': `${baseUrl}${p}`, language }))
     .sort((a, b) => a.language.localeCompare(b.language));
 }
 
+/**
+ * The `translations` component, as plone.restapi's pam.py builds it: outside
+ * the language root folders (the navigation root is the site) it is only the
+ * `@id`; inside, the other translations and `root`, the language root folder
+ * of every language.
+ */
 function buildTranslationsComponent(cleanPath, baseUrl, sessionId) {
   const fullUrl = cleanPath === '/' ? baseUrl : `${baseUrl}${cleanPath}`;
+  const component = { '@id': `${fullUrl}/@translations` };
+  if (!languageRootFor(cleanPath, sessionId)) return component;
   return {
-    '@id': `${fullUrl}/@translations`,
+    ...component,
     items: translationsOf(cleanPath, baseUrl, sessionId),
-    // The language root folder this item lives under, which is what Plone
-    // reports as the root of the translation's tree.
-    root: `${baseUrl}/${languageOf(cleanPath, sessionId)}`,
+    root: Object.fromEntries(
+      languageRootFolders(sessionId).map((p) => [contentLanguageOf(p, sessionId), `${baseUrl}${p}`]),
+    ),
   };
 }
 
@@ -2472,20 +2675,28 @@ function resolveHrefLinks(obj, baseUrl) {
  * Get folder child items sorted by __metadata__.json ordering.
  * Like Plone's content serializer, returns summary representations of children.
  */
-function getFolderChildItems(folderPath, baseUrl) {
+function getFolderChildItems(folderPath, baseUrl, sessionId) {
   const normalizedFolder = folderPath.replace(/\/$/, '') || '/';
   const folderDepth = normalizedFolder === '/' ? 0 : normalizedFolder.split('/').filter(Boolean).length;
+  const deleted = (sessionId && sessionDeletions[sessionId]) || new Set();
 
-  const items = Object.keys(contentDirMap)
+  // What is on disk, then what this session added: Plone lists everything in
+  // the folder, so a page created a moment ago is among its items. What the
+  // session deleted is not.
+  const sessionPaths = sessionId ? Object.keys(sessionContent[sessionId] || {}) : [];
+  const childPaths = [...new Set([...Object.keys(contentDirMap), ...sessionPaths])];
+
+  const items = childPaths
     .filter((itemPath) => {
       if (itemPath === '/') return false;
       if (itemPath === normalizedFolder) return false;
+      if (deleted.has(itemPath)) return false;
       if (normalizedFolder !== '/' && !itemPath.startsWith(normalizedFolder + '/')) return false;
       const itemParts = itemPath.split('/').filter(Boolean);
       return itemParts.length === folderDepth + 1;
     })
     .map((itemPath) => {
-      const rawContent = loadRawContentFromDisk(itemPath);
+      const rawContent = rawContentForComponents(itemPath, sessionId);
       if (!rawContent) return null;
       return {
         '@id': `${baseUrl}${itemPath}`,
@@ -2610,7 +2821,20 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
   // Dynamically build items (folder children) like Plone does,
   // sorted by __metadata__.json ordering
   const isFolderish = transformed.is_folderish !== undefined ? transformed.is_folderish : true;
-  const childItems = isFolderish ? getFolderChildItems(cleanPath, baseUrl) : [];
+  const childItems = isFolderish ? getFolderChildItems(cleanPath, baseUrl, sessionId) : [];
+  // A language root folder holds the language-independent assets folder
+  // plone.app.multilingual's setup made in it.
+  if (isFolderish && isMultilingual(sessionId) && languageRootFor(cleanPath, sessionId) === cleanPath) {
+    const assets = assetsFolder(`${cleanPath}/${ASSETS_ID}`, sessionId);
+    childItems.push({
+      '@id': `${baseUrl}${cleanPath}/${ASSETS_ID}`,
+      '@type': assets['@type'],
+      description: '',
+      review_state: assets.review_state,
+      title: assets.title,
+      UID: assets.UID,
+    });
+  }
 
   // As plone.restapi's serializer has them, and Volto's toasts read them: a page
   // with a copy out names it; the copy names itself and what it is a copy of.
@@ -2636,11 +2860,7 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
     // Plone serialises `language` as a vocabulary term, never the bare code a
     // fixture writes — and Volto reads `content.language.token` throughout its
     // multilingual views.
-    'language': languageField(
-      typeof transformed.language === 'object' && transformed.language
-        ? transformed.language.token
-        : transformed.language || languageOf(cleanPath, sessionId),
-    ),
+    'language': serializedLanguage(transformed, cleanPath, sessionId),
     'items': childItems,
     'items_total': childItems.length,
     '@components': expandComponents(stubComponents(fullUrl), expandList, urlPath, baseUrl, sessionId, expandParams),
@@ -3130,6 +3350,11 @@ function getContent(urlPath, sessionId, expandList = [], expandParams = {}) {
   const diskContent = loadContentFromDisk(urlPath, expandList, sessionId, expandParams);
   if (diskContent) return diskContent;
 
+  const assets = assetsFolder(urlPath, sessionId);
+  if (assets) {
+    return enrichContent(assets, urlPath, `http://localhost:${PORT}`, expandList, sessionId, expandParams);
+  }
+
   // Fall back to generated site root
   if (urlPath === '/') {
     return getSiteRoot(expandList, sessionId, expandParams);
@@ -3301,6 +3526,9 @@ app.post('{/*path}/@move', (req, res) => {
     const suffix = p.slice(sourcePath.length);
     const raw = JSON.parse(JSON.stringify(moved));
     delete raw['@components'];
+    // plone.app.multilingual's createdEvent runs on a move too: the item, and
+    // all it holds, takes the language of the folder it lands in.
+    if (isMultilingual(sessionId)) raw.language = languageForNewItemIn(targetPath, sessionId);
     setSessionContent(sessionId, `${destPath}${suffix}`, raw);
     if (!sessionDeletions[sessionId]) sessionDeletions[sessionId] = new Set();
     sessionDeletions[sessionId].add(p);
@@ -3358,6 +3586,8 @@ app.post('{/*path}/@copy', (req, res) => {
     const raw = JSON.parse(JSON.stringify(item));
     delete raw['@components'];
     if (from === sourcePath) raw.id = id;
+    // A copy is added to its folder, so it takes the folder's language.
+    if (isMultilingual(sessionId)) raw.language = languageForNewItemIn(targetPath, sessionId);
     copyCount += 1;
     raw.UID = `${raw.UID || raw.id}-copy-${copyCount}`;
     setSessionContent(sessionId, to, raw);
@@ -3412,13 +3642,16 @@ app.delete('/{*path}', (req, res, next) => {
     });
   }
 
-  if (sessionContent[sessionId]) {
-    delete sessionContent[sessionId][urlPath];
-  }
   if (!sessionDeletions[sessionId]) {
     sessionDeletions[sessionId] = new Set();
   }
-  sessionDeletions[sessionId].add(urlPath);
+  // An item in the assets folders goes from every language's at once.
+  for (const itemPath of assetsMirrorPaths(urlPath, sessionId)) {
+    if (sessionContent[sessionId]) {
+      delete sessionContent[sessionId][itemPath];
+    }
+    sessionDeletions[sessionId].add(itemPath);
+  }
 
   return res.status(204).send();
 });
@@ -4097,20 +4330,26 @@ function postedFields(body) {
 }
 
 /**
- * The translation half of a create, for ANY type.
+ * The language half of a create, and the translation half, for ANY type.
  *
  * plone.app.multilingual translates whatever the type is — a page, a folder, an
- * image, a file — through this same pair: `language` says which language the
- * new item is, `translation_of` which group it joins. Doing it inside the
- * Document branch alone meant pages were linked and everything else was saved
- * loose, in no language, behind a 201 that said it had worked.
+ * image, a file — through this same pair: `translation_of` says which group the
+ * new item joins, and the FOLDER it is added to says its language
+ * (createdEvent: a language root folder's, '' outside them, none in an assets
+ * folder). The `language` a create posts is ignored on a multilingual site;
+ * a single-language site keeps it, having nothing to set it from.
  *
- * Returns null, or the reason it cannot be done: a `translation_of` naming
- * nothing is refused rather than dropped, because the alternative is telling
- * the editor their translation was created and leaving it in no group.
+ * Returns null, or the answer that refuses the create: a `translation_of`
+ * naming nothing is refused rather than dropped, because the alternative is
+ * telling the editor their translation was created and leaving it in no group.
+ * A second translation into one language is refused as Plone refuses it:
+ * register_translation's KeyError, which Zope answers with a 503 after the
+ * transaction (and the new item) is rolled back.
  */
 function applyTranslationOnCreate(raw, body, path, sessionId) {
-  if (body.language) raw.language = body.language;
+  const parentPath = path.replace(/\/[^/]+$/, '') || '/';
+  if (isMultilingual(sessionId)) raw.language = languageForNewItemIn(parentPath, sessionId);
+  else if (body.language) raw.language = body.language;
   if (!body.translation_of) return null;
 
   // Volto sends the ORIGINAL'S PATH (Add.jsx passes
@@ -4119,7 +4358,23 @@ function applyTranslationOnCreate(raw, body, path, sessionId) {
   // convenient.
   const originalPath = resolveContentReference(body.translation_of, sessionId);
   if (!originalPath) {
-    return `translation_of: nothing found at ${body.translation_of}`;
+    return {
+      status: 400,
+      body: { error: { type: 'BadRequest', message: `translation_of: nothing found at ${body.translation_of}` } },
+    };
+  }
+  if (
+    isMultilingual(sessionId) &&
+    Object.prototype.hasOwnProperty.call(translationsByLanguage(originalPath, sessionId), raw.language ?? '')
+  ) {
+    return {
+      status: 503,
+      body: {
+        context: `${API_ORIGIN}${parentPath === '/' ? '' : parentPath}`,
+        message: "'Translation already exists'",
+        type: 'KeyError',
+      },
+    };
   }
   const group =
     translationGroupOf(originalPath, sessionId)
@@ -4129,13 +4384,212 @@ function applyTranslationOnCreate(raw, body, path, sessionId) {
   return null;
 }
 
+/**
+ * The bytes stored for one field of an item: uploaded in this session, or the
+ * file on disk beside the item's content. Null when there are none.
+ */
+function storedFieldBytes(contentPath, fieldName, sessionId) {
+  const blob = sessionBlobs[`${sessionId}:${contentPath}:${fieldName}`];
+  if (blob) return blob;
+  let file = markdownBlobs.get(contentPath) || null;
+  if (!file) {
+    const dirInfo = contentDirMap[contentPath];
+    const dir = dirInfo ? path.join(dirInfo.dirPath, fieldName) : null;
+    const files = dir && fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    file = files.length ? path.join(dir, files[0]) : null;
+  }
+  if (!file) return null;
+  return {
+    buffer: fs.readFileSync(file),
+    mime: MARKDOWN_BLOB_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+  };
+}
+
+/** A file field as a create or an edit sends it: new bytes (`data`), or a file as read back (no data). */
+function uploadedFile(value, fallbackName, fallbackType) {
+  const buffer = value?.data != null ? Buffer.from(value.data, value.encoding || 'base64') : null;
+  return {
+    buffer,
+    filename: value?.filename || fallbackName,
+    contentType: value?.['content-type'] || fallbackType,
+    // The decoded bytes, as Plone counts them.
+    size: buffer ? buffer.length : value?.size || 0,
+  };
+}
+
+const isFileValue = (value) => !!value && typeof value === 'object' && 'filename' in value;
+
+/**
+ * The original's language-independent fields, for a create that carries
+ * translation_of on a multilingual site: plone.restapi (our fork) runs
+ * plone.app.multilingual's copy_fields before the posted data is applied, so
+ * the original's values win over any sent, and a required one (the File's
+ * file) can be left out. A file or image is the original's own: same name,
+ * same bytes, served from the translation's path.
+ */
+function languageIndependentValuesFor(body, sessionId) {
+  if (!isMultilingual(sessionId) || !body.translation_of) return null;
+  const originalPath = resolveContentReference(body.translation_of, sessionId);
+  const original = originalPath ? getContent(originalPath, sessionId) : null;
+  if (!original) return null; // applyTranslationOnCreate refuses it
+  const values = {};
+  const blobs = {};
+  for (const field of languageIndependentFields(original['@type'], sessionId)) {
+    if (original[field] === undefined) continue;
+    values[field] = JSON.parse(JSON.stringify(original[field]));
+    if (isFileValue(original[field])) {
+      const stored = storedFieldBytes(originalPath, field, sessionId);
+      if (stored) blobs[field] = stored;
+    }
+  }
+  return { values, blobs };
+}
+
+/** Keep a file field's bytes: what was uploaded, or what it shares with the original. */
+function storeFieldBytes(sessionId, contentPath, field, upload, shared) {
+  const bytes = upload.buffer
+    ? { buffer: upload.buffer, mime: upload.contentType }
+    : shared?.blobs?.[field];
+  if (bytes) setFieldBytes(sessionId, contentPath, field, bytes);
+}
+
+/**
+ * An edit's file fields as Plone stores them. A file sent with new bytes
+ * (`data`) is kept as its name, type, size and download URL, and the bytes go
+ * to the blob store; one sent back as it was read (no data) is left as sent.
+ */
+function storeEditedFiles(sessionId, contentPath, edited, previous) {
+  const out = { ...edited };
+  for (const [field, value] of Object.entries(edited)) {
+    if (!isFileValue(value) || value.data == null) continue;
+    const upload = uploadedFile(value, value.filename, 'application/octet-stream');
+    setFieldBytes(sessionId, contentPath, field, {
+      buffer: upload.buffer,
+      mime: upload.contentType,
+    });
+    const { data: _data, encoding: _encoding, ...meta } = value;
+    const before = previous?.[field] && typeof previous[field] === 'object' ? previous[field] : {};
+    out[field] = {
+      ...before,
+      ...meta,
+      'content-type': upload.contentType,
+      filename: upload.filename,
+      size: upload.size,
+      download: `${API_ORIGIN}${contentPath}/@@download/${field}`,
+    };
+  }
+  return out;
+}
+
+/**
+ * plone.app.multilingual's LanguageIndependentModifier: an edit to any item in
+ * a translation group copies its language-independent fields to the others,
+ * whichever item was edited. A translation whose fields changed is modified
+ * (its `modified` moves, though none of its own text did); one already
+ * holding those values is left alone. A shared file is the edited item's
+ * bytes, served from each translation's own path.
+ */
+function copyLanguageIndependentEdit(sessionId, sourcePath, sourceType, edited) {
+  if (!isMultilingual(sessionId)) return;
+  const fields = languageIndependentFields(sourceType, sessionId).filter((field) =>
+    Object.prototype.hasOwnProperty.call(edited, field),
+  );
+  if (!fields.length) return;
+  const now = new Date().toISOString();
+  for (const targetPath of Object.values(translationsByLanguage(sourcePath, sessionId))) {
+    if (targetPath === sourcePath) continue;
+    const target = getContent(targetPath, sessionId);
+    if (!target) continue;
+    const values = {};
+    for (const field of fields) {
+      const value = edited[field];
+      if (isFileValue(value)) {
+        values[field] = { ...value, download: `${API_ORIGIN}${targetPath}/@@download/${field}` };
+        const bytes = sessionBlobs[`${sessionId}:${sourcePath}:${field}`];
+        if (bytes) sessionBlobs[`${sessionId}:${targetPath}:${field}`] = bytes;
+      } else {
+        values[field] = value;
+      }
+    }
+    const changed = fields.some(
+      (field) => JSON.stringify(target[field]) !== JSON.stringify(values[field]),
+    );
+    if (!changed) continue;
+    const raw = JSON.parse(JSON.stringify({ ...target, ...values, modified: now }));
+    delete raw['@components'];
+    delete raw.lock;
+    setSessionContent(sessionId, targetPath, raw);
+  }
+}
+
+/**
+ * The id Plone gives a File or Image: its file's name, normalised
+ * ("Annual Report.PDF" → annual-report.pdf), made unique in its folder by a
+ * number before the extension (logo.png, logo-1.png), as checked on Plone 6.2.
+ */
+function idFromFileName(parentPath, fileName, sessionId) {
+  const base = String(fileName)
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'file';
+  return uniqueIdIn(parentPath, base, sessionId, { beforeExtension: true });
+}
+
+/**
+ * An id Plone derives (from a title or a file name), made unique in its
+ * folder as Plone's name chooser makes it: `same-title`, `same-title-1`, and
+ * for a file name the number goes before the extension (`logo-1.png`).
+ * Checked on Plone 6.2. An id the create names itself is not changed.
+ */
+function uniqueIdIn(parentPath, base, sessionId, { beforeExtension = false } = {}) {
+  const inParent = (id) => `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
+  const taken = (id) => {
+    const itemPath = inParent(id);
+    return !sessionDeletions[sessionId]?.has(itemPath) && !!rawContentForComponents(itemPath, sessionId);
+  };
+  const dot = beforeExtension ? base.lastIndexOf('.') : -1;
+  const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ''];
+  let id = base;
+  for (let n = 1; taken(id); n += 1) id = `${stem}-${n}${ext}`;
+  return id;
+}
+
+/**
+ * A required field the create left out, refused as plone.restapi refuses it
+ * (validate_all on create): a 400 naming the field, and nothing saved.
+ *
+ * A File's file and an Image's image; and a page's, a template's (a
+ * Document under another name) and a folder's title, which their Dublin Core
+ * behaviour requires (checked on Plone 6.2 for a page). A File or Image needs
+ * no title: Plone takes its file's name.
+ */
+const REQUIRED_ON_CREATE = {
+  File: ['file'],
+  Image: ['image'],
+  Document: ['title'],
+  Template: ['title'],
+  Folder: ['title'],
+};
+
+function missingRequiredField(contentType, body) {
+  const field = (REQUIRED_ON_CREATE[contentType] || []).find((name) => body[name] == null);
+  if (!field) return null;
+  return {
+    status: 400,
+    body: {
+      type: 'BadRequest',
+      message: `[{'message': 'Required input is missing.', 'field': '${field}', 'error': 'ValidationError'}]`,
+    },
+  };
+}
+
 app.post('/{*path}', (req, res, next) => {
   // Skip special endpoints (already handled above or below)
   if (req.path.startsWith('/@') || req.path.includes('/@')) {
     return next();
   }
 
-  const body = jsonBody(req);
+  let body = jsonBody(req);
 
   if (process.env.DEBUG) {
     console.log(`POST content creation: path=${req.path}, @type=${body['@type']}`);
@@ -4149,6 +4603,13 @@ app.post('/{*path}', (req, res, next) => {
   const parentPath = req.path || '/';
   const contentType = body['@type'];
 
+  // A translation starts from the original's language-independent fields.
+  const shared = languageIndependentValuesFor(body, getSessionId(req));
+  if (shared) body = { ...body, ...shared.values };
+
+  const missing = missingRequiredField(contentType, body);
+  if (missing) return res.status(missing.status).json(missing.body);
+
   if (contentType === 'Image') {
     // Return error for test trigger filename
     if (body.image?.filename === 'trigger-error.png') {
@@ -4160,13 +4621,26 @@ app.post('/{*path}', (req, res, next) => {
       });
     }
 
-    // Generate a unique ID for the uploaded image
-    const imageId = `uploaded-image-${Date.now()}`;
+    // Named after its file, as Plone names it (logo.png), unless an id is sent.
+    const imageId =
+      body.id || idFromFileName(parentPath, body.image?.filename || body.title || 'image', getSessionId(req));
     const imagePath = `${parentPath === '/' ? '' : parentPath}/${imageId}`.replace(/\/+/g, '/');
 
-    // Extract image dimensions from data if possible, otherwise use defaults
-    const width = 800;
-    const height = 600;
+    const upload = uploadedFile(body.image, 'image.png', 'image/png');
+    // Its size, read from the file as Plone reads it. A shared image (no new
+    // bytes) keeps the size it was stored with; a file whose header this
+    // cannot read (SVG) gets a default.
+    const measured = upload.buffer ? imageSize(upload.buffer) : null;
+    const width = measured?.width || body.image?.width || 800;
+    const height = measured?.height || body.image?.height || 600;
+    // Plone serves an image's download from a scale of its full width, named
+    // with a hash: @@images/image-<width>-<32 hex>.<ext>. The hash here is of
+    // the item and its file, so the URL changes when the image does.
+    const extension = upload.contentType.split('/')[1]?.replace(/\+.*$/, '') || 'png';
+    const scaleHash = createHash('md5')
+      .update(`${imagePath}:${upload.filename}:${upload.size}`)
+      .update(upload.buffer || '')
+      .digest('hex');
 
     // Create the image content
     const imageContent = {
@@ -4179,7 +4653,7 @@ app.post('/{*path}', (req, res, next) => {
       'description': body.description || '',
       'image': {
         'content-type': body.image?.['content-type'] || 'image/png',
-        'download': `${API_ORIGIN}${imagePath}/@@images/image`,
+        'download': `${API_ORIGIN}${imagePath}/@@images/image-${width}-${scaleHash}.${extension}`,
         'filename': body.image?.filename || 'image.png',
         'height': height,
         'width': width,
@@ -4195,12 +4669,12 @@ app.post('/{*path}', (req, res, next) => {
             'width': 800,
           },
         },
-        'size': body.image?.data?.length || 1000,
+        'size': upload.size || 1000,
       },
       'image_scales': {
         'image': [{
           'content-type': body.image?.['content-type'] || 'image/png',
-          'download': `@@images/image-${width}-hash.${body.image?.['content-type']?.split('/')[1] || 'png'}`,
+          'download': `@@images/image-${width}-${scaleHash}.${extension}`,
           'filename': body.image?.filename || 'image.png',
           'height': height,
           'width': width,
@@ -4219,19 +4693,12 @@ app.post('/{*path}', (req, res, next) => {
     // Store in session-specific storage (or global if no session)
     const sessionId = getSessionId(req);
     const problem = applyTranslationOnCreate(imageContent, body, imagePath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, imagePath, imageContent);
 
     // Keep the bytes so @@images can serve back the scale URLs this response
     // advertises. Session-scoped, like the content itself.
-    if (body.image?.data) {
-      sessionBlobs[`${sessionId}:${imagePath}:image`] = {
-        buffer: Buffer.from(body.image.data, body.image.encoding || 'base64'),
-        mime: body.image['content-type'] || 'image/png',
-      };
-    }
+    storeFieldBytes(sessionId, imagePath, 'image', upload, shared);
 
     if (process.env.DEBUG) {
       console.log(`Created Image: ${imagePath}${sessionId ? ` (session: ${sessionId})` : ''}`);
@@ -4244,13 +4711,9 @@ app.post('/{*path}', (req, res, next) => {
     // Non-image upload (object-browser folder upload). Id is derived from the
     // filename, matching real Plone, so callers can link to a named file.
     const rawName = body.file?.filename || body.title || 'file';
-    const fileId =
-      body.id ||
-      rawName
-        .toLowerCase()
-        .replace(/[^a-z0-9.]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+    const fileId = body.id || idFromFileName(parentPath, rawName, getSessionId(req));
     const filePath = `${parentPath === '/' ? '' : parentPath}/${fileId}`.replace(/\/+/g, '/');
+    const upload = uploadedFile(body.file, rawName, 'application/octet-stream');
     const fileContent = {
       ...postedFields(body),
       '@id': `${API_ORIGIN}${filePath}`,
@@ -4260,20 +4723,19 @@ app.post('/{*path}', (req, res, next) => {
       'title': body.title || rawName,
       'description': body.description || '',
       'file': {
-        'content-type': body.file?.['content-type'] || 'application/octet-stream',
+        'content-type': upload.contentType,
         'download': `${API_ORIGIN}${filePath}/@@download/file`,
-        'filename': body.file?.filename || rawName,
-        'size': body.file?.data?.length || 0,
+        'filename': upload.filename,
+        'size': upload.size,
       },
       'review_state': initialReviewState('File'),
     };
 
     const sessionId = getSessionId(req);
     const problem = applyTranslationOnCreate(fileContent, body, filePath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, filePath, fileContent);
+    storeFieldBytes(sessionId, filePath, 'file', upload, shared);
 
     if (process.env.DEBUG) {
       console.log(`Created File: ${filePath}${sessionId ? ` (session: ${sessionId})` : ''}`);
@@ -4293,7 +4755,9 @@ app.post('/{*path}', (req, res, next) => {
     // serialize through enrichContent so the response carries
     // @components / is_folderish / parent / items / etc., same as a
     // GET on the same path would.
-    const id = body.id || normalizeId(body.title) || `untitled-document-${Date.now()}`;
+    const id =
+      body.id ||
+      uniqueIdIn(parentPath, normalizeId(body.title) || `untitled-document-${Date.now()}`, getSessionId(req));
     const docPath = `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
     const now = new Date().toISOString();
     const baseUrl = `http://localhost:${PORT}`;
@@ -4316,16 +4780,14 @@ app.post('/{*path}', (req, res, next) => {
     // to what it translates — neither side needs a second request to know about
     // the other.
     const problem = applyTranslationOnCreate(rawDoc, body, docPath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, docPath, rawDoc);
 
     if (process.env.DEBUG) {
       console.log(`Created Document: ${docPath}${sessionId ? ` (session: ${sessionId})` : ''}`);
     }
 
-    return res.status(201).json(enrichContent(rawDoc, docPath, baseUrl, parseExpand(req)));
+    return res.status(201).json(enrichContent(rawDoc, docPath, baseUrl, parseExpand(req), sessionId));
   }
 
   if (contentType === 'Folder') {
@@ -4337,7 +4799,9 @@ app.post('/{*path}', (req, res, next) => {
     // Plone derives an id from the title for any type, not for pages alone —
     // a folder called "Mannschaft" lives at /mannschaft, which is the path
     // every link to it will use.
-    const id = body.id || normalizeId(body.title) || `untitled-folder-${Date.now()}`;
+    const id =
+      body.id ||
+      uniqueIdIn(parentPath, normalizeId(body.title) || `untitled-folder-${Date.now()}`, getSessionId(req));
     const folderPath = `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
     const now = new Date().toISOString();
     const baseUrl = `http://localhost:${PORT}`;
@@ -4355,16 +4819,14 @@ app.post('/{*path}', (req, res, next) => {
 
     const sessionId = getSessionId(req);
     const problem = applyTranslationOnCreate(rawFolder, body, folderPath, sessionId);
-    if (problem) {
-      return res.status(400).json({ error: { type: 'BadRequest', message: problem } });
-    }
+    if (problem) return res.status(problem.status).json(problem.body);
     setSessionContent(sessionId, folderPath, rawFolder);
 
     if (process.env.DEBUG) {
       console.log(`Created Folder: ${folderPath}${sessionId ? ` (session: ${sessionId})` : ''}`);
     }
 
-    return res.status(201).json(enrichContent(rawFolder, folderPath, baseUrl, parseExpand(req)));
+    return res.status(201).json(enrichContent(rawFolder, folderPath, baseUrl, parseExpand(req), sessionId));
   }
 
   // Unsupported content type - return 501 instead of passing to next
@@ -4612,7 +5074,7 @@ app.get('/@site', (req, res) => {
 });
 
 /**
- * POST /@mock-site-features  {multilingual, languages}
+ * POST /@mock-site-features  {multilingual, languages, languageIndependent, failingTypes}
  *
  * Mock-only, and named so nobody mistakes it for Plone: a real site turns
  * multilingual by installing plone.app.multilingual, which a test cannot do.
@@ -4620,10 +5082,18 @@ app.get('/@site', (req, res) => {
  */
 app.post('/@mock-site-features', (req, res) => {
   const sessionId = getSessionId(req);
-  const { multilingual, languages } = jsonBody(req);
+  const { multilingual, languages, languageIndependent, failingTypes } = jsonBody(req);
   sessionSiteFeatures[sessionId] = {
     multilingual: !!multilingual,
     languages: Array.isArray(languages) && languages.length ? languages : null,
+    // { Type: [field, ...] }: fields this site marks language independent as
+    // well as the ones stock Plone marks, as a site can through a field's
+    // settings or its own profile.
+    languageIndependent:
+      languageIndependent && typeof languageIndependent === 'object' ? languageIndependent : {},
+    // Types whose @types answers 500, as a schema plone.restapi cannot
+    // serialise does.
+    failingTypes: Array.isArray(failingTypes) ? failingTypes : [],
   };
   res.json(sessionSiteFeatures[sessionId]);
 });
@@ -4646,63 +5116,58 @@ app.get(/.*\/@translations$/, (req, res) => {
   res.json(buildTranslationsComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)));
 });
 
+// Linking and unlinking answer as plone.restapi's LinkTranslations and
+// UnlinkTranslations do (services/multilingual/pam.py): the same checks, in
+// the same order, with the same messages.
+const translationRefusal = (res, message) =>
+  res.status(400).json({ error: { type: 'BadRequest', message } });
+
 app.post(/.*\/@translations$/, (req, res) => {
   const cleanPath = translationsPath(req);
   const sessionId = getSessionId(req);
-  const target = String(jsonBody(req).id || '');
-  if (!target) {
-    return res.status(400).json({
-      error: { type: 'BadRequest', message: 'Property "id" is required' },
-    });
-  }
+  const { id } = jsonBody(req);
+  if (id == null) return translationRefusal(res, 'Missing content id to link to');
   // Volto sends whatever the object browser gave it: a path, or a full URL on
-  // this server.
-  const targetPath = resolveContentReference(target, sessionId);
-  if (!targetPath) {
-    return res.status(404).json({
-      error: { type: 'NotFound', message: `No content at ${target}` },
-    });
+  // this server. pam.py also takes a UID.
+  const targetPath = resolveContentReference(String(id), sessionId);
+  if (!targetPath) return translationRefusal(res, 'Content does not exist');
+  if (isLanguageRootFolder(targetPath, sessionId)) {
+    return translationRefusal(res, 'Language Root Folders can only be linked between each other');
   }
-  if (languageOf(targetPath, sessionId) === languageOf(cleanPath, sessionId)) {
-    return res.status(400).json({
-      error: {
-        type: 'BadRequest',
-        message: 'Both objects are in the same language',
-      },
-    });
+  const targetLanguage = contentLanguageOf(targetPath, sessionId);
+  const ownLanguage = contentLanguageOf(cleanPath, sessionId);
+  if (translationsByLanguage(cleanPath, sessionId)[targetLanguage]) {
+    // Its own language included: linking two items in one language lands here.
+    return translationRefusal(res, `Source already translated into language ${targetLanguage}`);
   }
-  // Join whichever group already exists, so linking a third language to either
-  // side of a pair joins the pair rather than splitting it.
+  if (translationsByLanguage(targetPath, sessionId)[ownLanguage]) {
+    // pam.py names the TARGET's language in this message too.
+    return translationRefusal(res, `Target already translated into language ${targetLanguage}`);
+  }
+  // register_translation puts the target in the source's group, leaving
+  // whatever group it was in.
   const group =
     translationGroupOf(cleanPath, sessionId) ||
-    translationGroupOf(targetPath, sessionId) ||
     `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   setTranslationGroup(sessionId, cleanPath, group);
   setTranslationGroup(sessionId, targetPath, group);
-  res.status(201).json(
-    buildTranslationsComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)),
-  );
+  res.status(201).set('Location', `http://localhost:${PORT}${cleanPath}`).json({});
 });
 
 app.delete(/.*\/@translations$/, (req, res) => {
   const cleanPath = translationsPath(req);
   const sessionId = getSessionId(req);
   const { language } = jsonBody(req);
-  const baseUrl = `http://localhost:${PORT}`;
-  const match = translationsOf(cleanPath, baseUrl, sessionId).find(
-    (t) => t.language === language,
-  );
-  if (!match) {
-    return res.status(404).json({
-      error: {
-        type: 'NotFound',
-        message: `No translation in ${language} to unlink`,
-      },
-    });
+  if (language == null) return translationRefusal(res, 'You need to provide the language to unlink');
+  const members = translationsByLanguage(cleanPath, sessionId);
+  if (!Object.prototype.hasOwnProperty.call(members, language)) {
+    return translationRefusal(res, `This objects is not translated into ${language}`);
   }
-  // The item asked about leaves the group; the rest of the group stays
-  // together, which is what Plone does when you unlink one language.
-  setTranslationGroup(sessionId, new URL(match['@id']).pathname, null);
+  if (isLanguageRootFolder(cleanPath, sessionId)) {
+    return translationRefusal(res, 'Language Root Folders cannot be unlinked');
+  }
+  // That language's item leaves the group; the rest stays together.
+  setTranslationGroup(sessionId, members[language], null);
   res.status(204).send();
 });
 
@@ -4714,12 +5179,13 @@ app.get(/.*\/@translation-locator$/, (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@translation-locator$/, '') || '/')
     .replace(/\/+$/, '') || '/';
   const target = req.query.target_language;
-  if (!target) {
-    return res.status(400).json({
-      error: {
-        type: 'BadRequest',
-        message: 'Property "target_language" is required',
-      },
+  if (target === undefined) {
+    // plone.restapi reads request.form["target_language"]: the KeyError
+    // reaches Zope, which answers 503 (checked on Plone 6.2).
+    return res.status(503).json({
+      context: `${API_ORIGIN}${cleanPath === '/' ? '' : cleanPath}`,
+      message: "'target_language'",
+      type: 'KeyError',
     });
   }
   res.json({
@@ -5120,7 +5586,45 @@ principalsAndRules.register(app, {
  * GET /@types/:typeName
  * Get content type schema
  */
-function getTypeSchema(typeName) {
+/**
+ * A type's schema as this session's site serves it: the fields the site
+ * marks language independent carry `multilingual_options`, as plone.restapi
+ * reports a field that provides ILanguageIndependentField.
+ */
+function getTypeSchema(typeName, sessionId) {
+  const schema = loadTypeSchema(typeName);
+  const marked = siteFeaturesFor(sessionId).languageIndependent?.[typeName] || [];
+  for (const field of marked) {
+    if (schema.properties?.[field]) {
+      schema.properties[field] = {
+        ...schema.properties[field],
+        multilingual_options: { language_independent: true },
+      };
+    }
+  }
+  return schema;
+}
+
+/** Fields of a type that are language independent on this session's site. */
+function languageIndependentFields(typeName, sessionId) {
+  return Object.entries(getTypeSchema(typeName, sessionId).properties || {})
+    .filter(([, field]) => field?.multilingual_options?.language_independent)
+    .map(([name]) => name);
+}
+
+/** @types answers 500 for a type this session says cannot be serialised. */
+function sendTypeSchema(req, res, typeName) {
+  const sessionId = getSessionId(req);
+  if (siteFeaturesFor(sessionId).failingTypes?.includes(typeName)) {
+    return res.status(500).json({
+      type: 'TypeError',
+      message: `The schema of ${typeName} cannot be serialised`,
+    });
+  }
+  res.json(getTypeSchema(typeName, sessionId));
+}
+
+function loadTypeSchema(typeName) {
   const schemaPath = path.join(
     import.meta.dirname,
     'api',
@@ -5224,7 +5728,7 @@ app.get('/@types/:typeName', (req, res) => {
       error: { type: 'NotFound', message: `No such content type: ${typeName}` },
     });
   }
-  res.json(getTypeSchema(typeName));
+  sendTypeSchema(req, res, typeName);
 });
 
 /**
@@ -5526,7 +6030,7 @@ app.get('{/*path}/@types', (req, res) => {
  */
 app.get('{/*path}/@types/:typeName', (req, res) => {
   const { typeName } = req.params;
-  res.json(getTypeSchema(typeName));
+  sendTypeSchema(req, res, typeName);
 });
 
 /**
@@ -5760,6 +6264,10 @@ app.post('{/*path}/@querystring-search', (req, res) => {
     Subject: (item) => item.subjects || item.Subject || [],
     // A UUIDIndex: `selection.none` on it is how a query leaves out one item.
     UID: (item) => [item.UID],
+    // Not in @querystring's registry, but the catalog has the index and
+    // @querystring-search applies it (checked on Plone 6.2): how a listing
+    // keeps to its page's language.
+    Language: (item) => [catalogLanguageOf(new URL(item['@id']).pathname, getSessionId(req))],
     // The keyword indexes the site gave vocabularies (siteIndexVocabularies).
     ...Object.fromEntries(
       siteIndexVocabularies()
@@ -6234,8 +6742,10 @@ app.get('{/*path}/@search', (req, res) => {
   // The `Language` index, which is how Plone keeps the languages apart in the
   // CATALOG — language root folders and a navigation root per language
   // separate what is browsed; this separates what is found.
-  // plone.app.multilingual filters searches by language and takes
-  // `Language=all` to opt out. A search that says nothing about language is
+  // A search asks for one or more languages, '' being the items in none.
+  // `Language=all` is not special in Plone 6 (LinguaPlone's opt-out has no
+  // successor): it finds the items in a language called "all", none. A search
+  // that covers every language leaves Language out. A search that says nothing about language is
   // left alone: every single-language spec in this suite is one of those, and
   // filtering them by a default would answer a question they never asked.
   // A search looks under where it was asked (`/news/@search`), or under the
@@ -6259,7 +6769,7 @@ app.get('{/*path}/@search', (req, res) => {
   items = items.filter((item) => mayView(item, getSessionId(req)));
 
   const languageQuery = req.query.Language;
-  if (languageQuery && languageQuery !== 'all') {
+  if (languageQuery !== undefined) {
     const wanted = Array.isArray(languageQuery) ? languageQuery : [languageQuery];
     const sessionId = getSessionId(req);
     items = items.filter((item) => {
@@ -6267,7 +6777,7 @@ app.get('{/*path}/@search', (req, res) => {
       // the object has, whatever metadata the result happens to carry —
       // plone.restapi's search summaries do not include it.
       const itemPath = String(item['@id'] || '').replace(baseUrl, '') || '/';
-      return wanted.includes(languageOf(itemPath, sessionId));
+      return wanted.includes(catalogLanguageOf(itemPath, sessionId));
     });
   }
 
@@ -6997,6 +7507,14 @@ app.get('{/*path}/@@download{/*rest}', (req, res) => {
   const contentPath = pathMatch ? pathMatch[1] : '';
   const fieldName = pathMatch ? pathMatch[2] : 'image';
 
+  // Bytes uploaded (or shared with a translation) in this session come first:
+  // they have no directory on disk.
+  const blob = sessionBlobs[`${getSessionId(req)}:${contentPath}:${fieldName}`];
+  if (blob) {
+    res.set('Content-Type', blob.mime);
+    return res.send(blob.buffer);
+  }
+
   // A markdown mount keeps the blob as an ordinary file beside its markdown, so
   // serve it directly — same as the @@images handler. Image blocks store their
   // src as `@@download/image/<file>`, so this path must resolve it too, not only
@@ -7213,6 +7731,16 @@ function dropUnregisteredFields(body, baseline) {
 }
 
 /**
+ * What plone.restapi answers an edit: 204 with no body, unless the request
+ * asks for the item back with `Prefer: return=representation` (checked on
+ * Plone 6.2). Volto's saves do not ask, and read nothing from the answer.
+ */
+function answerEdit(req, res, item) {
+  if (/return=representation/i.test(req.get('Prefer') || '')) return res.json(item());
+  return res.status(204).send();
+}
+
+/**
  * PATCH /:path
  * Update content - persists to session storage for authenticated requests.
  * Default session ('_default') does NOT persist to ensure test isolation for
@@ -7258,7 +7786,7 @@ app.patch('/{*path}', (req, res) => {
     if (!sessionDeletions[sessionId]) sessionDeletions[sessionId] = new Set();
     sessionDeletions[sessionId].add(cleanPath);
     if (renamed.UID) uidToPathMap[renamed.UID] = renamedPath;
-    return res.json(
+    return answerEdit(req, res, () =>
       enrichContent(renamed, renamedPath, `http://localhost:${PORT}`, parseExpand(req), sessionId),
     );
   }
@@ -7272,7 +7800,7 @@ app.patch('/{*path}', (req, res) => {
   // back, and the site menu — which the order IS — never moved.
   if (content && body.ordering?.obj_id) {
     const { obj_id: objId, delta, subset_ids: subsetIds } = body.ordering;
-    const naturalIds = getFolderChildItems(cleanPath, `http://localhost:${PORT}`)
+    const naturalIds = getFolderChildItems(cleanPath, `http://localhost:${PORT}`, sessionId)
       .map((item) => String(item['@id'] || '').split('/').filter(Boolean).pop())
       .filter(Boolean);
     const current = sessionOrder[sessionId]?.[cleanPath] || naturalIds;
@@ -7316,7 +7844,12 @@ app.patch('/{*path}', (req, res) => {
     // regions must live as sub-keys of the registered `blocks_layout` dict —
     // they ride along inside a registered field and persist, whereas a separate
     // top-level region field would be discarded here.
-    const registeredBody = dropUnregisteredFields(body, content);
+    const persists = sessionId && sessionId !== '_default';
+    // A file sent with new bytes is stored as Plone stores it, its bytes
+    // apart (only for a session that keeps its edits).
+    const registeredBody = persists
+      ? storeEditedFiles(sessionId, cleanPath, dropUnregisteredFields(body, content), content)
+      : dropUnregisteredFields(body, content);
     // Plone stamps `modified` on every save; a client comparing it before
     // saving (the agent API's version check) relies on that.
     const mergedContent = { ...content, ...registeredBody, modified: new Date().toISOString() };
@@ -7327,9 +7860,10 @@ app.patch('/{*path}', (req, res) => {
 
     // Persist to session storage for test verification when session is provided
     // Default session doesn't persist to maintain backward compatibility
-    if (sessionId && sessionId !== '_default') {
+    if (persists) {
       console.log(`[PATCH] Persisting to session: ${sessionId} path: ${cleanPath}`);
       setSessionContent(sessionId, cleanPath, mergedContent);
+      copyLanguageIndependentEdit(sessionId, cleanPath, content['@type'], registeredBody);
       // Verify it was saved
       const verifyInSession = sessionContent[sessionId]?.[cleanPath] ? 'YES' : 'NO';
       const verifyMsg = `[PATCH VERIFY] ${cleanPath} in session: ${verifyInSession}\n`;
@@ -7338,7 +7872,7 @@ app.patch('/{*path}', (req, res) => {
       console.log(`[PATCH] NOT persisting (no session or default)`);
     }
 
-    res.json(mergedContent);
+    answerEdit(req, res, () => mergedContent);
   } else {
     res.status(404).json({
       error: {

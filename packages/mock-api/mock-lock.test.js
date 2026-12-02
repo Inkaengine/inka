@@ -64,7 +64,8 @@ describe('@lock', () => {
   it('is not part of the page: a save while locked leaves it unlocked once let go', async () => {
     const admin = tokenFor('admin');
     await call('POST', `${PAGE}/@lock`, admin);
-    assert.equal((await call('PATCH', PAGE, admin, { title: 'Test Page' })).status, 200);
+    // An edit answers 204 with no body, as plone.restapi answers it.
+    assert.equal((await call('PATCH', PAGE, admin, { title: 'Test Page' })).status, 204);
     await call('DELETE', `${PAGE}/@lock`, admin);
     assert.equal((await lockOf(admin)).locked, false);
   });
