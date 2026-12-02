@@ -461,24 +461,27 @@ function resolvePart(node, ref) {
     case 'text': return PHRASING.has(node.type) ? phrasingText(node) : proseText(node);
     case 'textarea': return nodeText(node);
     case 'src': return node.url;
-    // The same address as ONE reference object, for an image field whose name
-    // plone.restapi does not resolve (hero.image, summary.image): there the
-    // object is the shape the editor writes and a frontend reads, since a bare
-    // string under such a name is resolved by nobody. `src` stays for the
-    // image BLOCK's `url`, which must be a plain string -- its deserializer
-    // calls path2uid() on it with no type check.
-    case 'ref': {
-      const u = node.url || null;
-      if (u === null) { if (ref.optional) return null; throw new NoFit(`no image url in ${kindOf(node)}`); }
-      return { '@id': u };
-    }
     case 'alt': return node.alt;
     case 'lang': return node.lang;
-    // A link widget: the object-browser form Volto stores, `[{'@id': url}]`.
-    // Only the id is authored; the summary (Title/Description/hasPreviewImage)
-    // is resolved from the target at read time by the API, not carried here.
-    // An empty target (`[Learn More]()`) is a link with no target yet.
+    // ONE reference, `{'@id': url}` -- what a picker that selects one thing
+    // stores, for a link field and equally for an image field whose name
+    // plone.restapi does not resolve (hero.image, summary.image), where a bare
+    // string is resolved by nobody. Only the id is authored; the summary
+    // (Title/Description/image_scales) is resolved from the target at read
+    // time by the API, not carried here. An empty target (`[Learn More]()`) is
+    // a link with no target yet.
+    //
+    // `src` stays for the image BLOCK's `url`, which must be a plain string:
+    // its deserializer calls path2uid() on it with no type check. `href` stays
+    // for a field whose widget is `url`, a plain string by declaration.
     case 'link': {
+      const u = findUrl(node) || null;
+      if (u === null) { if (ref.optional) return null; throw new NoFit(`no link url in ${kindOf(node)}`); }
+      return { '@id': u };
+    }
+    // A LIST of references, for a picker that selects several. One name per
+    // shape, so a prototype says which it means and nothing has to guess.
+    case 'links': {
       const u = findUrl(node) || null;
       if (u === null) { if (ref.optional) return null; throw new NoFit(`no link url in ${kindOf(node)}`); }
       return [{ '@id': u }];
@@ -1148,21 +1151,14 @@ export function decodePage(md, { ignoreAssignments = false } = {}) {
 
 // ------------------------------------------------------------------ emit -----
 
-/** Unwrap a link-widget value `[{'@id': url}]` back to its url. */
+/** The url a reference field holds: ONE reference object, `{'@id': url}`, as a
+ *  picker that selects one thing stores it -- or the first of a list, which a
+ *  list field holds and which content written before that distinction still
+ *  holds, so both must emit. */
 function linkUrl(v) {
-  if (!Array.isArray(v) || !v[0] || typeof v[0]['@id'] !== 'string') {
-    throw new NoFit(`not a link-widget value: ${JSON.stringify(v)}`);
-  }
-  return v[0]['@id'];
-}
-
-/** The address a `/ref` field holds: ONE reference object, `{'@id': url}`, as a
- *  single picker stores it -- or a list of one, which content written before
- *  that distinction still holds and which must therefore still emit. */
-function refUrl(v) {
   const one = Array.isArray(v) ? v[0] : v;
   if (!one || typeof one['@id'] !== 'string') {
-    throw new NoFit(`not an image reference: ${JSON.stringify(v)}`);
+    throw new NoFit(`not a reference value: ${JSON.stringify(v)}`);
   }
   return one['@id'];
 }
@@ -1203,7 +1199,7 @@ function emitNode(block, entry, depth) {
     // requires); `ref` holds one reference object, which is what a
     // custom-named image field stores. Without this the url came out
     // undefined and six docs pages stopped round-tripping.
-    return mdOf(para(image(p.src ? block[p.src] : refUrl(block[p.ref]))));
+    return mdOf(para(image(p.src ? block[p.src] : linkUrl(block[p.link]))));
   }
   if (entry.node === 'hr') return mdOf({ type: 'thematicBreak' });
   if (/^h([1-6])?$/.test(entry.node)) return mdOf(heading(text(txt)));
@@ -1700,10 +1696,11 @@ function refView(protos, obj) {
       const ref = parseRef(v);
       if (!ref || ref.part === null) continue;
       if (out[f] === '') delete out[f];
-      else if (ref.part === 'link' && Array.isArray(out[f])) out[f] = out[f].map((x) => ({ '@id': x?.['@id'] }));
-      // Same for one reference: only the id is authored, and the summary
-      // (title, image_scales) is the API's to resolve at read time.
-      else if (ref.part === 'ref' && out[f] && typeof out[f] === 'object') {
+      // Only the id is authored; the summary (title, image_scales) is the
+      // API's to resolve at read time. One reference for `link`, a list for
+      // `links`, and either shape is accepted on the way in.
+      else if (ref.part === 'links' && Array.isArray(out[f])) out[f] = out[f].map((x) => ({ '@id': x?.['@id'] }));
+      else if (ref.part === 'link' && out[f] && typeof out[f] === 'object') {
         const one = Array.isArray(out[f]) ? out[f][0] : out[f];
         out[f] = { '@id': one?.['@id'] };
       }

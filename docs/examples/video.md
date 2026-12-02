@@ -31,7 +31,7 @@ blocks-matched: |
     </region>
   </block>
 blocks-tagged: |
-  <block is="video" url="${a/link}" preview_image="${img?/ref}" />
+  <block is="video" url="${a/link}" preview_image="${img?/link}" />
 ---
 
 # Video

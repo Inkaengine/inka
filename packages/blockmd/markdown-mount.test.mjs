@@ -141,9 +141,9 @@ describe('resolveLiteralIncludes', () => {
       ].join('\n'));
       const directive = '```{literalinclude} ./teaser.md\n:block: teaser\n:as: json\n```';
       const served = parseFence(resolveLiteralIncludes(directive, docs, { root: join(mdDir, 'docs'), prefix: '/docs' }));
-      expect(served.href).toEqual([{ '@id': '/docs/examples/content-types/page' }]);
+      expect(served.href).toEqual({ '@id': '/docs/examples/content-types/page' });
       // Without a mount, the link is shown as authored.
-      expect(parseFence(resolveLiteralIncludes(directive, docs)).href).toEqual([{ '@id': './content-types/page.md' }]);
+      expect(parseFence(resolveLiteralIncludes(directive, docs)).href).toEqual({ '@id': './content-types/page.md' });
     });
 
     it('a .md include WITHOUT :as: json still inlines the raw markdown text', () => {

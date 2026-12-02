@@ -107,14 +107,15 @@ The accessor after the slash says what to read:
 - `textarea` — the node's text line for line (from any node), for a textarea field
 - `slate` — the node as a rich value (from any node)
 - `src`, `alt`, `title` — an image's url, alt text, or title string. `src` stores the bare url, which is what Volto's image block's own `url` holds: its deserializer calls `path2uid()` on that value with no type check, so an object there makes every save of the page 500
-- `ref` — the same image address as ONE reference object, `{"@id": url}`, for an image field whose name the server does not resolve. plone.restapi resolves a bare string, and attaches `image_scales` to it, only in `url`, `href` and `preview_image`; under any other name (a hero's `image`, a summary's `image`) the object is the only shape anything resolves
-- `link` — a link target, stored as the object-browser form, `[{"@id": url}]`. Note that the `link` CONVERSION (`convertFieldValue`, used when a block changes type) gives one reference and `links` gives the list: this part still writes the list, so a prototype and a conversion can disagree until the two are brought together
+- `link` — the address as ONE reference, `{"@id": url}`: what a picker that selects one thing stores. A link field (a button's or teaser's `href`) and an image field whose name the server does not resolve take the same shape, because plone.restapi resolves a bare string, and attaches `image_scales` to it, only in `url`, `href` and `preview_image` — under any other name (a hero's `image`, a summary's `image`) the object is the only shape anything resolves. The `link` CONVERSION (`convertFieldValue`, when a block changes type) gives the same one reference, so a prototype and a conversion cannot disagree
+- `links` — the address as a LIST of references, `[{"@id": url}]`, for a picker that selects several. One name per shape, so the prototype says which it means
+- `href` — the address as a plain STRING, for a field declared `widget: 'url'` rather than a picker. Lets `[text](url)` carry a long url in link syntax instead of a data attribute
 - `lang`, `textarea`, `meta` — a fenced block's language, code, or info string
 - `level` — a heading's depth, for composing a tag name
 
 Pick `text` or `textarea` by the widget of the field it fills. They differ only in a paragraph wrapped across lines: `text` reads the wrap as a space, as markdown and a rich value do, while `textarea` keeps every line, because a textarea's newlines are the author's own. A hard break (a trailing `\`) is a newline in both.
 
-Note that `src`, `ref` and `link` name different fields, not spellings of one. `src` is a bare source url (Volto's image block `url`, which must be a string). `ref` is one reference object, for an image field under a name the server does not resolve. `link` is a link target in the object-browser form (a button or teaser `href`). Which one a field takes is the field's, not the markdown's — blockmd has no schema to ask, so the prototype says.
+Note that `src`, `href`, `link` and `links` name different FIELDS, not spellings of one address. Two of them are strings and two are references, and the split is the field's shape, not the markdown's: `src` is Volto's image block `url` (a string by the deserializer's demand), `href` is a `widget: 'url'` field (a string by declaration), `link` is one reference (a picker that selects one thing), `links` is a list of them (a picker that selects several). blockmd has no schema to ask, so the prototype says which.
 
 ## Regions hold a container's children
 
