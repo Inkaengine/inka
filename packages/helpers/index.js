@@ -810,18 +810,26 @@ export function convertFieldValue(value, targetType) {
       return value;
 
     case 'image_link':
-      // object_browser image format: [{ '@id': url, image_field?: '...', image_scales?: {...} }]
+      // ONE reference object: `{ '@id': url, image_field?, image_scales? }`.
+      //
+      // This type is only ever reached for `object_browser` with
+      // `mode: 'image'` (widgetToTargetType), which is a single picker — so
+      // unlike `link`, whose mode may hold several, the shape follows from the
+      // target type alone and needs no field to ask. It produced a list of one
+      // while every link field was assumed to hold a list, which is how a
+      // mapping onto a video block's `preview_image` stored a selection list
+      // for one image.
       if (Array.isArray(value)) {
-        // Already array format — pass through
-        if (value.length > 0 && value[0]?.['@id']) return value;
-        // Slate array → extract text as URL
-        if (value.length > 0 && value[0]?.type && value[0]?.children) {
-          return [{ '@id': slateToText(value, ' ') }];
-        }
+        if (value.length === 0) return value; // nothing selected
+        // Slate array → its text is the URL.
+        if (value[0]?.type && value[0]?.children) return { '@id': slateToText(value, ' ') };
+        // A list of references: the field holds one, so take the first. Content
+        // written before this holds a list of one, which is exactly this case.
+        if (value[0]?.['@id']) return value[0];
         return value;
       }
-      if (typeof value === 'string') return [{ '@id': value }];
-      if (value && typeof value === 'object' && value['@id']) return [value];
+      if (typeof value === 'string') return { '@id': value };
+      if (value && typeof value === 'object' && value['@id']) return value;
       return value;
 
     case 'array':
