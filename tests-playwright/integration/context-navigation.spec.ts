@@ -62,6 +62,31 @@ test.describe('contextNavigation block', () => {
     await expect(selfLink).toHaveClass(/\blevel-1\b/);
   });
 
+  test('a hand-added link is shown wherever it points', async ({ page }) => {
+    // The docs example's nav has three hand-added links, two under a page the
+    // nav doesn't list (/docs/frontend-guide/). The orphan prune and the
+    // smart-expansion filter narrow a listing's results; they never hide a
+    // link an author added, which could not then be selected.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/docs/examples/contextNavigation');
+    const nav = helper.getIframe().locator('nav.context-navigation').first();
+    await expect(nav).toBeVisible({ timeout: 10_000 });
+    await expect(nav.locator('ul.context-navigation-list > li')).toHaveCount(3);
+  });
+
+  test("the section's top link is part of the nav, not a block of its own", async ({ page }) => {
+    // includeTop draws the section root's title first. It is no block: a
+    // block id on it is one the editor can't select (it isn't in the page).
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const nav = helper.getIframe().locator('[data-block-uid="nav-5"]');
+    await expect(nav.locator('a.nav-item').first()).toBeVisible({ timeout: 10_000 });
+    await expect(nav.locator('a.nav-item').first()).not.toHaveAttribute('data-block-uid');
+    await expect(nav.locator('a.nav-item').first()).not.toHaveAttribute('data-edit-link');
+  });
+
   test('summary renders as section header on desktop; both summary + list visible', async ({ page }) => {
     // The cnav <summary> doubles as the visible section header (the
     // editable block.ariaLabel text). On desktop it's styled as a

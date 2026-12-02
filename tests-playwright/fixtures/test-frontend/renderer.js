@@ -1912,7 +1912,7 @@ async function renderContextNavigationBlock(block, blockId) {
                 parentPath,
             );
             for (const item of expanded) {
-                flat.push({ block: item, blockId: item['@uid'] });
+                flat.push({ block: item, blockId: item['@uid'], fromListing: true });
             }
         } else {
             throw new Error(`contextNavigation child of @type "${child['@type']}" is not allowed (expected navItem or listing)`);
@@ -1947,7 +1947,10 @@ async function renderContextNavigationBlock(block, blockId) {
                     label: rootData.title,
                     href: [{ '@id': rootData['@id'] }],
                 },
-                blockId: `${uid}-top`,
+                // Not a block: the section's own title, from its root page.
+                // It is part of this nav, so it carries no block id or edit
+                // annotations of its own (selecting it selects the nav).
+                blockId: null,
             });
         }
     }
@@ -1971,7 +1974,8 @@ async function renderContextNavigationBlock(block, blockId) {
     // folder while still returning its deeper, non-excluded descendants.
     // Those would otherwise surface as stray roots. Drop any entry with a
     // missing ancestor between the section root and itself — hiding a
-    // folder should hide its whole subtree.
+    // folder should hide its whole subtree. Only a listing's results: a link
+    // an author added by hand is always shown, wherever it points.
     let pruned = flat;
     {
         const pathSet = new Set(allSegs.map((s) => '/' + s.join('/')));
@@ -1981,7 +1985,7 @@ async function renderContextNavigationBlock(block, blockId) {
             }
             return true;
         };
-        const keep = allSegs.map(hasAllAncestors);
+        const keep = allSegs.map((segs, i) => !flat[i].fromListing || hasAllAncestors(segs));
         pruned = flat.filter((_e, i) => keep[i]);
         allSegs = allSegs.filter((_s, i) => keep[i]);
     }
@@ -1990,7 +1994,8 @@ async function renderContextNavigationBlock(block, blockId) {
     // descendants of unrelated siblings (typical docs sidebar UX). An
     // entry survives if it sits on the ancestor chain of the current page,
     // is a sibling along that chain, or is a descendant of the current
-    // page. `expandCurrentOnly` defaults true (schema default).
+    // page. `expandCurrentOnly` defaults true (schema default). Like the
+    // prune, it narrows a listing's results, never a hand-added link.
     const expandCurrentOnly = block.expandCurrentOnly !== false;
     const visible = expandCurrentOnly
         ? filterByCurrentPath(pruned, allSegs, minDepth)
@@ -2043,7 +2048,8 @@ function filterByCurrentPath(flat, allSegs, minDepth) {
         .split('/').filter(Boolean);
     const startIdx = minDepth - 1;
 
-    return flat.filter((_entry, idx) => {
+    return flat.filter((entry, idx) => {
+        if (!entry.fromListing) return true;
         const itemSegs = allSegs[idx];
         const lastItemIdx = itemSegs.length - 1;
         for (let i = startIdx; i < itemSegs.length; i++) {
@@ -2100,6 +2106,10 @@ function renderNavItemBlock(block, blockId) {
     //   data-edit-text="label"  — clicking the label text inline-edits it
     // No data-linkable-allow: that would steal the click before either edit
     // annotation could fire — block-sanity flags that contradiction.
+    // The section's top (includeTop) is no block: a plain link.
+    if (uid === null) {
+        return `<a href="${escapeAttr(itemPath || '#')}" class="${classes}"${ariaCurrent}>${escapeHtml(label)}</a>`;
+    }
     return `<a href="${escapeAttr(itemPath || '#')}" data-block-uid="${escapeAttr(uid)}" class="${classes}"${ariaCurrent} data-edit-link="href">` +
         `<span data-edit-text="label">${escapeHtml(label)}</span>` +
         `</a>`;
