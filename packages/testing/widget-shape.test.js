@@ -48,3 +48,50 @@ describe('an `@` key a block has no reason to carry', () => {
     expect(undeclared({ '@type': 'card', '@uid': 'b1', '@id': 'one', title: 'T' }, { idField: '@id' })).toEqual([]);
   });
 });
+
+// -----------------------------------------------------------------------------
+// What an object_browser field holds follows its `mode`: ONE reference where
+// the picker selects one thing, a list where it selects several. The check
+// required the array in every mode, from when the object browser was thought
+// to give only lists — which is why a field holding one link stored a list of
+// one, and why switching to the single object made block-sanity fail.
+// -----------------------------------------------------------------------------
+
+const browserIssues = (mode, value) => {
+  const out = [];
+  const schema = { properties: { href: { title: 'Link', widget: 'object_browser', ...(mode ? { mode } : {}) } } };
+  collectWidgetShapeIssues({ '@type': 'card', href: value }, schema, '/page', 'b1', out, 'card');
+  return out.flatMap((r) => r.issues);
+};
+
+const REF = { '@id': '/about' };
+
+describe('a single picker (mode: link / image)', () => {
+  test.each(['link', 'image'])('accepts one reference object (%s)', (mode) => {
+    expect(browserIssues(mode, REF)).toEqual([]);
+  });
+
+  test.each(['link', 'image'])('accepts a list of one, as content holds it (%s)', (mode) => {
+    expect(browserIssues(mode, [REF])).toEqual([]);
+  });
+
+  test('refuses several: the widget cannot produce them', () => {
+    expect(browserIssues('link', [REF, { '@id': '/contact' }])[0]).toMatch(/holds one reference/);
+  });
+
+  test('still refuses a value naming no reference', () => {
+    expect(browserIssues('image', { title: 'no id' })[0]).toMatch(/one reference object/);
+    expect(browserIssues('image', 7)[0]).toMatch(/one reference object/);
+  });
+});
+
+describe('a multi picker (mode: multiple, or undeclared)', () => {
+  test('keeps the list', () => {
+    expect(browserIssues('multiple', [REF, { '@id': '/contact' }])).toEqual([]);
+    expect(browserIssues(undefined, [REF])).toEqual([]);
+  });
+
+  test('refuses one bare object: this field holds several', () => {
+    expect(browserIssues('multiple', REF)[0]).toMatch(/object_browser array/);
+  });
+});

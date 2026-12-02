@@ -1043,18 +1043,38 @@ function collectWidgetShapeIssues(
         issues.push(describe('url string', value));
       }
     } else if (widget === 'object_browser') {
-      // Plone link format: [{"@id": "/path"}] (array of objects with @id).
-      // `mode: 'link'` fields additionally accept a plain string href — a link
-      // may be an external URL or come from a listing fieldMapping (@id -> a
-      // string), and the frontend's link resolver handles both. Only reject a
-      // string for non-link object browsers (content/image selection), where an
-      // @id array is required.
+      // What the field holds follows `mode`, because that is what decides how
+      // many the author can pick: ONE reference object where it selects one
+      // thing ('link', 'image'), a list of them where it selects several
+      // ('multiple', the widget's own default).
+      //
+      // This required the array in every mode, from when the object browser
+      // was thought to give only lists — so a field holding one link stored a
+      // list of one. A list of one is still accepted here, because that is
+      // what content written before the distinction holds; a list of SEVERAL
+      // on a single picker is not, since the widget cannot produce one.
+      //
+      // `mode: 'link'` also accepts a plain string href: a link may be an
+      // external URL or come from a listing fieldMapping (@id -> a string),
+      // and the frontend's link resolver handles both.
+      const selectsOne = def?.mode === 'link' || def?.mode === 'image';
+      const isRef = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v['@id'];
       if (def?.mode === 'link' && typeof value === 'string') {
         // valid href
-      } else if (!Array.isArray(value)) {
-        issues.push(describe('object_browser array', value));
-      } else if (value.length && (typeof value[0] !== 'object' || !value[0]['@id'])) {
-        issues.push(`field "${field}": object_browser items must be objects with "@id"`);
+      } else if (Array.isArray(value)) {
+        if (value.length && !isRef(value[0])) {
+          issues.push(`field "${field}": object_browser items must be objects with "@id"`);
+        } else if (selectsOne && value.length > 1) {
+          issues.push(
+            `field "${field}": holds one reference (mode: '${def.mode}'), got ${value.length}`,
+          );
+        }
+      } else if (selectsOne && isRef(value)) {
+        // One reference: what a single picker stores.
+      } else {
+        issues.push(
+          describe(selectsOne ? 'one reference object with "@id"' : 'object_browser array', value),
+        );
       }
     } else if (widget === 'image') {
       // Image fields accept:
