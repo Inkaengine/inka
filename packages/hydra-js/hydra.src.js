@@ -7282,6 +7282,27 @@ export class Bridge {
     return null;
   }
 
+  /**
+   * Is the slate node at `parts`, in the field `el` is drawn in, a text run
+   * (stored with marks, so addNodeIds gave it an id)? Read from the stored
+   * value, since a run and an inline element look alike in the DOM.
+   */
+  isStoredTextRun(el, parts) {
+    const fieldEl = el.closest?.('[data-edit-text]');
+    const blockUid = el.closest?.('[data-block-uid]')?.getAttribute('data-block-uid');
+    if (!fieldEl || !blockUid) return false;
+    const resolved = this.resolveFieldPath(fieldEl.getAttribute('data-edit-text'), blockUid);
+    const block = this.getBlockData(resolved.blockId);
+    let nodes = block ? this.getFieldValueByPath(block, resolved.fieldName) : null;
+    let found = null;
+    for (const i of parts) {
+      found = Array.isArray(nodes) ? nodes[i] : null;
+      if (!found) return false;
+      nodes = found.children;
+    }
+    return typeof found?.text === 'string' && !found.children;
+  }
+
   getNodePath(node) {
     const path = [];
     let current = node;
@@ -7334,6 +7355,13 @@ export class Bridge {
       ) {
         // Parse the parent's path from its node ID
         const parts = parentNodeId.split('.').map((p) => parseInt(p, 10));
+
+        // A run with marks is drawn as an element with the run's own id: its
+        // text IS that node, not a child of it as in a <strong>.
+        if (this.isStoredTextRun(parent, parts)) {
+          path.push(...parts);
+          return path;
+        }
 
         // Text node index within the parent element (filtered for Vue artifacts)
         const textIndex = this.getSlateIndexAmongSiblings(node, parent);
@@ -8420,6 +8448,9 @@ export class Bridge {
    */
   buildNodeMetadataMap(slateValue, map = {}) {
     if (!map._inlineNodeIds) map._inlineNodeIds = new Set();
+    // Runs of text with marks (addNodeIds gives them ids): read back as a run,
+    // its marks from here, not as an element.
+    if (!map._leafNodeIds) map._leafNodeIds = new Set();
     if (Array.isArray(slateValue)) {
       for (const item of slateValue) this.buildNodeMetadataMap(item, map);
     } else if (slateValue && typeof slateValue === 'object') {
@@ -8431,6 +8462,7 @@ export class Bridge {
           }
         }
         map[slateValue.nodeId] = meta;
+        if (slateValue.hasOwnProperty('text') && !slateValue.children) map._leafNodeIds.add(slateValue.nodeId);
       }
       if (slateValue.children) {
         // Recurse first so child entries exist in the map
@@ -8440,7 +8472,7 @@ export class Bridge {
         const hasText = slateValue.children.some(c => c.hasOwnProperty('text'));
         if (hasText) {
           for (const child of slateValue.children) {
-            if (child.nodeId) {
+            if (child.nodeId && !child.hasOwnProperty('text')) {
               map._inlineNodeIds.add(child.nodeId);
             }
           }
@@ -8659,6 +8691,12 @@ export class Bridge {
       : this.stripZeroWidthSpaces(text));
     const nodeId = el.getAttribute('data-node-id');
     const fullMeta = (nodeId && metadataMap[nodeId]) || {};
+    // A run of text with marks: its text from the DOM, its marks as stored.
+    // Marks are not drawn as attribute values, so matchMetadataFromDom has
+    // nothing to match them against.
+    if (nodeId && metadataMap._leafNodeIds?.has(nodeId)) {
+      return { ...fullMeta, text: strip(this.textWithBreaks(el)), nodeId };
+    }
     let metadata;
     if (matchMetadataFromDom) {
       const domValues = this._collectDomAttributeValues(el);
@@ -8725,7 +8763,10 @@ export class Bridge {
     const merged = [];
     for (const child of children) {
       const prev = merged[merged.length - 1];
-      if (prev && prev.hasOwnProperty('text') && child.hasOwnProperty('text') && !child.type) {
+      // A run with marks (it has an id) keeps its own text: merging would move
+      // that text in or out of its marks.
+      if (prev && prev.hasOwnProperty('text') && child.hasOwnProperty('text') && !child.type
+          && !prev.nodeId && !child.nodeId) {
         prev.text += child.text;
       } else {
         merged.push(child);
@@ -8740,7 +8781,9 @@ export class Bridge {
     // Not inside an inline itself, though: there whitespace-only text is what
     // the author typed (a space after toggling bold on).
     const inlineNodeIds = metadataMap._inlineNodeIds || new Set();
-    const hasInlineChild = merged.some(c => c.nodeId && inlineNodeIds.has(c.nodeId));
+    // A run with marks is text too: the spaces beside it are what was typed.
+    const leafNodeIds = metadataMap._leafNodeIds || new Set();
+    const hasInlineChild = merged.some(c => c.nodeId && (inlineNodeIds.has(c.nodeId) || leafNodeIds.has(c.nodeId)));
     const isInlineItself = nodeId && inlineNodeIds.has(nodeId);
     if (!hasInlineChild && !isInlineItself) {
       for (let i = merged.length - 1; i >= 0; i--) {
@@ -13907,6 +13950,13 @@ export class Bridge {
                          !json.hasOwnProperty('children') &&
                          !json.hasOwnProperty('type');
       if (isTextNode) {
+        // A run carrying marks (Volto's style menu stores `style-<class>` on the
+        // text, a plugin may add its own with Editor.addMark) is drawn as an
+        // element, so it gets an id like one: the DOM reader rebuilds its marks
+        // from it. A plain run needs none.
+        const hasMarks = Object.keys(json).some((k) => k !== 'text' && k !== 'nodeId');
+        if (hasMarks) json.nodeId = path;
+        else delete json.nodeId;
         return json;
       }
 

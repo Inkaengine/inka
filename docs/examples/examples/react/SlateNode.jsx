@@ -3,7 +3,13 @@ function SlateNode({ node }) {
     // "\n" is a line break (Shift+Enter in the editor), drawn as <br>. A break at
     // the very end needs a second <br> to show, as it does in the editor.
     const [first, ...rest] = node.text.split('\n');
-    return <>{first}{rest.flatMap((line, i) => [<br key={i} />, line])}{node.text.endsWith('\n') && <br />}</>;
+    const text = <>{first}{rest.flatMap((line, i) => [<br key={i} />, line])}{node.text.endsWith('\n') && <br />}</>;
+    // A run with marks has a nodeId: draw it as an element carrying it, so the
+    // editor keeps its marks when its text is typed into. An inline style from
+    // the style menu is a `style-<class>` mark.
+    if (node.nodeId == null) return text;
+    const styles = Object.keys(node).filter((k) => k.startsWith('style-') && node[k]).map((k) => k.slice(6));
+    return <span data-node-id={node.nodeId} className={styles.join(' ') || undefined}>{text}</span>;
   }
   const kids = isList(node) ? nestSubLists(node.children || []) : node.children || [];
   const children = kids.map((c, i) => <SlateNode key={i} node={c} />);

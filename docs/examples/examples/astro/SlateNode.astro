@@ -9,7 +9,9 @@
  * Three cases match the bridge's slate transform output:
  *   - text leaf: its text, with each "\n" — a line break, Shift+Enter in the
  *     editor — drawn as <br>. A break at the very end needs a second <br> to
- *     show, as it does in the editor.
+ *     show, as it does in the editor. A run with marks has a nodeId, and is
+ *     drawn in a <span data-node-id="..."> (with its `style-<class>` marks as
+ *     classes), so the editor keeps its marks when its text is typed into.
  *   - link: <a href="..." data-node-id="...">
  *   - any other element: <Tag data-node-id="...">  (h1/p/em/strong/...)
  *
@@ -40,7 +42,9 @@ function nestSubLists(children: any[]) {
 }
 const kids = node?.type && isList(node) ? nestSubLists(node.children || []) : node?.children || [];
 ---
-{node?.text !== undefined ? (
+{node?.text !== undefined && node.nodeId != null ? (
+  <span data-node-id={node.nodeId} class={Object.keys(node).filter((k) => k.startsWith('style-') && node[k]).map((k) => k.slice(6)).join(' ') || undefined}>{node.text.split('\n').map((line: string, i: number) => <Fragment>{i > 0 && <br />}{line}</Fragment>)}{node.text.endsWith('\n') && <br />}</span>
+) : node?.text !== undefined ? (
   <Fragment>{node.text.split('\n').map((line: string, i: number) => <Fragment>{i > 0 && <br />}{line}</Fragment>)}{node.text.endsWith('\n') && <br />}</Fragment>
 ) : node?.type === 'link' ? (
   <a href={node.data?.url} data-node-id={node.nodeId}>
