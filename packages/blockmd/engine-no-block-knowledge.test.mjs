@@ -27,7 +27,7 @@ const VOCABULARY = new Set([
   'p', 'h', 'h*', 'img', 'a', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr', 'table', 'tr', 'td', 'th',
   'strong', 'em', 'dl', 'dt', 'dd', 'br', 'code',
   // ref parts (accessors)
-  'text', 'textarea', 'slate', 'richtext', 'src', 'alt', 'lang', 'link', 'href', 'title', 'meta', 'level',
+  'text', 'textarea', 'slate', 'richtext', 'src', 'ref', 'alt', 'lang', 'link', 'href', 'title', 'meta', 'level',
   // prototype tags and their attributes
   'block', 'region', 'fields', 'is', 'type', 'name', 'widget', 'idField', 'typeField', 'keepIds', 'keepId', 'data-json', '_',
   // widgets, and the storage shape the blocks_layout widget defines

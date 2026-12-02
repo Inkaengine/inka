@@ -102,7 +102,8 @@ describe('@export (json) of markdown ships links as the content gives them', () 
     assert.equal(textLink(served).data.item?.title, 'Other page');
     // As a search returns the page: where it sits in its folder too.
     assert.equal(textLink(served).data.item?.getObjPositionInParent, 1);
-    assert.equal(ordered(served)[1].href[0].title, 'Other page');
+    // `${a/link}` stores ONE reference, so the summary is filled in on it.
+    assert.equal(ordered(served)[1].href.title, 'Other page');
   });
 
   it('a text link is exported without the summary loading put back', () => {
@@ -115,7 +116,7 @@ describe('@export (json) of markdown ships links as the content gives them', () 
   });
 
   it("a link field is exported as the bare link it was written as", () => {
-    assert.deepEqual(ordered(exported)[1].href, [{ '@id': '/other' }]);
+    assert.deepEqual(ordered(exported)[1].href, { '@id': '/other' });
   });
 
   it('a summary the content gives itself is kept', () => {

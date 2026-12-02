@@ -218,7 +218,7 @@
     <!-- data-edit-link prevents navigation in edit mode, data-edit-media enables image picker overlay -->
     <NuxtLink :to="getUrl(block.href)" v-if="block.preview_image || hrefHasImage(block)" data-edit-link="href">
       <NuxtImg class="rounded-t-lg" data-edit-media="preview_image" v-if="block.preview_image" v-for="props in [imageProps(block.preview_image)]" :src="props.url" alt="" />
-      <NuxtImg class="rounded-t-lg" data-edit-media="preview_image" v-else-if="hrefHasImage(block)" v-for="props in [imageProps(block.href[0])]" :src="props.url" alt="" />
+      <NuxtImg class="rounded-t-lg" data-edit-media="preview_image" v-else-if="hrefHasImage(block)" v-for="props in [imageProps(refOf(block.href))]" :src="props.url" alt="" />
     </NuxtLink>
     <!-- No image ⇒ no element (#296): the editor reveals an empty image with the
          toolbar toggle; a grey "Click to add image" stand-in showed on published pages. -->
@@ -310,7 +310,7 @@
                 {{ entry.slide.title }}</h5>
               <p class="mb-3 font-normal text-gray-700 dark:text-gray-400" data-edit-text="description">
                 {{ entry.slide.description }}</p>
-              <NuxtLink v-if="entry.slide.href" :to="getUrl(entry.slide.href[0])" data-edit-text="buttonText" data-edit-link="href"
+              <NuxtLink v-if="entry.slide.href" :to="getUrl(refOf(entry.slide.href))" data-edit-text="buttonText" data-edit-link="href"
                 class="inline-flex items-center px-3 py-2 text-sm font-medium text-center text-white bg-blue-700 rounded-lg hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
                 :aria-describedby="`heading-${entry.slide['@uid']}`">
                 {{ entry.slide.buttonText }}</NuxtLink>
@@ -991,6 +991,14 @@
 import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, provide, onMounted, unref } from 'vue';
 import { isEditMode, getAuthHeaders } from '@hydra-js/hydra.js';
 import { staticBlocks, expandTemplatesSync, isEmptySlate, hasSearchKeyword, keepsChosenSort } from '@hydra-js/helpers';
+
+/**
+ * The reference a link/image field names, or undefined: ONE object where the
+ * field's picker selects one thing, the first of the list where it selects
+ * several. Taking `[0]` alone reads a single reference as absent.
+ */
+const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
+
 import RichText from './richtext.vue';
 
 // Inject page-level context for nested components
@@ -1502,7 +1510,7 @@ const highlightGradient = (colorClass) => {
 // This ensures listing-expanded teasers (which have block data but empty hrefObj) display correctly
 // When overwrite is enabled but custom value not set yet, fall back to href value for editing
 const getTeaserTitle = (block) => {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) {
@@ -1518,13 +1526,13 @@ const getTeaserTitle = (block) => {
 // an <img> for a nonexistent /@@images/preview_image, which 404s and fails the
 // strict SSG prerender. image_scales is the real signal.
 const hrefHasImage = (block) => {
-  const h = block?.href?.[0];
+  const h = refOf(block?.href);
   const field = h?.image_field;
   return !!(h && field && h.image_scales?.[field]?.[0]);
 };
 
 const getTeaserDescription = (block) => {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) {

@@ -35,7 +35,7 @@ Renders entries from an external RSS feed. Its items are fetched at render time 
 
 ## Live example
 
-<block is="rssFeed" :feedUrl='[{"@id":"https://pypi.org/rss/project/plone/releases.xml"}]' variation="default" />
+<block is="rssFeed" :feedUrl='{"@id":"https://pypi.org/rss/project/plone/releases.xml"}' variation="default" />
 
 <fields templateId="/inka-templates/block-reference-layout" templateInstanceId="tpl-inst-rssFeed" :fixed="false" :readOnly="false">
 
@@ -70,7 +70,9 @@ This block has no bespoke renderer. Add its fetcher to your fetchItems map (keye
 // packages/helpers — client-side, best-effort (CORS-permitting feeds).
 export function rssFetcher() {
   return async function fetchItems(block, { start, size }) {
-    const feedUrl = block.feedUrl[0]['@id'];       // a link field: [{ '@id': url }]
+    // A link field holds one reference, or a list where it holds several.
+    const feedRef = Array.isArray(block.feedUrl) ? block.feedUrl[0] : block.feedUrl;
+    const feedUrl = feedRef?.['@id'];
     let entries = [];
     try {
       const res = await fetch(feedUrl);

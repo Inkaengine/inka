@@ -2,9 +2,9 @@
 const { block } = Astro.props;
 ---
 <div class="maps-block">
-  {block.url?.[0]?.['@id'] ? (
+  {(Array.isArray(block.url) ? block.url[0] : block.url)?.['@id'] ? (
     <iframe
-      src={block.url?.[0]?.['@id']}
+      src={(Array.isArray(block.url) ? block.url[0] : block.url)?.['@id']}
       title={block.title || 'Map'}
       allowfullscreen
       loading="lazy"

@@ -4085,6 +4085,11 @@ const Iframe = (props) => {
           // Hide block UI overlays temporarily (during scroll/resize)
           // Don't deselect the block - just hide the visual overlays
           // The block will be re-shown when BLOCK_SELECTED is sent after scroll stops
+          //
+          // This clears EVERY overlay — toolbar, outline, handles — while the
+          // block stays selected in Redux, and it arrives on every scroll, so
+          // it is not logged. The frontend warns if it ever fails to send the
+          // BLOCK_SELECTED that restores it, which is the case worth seeing.
           setBlockUI(null);
           // Don't call onSelectBlock(null) - keep the block selected in Redux
           break;

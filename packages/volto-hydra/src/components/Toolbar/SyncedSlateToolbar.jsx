@@ -12,6 +12,7 @@ import { syncCreateSlateBlock } from '@plone/volto-slate/utils/volto-blocks';
 import { getBlockById, updateBlockById, getResolvedSchema } from '../../utils/blockPath';
 import { calculateDragHandlePosition, PAGE_BLOCK_UID } from '@volto-hydra/hydra-js';
 import { isSlateFieldType, isBlockPositionLocked, isBlockReadonly, getFieldValue, getFieldDef, isStarterUiField, topTemplateInstanceOf } from '@volto-hydra/helpers';
+import { storedImageShape, urlInShape } from '@volto-hydra/helpers/mappingConversions.js';
 import { expandSidebar } from '../Sidebar/expandSidebar';
 import { starterPickerTakesFocus } from '../../utils/starterUi';
 import { isStyleAllowed } from '@volto-hydra/helpers/slateStyles.js';
@@ -1949,10 +1950,13 @@ const SyncedSlateToolbar = ({
     {/* Skip for readonly blocks - they shouldn't show media editing UI */}
     {blockUI?.mediaFields && !isBlockReadonly(getBlock(selectedBlock), templateEditMode) && Object.entries(blockUI.mediaFields).map(([fieldName, fieldData]) => {
       const mediaValue = getFieldValue(getBlock(selectedBlock), fieldName);
-      const hasMediaValue = mediaValue && (
-        (Array.isArray(mediaValue) && mediaValue.length > 0) ||
-        (typeof mediaValue === 'string' && mediaValue !== '')
-      );
+      // What the field holds is DECLARED, so read it at that shape rather than
+      // guessing from the value. Testing for an array or a non-empty string
+      // read one reference as EMPTY, and the "pick an image" overlay stayed
+      // over a field that had just been given an image.
+      const mediaSchema = getResolvedSchema(blockPathMap?.[selectedBlock], blockPathMap);
+      const mediaShape = storedImageShape(fieldName, getFieldDef(mediaSchema, fieldName));
+      const hasMediaValue = urlInShape(mediaShape, mediaValue) !== undefined;
 
       // Get the media field element's rect from the message data
       const mediaRect = fieldData?.rect;
@@ -2013,6 +2017,9 @@ const SyncedSlateToolbar = ({
             )}
             <ImageInput
               id={`inline-image-${fieldName}`}
+              // The id is synthetic here; the widget needs the real field name
+              // to know what shape the value takes (image.url is a string).
+              fieldName={fieldName}
               value={null}
               showPreview={false}
               onChange={(id, url, metadata) => {

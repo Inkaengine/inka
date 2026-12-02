@@ -174,9 +174,9 @@ async function expandChildren() {
 
   // A freshly-typed navItem (just picked from the chooser to replace a seeded empty) has no
   // href yet — tolerate it (treat as root-level, render as a plain anchor) instead of crashing
-  // the whole nav on href[0]['@id'].
+  // the whole nav on (Array.isArray(href) ? href[0] : href)['@id'].
   const pathOf = (entry) => {
-    const h = entry.block.href?.[0]?.['@id'];
+    const h = (Array.isArray(entry.block.href) ? entry.block.href[0] : entry.block.href)?.['@id'];
     return h ? new URL(h, 'http://placeholder').pathname : '';
   };
   const segsOf = (p) => p.split('/').filter(Boolean);

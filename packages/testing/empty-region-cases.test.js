@@ -111,8 +111,10 @@ describe('a container example for every region some content fills', () => {
   test('a region no kept example fills adds the first container that fills it', () => {
     const kept = [layout('left-one', { leftSidebar: ['nav'] })];
     const holders = new Map([
-      ['layout|leftSidebar', layout('left-one', { leftSidebar: ['nav'] })],
-      ['layout|rightSidebar', layout('right-one', { rightSidebar: ['aside'] })],
+      // The KEY is only an identity: regionHolderCases reads each entry's own
+      // `field`, so the join's separator is no longer part of the contract.
+      ['a', { ...layout('left-one', { leftSidebar: ['nav'] }), field: 'leftSidebar' }],
+      ['b', { ...layout('right-one', { rightSidebar: ['aside'] }), field: 'rightSidebar' }],
     ]);
     const added = regionHolderCases(kept, holders);
     expect(added).toMatchObject([{ blockId: 'right-one', kind: 'holds:rightSidebar' }]);
@@ -122,7 +124,7 @@ describe('a container example for every region some content fills', () => {
 
   test('a region a kept example already fills adds nothing', () => {
     const kept = [layout('both', { leftSidebar: ['nav'], rightSidebar: ['aside'] })];
-    const holders = new Map([['layout|rightSidebar', layout('other', { rightSidebar: ['x'] })]]);
+    const holders = new Map([['a', { ...layout('other', { rightSidebar: ['x'] }), field: 'rightSidebar' }]]);
     expect(regionHolderCases(kept, holders)).toEqual([]);
   });
 
@@ -135,7 +137,7 @@ describe('a container example for every region some content fills', () => {
       blockData: { readOnly: true, blocks_layout: { rightSidebar: ['aside'] } },
     };
     const kept = [layout('left-one', { leftSidebar: ['nav'] }), locked];
-    const holders = new Map([['layout|rightSidebar', layout('right-one', { rightSidebar: ['aside'] })]]);
+    const holders = new Map([['a', { ...layout('right-one', { rightSidebar: ['aside'] }), field: 'rightSidebar' }]]);
     const added = regionHolderCases(kept, holders);
     expect(added).toMatchObject([{ blockId: 'right-one', kind: 'holds:rightSidebar' }]);
     const right = buildEmptyRegionCases(layoutConfig, [...kept, ...added]).find((c) => c.field === 'rightSidebar');

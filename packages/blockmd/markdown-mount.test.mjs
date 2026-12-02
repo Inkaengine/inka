@@ -141,9 +141,9 @@ describe('resolveLiteralIncludes', () => {
       ].join('\n'));
       const directive = '```{literalinclude} ./teaser.md\n:block: teaser\n:as: json\n```';
       const served = parseFence(resolveLiteralIncludes(directive, docs, { root: join(mdDir, 'docs'), prefix: '/docs' }));
-      expect(served.href).toEqual([{ '@id': '/docs/examples/content-types/page' }]);
+      expect(served.href).toEqual({ '@id': '/docs/examples/content-types/page' });
       // Without a mount, the link is shown as authored.
-      expect(parseFence(resolveLiteralIncludes(directive, docs)).href).toEqual([{ '@id': './content-types/page.md' }]);
+      expect(parseFence(resolveLiteralIncludes(directive, docs)).href).toEqual({ '@id': './content-types/page.md' });
     });
 
     it('a .md include WITHOUT :as: json still inlines the raw markdown text', () => {
@@ -220,6 +220,27 @@ describe('resolveMarkdownLink', () => {
     expect(resolveMarkdownLink('index.md', '', '/docs')).toBe('/docs');
     expect(resolveMarkdownLink('foo.md', '', '')).toBe('/foo'); // '/' mount unchanged
   });
+  // A link field holds ONE reference where its picker selects one thing, and a
+  // list where it selects several. The walk matched only the LIST, so a
+  // hand-authored relative address in a single reference was served as written
+  // and 404'd, while the same address in a list of one resolved.
+  it('rewrites a relative @id in one reference, as it does in a list', () => {
+    const blocks = {
+      'b-1': { '@type': 'button', href: { '@id': 'other.md', title: 'Other' } },
+      'b-2': { '@type': 'button', href: [{ '@id': 'other.md' }] },
+      'b-3': { '@type': 'button', href: { '@id': 'https://keep.me' } },
+      // An object_list item's own id is not a path (isRelativePath), so it is
+      // left alone -- the thing a widened match must not touch.
+      's-1': { '@type': 'slider', slides: [{ '@id': 'slide-1', '@type': 'slide' }] },
+    };
+    resolveMarkdownLinksInBlocks(blocks, 'docs');
+    expect(blocks['b-1'].href['@id']).toBe('/docs/other');
+    expect(blocks['b-1'].href.title).toBe('Other');
+    expect(blocks['b-2'].href[0]['@id']).toBe('/docs/other');
+    expect(blocks['b-3'].href['@id']).toBe('https://keep.me');
+    expect(blocks['s-1'].slides[0]['@id']).toBe('slide-1');
+  });
+
   it('rewrites only slate link nodes when walking blocks', () => {
     const blocks = { 's-1': { '@type': 'slate', value: [
       { type: 'link', data: { url: 'other.md' }, children: [{ text: 'x' }] },

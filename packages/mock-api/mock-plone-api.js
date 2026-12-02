@@ -2434,22 +2434,33 @@ const isBareLink = (o) => o && typeof o === 'object' && !Array.isArray(o)
 function resolveHrefLinks(obj, baseUrl) {
   if (Array.isArray(obj)) return obj.map((x) => resolveHrefLinks(x, baseUrl));
   if (!obj || typeof obj !== 'object') return obj;
+
+  /** One bare reference, with the target's summary filled in. */
+  const withSummary = (item) => {
+    // An absolute URL names a page here only on this site's origin: one to
+    // another site (https://example.com) is not this site's page at its path.
+    let path = item['@id'];
+    if (/^https?:\/\//.test(path)) {
+      const url = new URL(path);
+      if (url.origin !== new URL(baseUrl).origin) return item;
+      path = url.pathname;
+    }
+    const raw = loadRawContentFromDisk(path);
+    if (!raw) return item; // unresolvable -> keep the bare @id
+    return { ...formatSearchItem(raw, baseUrl), '@id': `${baseUrl}${path}` };
+  };
+
   const out = {};
   for (const [key, value] of Object.entries(obj)) {
+    // A reference field holds ONE reference where its picker selects one thing
+    // and a list where it selects several, so both shapes get the summary.
+    // plone.restapi's ResolveUIDSerializerBase walks a dict as well as a list;
+    // filling only the list left a single reference with no title, which is
+    // what a teaser reads to show its target.
     if (LINK_FIELDS.has(key) && Array.isArray(value) && value.length && value.every(isBareLink)) {
-      out[key] = value.map((item) => {
-        // An absolute URL names a page here only on this site's origin: one to
-        // another site (https://example.com) is not this site's page at its path.
-        let path = item['@id'];
-        if (/^https?:\/\//.test(path)) {
-          const url = new URL(path);
-          if (url.origin !== new URL(baseUrl).origin) return item;
-          path = url.pathname;
-        }
-        const raw = loadRawContentFromDisk(path);
-        if (!raw) return item; // unresolvable -> keep the bare @id
-        return { ...formatSearchItem(raw, baseUrl), '@id': `${baseUrl}${path}` };
-      });
+      out[key] = value.map(withSummary);
+    } else if (LINK_FIELDS.has(key) && isBareLink(value)) {
+      out[key] = withSummary(value);
     } else {
       out[key] = resolveHrefLinks(value, baseUrl);
     }
@@ -3811,12 +3822,25 @@ async function exportContent(req, res) {
       if (!node || typeof node !== 'object') return;
       if (node.type === 'link' && node.data && typeof node.data.url === 'string') node.data.url = unresolve(node.data.url, baseSegs, m, false);
       if (node['@type'] === 'image' && typeof node.url === 'string') node.url = unresolve(node.url, baseSegs, m, true);
-      // A link list's @id, the shape any link field holds: a page is written as its
-      // .md, a file (a name with an extension) as itself.
+      // A reference's @id, in either shape a field holds it: ONE object where
+      // the field's picker selects one thing, a list where it selects several
+      // (storedLinkShape). A page is written as its .md, a file (a name with
+      // an extension) as itself.
+      //
+      // This matched only the LIST, the mirror of the same assumption in
+      // resolveMarkdownLinksInBlocks: so a single reference was resolved at
+      // load and never put back, and the export wrote the served absolute path
+      // where the source had `./x.md`. An object_list item's own id
+      // (`slide-1`) is not a path under the mount, so unresolve() returns it
+      // untouched and widening the match leaves those alone.
+      const asSource = (l) => ({
+        ...l,
+        '@id': unresolve(l['@id'], baseSegs, m, /\.[\w]+$/.test(l['@id'].split(/[#?]/)[0].split('/').pop())),
+      });
+      const isRef = (l) => l && typeof l === 'object' && !Array.isArray(l) && typeof l['@id'] === 'string';
       for (const [k, v] of Object.entries(node)) {
-        if (Array.isArray(v) && v.length && v.every((l) => l && typeof l === 'object' && typeof l['@id'] === 'string')) {
-          node[k] = v.map((l) => ({ ...l, '@id': unresolve(l['@id'], baseSegs, m, /\.[\w]+$/.test(l['@id'].split(/[#?]/)[0].split('/').pop())) }));
-        }
+        if (Array.isArray(v) && v.length && v.every(isRef)) node[k] = v.map(asSource);
+        else if (isRef(v)) node[k] = asSource(v);
       }
       for (const v of Object.values(node)) unresolveBlocks(v, baseSegs, m);
     };

@@ -261,15 +261,32 @@ function getLinkUrl(value) {
 }
 
 /**
+ * The reference a link field names, or null: ONE object where the field's
+ * picker selects one thing, the first of the list where it selects several.
+ *
+ * `Array.isArray(value) ? value[0] : null` was the shape test here, from when
+ * the object browser was thought to give only lists -- so a single reference
+ * read as "no link", and a teaser rendered none of its target's fields.
+ */
+function refOf(value) {
+    const one = Array.isArray(value) ? value[0] : value;
+    return one && typeof one === 'object' && one['@id'] ? one : null;
+}
+
+/**
  * The address a link field holds, exactly as stored: for an embed or a media
  * file, which is loaded from where it is, not navigated to on this site.
+ *
+ * Either shape is read, because both are stored: ONE reference object where the
+ * field's picker selects one thing, a list where it selects several.
  */
 function getLinkAddress(value) {
     if (value == null || (Array.isArray(value) && value.length === 0)) return '';
-    if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-        throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+    const ref = Array.isArray(value) ? value[0] : value;
+    if (typeof ref?.['@id'] !== 'string') {
+        throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
     }
-    return value[0]['@id'];
+    return ref['@id'];
 }
 
 /**
@@ -1045,7 +1062,7 @@ function renderHeroBlockClean(block) {
  * @returns {string} HTML string (includes wrapper with data-block-uid)
  */
 function renderTeaserBlock(block, blockUid) {
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
 
     // Determine whether to use block data or hrefObj data for ALL fields (no mixing)
     // - overwrite=true: user wants custom data → use block data
@@ -1118,7 +1135,7 @@ function renderTeaserBlock(block, blockUid) {
  * @returns {string} HTML string
  */
 function renderDefaultItemBlock(block, blockUid) {
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
     const href = window._contentPath(typeof block.href === 'string' ? block.href : (hrefObj?.['@id'] || ''));
     const title = block.title || hrefObj?.title || '';
     const description = block.description || hrefObj?.description || '';
@@ -1141,7 +1158,7 @@ function renderDefaultItemBlock(block, blockUid) {
  * @returns {string} HTML string
  */
 function renderSummaryItemBlock(block, blockUid) {
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
     const href = window._contentPath(typeof block.href === 'string' ? block.href : (hrefObj?.['@id'] || ''));
     const title = block.title || hrefObj?.title || '';
     const description = block.description || hrefObj?.description || '';
@@ -1925,8 +1942,7 @@ async function renderContextNavigationBlock(block, blockId) {
     // by the smart-expansion filter.
     if (block.includeTop && flat.length > 0) {
         const pathSegsOf2 = (entry) => {
-            const h = Array.isArray(entry.block.href) && entry.block.href.length > 0
-                ? entry.block.href[0]['@id'] : null;
+            const h = refOf(entry.block.href)?.['@id'] ?? null;
             return h ? new URL(h, window.location.origin).pathname.split('/').filter(Boolean) : [];
         };
         const segsList = flat.map(pathSegsOf2);
@@ -1957,8 +1973,7 @@ async function renderContextNavigationBlock(block, blockId) {
     const pathSegsOf = (entry) => {
         // A fresh navItem has no href yet — treat it as depth 0 (a new top-level item)
         // rather than crashing on href[0].
-        const h = Array.isArray(entry.block.href) && entry.block.href.length > 0
-            ? entry.block.href[0]['@id'] : null;
+        const h = refOf(entry.block.href)?.['@id'] ?? null;
         return h ? new URL(h, window.location.origin).pathname.split('/').filter(Boolean) : [];
     };
     let allSegs = flat.map(pathSegsOf);
@@ -2078,7 +2093,7 @@ function filterByCurrentPath(flat, allSegs, minDepth) {
 function renderNavItemBlock(block, blockId) {
     // A freshly-typed navItem (e.g. picked for a seeded empty) has no href/label yet —
     // render an editable placeholder instead of crashing on block.href[0].
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
     const label = block.label || 'New navigation item';
     const level = block._level;
     const uid = blockId;

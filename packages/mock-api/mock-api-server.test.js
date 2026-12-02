@@ -753,19 +753,58 @@ describe('image blocks', () => {
   });
 
   it('does not crash when the block url is an array of refs (Volto object-browser form)', async () => {
-    // Real content stores `url` both ways: 70 blocks use a bare resolveuid
-    // string, 5 use [{'@id': ...}] from the object-browser widget. A serializer
-    // that assumes a string throws `url.startsWith is not a function` and takes
-    // the whole content response down with it.
-    const res = await fetch(`${baseUrl}/_test_data/image-block-arrayurl`, {
-      headers: { Accept: 'application/json' },
+    // Real content stores `url` both ways: a bare resolveuid string, and
+    // [{'@id': ...}] from the object-browser widget. A serializer that assumes
+    // a string throws `url.startsWith is not a function` and takes the whole
+    // content response down with it, so reading BOTH is required.
+    //
+    // The array form is PATCHed in here rather than served as a fixture: it
+    // makes the page unsavable in a real backend (ImageBlockDeserializer calls
+    // path2uid() on it with no type check), so the content check refuses it at
+    // startup, and content a test needs broken is created at runtime
+    // (assertServedContentValid says so in as many words).
+    const path = '/_test_data/image-block-arrayurl';
+
+    // First the string form the fixture holds, which is what a real backend
+    // requires — asserted here rather than in its own test because the PATCH
+    // below persists for the session, so a separate test would read whichever
+    // ran first.
+    const asStored = await fetch(`${baseUrl}${path}`, { headers: { Accept: 'application/json' } });
+    assert.equal(asStored.status, 200);
+    const stored = (await asStored.json()).blocks['image-1'];
+    assert.equal(typeof stored.url, 'string', 'the fixture holds the string form');
+    assert.ok(stored.image_scales, 'a string reference resolves to image_scales too');
+    assert.equal(stored.image_scales.image[0].width, 400);
+
+    const patched = await fetch(`${baseUrl}${path}`, {
+      method: 'PATCH',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${mintToken('admin')}`,
+      },
+      body: JSON.stringify({
+        blocks: {
+          'title-1': { '@type': 'title' },
+          'image-1': {
+            '@type': 'image',
+            url: [{ '@id': 'resolveuid/test-image-1-uid' }],
+            alt: 'array-form image reference',
+          },
+        },
+        blocks_layout: { items: ['title-1', 'image-1'] },
+      }),
     });
+    assert.ok(patched.status < 300, `PATCH set the array form (${patched.status})`);
+
+    const res = await fetch(`${baseUrl}${path}`, { headers: { Accept: 'application/json' } });
     assert.equal(res.status, 200, 'array-form url must not 500 the response');
     const data = await res.json();
     const block = data.blocks['image-1'];
     assert.ok(block.image_scales, 'array-form url should still resolve to image_scales');
     assert.equal(block.image_scales.image[0].width, 400);
   });
+
 
   it('leaves an image block with an external url untouched', async () => {
     const res = await fetch(`${baseUrl}/_test_data/image-block-resolveuid`, {

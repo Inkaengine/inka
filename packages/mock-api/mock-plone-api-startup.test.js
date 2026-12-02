@@ -448,7 +448,7 @@ describe('mock API startup: the rules the editor saves by', () => {
     const run = loadAndAwaitReady(`/:${cardPage('/page')}`, { CONTENT_SCHEMAS: schemas() });
     assert.equal(run.status, 3, run.stderr.slice(-2000));
     assert.match(run.stderr, /card/);
-    assert.match(run.stderr, /\[\{"@id"/);
+    assert.match(run.stderr, /\{"@id"/);
   });
 
   it('starts on content the save accepts', () => {

@@ -51,7 +51,7 @@ A prominent content section with a background image, overlay, title, rich text b
 
 </block>
 
-<fields title="Highlight-Block" cta_title="Button" image="/docs/examples/content-types/example-image.jpg/@@images/image">
+<fields title="Highlight-Block" cta_title="Button" :image='{"@id":"./content-types/example-image.jpg"}'>
 
 <block is="highlight">
 

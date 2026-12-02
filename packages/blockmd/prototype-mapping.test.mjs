@@ -20,6 +20,46 @@ describe('prototype mapping', () => {
     ]);
   });
 
+  // Which shape an image address is stored in is the FIELD's, not the
+  // markdown's. The image block's `url` must be a plain string -- its
+  // deserializer calls path2uid() on it with no type check, so an object there
+  // makes every save of the page 500. A custom-named image field
+  // (hero.image, summary.image) is the opposite: plone.restapi resolves a bare
+  // string only in url/href/preview_image, so under any other name the
+  // reference object is the only shape anything resolves. `src` gives the
+  // string, `link` gives the reference, and the prototype says which the
+  // field takes -- blockmd has no schema to ask.
+  it('maps an image address as a plain string with `src`', () => {
+    const protos = parsePrototypes('<block is="image" url="${img/src}" />');
+    expect(matchBlocks(protos, '![](/img.png)')).toEqual([
+      { '@type': 'image', url: '/img.png' },
+    ]);
+  });
+
+  it('maps the same address as one reference object with `link`', () => {
+    const protos = parsePrototypes('<block is="hero" image="${img/link}" />');
+    expect(matchBlocks(protos, '![](/img.png)')).toEqual([
+      { '@type': 'hero', image: { '@id': '/img.png' } },
+    ]);
+  });
+
+  it('a preview_image is one reference too, not a list of one', () => {
+    // It is a single picker, so the dict is the shape the widget writes, and
+    // `/link` gives exactly that. `/links` is the list, for a picker that
+    // selects several -- one name per shape.
+    const protos = parsePrototypes('<block is="video" preview_image="${img/link}" />');
+    expect(matchBlocks(protos, '![](/poster.png)')).toEqual([
+      { '@type': 'video', preview_image: { '@id': '/poster.png' } },
+    ]);
+  });
+
+  it('an optional `link` with no image stores nothing rather than an empty object', () => {
+    const protos = parsePrototypes('<block is="hero" heading="${h/text}" image="${img?/link}" />');
+    expect(matchBlocks(protos, '## Just a heading')).toEqual([
+      { '@type': 'hero', heading: 'Just a heading' },
+    ]);
+  });
+
   it('maps a paragraph + image to one image block via a two-node prototype', () => {
     const protos = parsePrototypes(
       '<block is="image" description="${p/text}" url="${img/src}" alt="${img/alt}" />',
@@ -396,11 +436,11 @@ describe('optional NODE (absent) matching — one prototype, present or absent',
       { explicit: true },
     );
     const full = matchBlocks(protos, '<block is="teaser">\n\n## [T](/x)\n\n**Kick**\n\nBody.\n\n</block>');
-    expect(full).toEqual([{ '@type': 'teaser', title: 'T', head_title: 'Kick', href: [{ '@id': '/x' }], description: 'Body.' }]);
+    expect(full).toEqual([{ '@type': 'teaser', title: 'T', head_title: 'Kick', href: { '@id': '/x' }, description: 'Body.' }]);
     const noKicker = matchBlocks(protos, '<block is="teaser">\n\n## [T](/x)\n\nBody.\n\n</block>');
-    expect(noKicker).toEqual([{ '@type': 'teaser', title: 'T', href: [{ '@id': '/x' }], description: 'Body.' }]);
+    expect(noKicker).toEqual([{ '@type': 'teaser', title: 'T', href: { '@id': '/x' }, description: 'Body.' }]);
     const noBody = matchBlocks(protos, '<block is="teaser">\n\n## [T](/x)\n\n**Kick**\n\n</block>');
-    expect(noBody).toEqual([{ '@type': 'teaser', title: 'T', head_title: 'Kick', href: [{ '@id': '/x' }] }]);
+    expect(noBody).toEqual([{ '@type': 'teaser', title: 'T', head_title: 'Kick', href: { '@id': '/x' } }]);
     for (const b of [full, noKicker, noBody]) {
       expect(matchBlocks(protos, emitBlocks(protos, b))).toEqual(b);
     }
@@ -583,7 +623,7 @@ describe('decodePage (full page: frontmatter + prototypes + assignments + body -
     const page = decodePage(md);
     expect(page.blocks['h-1']).toEqual({ '@type': 'slate', value: [{ type: 'h1', children: [{ text: 'A heading' }] }] });
     expect(page.blocks['b-2']['@type']).toBe('button');
-    expect(page.blocks['b-2'].href).toEqual([{ '@id': '/docs' }]);
+    expect(page.blocks['b-2'].href).toEqual({ '@id': '/docs' });
     expect(page.blocks_layout.items).toEqual(['h-1', 'b-2']);
   });
 });
@@ -1143,7 +1183,7 @@ describe('link widget (/link)', () => {
   it('decodes a button light tag into title + object-browser href', () => {
     const md = '<block is="button">\n\n[Docs](/docs)\n\n</block>';
     expect(matchBlocks(protos, md)).toEqual([
-      { '@type': 'button', title: 'Docs', href: [{ '@id': '/docs' }] },
+      { '@type': 'button', title: 'Docs', href: { '@id': '/docs' } },
     ]);
   });
 
@@ -1152,7 +1192,7 @@ describe('link widget (/link)', () => {
   });
 
   it('emits a button as a light tag (explicit), the link clean, not tier-3', () => {
-    const block = { '@type': 'button', title: 'Docs', href: [{ '@id': '/docs' }] };
+    const block = { '@type': 'button', title: 'Docs', href: { '@id': '/docs' } };
     const md = emitBlocks(protos, [block]);
     expect(md).toContain('<block is="button">');
     expect(md).toContain('[Docs](/docs)');
@@ -1164,7 +1204,7 @@ describe('link widget (/link)', () => {
     const teaser = parsePrototypes(
       '<block is="teaser" title="${h/text}" href="${h/link}" description="${p/text}" />');
     const block = {
-      '@type': 'teaser', title: 'Headline', href: [{ '@id': '/page' }], description: 'Lorem.',
+      '@type': 'teaser', title: 'Headline', href: { '@id': '/page' }, description: 'Lorem.',
     };
     const md = emitBlocks(teaser, [block]);
     expect(md).toContain('[Headline](/page)');
@@ -1188,7 +1228,7 @@ describe('required elements — a ref must resolve for the prototype to match', 
   it('matches a teaser only when the heading actually has a link', () => {
     const [t] = matchBlocks(protos, '## [Read more](/page)\n\nLorem.');
     expect(t['@type']).toBe('teaser');
-    expect(t.href).toEqual([{ '@id': '/page' }]);
+    expect(t.href).toEqual({ '@id': '/page' });
   });
 });
 
@@ -1221,7 +1261,7 @@ describe('explicit prototypes — require the tag, never match bare', () => {
     const md = '<block is="teaser">\n\n## [See docs](/docs)\n\nProse.\n\n</block>';
     const [t] = matchBlocks(protos, md);
     expect(t['@type']).toBe('teaser');
-    expect(t.href).toEqual([{ '@id': '/docs' }]);
+    expect(t.href).toEqual({ '@id': '/docs' });
   });
 });
 
@@ -1639,7 +1679,7 @@ describe('emitPage: hoisting only takes plain attributes', () => {
   // link and description) belongs in each block's body. Hoisting it strips the
   // body and leaves bare attribute tags.
   it('teasers sharing a title, link and description each keep them as markdown', async () => {
-    const t = (align) => ({ '@type': 'teaser', title: 'Same', href: [{ '@id': '/x' }], description: 'Shared words.', styles: { align } });
+    const t = (align) => ({ '@type': 'teaser', title: 'Same', href: { '@id': '/x' }, description: 'Shared words.', styles: { align } });
     const md = await page([t('left'), t('right')]);
     expect(md.match(/## \[Same\]\(\/x\)/g)).toHaveLength(2);
     expect(md).not.toMatch(/data-json/);
@@ -1692,7 +1732,7 @@ describe('teasers emit as markdown', () => {
   // `null` is "no value": an optional field set to null (a teaser with no kicker)
   // emits like an absent one, and compares equal to it.
   it('a teaser whose head_title is null', async () => {
-    const t = { '@type': 'teaser', title: 'T', head_title: null, href: [{ '@id': '/x' }], description: 'D', styles: { align: 'left' } };
+    const t = { '@type': 'teaser', title: 'T', head_title: null, href: { '@id': '/x' }, description: 'D', styles: { align: 'left' } };
     const { md, back } = await roundTrip(t);
     expect(md).not.toMatch(/data-json/);
     expect(md).toMatch(/## \[T\]\(\/x\)/);
@@ -1925,14 +1965,18 @@ describe('hero and slide parts are optional, as the blocks allow', () => {
 
   // site/index.md's hero: no description.
   it('a hero with no description', () => roundTrip({ '@type': 'hero', heading: 'Design-system-first page builder.',
-    subheading: 'A headless page builder.', buttonText: 'Try the demo', buttonLink: [{ '@id': 'https://admin.inka.sh/login' }] }));
+    subheading: 'A headless page builder.', buttonText: 'Try the demo', buttonLink: { '@id': 'https://admin.inka.sh/login' } }));
 
   it('a hero with an image and no description', () => roundTrip({ '@type': 'hero', heading: 'Welcome',
-    subheading: 'Discover amazing content', buttonText: 'Get Started', buttonLink: [{ '@id': '/docs' }], image: 'https://example.com/hero.png' }));
+    subheading: 'Discover amazing content', buttonText: 'Get Started', buttonLink: { '@id': '/docs' },
+    // A custom-named image field holds ONE reference: under a name the server
+    // does not resolve, the object is the only shape anything resolves.
+    image: { '@id': 'https://example.com/hero.png' } }));
 
   // docs/examples/slider.md: a slide whose button has text but no link yet.
   it('a slide with button text and no link', () => roundTrip({ '@type': 'slider', slides: [
-    { '@type': 'slide', title: 'Launch', head_title: 'New', description: 'Discover.', buttonText: 'Learn More', preview_image: [{ '@id': 'https://example.com/1.png' }] },
+    { '@type': 'slide', title: 'Launch', head_title: 'New', description: 'Discover.', buttonText: 'Learn More',
+      preview_image: { '@id': 'https://example.com/1.png' } },
   ] }));
 });
 
@@ -2023,8 +2067,8 @@ describe('highlight, cookieConsent and contextNavigation are markdown', () => {
     const description = [p({ text: 'Lorem ipsum, ' }, { type: 'link', data: { url: './button.md' }, children: [{ text: 'consetetur' }] }, { text: ' elitr.' })];
     const md = await roundTrip(
       { '@type': 'highlight', styles: { descriptionColor: 'highlight-custom-color-1' }, description,
-        cta_link: [{ '@id': '/docs/page', '@type': 'Document', Title: 'Page', hasPreviewImage: false }] },
-      { '@type': 'highlight', styles: { descriptionColor: 'highlight-custom-color-1' }, description, cta_link: [{ '@id': '/docs/page' }] },
+        cta_link: { '@id': '/docs/page', '@type': 'Document', Title: 'Page', hasPreviewImage: false } },
+      { '@type': 'highlight', styles: { descriptionColor: 'highlight-custom-color-1' }, description, cta_link: { '@id': '/docs/page' } },
     );
     expect(md).toContain('[consetetur](./button.md)');
   });
@@ -2035,8 +2079,8 @@ describe('highlight, cookieConsent and contextNavigation are markdown', () => {
   // A nav is a list of links: each navItem is one `[label](url)` paragraph.
   it('a context navigation', async () => {
     const md = await roundTrip({ '@type': 'contextNavigation', ariaLabel: 'Section navigation', items: [
-      { '@type': 'navItem', label: 'Architecture', href: [{ '@id': '/docs/architecture' }] },
-      { '@type': 'navItem', label: 'Testing', href: [{ '@id': '/docs/testing' }] },
+      { '@type': 'navItem', label: 'Architecture', href: { '@id': '/docs/architecture' } },
+      { '@type': 'navItem', label: 'Testing', href: { '@id': '/docs/testing' } },
     ] });
     expect(md).toContain('[Architecture](/docs/architecture)');
   });
@@ -2061,10 +2105,10 @@ describe('a paragraph that is only a link is its own node, like bold/italic', ()
   const desc = [{ type: 'p', children: [{ text: 'We build tools that make content editing delightful.' }] }];
 
   it('a hero with a description and a button', () => roundTrip({ '@type': 'hero', heading: 'Welcome',
-    subheading: 'Discover amazing content', description: desc, buttonText: 'Get Started', buttonLink: [{ '@id': '/docs' }] }));
+    subheading: 'Discover amazing content', description: desc, buttonText: 'Get Started', buttonLink: { '@id': '/docs' } }));
 
   it('a hero with a button and no description (site/index.md)', () => roundTrip({ '@type': 'hero', heading: 'Welcome',
-    subheading: 'A page builder.', buttonText: 'Try the demo', buttonLink: [{ '@id': 'https://admin.inka.sh/login' }] }));
+    subheading: 'A page builder.', buttonText: 'Try the demo', buttonLink: { '@id': 'https://admin.inka.sh/login' } }));
 
   it('a hero with a description and no button', () => roundTrip({ '@type': 'hero', heading: 'Welcome', description: desc }));
 
@@ -2260,7 +2304,7 @@ describe('container-cell tables (cells that hold blocks; headerMode by prototype
   });
 
   it('a block whose markdown is not inline (a tagged button) makes a grid table', () => {
-    const block = oneRow(cellOf({ '@type': 'slate', value: [para('Apply')] }, { '@type': 'button', title: 'Start now', href: [{ '@id': '/apply' }] }));
+    const block = oneRow(cellOf({ '@type': 'slate', value: [para('Apply')] }, { '@type': 'button', title: 'Start now', href: { '@id': '/apply' } }));
     const md = emitBlocks(anyBlockCell, [block]);
     expect(md).toMatch(/^\+-+\+$/m);
     expect(md).not.toMatch(/data-json/);
@@ -2488,7 +2532,7 @@ describe("a container's own fields can read the same node twice", () => {
   const para = (text) => ({ '@type': 'slate', value: [{ type: 'p', children: [{ text }] }] });
 
   it('reads the heading as both the title and the link', () => {
-    const block = { '@type': 'panel', title: 'Energy', url: [{ '@id': '/energy' }], items: [para('Words.')] };
+    const block = { '@type': 'panel', title: 'Energy', url: { '@id': '/energy' }, items: [para('Words.')] };
     const md = emitBlocks(protos, [block]);
     expect(md).toContain('## [Energy](/energy)');
     expect(matchBlocks(protos, md)).toEqual([block]);
@@ -2658,7 +2702,7 @@ describe('a list whose item ids are data (keepIds)', () => {
       { field_id: 'contact', field_type: 'text', label: 'Contact you?' },
       {
         field_id: 'details', field_type: 'text', label: 'Details',
-        rules: [{ '@id': 'r1', action: 'show', question: 'contact', condition: 'filled' }],
+        rules: { '@id': 'r1', action: 'show', question: 'contact', condition: 'filled' },
       },
     ] } },
     blocks_layout: { items: ['form-1'] },
@@ -2673,7 +2717,7 @@ describe('a list whose item ids are data (keepIds)', () => {
     const { md, form } = reload(protos(true));
     expect(md).toContain('field_id="contact"');
     expect(form.subblocks.map((f) => f.field_id)).toEqual(['contact', 'details']);
-    expect(form.subblocks[1].rules).toEqual([{ '@id': 'r1', action: 'show', question: 'contact', condition: 'filled' }]);
+    expect(form.subblocks[1].rules).toEqual({ '@id': 'r1', action: 'show', question: 'contact', condition: 'filled' });
   });
 
   it('without it, the ids are left out and minted on load', () => {

@@ -103,14 +103,22 @@ const resolveLinkId = (id, base, prefix) => {
   return id.split('#')[0].endsWith('.md') ? resolveMarkdownLink(id, base, prefix) : resolveMediaUrl(id, base, prefix);
 };
 
-/** A list of `{ '@id' }` entries: a link field's value (the one shape a link is stored in). */
-const isLinkList = (value) => Array.isArray(value) && value.length > 0
-  && value.every((v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v['@id'] === 'string');
+/** One `{ '@id' }` entry: what a link field holds where its picker selects one
+ *  thing (storedLinkShape in @volto-hydra/helpers/mappingConversions.js). */
+const isLinkRef = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && typeof v['@id'] === 'string';
+
+/** A list of them: a multi picker's value, and what content written before that
+ *  distinction holds on single pickers too. Both are walked, because both are
+ *  stored -- matching only the list served a hand-authored relative address in
+ *  a single reference exactly as written, so it 404'd, while the same address
+ *  in a list of one resolved. An object_list item's own id (`slide-1`) is not a
+ *  relative path, so widening the match leaves those alone. */
+const isLinkList = (value) => Array.isArray(value) && value.length > 0 && value.every(isLinkRef);
 
 /** Walk a decoded page and rewrite hand-authored relative references against
  *  `base`, prefixed by the mount path so they match the served @ids: every
- *  slate link's `.md` url, every link list's `@id`, and every image block's
- *  media `url`. */
+ *  slate link's `.md` url, every link field's `@id` (one reference or a list
+ *  of them), and every image block's media `url`. */
 export function resolveMarkdownLinksInBlocks(node, base, prefix = '') {
   if (Array.isArray(node)) { node.forEach((n) => resolveMarkdownLinksInBlocks(n, base, prefix)); return node; }
   if (!node || typeof node !== 'object') return node;
@@ -118,7 +126,9 @@ export function resolveMarkdownLinksInBlocks(node, base, prefix = '') {
     node.data.url = resolveMarkdownLink(node.data.url, base, prefix);
   }
   for (const [key, value] of Object.entries(node)) {
-    if (isLinkList(value)) node[key] = value.map((link) => ({ ...link, '@id': resolveLinkId(link['@id'], base, prefix) }));
+    const resolvedRef = (link) => ({ ...link, '@id': resolveLinkId(link['@id'], base, prefix) });
+    if (isLinkList(value)) node[key] = value.map(resolvedRef);
+    else if (isLinkRef(value)) node[key] = resolvedRef(value);
   }
   if (node['@type'] === 'image' && typeof node.url === 'string') {
     node.url = resolveMediaUrl(node.url, base, prefix);
