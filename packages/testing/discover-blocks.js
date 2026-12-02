@@ -1308,7 +1308,12 @@ function collectWidgetShapeIssues(
       if (key === '@type' || key === '@uid' || key === idField || key === typeField) continue;
       if (UNDECLARED_EXEMPT.has(key) || props[key] || declaredByType[key]) continue;
       if (defaultsPrefix && key.startsWith(defaultsPrefix)) continue;
-      const dedupeKey = `${blockType}\u0000${key}`;
+      // One entry per (type, field). JSON, not a joined string: it cannot
+      // collide whatever the names contain, and it needs no character that
+      // "cannot appear in either half" -- this was a literal NUL, which made
+      // the whole file binary to every search tool. Nothing parses this key;
+      // only `.values()` is read.
+      const dedupeKey = JSON.stringify([blockType, key]);
       if (!undeclaredFields.has(dedupeKey)) {
         undeclaredFields.set(dedupeKey, { blockType, field: key, pagePath, blockId });
       }
