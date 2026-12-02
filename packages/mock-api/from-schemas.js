@@ -5,7 +5,7 @@
  * link to summarise, what a block's schema is, for an example page to show, and
  * what a block's search text is.
  */
-import { searchTextOptions, withSearchableText } from '@volto-hydra/helpers/searchableText.js';
+import { htmlText, searchTextOptions, withSearchableText } from '@volto-hydra/helpers/searchableText.js';
 import { linkItemSnapshot } from '@volto-hydra/helpers/linkItem.js';
 import { buildBlockPathMap } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import { getBlockByPath, updateBlockById } from '@volto-hydra/helpers/blockPath.js';
@@ -222,21 +222,25 @@ function keepStored(stored, full) {
 /**
  * The page with search text on every block that has none: the text the editor's
  * save would write, from the frontend's blocks config (its schemas, and a block
- * type's `searchableFields`). Content read from disk was never saved; a block
+ * type's `searchableFields`), in its format (`format`: 'text', the default, or 'html'). Content read from disk was never saved; a block
  * whose content stores its search text keeps it.
  */
-export function withMissingSearchText(page, blocksConfig) {
+export function withMissingSearchText(page, blocksConfig, { format } = {}) {
   if (!page.blocks) return page;
-  return keepStored(page, withSearchableText(page, searchTextOptions(blocksConfig, SEARCH_INTL, page)));
+  return keepStored(page, withSearchableText(page, searchTextOptions(blocksConfig, SEARCH_INTL, page, { format })));
 }
 
-// `stored` without each `searchableText` that `derived` has the same, at the same place.
+// `stored` without each `searchableText` that `derived` has the same, at the same place. Plain
+// text that is the derived HTML's words is the same too: the default before it marked each
+// field, which the frontend now gives as HTML.
+const sameAsDerived = (value, derived) =>
+  derived !== undefined && (value === derived || value === htmlText(derived));
 function dropDerived(stored, derived) {
   if (Array.isArray(stored)) return stored.map((item, i) => dropDerived(item, derived?.[i]));
   if (!stored || typeof stored !== 'object') return stored;
   const out = {};
   for (const [key, value] of Object.entries(stored)) {
-    if (key === 'searchableText' && value === derived?.searchableText) continue;
+    if (key === 'searchableText' && sameAsDerived(value, derived?.searchableText)) continue;
     out[key] = dropDerived(value, derived?.[key]);
   }
   return out;
@@ -247,9 +251,9 @@ function dropDerived(stored, derived) {
  * export leaves out, so a page reads clean and loads back the same (withMissingSearchText
  * fills it again). Search text set to something else is the page's own, and is kept.
  */
-export function withoutDefaultSearchText(page, blocksConfig) {
+export function withoutDefaultSearchText(page, blocksConfig, { format } = {}) {
   if (!page.blocks) return page;
-  return dropDerived(page, withSearchableText(page, searchTextOptions(blocksConfig, SEARCH_INTL, page)));
+  return dropDerived(page, withSearchableText(page, searchTextOptions(blocksConfig, SEARCH_INTL, page, { format })));
 }
 
 // A field's declared, fixed default (not a function of where the block sits).

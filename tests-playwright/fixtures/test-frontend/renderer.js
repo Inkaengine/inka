@@ -796,10 +796,12 @@ function renderChildren(children) {
         //    (characterData mutation). The MutationObserver must handle both.
         // 3. Select-all + type replaces the entire <span> content, which is a
         //    childList change that characterData-only observers miss entirely.
-        // A leaf carrying an inline design-system style needs an element to put
-        // the class on; a plain leaf still renders as bare text.
-        const leafStyles = child.text !== undefined ? styleClassAttr(child) : '';
-        if (leafStyles) {
+        // A run carrying marks — Volto's style menu stores `style-<class>` on the
+        // text, a plugin its own with Editor.addMark — is drawn as an element
+        // with the run's data-node-id (the bridge gives such a run one), so the
+        // bridge can read its marks back when its text is typed into. A plain
+        // run has no id and still renders as bare text in a span.
+        if (child.text !== undefined) {
             // Escape: a slate text leaf is TEXT, not markup. A real frontend
             // interpolates it ({{ node.text }}) and the framework escapes; this
             // fixture builds an innerHTML string, so it must escape itself. Without
@@ -810,19 +812,15 @@ function renderChildren(children) {
             // outside the editable region, and a bare data-block-uid is read as a
             // block that never round-trips.
             let content = leafHtml(child.text || '');
-            return `<span${leafStyles}>${content}</span>`;
-        }
-        if (child.text !== undefined) {
-            let content = leafHtml(child.text || '');
-
-            // Also handle old format (marks) for backward compatibility
             if (child.bold) content = `<span style="font-weight: bold">${content}</span>`;
             if (child.italic) content = `<span style="font-style: italic">${content}</span>`;
+            if (child.underline) content = `<span style="text-decoration: underline">${content}</span>`;
             if (child.code) content = `<code>${content}</code>`;
-            if (child.del) content = `<span style="text-decoration: line-through">${content}</span>`;
+            if (child.del || child.strikethrough) content = `<span style="text-decoration: line-through">${content}</span>`;
+            if (child.highlight) content = `<mark>${content}</mark>`;
 
             const nodeIdAttr = child.nodeId !== undefined ? ` data-node-id="${child.nodeId}"` : '';
-            return `<span${nodeIdAttr}>${content}</span>`;
+            return `<span${nodeIdAttr}${styleClassAttr(child)}>${content}</span>`;
         }
 
         // Unknown node type - render children if present, otherwise return empty

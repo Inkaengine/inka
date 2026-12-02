@@ -122,6 +122,12 @@ describe('search text where the content stores none', () => {
     assert.equal(out.blocks.b.searchableText, 'Words');
   });
 
+  it('in the format the frontend writes', () => {
+    const out = withMissingSearchText(page({ a: { '@type': 'card', title: 'A card' }, b: { '@type': 'slate', value: slate('Words') } }), blocksConfig, { format: 'html' });
+    assert.equal(out.blocks.a.searchableText, '<div data-field="title">A card</div>');
+    assert.equal(out.blocks.b.searchableText, '<div data-field="value" data-format="slate"><p data-slate="0">Words</p></div>');
+  });
+
   it('keeps one the content stores', () => {
     const out = withMissingSearchText(page({ a: { '@type': 'card', title: 'A card', searchableText: 'Chosen words' } }), blocksConfig);
     assert.equal(out.blocks.a.searchableText, 'Chosen words');
@@ -141,6 +147,15 @@ describe('a markdown export leaves out the search text the frontend would give a
     }), blocksConfig);
     assert.equal('searchableText' in out.blocks.a, false);
     assert.equal(out.blocks.b.searchableText, 'Chosen words');
+  });
+
+  it('in HTML, drops the default HTML, and plain text that is its words: the default before', () => {
+    const out = withoutDefaultSearchText(page({
+      a: { '@type': 'card', title: 'A card', searchableText: '<div data-field="title">A card</div>' },
+      b: { '@type': 'card', title: 'B card', searchableText: 'B card' },
+    }), blocksConfig, { format: 'html' });
+    assert.equal('searchableText' in out.blocks.a, false);
+    assert.equal('searchableText' in out.blocks.b, false);
   });
 });
 

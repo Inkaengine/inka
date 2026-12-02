@@ -22,7 +22,10 @@
   $: kids = node.type && isList(node) ? nestSubLists(node.children || []) : node.children || [];
 </script>
 
-{#if node.text !== undefined}
+{#if node.text !== undefined && node.nodeId != null}
+  <!-- A run with marks has a nodeId: drawn as an element carrying it, so the editor keeps its marks when its text is typed into. An inline style is a `style-<class>` mark. -->
+  <span data-node-id={node.nodeId} class={Object.keys(node).filter((k) => k.startsWith('style-') && node[k]).map((k) => k.slice(6)).join(' ') || undefined}>{#each node.text.split('\n') as line, i}{#if i}<br />{/if}{line}{/each}{#if node.text.endsWith('\n')}<br />{/if}</span>
+{:else if node.text !== undefined}
   <!-- "\n" is a line break (Shift+Enter in the editor), drawn as <br>; a break at the very end needs a second <br> to show. -->
   {#each node.text.split('\n') as line, i}{#if i}<br />{/if}{line}{/each}{#if node.text.endsWith('\n')}<br />{/if}
 {:else if node.type === 'link'}

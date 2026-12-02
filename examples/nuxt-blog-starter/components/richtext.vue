@@ -10,8 +10,8 @@
   <ol v-else-if="node.type === 'ol'" class="list-decimal list-inside mx-4" :class="node.styleName" :data-node-id="node.nodeId"
     >{{ node.text }}<RichText v-for="child in subs" :key="child.nodeId" :node="child"
   /></ol>
-  <!-- An inline style is a leaf mark (`style-<cssClass>`), so a styled leaf needs an element to carry the class; a plain leaf stays bare text. -->
-  <span v-else-if="!node.type && leafClass" :class="leafClass"><template v-for="(line, i) in lines" :key="i"><br v-if="i" />{{ line }}</template><br v-if="trailingBreak" /></span>
+  <!-- A run with marks (an inline style is a `style-<cssClass>` mark; a plugin may add others) has a nodeId, and is drawn as an element carrying it, so the editor keeps its marks when its text is typed into. A plain run stays bare text. -->
+  <span v-else-if="!node.type && node.nodeId != null" :class="leafClass" :data-node-id="node.nodeId"><template v-for="(line, i) in lines" :key="i"><br v-if="i" />{{ line }}</template><br v-if="trailingBreak" /></span>
   <template v-else-if="!node.type"><!-- "\n" is a line break (Shift+Enter in the editor), drawn as <br>; a break at the very end needs a second <br> to show. --><template v-for="(line, i) in lines" :key="i"><br v-if="i" />{{ line }}</template><br v-if="trailingBreak" /></template>
   <blockquote v-else-if="node.type === 'blockquote'"
     class="border-l-4 border-gray-300 pl-4 py-2 my-4 italic text-gray-600"

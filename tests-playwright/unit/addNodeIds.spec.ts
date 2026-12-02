@@ -63,6 +63,28 @@ test.describe('Bridge.addNodeIds()', () => {
     ]);
   });
 
+  // A run carrying marks (Volto's style menu stores `style-<class>` on the
+  // text; a plugin may add others with Editor.addMark) needs an id of its own:
+  // the frontend draws it as an element, and the bridge reads its marks back
+  // from that element when the text changes. A plain run stays as it is.
+  test('a run with marks gets an id; a plain run does not', async () => {
+    const body = helper.getIframe().locator('body');
+    const result = await body.evaluate(() => (window as any).bridge.addNodeIds([
+      { type: 'p', children: [{ text: 'D', 'style-dropcap': true }, { text: 'esign ' }, { text: 'kept', underline: true }] },
+    ]));
+    expect(result).toEqual([
+      {
+        type: 'p',
+        nodeId: '0',
+        children: [
+          { text: 'D', 'style-dropcap': true, nodeId: '0.0' },
+          { text: 'esign ' },
+          { text: 'kept', underline: true, nodeId: '0.2' },
+        ],
+      },
+    ]);
+  });
+
   test('unordered list with simple items', async () => {
     const iframe = helper.getIframe();
     const body = iframe.locator('body');
