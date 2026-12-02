@@ -875,10 +875,13 @@ class Form extends Component {
         config.blocks.blocksConfig,
         this.props.intl,
       );
-      // What the page is found by, from the blocks as they are saved (Inka #634).
+      // What the page is found by, from the blocks as they are saved (Inka #634), in the
+      // format the frontend asks for (`searchableTextFormat`: plain text unless 'html').
       pageFormData = withSearchableText(
         pageFormData,
-        searchTextOptions(config.blocks.blocksConfig, this.props.intl, pageFormData),
+        searchTextOptions(config.blocks.blocksConfig, this.props.intl, pageFormData, {
+          format: config.settings.searchableTextFormat,
+        }),
       );
       if (this.props.isEditForm) {
         this.props.onSubmit(this.getOnlyFormModifiedValues(pageFormData));

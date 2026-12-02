@@ -1,4 +1,4 @@
-import { searchTextOptions, withSearchableText } from './searchableText.js';
+import { htmlText, searchTextOptions, withSearchableText } from './searchableText.js';
 
 /**
  * Inka #634: a page's search text holds what a visitor sees, from every block, once.
@@ -89,9 +89,12 @@ const options = {
 };
 
 const pageOf = (blocks, items = Object.keys(blocks)) => ({ blocks, blocks_layout: { items } });
-// What restapi reads from a block. It falls back to a slate block's `plaintext`, which save
-// removes, so nothing stale is read.
-const read = (block) => block.searchableText;
+// What restapi reads from a block, as the backend indexes it: the words of its HTML. It falls
+// back to a slate block's `plaintext`, which save removes, so nothing stale is read.
+const read = (block) => (block.searchableText === undefined ? undefined : htmlText(block.searchableText));
+const stored = (block, format) =>
+  withSearchableText(pageOf({ b: block }), { ...options, format }).blocks.b.searchableText;
+const htmlOf = (block) => stored(block, 'html');
 const textOf = (block) => read(withSearchableText(pageOf({ b: block }), options).blocks.b);
 
 // What plone.restapi's indexer does with a block: its children, then itself.
@@ -150,7 +153,7 @@ describe('the text of a block', () => {
   test('a slate block\'s text is its searchableText, and a stored plaintext goes', () => {
     const value = [{ type: 'ul', children: [{ type: 'li', children: [{ text: 'One' }] }, { type: 'li', children: [{ text: 'Two' }] }] }];
     const block = withSearchableText(pageOf({ b: { '@type': 'slate', value, plaintext: 'An old version' } }), options).blocks.b;
-    expect(block.searchableText).toBe('One Two');
+    expect(read(block)).toBe('One Two');
     expect('plaintext' in block).toBe(false);
   });
 
@@ -177,7 +180,7 @@ describe('the text of a block', () => {
         blocks_layout: { items: ['a', 'z'] },
       },
     }), options);
-    expect(page.blocks.s.searchableText).toBe('Heading');
+    expect(read(page.blocks.s)).toBe('Heading');
     expect(read(page.blocks.s.blocks.a)).toBe('First');
     expect(read(page.blocks.s.blocks.z)).toBe('Second');
   });
@@ -253,10 +256,124 @@ describe('the text of a block', () => {
   });
 });
 
+describe('the format: plain text unless the frontend asks for HTML', () => {
+  test('plain text by default: the words, as plone.restapi indexes them', () => {
+    expect(stored({ '@type': 'card', title: 'First', description: 'Second' })).toBe('First Second');
+  });
+
+  test('html when asked for', () => {
+    expect(stored({ '@type': 'card', title: 'First' }, 'html')).toBe('<div data-field="title">First</div>');
+  });
+
+  test('the same words either way', () => {
+    const value = [{ type: 'p', children: [{ text: 'un' }, { type: 'strong', children: [{ text: 'believ' }] }, { text: 'able' }] }];
+    expect(htmlText(stored({ '@type': 'slate', value }, 'html'))).toBe(stored({ '@type': 'slate', value }));
+  });
+
+  test('another format fails loudly', () => {
+    expect(() => stored({ '@type': 'card', title: 'T' }, 'markdown')).toThrow(/markdown/);
+  });
+
+  test('a blocks config takes the format too', () => {
+    const intl = { formatMessage: (m) => m?.defaultMessage ?? '' };
+    const blocksConfig = { card: { id: 'card', blockSchema: { properties: { title: { type: 'string' } } } } };
+    const page = pageOf({ b: { '@type': 'card', title: 'T' } });
+    expect(withSearchableText(page, searchTextOptions(blocksConfig, intl, page, { format: 'html' })).blocks.b.searchableText)
+      .toBe('<div data-field="title">T</div>');
+    expect(withSearchableText(page, searchTextOptions(blocksConfig, intl, page)).blocks.b.searchableText).toBe('T');
+  });
+});
+
+describe('the HTML: each field marked with its path, for a translator', () => {
+  test('a field is an element holding its text, its path in data-field', () => {
+    expect(htmlOf({ '@type': 'card', title: 'First', description: 'Second' })).toBe(
+      '<div data-field="title">First</div><div data-field="description">Second</div>',
+    );
+  });
+
+  test('text is escaped', () => {
+    expect(htmlOf({ '@type': 'card', title: 'A & <b> "q"' })).toBe(
+      '<div data-field="title">A &amp; &lt;b&gt; "q"</div>',
+    );
+  });
+
+  test('slate keeps its markup, each element marked with its position in the value', () => {
+    const value = [{
+      type: 'p',
+      children: [{ text: 'un' }, { type: 'strong', children: [{ text: 'believ' }] }, { text: 'able ' },
+        { type: 'link', data: { url: '/x', target: '_blank' }, children: [{ text: 'here' }] }],
+    }, { type: 'ul', children: [{ type: 'li', children: [{ text: 'one' }] }] }];
+    expect(htmlOf({ '@type': 'slate', value })).toBe(
+      '<div data-field="value" data-format="slate">'
+      + '<p data-slate="0">un<strong data-slate="1">believ</strong>able <a data-slate="2">here</a></p>'
+      + '<ul data-slate="3"><li data-slate="4">one</li></ul></div>',
+    );
+  });
+
+  test('what an element holds besides its words is not in the text: a link\'s address', () => {
+    const link = (url, item) => [{ type: 'p', children: [{ type: 'link', data: { url, item }, children: [{ text: 'here' }] }] }];
+    expect(htmlOf({ '@type': 'slate', value: link('/a') }))
+      .toBe(htmlOf({ '@type': 'slate', value: link('../b.md', { '@id': '/b', title: 'B' }) }));
+  });
+
+  test('a text leaf with marks of its own is marked with its position among the leaves', () => {
+    const value = [{ type: 'p', children: [{ text: 'Plain ' }, { text: 'Bold', bold: true }] }];
+    expect(htmlOf({ '@type': 'slate', value })).toContain('Plain <span data-slate-leaf="1">Bold</span>');
+  });
+
+  test('object lists are reached by position, not by their items\' ids', () => {
+    const html = htmlOf({
+      '@type': 'table',
+      caption: 'A caption',
+      table: {
+        rows: [
+          { key: 'r1', cells: [{ key: 'c1', '@type': 'tableHeaderCell', value: slate('Header') }] },
+          { key: 'r2', cells: [{ key: 'c2', '@type': 'tableCell', blocks: [{ '@id': 's', '@type': 'slate', value: slate('Cell') }] }] },
+        ],
+      },
+    });
+    expect(html).toContain('data-field="caption"');
+    expect(html).toContain('data-field="table/rows/0/cells/0/value"');
+    expect(html).toContain('data-field="table/rows/1/cells/0/blocks/0/value"');
+  });
+
+  test('a block inside a region the visit can\'t reach is under its key in blocks', () => {
+    expect(htmlOf({
+      '@type': 'inObject',
+      box: { blocks: { c: { '@type': 'slate', value: slate('Boxed') } }, blocks_layout: { items: ['c'] } },
+    })).toContain('data-field="box/blocks/c/value"');
+  });
+
+  test('a key holding / or ~ is escaped as JSON Pointer escapes it', () => {
+    expect(htmlOf({
+      '@type': 'inObject',
+      box: { blocks: { 'a/b~c': { '@type': 'card', title: 'T' } }, blocks_layout: { items: ['a/b~c'] } },
+    })).toContain('data-field="box/blocks/a~1b~0c/title"');
+  });
+
+  test('a picked item\'s title is found but not translated: it is the item\'s own', () => {
+    expect(htmlOf({ '@type': 'pdf', file: [{ '@id': '/files/report', title: 'Annual report' }] })).toBe(
+      '<div data-field="file" data-format="reference" translate="no">Annual report</div>',
+    );
+  });
+});
+
+describe('htmlText: the words of the HTML, as the backend indexes them', () => {
+  test('block elements and line breaks part words; any other element runs on', () => {
+    expect(htmlText('<div><p>un<u>believ</u>able H<sub>2</sub>O re<a href="/x">ad</a></p>'
+      + '<ul><li>one</li><li>two</li></ul>line<br>break</div><div>next</div>'))
+      .toBe('unbelievable H2O read one two line break next');
+  });
+
+  test('entities are decoded and attributes are not words', () => {
+    expect(htmlText('<div data-field="title" class="x">A &amp; B&nbsp;C &#39;d&#39;</div>')).toBe("A & B C 'd'");
+  });
+});
+
 describe('a page', () => {
   test('blocks in every region get their text', () => {
     const page = { blocks: { f: { '@type': 'card', title: 'In the footer' } }, blocks_layout: { footer: ['f'] } };
-    expect(withSearchableText(page, options).blocks.f.searchableText).toBe('In the footer');
+    expect(read(withSearchableText(page, options).blocks.f)).toBe('In the footer');
   });
 
   test('text from before is replaced, at any depth', () => {
@@ -269,7 +386,7 @@ describe('a page', () => {
         blocks_layout: { items: ['c'] },
       },
     }), options);
-    expect(out.blocks.s.searchableText).toBe('New');
+    expect(read(out.blocks.s)).toBe('New');
     expect(out.blocks.s.blocks.c.searchableText).toBeUndefined();
   });
 
@@ -348,11 +465,11 @@ describe('from a blocks config', () => {
   });
 
   test('a rule that reads the parent sees the parent', () => {
-    expect(textOf({ grid, card }, gridPage(['copy'])).g.blocks.c.searchableText).toBe('Title Copy');
+    expect(read(textOf({ grid, card }, gridPage(['copy'])).g.blocks.c)).toBe('Title Copy');
   });
 
   test('a field the parent hides is left out', () => {
-    expect(textOf({ grid, card }, gridPage([])).g.blocks.c.searchableText).toBe('Title');
+    expect(read(textOf({ grid, card }, gridPage([])).g.blocks.c)).toBe('Title');
   });
 
   const question = {
@@ -382,7 +499,7 @@ describe('from a blocks config', () => {
 
   test('a named field holding a list of strings reads as them', () => {
     const blocks = textOf({ question }, questionPage({ label: 'Pick', options: ['Red', 'Blue'] }));
-    expect(blocks.q.searchableText).toBe('Pick Red Blue');
+    expect(read(blocks.q)).toBe('Pick Red Blue');
   });
 
   test('a plain list of objects gives what people read of each', () => {
@@ -390,6 +507,6 @@ describe('from a blocks config', () => {
       label: 'Pick',
       answers: [{ label: 'Green', value: 'token' }],
     }));
-    expect(blocks.q.searchableText).toBe('Pick Green');
+    expect(read(blocks.q)).toBe('Pick Green');
   });
 });
