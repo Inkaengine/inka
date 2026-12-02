@@ -45,7 +45,10 @@ import {
 } from 'semantic-ui-react';
 import { v4 as uuid } from 'uuid';
 import { toast } from 'react-toastify';
-import { stripEmptyBlocks } from '../../../../../utils/blockPath';
+import {
+  stripEmptyBlocks,
+  stripForcedLayoutCopies,
+} from '../../../../../utils/blockPath';
 import {
   stripFixedInsideSlots,
   inheritedLanguageFields,
@@ -990,9 +993,15 @@ class Form extends Component {
     // finalized page data so those rewritten references reach the PATCH.
     // Content a layout switch hid (a slot the layout lacks) is kept only while
     // the page is edited, as a converted block's unmapped fields are.
+    // A forced layout's locked copy isn't stored: every renderer applies it to
+    // its empty region from the template (stripForcedLayoutCopies).
     const formData = stripFixedInsideSlots(
-      stripEmptyBlocks(
-        withoutHiddenBlocks(sourceFormData),
+      stripForcedLayoutCopies(
+        stripEmptyBlocks(
+          withoutHiddenBlocks(sourceFormData),
+          config.blocks.blocksConfig,
+          this.props.intl,
+        ),
         config.blocks.blocksConfig,
         this.props.intl,
       ),

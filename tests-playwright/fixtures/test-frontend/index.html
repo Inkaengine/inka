@@ -311,7 +311,9 @@
                 ? '/_test_data/templates/footer-layout'
                 : pagePath.startsWith('/_test_data/conv-footer-page')
                     ? '/_test_data/templates/conv-footer-layout'
-                    : null;
+                    : pagePath.startsWith('/_test_data/locked-footer-page')
+                        ? '/_test_data/templates/locked-footer-layout'
+                        : null;
             const footerAllowedLayouts = forcedFooter ? [forcedFooter] : null;
 
             if (myGeneration !== window._renderGeneration) return; // stale render
@@ -578,7 +580,9 @@
                         ? '/_test_data/templates/footer-layout'
                         : pagePath.startsWith('/_test_data/conv-footer-page')
                             ? '/_test_data/templates/conv-footer-layout'
-                            : null;
+                            : pagePath.startsWith('/_test_data/locked-footer-page')
+                                ? '/_test_data/templates/locked-footer-layout'
+                                : null;
 
                     // #295: one fixture page declares a slate style allow-list on
                     // its items region, so the restriction tests have somewhere to
