@@ -349,7 +349,8 @@ test.describe('MCP server', () => {
 
     const saved = (await call('edit_blocks', { path: DEFERRED, expectedVersion: read.version, ops })).json();
     const item = saved.media[added.media];
-    expect(item, 'the save says which item the file became').toMatch(/uploaded-image-\d+$/);
+    // Named after its file, as Plone names an uploaded image.
+    expect(item, 'the save says which item the file became').toMatch(/\/from-the-agent\.(png|jpe?g)$/);
     const stored = await (await fetch(`${urls.mockApi}${DEFERRED}`, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
     })).json();

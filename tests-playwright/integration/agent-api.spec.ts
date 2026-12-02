@@ -115,7 +115,8 @@ test.describe('Agent API', () => {
     expect(uploads).toHaveLength(1);
     // The save says which item the held file became, for the agent to use from then on.
     expect(Object.keys(saved.uploaded)).toEqual([ref]);
-    expect(saved.uploaded[ref]).toMatch(/uploaded-image-\d+$/);
+    // Named after its file, as Plone names an uploaded image.
+    expect(saved.uploaded[ref]).toMatch(/\/agent\.png$/);
     expect(uploads[0].image.filename).toBe('agent.png');
     expect(uploads[0].image.data).toBe(PNG_BASE64);
 

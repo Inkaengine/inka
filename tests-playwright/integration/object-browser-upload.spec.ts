@@ -76,11 +76,16 @@ test.describe('object browser folder upload', () => {
       0x00, 0x05, 0xfe, 0x02, 0xfe, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
       0x44, 0xae, 0x42, 0x60, 0x82,
     ]);
+    // The create says what the PNG becomes: an Image, not a File.
+    const created = page.waitForRequest(
+      (request) => request.method() === 'POST' && request.postDataJSON?.()?.['@type'] === 'Image',
+    );
     await page.locator('.ob-upload-input').setInputFiles({
       name: 'pic.png',
       mimeType: 'image/png',
       buffer: pngData,
     });
+    expect((await created).postDataJSON().image.filename).toBe('pic.png');
 
     await expect(
       page.getByRole('heading', { name: 'Choose Target' }),
@@ -88,10 +93,9 @@ test.describe('object browser folder upload', () => {
 
     await iframe.locator('[data-block-uid="btnb"] [data-edit-link="href"]').click();
     await page.locator('.quanta-toolbar button[title*="Edit link"]').click();
-    // The mock's Image branch mints an `uploaded-image-<ts>` id, confirming the
-    // PNG went through the Image (not File) path and was linked in the folder.
+    // Named after its file, as Plone names an uploaded image, and linked in the folder.
     await expect(page.locator('input[name="link"]')).toHaveValue(
-      /upload-folder\/uploaded-image/,
+      /upload-folder\/pic\.png$/,
     );
   });
 });

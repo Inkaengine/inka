@@ -71,7 +71,9 @@ test.describe('Images held until save', () => {
     expect(uploads).toHaveLength(1);
     expect(uploads[0].postDataJSON().image.filename).toBe('held.png');
     const saved = JSON.stringify(saves.at(-1)!.postDataJSON());
-    expect(saved, 'the page names the uploaded image').toMatch(/uploaded-image-\d+/);
+    // Named after its file, as Plone names an uploaded image: its URL ends
+    // /held.png (the slash keeps the image's `filename` from matching).
+    expect(saved, 'the page names the uploaded image').toMatch(/\/held\.png/);
     expect(saved, 'and no reference is left in it').not.toContain('inka-pending:');
     // The image is its own Image item; the page holds only a link to it.
     expect(saved, 'and no picture data is saved in the page').not.toMatch(/data:image|blob:|base64/);
@@ -82,7 +84,7 @@ test.describe('Images held until save', () => {
       headers: { Authorization: `Bearer ${helper.authToken}` },
     });
     const storedImage = JSON.stringify((await stored.json()).blocks.image);
-    expect(storedImage).toMatch(/uploaded-image-\d+/);
+    expect(storedImage).toMatch(/\/held\.png/);
     expect(storedImage).toContain('"image_scales"');
     expect(storedImage).not.toContain('inka-pending:');
   });

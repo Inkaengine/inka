@@ -4453,6 +4453,28 @@ function copyLanguageIndependentEdit(sessionId, sourcePath, sourceType, edited) 
 }
 
 /**
+ * The id Plone gives a File or Image: its file's name, normalised
+ * ("Annual Report.PDF" → annual-report.pdf), made unique in its folder by a
+ * number before the extension (logo.png, logo-1.png), as checked on Plone 6.2.
+ */
+function idFromFileName(parentPath, fileName, sessionId) {
+  const base = String(fileName)
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'file';
+  const inParent = (id) => `${parentPath === '/' ? '' : parentPath}/${id}`.replace(/\/+/g, '/');
+  const taken = (id) => {
+    const itemPath = inParent(id);
+    return !sessionDeletions[sessionId]?.has(itemPath) && !!rawContentForComponents(itemPath, sessionId);
+  };
+  const dot = base.lastIndexOf('.');
+  const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ''];
+  let id = base;
+  for (let n = 1; taken(id); n += 1) id = `${stem}-${n}${ext}`;
+  return id;
+}
+
+/**
  * A required field the create left out, refused as plone.restapi refuses it
  * (validate_all on create): a 400 naming the field, and nothing saved.
  *
@@ -4512,8 +4534,9 @@ app.post('/{*path}', (req, res, next) => {
       });
     }
 
-    // Generate a unique ID for the uploaded image
-    const imageId = `uploaded-image-${Date.now()}`;
+    // Named after its file, as Plone names it (logo.png), unless an id is sent.
+    const imageId =
+      body.id || idFromFileName(parentPath, body.image?.filename || body.title || 'image', getSessionId(req));
     const imagePath = `${parentPath === '/' ? '' : parentPath}/${imageId}`.replace(/\/+/g, '/');
 
     const upload = uploadedFile(body.image, 'image.png', 'image/png');
@@ -4590,12 +4613,7 @@ app.post('/{*path}', (req, res, next) => {
     // Non-image upload (object-browser folder upload). Id is derived from the
     // filename, matching real Plone, so callers can link to a named file.
     const rawName = body.file?.filename || body.title || 'file';
-    const fileId =
-      body.id ||
-      rawName
-        .toLowerCase()
-        .replace(/[^a-z0-9.]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+    const fileId = body.id || idFromFileName(parentPath, rawName, getSessionId(req));
     const filePath = `${parentPath === '/' ? '' : parentPath}/${fileId}`.replace(/\/+/g, '/');
     const upload = uploadedFile(body.file, rawName, 'application/octet-stream');
     const fileContent = {
