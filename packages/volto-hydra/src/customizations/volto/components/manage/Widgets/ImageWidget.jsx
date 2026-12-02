@@ -59,7 +59,7 @@ import {
   storedImageShape,
   imageValueInShape,
   imageOnChangeArgs,
-  refUrlOf,
+  urlInShape,
 } from '@volto-hydra/helpers/mappingConversions.js';
 import {
   checkAllowed,
@@ -162,7 +162,8 @@ export const UnconnectedImageInput = (props) => {
     showPreview = true, // HYDRA: New prop - set to false for inline use
     onClose, // HYDRA: Optional callback when form should close (for inline use)
   } = props;
-  const imageValue = refUrlOf(value);
+  // Read at the shape this field declares, the same one the writes use.
+  const imageValue = urlInShape(storedImageShape(shapeFieldOf(props), props), value);
 
   const intl = useIntl();
   const location = useLocation();

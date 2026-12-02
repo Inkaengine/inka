@@ -968,25 +968,29 @@ function collectWidgetShapeIssues(
       continue;
     }
 
-    // Images must be declared with the image widget so the editor offers an
-    // upload control and the frontend resolves scales. Detect an image
-    // reference by its Plone markers (image_scales / image_field) or a
-    // data:image URI, and require the declaring field to be `widget: 'image'`.
+    // A field that DECLARES it holds an address -- an image, a file, a picker,
+    // a url -- is checked against that declaration by the branches below, and
+    // by storedImageShape / storedLinkShape, which read the same schema. The
+    // value-side guesses here are for a field whose schema claims plain text:
+    // there, an image reference or a URL means the DECLARATION is wrong, and
+    // the value is the only evidence of it.
     //
-    // A LINK field is exempt, and must be: the API fills a link reference with
-    // its target's summary, and that summary carries `image_field` and
-    // `image_scales` so a teaser can show the target's preview image. Those
-    // markers therefore say nothing about the field. This never fired while a
-    // link field held a LIST (the markers landed on the entries, not the value)
-    // and started firing the moment a single picker stored one reference.
-    const isLinkField =
-      widget === 'object_browser' && (def?.mode === 'link' || def?.mode === 'multiple');
+    // They must not run on a declared address field, because a value there
+    // carries markers that say nothing about the field. The API fills a link
+    // reference with its target's summary, and that summary includes
+    // `image_field` and `image_scales` so a teaser can show the target's
+    // preview image -- which read as "this is an image" and failed `slide.href`
+    // on three CI jobs the moment a single picker stored one reference instead
+    // of a list of one (as a list, the markers sat on the entries, not on the
+    // value, so nothing noticed for as long as every link field held a list).
+    const ADDRESS_WIDGETS = ['image', 'file', 'object_browser', 'url', 'internal_url'];
+    const declaresAddress = ADDRESS_WIDGETS.includes(widget);
     const looksLikeImageRef =
-      !isLinkField &&
+      !declaresAddress &&
       ((value && typeof value === 'object' && !Array.isArray(value) &&
         ('image_scales' in value || 'image_field' in value)) ||
         (typeof value === 'string' && value.startsWith('data:image/')));
-    if (looksLikeImageRef && widget !== 'image') {
+    if (looksLikeImageRef) {
       issues.push(
         `field "${field}": image reference must be declared \`widget: 'image'\`, ` +
           `got ${widget ? `\`widget: '${widget}'\`` : 'no widget'}.`,
@@ -1000,11 +1004,10 @@ function collectWidgetShapeIssues(
     // internal_url (Volto's widget for a path on the site), object_browser
     // (incl. mode:'link'), image and file legitimately hold URLs/paths and are
     // handled by their own branches.
-    const urlWidgets = ['url', 'internal_url', 'object_browser', 'image', 'file'];
     const looksLikeUrl =
       typeof value === 'string' &&
       (/^https?:\/\//.test(value) || /^\/[^/]/.test(value));
-    if (looksLikeUrl && !urlWidgets.includes(widget)) {
+    if (looksLikeUrl && !declaresAddress) {
       issues.push(
         `field "${field}": value looks like a URL/link (${JSON.stringify(value.slice(0, 48))}` +
           `) — declare it as \`widget: 'url'\` (or \`widget: 'object_browser'\`, ` +

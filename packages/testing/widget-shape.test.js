@@ -4,6 +4,7 @@
  */
 import { describe, test, expect } from 'vitest';
 import { collectWidgetShapeIssues } from './discover-blocks.js';
+import { urlInShape } from '@volto-hydra/helpers/mappingConversions.js';
 
 const issuesFor = (widget, value) => {
   const out = [];
@@ -137,14 +138,56 @@ describe("a link reference carrying its target's summary", () => {
     expect(browserIssues(mode, value)).toEqual([]);
   });
 
-  test('an image field under a name the server does not resolve is still caught', () => {
-    // The rule's actual purpose: an image stored somewhere not declared as one.
+  test('an image in a field declared as plain text is still caught', () => {
+    // What the value-side guess is actually for: a schema claiming text while
+    // the content holds an image. A field that declares an address of any kind
+    // is judged by its declaration instead, which is why the summary markers
+    // above no longer mean anything.
     const out = [];
-    const schema = { properties: { image: { title: 'Image', widget: 'object_browser', mode: 'image' } } };
+    const schema = { properties: { caption: { title: 'Caption', type: 'string' } } };
     collectWidgetShapeIssues(
-      { '@type': 'hero', image: { '@id': '/i.png', image_field: 'image', image_scales: {} } },
+      { '@type': 'hero', caption: { '@id': '/i.png', image_field: 'image', image_scales: {} } },
       schema, '/page', 'b1', out, 'hero',
     );
     expect(out.flatMap((r) => r.issues)[0]).toMatch(/must be declared `widget: 'image'`/);
+  });
+
+  test('and a data: URI in a text field', () => {
+    const out = [];
+    const schema = { properties: { caption: { title: 'Caption', type: 'string' } } };
+    collectWidgetShapeIssues(
+      { '@type': 'hero', caption: 'data:image/png;base64,iVBORw0KGgo=' },
+      schema, '/page', 'b1', out, 'hero',
+    );
+    expect(out.flatMap((r) => r.issues)[0]).toMatch(/must be declared `widget: 'image'`/);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Reading a value at the shape its schema declares, rather than guessing.
+// -----------------------------------------------------------------------------
+
+describe('urlInShape', () => {
+  test.each([
+    ['string', '/img.png', '/img.png'],
+    ['single', { '@id': '/img.png' }, '/img.png'],
+    ['multiple', [{ '@id': '/img.png' }], '/img.png'],
+  ])('reads a %s', (shape, value, expected) => {
+    expect(urlInShape(shape, value)).toBe(expected);
+  });
+
+  test.each([
+    ['string', { '@id': '/img.png' }],
+    ['single', [{ '@id': '/img.png' }]],
+    ['single', '/img.png'],
+    ['multiple', { '@id': '/img.png' }],
+    ['string', ''],
+    ['single', { '@id': '' }],
+    ['multiple', []],
+    ['single', null],
+  ])('a value not in its declared %s shape reads as absent', (shape, value) => {
+    // Deliberate: the shape checks report a wrong shape. A reader that took any
+    // shape is how a field held two of them unnoticed.
+    expect(urlInShape(shape, value)).toBeUndefined();
   });
 });

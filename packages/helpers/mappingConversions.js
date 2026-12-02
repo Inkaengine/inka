@@ -294,21 +294,21 @@ export function imageValueInShape(shape, url, title) {
 }
 
 /**
- * The address a media or reference value names, whatever shape holds it: a bare
- * string, ONE reference (`{'@id': url}`, what a picker that selects one thing
- * stores) or a list of them. Empty or absent gives undefined, so a caller can
- * ask "does this field hold anything?" without testing shapes itself.
+ * The address a field holds, read at the shape its SCHEMA declares -- the
+ * inverse of `imageValueInShape`. One shape, one way to read it: no sniffing,
+ * because the declaration already said which it is.
  *
- * Every surface that renders or gates on a media field needs this, and each one
- * that hand-rolled it got a shape wrong: the editor's media overlay accepted
- * only an array or a string, so a single reference read as EMPTY and the "pick
- * an image" overlay stayed over a field that had just been given one.
+ * A value that is not in its declared shape reads as absent. That is
+ * deliberate: the shape checks (blockFieldErrors, the content validator, block
+ * sanity) are what report a wrong shape, and a reader that quietly accepted any
+ * shape is how a field could hold two different ones for a week without anyone
+ * noticing.
  */
-export function refUrlOf(value) {
-  const one = Array.isArray(value) ? value[0] : value;
-  if (one == null) return undefined;
-  if (typeof one === 'string') return one || undefined;
-  const id = one['@id'];
+export function urlInShape(shape, value) {
+  if (value == null) return undefined;
+  if (shape === 'string') return typeof value === 'string' && value !== '' ? value : undefined;
+  const entry = shape === 'single' ? value : Array.isArray(value) ? value[0] : undefined;
+  const id = entry == null || typeof entry !== 'object' ? undefined : entry['@id'];
   return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
