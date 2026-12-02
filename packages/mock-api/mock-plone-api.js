@@ -2434,22 +2434,33 @@ const isBareLink = (o) => o && typeof o === 'object' && !Array.isArray(o)
 function resolveHrefLinks(obj, baseUrl) {
   if (Array.isArray(obj)) return obj.map((x) => resolveHrefLinks(x, baseUrl));
   if (!obj || typeof obj !== 'object') return obj;
+
+  /** One bare reference, with the target's summary filled in. */
+  const withSummary = (item) => {
+    // An absolute URL names a page here only on this site's origin: one to
+    // another site (https://example.com) is not this site's page at its path.
+    let path = item['@id'];
+    if (/^https?:\/\//.test(path)) {
+      const url = new URL(path);
+      if (url.origin !== new URL(baseUrl).origin) return item;
+      path = url.pathname;
+    }
+    const raw = loadRawContentFromDisk(path);
+    if (!raw) return item; // unresolvable -> keep the bare @id
+    return { ...formatSearchItem(raw, baseUrl), '@id': `${baseUrl}${path}` };
+  };
+
   const out = {};
   for (const [key, value] of Object.entries(obj)) {
+    // A reference field holds ONE reference where its picker selects one thing
+    // and a list where it selects several, so both shapes get the summary.
+    // plone.restapi's ResolveUIDSerializerBase walks a dict as well as a list;
+    // filling only the list left a single reference with no title, which is
+    // what a teaser reads to show its target.
     if (LINK_FIELDS.has(key) && Array.isArray(value) && value.length && value.every(isBareLink)) {
-      out[key] = value.map((item) => {
-        // An absolute URL names a page here only on this site's origin: one to
-        // another site (https://example.com) is not this site's page at its path.
-        let path = item['@id'];
-        if (/^https?:\/\//.test(path)) {
-          const url = new URL(path);
-          if (url.origin !== new URL(baseUrl).origin) return item;
-          path = url.pathname;
-        }
-        const raw = loadRawContentFromDisk(path);
-        if (!raw) return item; // unresolvable -> keep the bare @id
-        return { ...formatSearchItem(raw, baseUrl), '@id': `${baseUrl}${path}` };
-      });
+      out[key] = value.map(withSummary);
+    } else if (LINK_FIELDS.has(key) && isBareLink(value)) {
+      out[key] = withSummary(value);
     } else {
       out[key] = resolveHrefLinks(value, baseUrl);
     }
