@@ -61,3 +61,35 @@ describe('what a mapping target holds', () => {
     expect(conversionFor('image', imageRef)).toBe('image_link');
   });
 });
+
+import { getFieldType, linkFields } from '@volto-hydra/helpers/copyFromTargetMapping.js';
+
+// -----------------------------------------------------------------------------
+// A mapping's `link` is one reference and `links` is a list — the same answer
+// wherever a mapping's type is chosen, stored or judged.
+// -----------------------------------------------------------------------------
+
+describe('copy-from-target reads the same distinction', () => {
+  test('a single picker is a link field; a multi one holds several', () => {
+    expect(getFieldType(single)).toBe('link');
+    expect(getFieldType(multi)).toBe('links');
+    expect(getFieldType({ widget: 'object_browser', mode: 'image' })).toBe('image');
+    expect(getFieldType({ widget: 'url' })).toBe('link');
+  });
+
+  test('only a single picker can be the field a pull reads its target from', () => {
+    // You pull FROM one target. A multi picker used to fall through to the JSON
+    // type ('string'), so it was excluded by accident rather than by rule.
+    const config = {
+      blockSchema: {
+        properties: {
+          href: single,
+          related: multi,
+          picture: { widget: 'object_browser', mode: 'image' },
+          title: { type: 'string' },
+        },
+      },
+    };
+    expect(linkFields(config)).toEqual(['href']);
+  });
+});

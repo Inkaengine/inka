@@ -1241,7 +1241,7 @@ export function resolveChildOwnFields(childBlockConfig) {
 // Target types whose value must be CONVERTED, not copied: a mapping onto one of
 // these keeps its `{ field, type }` form so expandListingBlocks converts. Plain
 // strings and numbers are copied as they are, and stay in the short form.
-const CONVERTED_TARGET_TYPES = new Set(['link', 'image', 'image_link', 'array']);
+const CONVERTED_TARGET_TYPES = new Set(['link', 'links', 'image', 'image_link', 'array']);
 
 /**
  * Single source of truth for the parent/child split.
