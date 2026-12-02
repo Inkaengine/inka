@@ -5077,12 +5077,13 @@ app.get(/.*\/@translation-locator$/, (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@translation-locator$/, '') || '/')
     .replace(/\/+$/, '') || '/';
   const target = req.query.target_language;
-  if (!target) {
-    return res.status(400).json({
-      error: {
-        type: 'BadRequest',
-        message: 'Property "target_language" is required',
-      },
+  if (target === undefined) {
+    // plone.restapi reads request.form["target_language"]: the KeyError
+    // reaches Zope, which answers 503 (checked on Plone 6.2).
+    return res.status(503).json({
+      context: `${API_ORIGIN}${cleanPath === '/' ? '' : cleanPath}`,
+      message: "'target_language'",
+      type: 'KeyError',
     });
   }
   res.json({
