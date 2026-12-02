@@ -112,7 +112,7 @@ describe('@translations', () => {
     const linked = await json('/en/services/@translations', {
       method: 'POST',
       token,
-      body: { id: '/de/dienstleistungen' },
+      body: { id: '/de/angebote' },
     });
     assert.equal(linked.status, 201);
 
@@ -242,8 +242,8 @@ describe('creating a translation', () => {
     assert.equal(created.status, 201);
     assert.deepEqual(created.data.subjects, ['design', 'build']);
 
-    // Wherever it was created: /de/dienstleistungen is taken, so Plone names
-    // this one dienstleistungen-1.
+    // Read back where it was created: the id is the one Plone chose, made
+    // unique if another test in this session took it first.
     const back = await json(new URL(created.data['@id']).pathname, { token });
     assert.deepEqual(
       back.data.subjects,
@@ -283,7 +283,7 @@ describe('creating a translation', () => {
       `the parent is not the page it was translated from, got ${created.data.parent['@id']}`,
     );
 
-    const back = await json('/de/dienstleistungen', { token });
+    const back = await json(pathOf(created.data['@id']), { token });
     assert.ok(
       !back.data.parent['@id'].includes('/en/'),
       `and still is not on the way back, got ${back.data.parent['@id']}`,
@@ -321,7 +321,7 @@ describe('a language is a tree of its own', () => {
     const german = await json('/de/ueber-uns?expand=navigation');
     assert.deepEqual(
       german.data['@components'].navigation.items.map((i) => i.title).sort(),
-      ['Dienstleistungen', 'Über uns'],
+      ['Angebote', 'Über uns'],
     );
   });
 
