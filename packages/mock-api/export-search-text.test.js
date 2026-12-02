@@ -11,7 +11,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { htmlText } from '@volto-hydra/helpers/searchableText.js';
 
 const MODULE = path.join(import.meta.dirname, 'mock-plone-api.js');
 
@@ -80,9 +79,19 @@ function exportRoot(env) {
 describe('@export of markdown writes search text', () => {
   it('each block carries the text it is found by', () => {
     const root = exportRoot({ CONTENT_MOUNTS: `/:${markdownMount()}`, CONTENT_SCHEMAS: schemasFile() });
-    // Its words: the search text is HTML that marks each field.
-    const texts = root.blocks_layout.items.map((id) => htmlText(root.blocks[id].searchableText));
+    const texts = root.blocks_layout.items.map((id) => root.blocks[id].searchableText);
     assert.deepEqual(texts, ['Found by these words.', 'A card title']);
+  });
+
+  it('in HTML that marks each field when the frontend writes it (SEARCHABLE_TEXT_FORMAT=html)', () => {
+    const root = exportRoot({
+      CONTENT_MOUNTS: `/:${markdownMount()}`, CONTENT_SCHEMAS: schemasFile(), SEARCHABLE_TEXT_FORMAT: 'html',
+    });
+    const texts = root.blocks_layout.items.map((id) => root.blocks[id].searchableText);
+    assert.deepEqual(texts, [
+      '<div data-field="value" data-format="slate"><p data-slate="0">Found by <strong data-slate="1">these</strong> words.</p></div>',
+      '<div data-field="title">A card title</div>',
+    ]);
   });
 
   it('without the block config, exports the markdown as it is', () => {

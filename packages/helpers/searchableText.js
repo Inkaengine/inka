@@ -1,5 +1,5 @@
 import { getChildBlockEntries, getChildFields } from './index.js';
-import { SLATE_SCHEMA, nodeText, schemaOf, templateOwned } from './blockText.js';
+import { SLATE_SCHEMA, joined, nodeText, schemaOf, templateOwned } from './blockText.js';
 import { buildBlockPathMap, getBlockSchema } from './buildBlockPathMap.js';
 
 /**
@@ -14,12 +14,24 @@ import { buildBlockPathMap, getBlockSchema } from './buildBlockPathMap.js';
  * left out. A block type that needs another order names its fields (`searchableFields` in its
  * config: plain data, because a frontend's config crosses the bridge as JSON).
  *
- * The text is HTML that marks each field, so the same value is a translator's source (see the
- * frontend guide, "Search text"): each field an element holding its text, with its path in the
- * block (`data-field`, keys and list positions as JSON Pointer writes them); slate keeps its
- * markup (`data-format="slate"`); a picked item's title is found but not translated. The
- * backend indexes its words (htmlText).
+ * The format is the frontend's choice (`searchableTextFormat` in its settings):
+ *   - 'text', the default: the words, as plone.restapi indexes them.
+ *   - 'html': HTML that marks each field, so the same value is a translator's source (see the
+ *     frontend guide, "Search text"): each field an element holding its text, with its path in
+ *     the block (`data-field`, keys and list positions as JSON Pointer writes them); slate keeps
+ *     its markup (`data-format="slate"`); a picked item's title is found but not translated. Its
+ *     words (htmlText) are the text's. plone.restapi indexes searchableText as it is, so the
+ *     backend needs an add-on that reads it as HTML.
  */
+export const SEARCHABLE_TEXT_FORMATS = ['text', 'html'];
+
+function formatOf(options) {
+  const format = options.format ?? 'text';
+  if (!SEARCHABLE_TEXT_FORMATS.includes(format)) {
+    throw new Error(`searchableText format "${format}": not one of ${SEARCHABLE_TEXT_FORMATS.join(', ')}`);
+  }
+  return format;
+}
 
 // A copy with no search text at any depth: what follows sets it where it belongs. A slate
 // block's `plaintext` goes too: restapi reads it when a block has no searchableText, and
@@ -55,9 +67,11 @@ function withText(block, id, options) {
     namedFields: options.fieldsFor?.(type),
     visited: true,
   });
-  const html = parts.filter((part) => part.text.trim()).map((part) => part.html).join('');
+  const text = formatOf(options) === 'html'
+    ? parts.filter((part) => part.text.trim()).map((part) => part.html).join('')
+    : joined(parts);
   let out = block;
-  if (html) out = { ...out, searchableText: html };
+  if (text) out = { ...out, searchableText: text };
   if (out.blocks?.constructor === Object) out = withBlockTexts(out, options);
   if (out.data?.blocks) out = { ...out, data: withBlockTexts(out.data, options) };
   return out;
@@ -69,10 +83,13 @@ function withText(block, id, options) {
  * @param {Object} blocksConfig - the site's block definitions
  * @param {Object} intl - { formatMessage }
  * @param {Object} page - the page, for rules that read it or a block's parent
+ * @param {Object} [settings]
+ * @param {'text'|'html'} [settings.format] - what to write: 'text' (the default) or 'html'
  */
-export function searchTextOptions(blocksConfig, intl, page) {
+export function searchTextOptions(blocksConfig, intl, page, { format } = {}) {
   const blockPathMap = buildBlockPathMap(page, blocksConfig, intl);
   return {
+    format: formatOf({ format }),
     schemaFor: (block, id) => {
       const type = block['@type'];
       if (!blocksConfig[type]) return type === 'slate' ? SLATE_SCHEMA : null;
@@ -92,9 +109,11 @@ export function searchTextOptions(blocksConfig, intl, page) {
  *   null for a type nothing registers, which throws: we can't say what such a block holds
  * @param {function(string): string[]|undefined} [options.fieldsFor] - the fields a block type
  *   names for its text, in order, in place of the default
+ * @param {'text'|'html'} [options.format] - 'text' (the default) or 'html'
  * @returns {Object} a new page; the input is not changed
  */
 export function withSearchableText(formData, options) {
+  formatOf(options);
   return withBlockTexts({ ...formData, blocks: withoutText(formData.blocks) }, options);
 }
 

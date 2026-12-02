@@ -118,6 +118,12 @@ describe('search text where the content stores none', () => {
 
   it('fills a block that has none', () => {
     const out = withMissingSearchText(page({ a: { '@type': 'card', title: 'A card' }, b: { '@type': 'slate', value: slate('Words') } }), blocksConfig);
+    assert.equal(out.blocks.a.searchableText, 'A card');
+    assert.equal(out.blocks.b.searchableText, 'Words');
+  });
+
+  it('in the format the frontend writes', () => {
+    const out = withMissingSearchText(page({ a: { '@type': 'card', title: 'A card' }, b: { '@type': 'slate', value: slate('Words') } }), blocksConfig, { format: 'html' });
     assert.equal(out.blocks.a.searchableText, '<div data-field="title">A card</div>');
     assert.equal(out.blocks.b.searchableText, '<div data-field="value" data-format="slate"><p data-slate="0">Words</p></div>');
   });
@@ -136,16 +142,20 @@ describe('a markdown export leaves out the search text the frontend would give a
 
   it('drops a default one, and keeps one set to something else', () => {
     const out = withoutDefaultSearchText(page({
-      a: { '@type': 'card', title: 'A card', searchableText: '<div data-field="title">A card</div>' },
+      a: { '@type': 'card', title: 'A card', searchableText: 'A card' },
       b: { '@type': 'card', title: 'B card', searchableText: 'Chosen words' },
     }), blocksConfig);
     assert.equal('searchableText' in out.blocks.a, false);
     assert.equal(out.blocks.b.searchableText, 'Chosen words');
   });
 
-  it('drops plain text that is the default\'s words: the default before it was HTML', () => {
-    const out = withoutDefaultSearchText(page({ a: { '@type': 'card', title: 'A card', searchableText: 'A card' } }), blocksConfig);
+  it('in HTML, drops the default HTML, and plain text that is its words: the default before', () => {
+    const out = withoutDefaultSearchText(page({
+      a: { '@type': 'card', title: 'A card', searchableText: '<div data-field="title">A card</div>' },
+      b: { '@type': 'card', title: 'B card', searchableText: 'B card' },
+    }), blocksConfig, { format: 'html' });
     assert.equal('searchableText' in out.blocks.a, false);
+    assert.equal('searchableText' in out.blocks.b, false);
   });
 });
 

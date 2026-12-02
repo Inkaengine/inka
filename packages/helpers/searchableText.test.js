@@ -92,7 +92,9 @@ const pageOf = (blocks, items = Object.keys(blocks)) => ({ blocks, blocks_layout
 // What restapi reads from a block, as the backend indexes it: the words of its HTML. It falls
 // back to a slate block's `plaintext`, which save removes, so nothing stale is read.
 const read = (block) => (block.searchableText === undefined ? undefined : htmlText(block.searchableText));
-const htmlOf = (block) => withSearchableText(pageOf({ b: block }), options).blocks.b.searchableText;
+const stored = (block, format) =>
+  withSearchableText(pageOf({ b: block }), { ...options, format }).blocks.b.searchableText;
+const htmlOf = (block) => stored(block, 'html');
 const textOf = (block) => read(withSearchableText(pageOf({ b: block }), options).blocks.b);
 
 // What plone.restapi's indexer does with a block: its children, then itself.
@@ -251,6 +253,34 @@ describe('the text of a block', () => {
 
   test('a block type with no schema fails loudly', () => {
     expect(() => textOf({ '@type': 'unknown' })).toThrow(/unknown/);
+  });
+});
+
+describe('the format: plain text unless the frontend asks for HTML', () => {
+  test('plain text by default: the words, as plone.restapi indexes them', () => {
+    expect(stored({ '@type': 'card', title: 'First', description: 'Second' })).toBe('First Second');
+  });
+
+  test('html when asked for', () => {
+    expect(stored({ '@type': 'card', title: 'First' }, 'html')).toBe('<div data-field="title">First</div>');
+  });
+
+  test('the same words either way', () => {
+    const value = [{ type: 'p', children: [{ text: 'un' }, { type: 'strong', children: [{ text: 'believ' }] }, { text: 'able' }] }];
+    expect(htmlText(stored({ '@type': 'slate', value }, 'html'))).toBe(stored({ '@type': 'slate', value }));
+  });
+
+  test('another format fails loudly', () => {
+    expect(() => stored({ '@type': 'card', title: 'T' }, 'markdown')).toThrow(/markdown/);
+  });
+
+  test('a blocks config takes the format too', () => {
+    const intl = { formatMessage: (m) => m?.defaultMessage ?? '' };
+    const blocksConfig = { card: { id: 'card', blockSchema: { properties: { title: { type: 'string' } } } } };
+    const page = pageOf({ b: { '@type': 'card', title: 'T' } });
+    expect(withSearchableText(page, searchTextOptions(blocksConfig, intl, page, { format: 'html' })).blocks.b.searchableText)
+      .toBe('<div data-field="title">T</div>');
+    expect(withSearchableText(page, searchTextOptions(blocksConfig, intl, page)).blocks.b.searchableText).toBe('T');
   });
 });
 
