@@ -444,9 +444,13 @@ function setSessionContent(sessionId, urlPath, content) {
   if (!sessionContent[sessionId]) {
     sessionContent[sessionId] = {};
   }
-  sessionContent[sessionId][urlPath] = content;
-  // Written again after a delete, it exists again.
-  sessionDeletions[sessionId]?.delete(urlPath);
+  // Inside the assets folders, one item is at a path under every language
+  // root folder (assetsMirrorPaths).
+  for (const itemPath of assetsMirrorPaths(urlPath, sessionId)) {
+    sessionContent[sessionId][itemPath] = content;
+    // Written again after a delete, it exists again.
+    sessionDeletions[sessionId]?.delete(itemPath);
+  }
 }
 
 /**
@@ -1498,6 +1502,25 @@ function assetsPathParts(urlPath, sessionId) {
   const root = `/${match[1]}`;
   if (languageRootFor(root, sessionId) !== root) return null;
   return { language: match[1], rest: match[3] || '' };
+}
+
+/**
+ * Every path one item has: inside the assets folders, the same item under
+ * each language root folder (`/en/assets/x`, `/de/assets/x`), as
+ * plone.app.multilingual's assets folders are one folder seen from every
+ * language. Anywhere else, its own path alone.
+ */
+function assetsMirrorPaths(urlPath, sessionId) {
+  const parts = assetsPathParts(urlPath, sessionId);
+  if (!parts?.rest) return [urlPath];
+  return languageRootFolders(sessionId).map((root) => `${root}/${ASSETS_ID}${parts.rest}`);
+}
+
+/** Keep bytes for one field of an item, at each of its paths. */
+function setFieldBytes(sessionId, contentPath, field, bytes) {
+  for (const itemPath of assetsMirrorPaths(contentPath, sessionId)) {
+    sessionBlobs[`${sessionId}:${itemPath}:${field}`] = bytes;
+  }
 }
 
 /** The assets folder itself, as a language root folder holds it. */
@@ -3562,13 +3585,16 @@ app.delete('/{*path}', (req, res, next) => {
     });
   }
 
-  if (sessionContent[sessionId]) {
-    delete sessionContent[sessionId][urlPath];
-  }
   if (!sessionDeletions[sessionId]) {
     sessionDeletions[sessionId] = new Set();
   }
-  sessionDeletions[sessionId].add(urlPath);
+  // An item in the assets folders goes from every language's at once.
+  for (const itemPath of assetsMirrorPaths(urlPath, sessionId)) {
+    if (sessionContent[sessionId]) {
+      delete sessionContent[sessionId][itemPath];
+    }
+    sessionDeletions[sessionId].add(itemPath);
+  }
 
   return res.status(204).send();
 });
@@ -4354,7 +4380,7 @@ function storeFieldBytes(sessionId, contentPath, field, upload, shared) {
   const bytes = upload.buffer
     ? { buffer: upload.buffer, mime: upload.contentType }
     : shared?.blobs?.[field];
-  if (bytes) sessionBlobs[`${sessionId}:${contentPath}:${field}`] = bytes;
+  if (bytes) setFieldBytes(sessionId, contentPath, field, bytes);
 }
 
 /**
@@ -4367,10 +4393,10 @@ function storeEditedFiles(sessionId, contentPath, edited, previous) {
   for (const [field, value] of Object.entries(edited)) {
     if (!isFileValue(value) || value.data == null) continue;
     const upload = uploadedFile(value, value.filename, 'application/octet-stream');
-    sessionBlobs[`${sessionId}:${contentPath}:${field}`] = {
+    setFieldBytes(sessionId, contentPath, field, {
       buffer: upload.buffer,
       mime: upload.contentType,
-    };
+    });
     const { data: _data, encoding: _encoding, ...meta } = value;
     const before = previous?.[field] && typeof previous[field] === 'object' ? previous[field] : {};
     out[field] = {
