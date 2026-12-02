@@ -454,7 +454,9 @@ const sameHref = first?.['@id'] ?? null;
 
 The editor writes the field's own shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. Anything that names no reference is refused by the editor's save and by the content check, so content from somewhere else (an import, a conversion script) has to name references first. A field meant to hold a plain URL string is a plain string field, not a link field.
 
-One thing still writes a list regardless: a block *conversion* (`convertFieldValue`'s `link` target) produces `[{ "@id": url }]`, because a listing's stored mapping is converted by a renderer that has no schema to ask. That lands as a one-item list on a single-picker field, which is accepted.
+A block *conversion* follows the same rule, and the TYPE carries the multiplicity so that a renderer with no schema to ask still knows which: `link` gives one reference, `links` gives the list, and `image_link` gives one image reference. Which type a field takes is derived from its picker's `mode` (`widgetToTargetType`), since that is what decides how many the author can pick.
+
+Still a list, and knowingly so: blockmd's `link` PART (`${a/link}` in a prototype) writes `[{ "@id": url }]`. A prototype and a conversion can therefore disagree on the same field until the two are brought together — which waits on the example renderers and the block-sanity shape check, both of which read the list today.
 
 ## Picking a block, and a value from it (`blockPicker`)
 
@@ -1117,8 +1119,9 @@ A listing's stored `fieldMapping` is different: it is expanded where there is no
 | `string` | Text; a list joined with `", "`, slate as its text |
 | `textarea` | Text, slate as its text with line breaks |
 | `slate` | A slate value; text wrapped in a paragraph |
-| `link` | `[{ "@id": value }]` (the object-browser link list) |
-| `image_link` | `[{ "@id", image_field, image_scales }]` (an image, its scales kept) |
+| `link` | `{ "@id": value }` — ONE reference, for a single picker (`mode: "link"`) |
+| `links` | `[{ "@id": value }, …]` — the list, for a multi picker (`mode: "multiple"`, the widget's default) |
+| `image_link` | `{ "@id", image_field, image_scales }` — one image reference, its scales kept (only ever `mode: "image"`, a single picker) |
 | `image` | A plain image URL, for an image widget's value inside a block conversion |
 | `array` | A list; a lone value wrapped in `[value]` |
 | `boolean` | The value as it is |

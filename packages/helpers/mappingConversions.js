@@ -154,9 +154,11 @@ export function targetKind(wrapped) {
  */
 export function widgetToTargetType(widget, fieldDef) {
   if (widget === 'object_browser') {
-    // object_browser in image mode: array format [{ '@id': url, image_field?, image_scales? }]
+    // `mode` says how many the author can pick, so it says which type: one
+    // image reference, one link, or several. 'multiple' is the widget's own
+    // default, so an undeclared mode means several.
     if (fieldDef?.mode === 'image') return 'image_link';
-    return 'link';
+    return fieldDef?.mode === 'link' ? 'link' : 'links';
   }
   // ImageWidget: string value + sibling image_field/image_scales fields on the block
   if (widget === 'image') return 'image';

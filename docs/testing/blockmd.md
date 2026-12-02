@@ -106,14 +106,15 @@ The accessor after the slash says what to read:
 - `text` — the node's text read as prose (from any node), for a one-line text field
 - `textarea` — the node's text line for line (from any node), for a textarea field
 - `slate` — the node as a rich value (from any node)
-- `src`, `alt`, `title` — an image's url, alt text, or title string
-- `link` — a link target, stored as the object-browser form: one reference (`{"@id": url}`) on a single picker, a list of them where the field holds several. Content written before that distinction holds a list of one
+- `src`, `alt`, `title` — an image's url, alt text, or title string. `src` stores the bare url, which is what Volto's image block's own `url` holds: its deserializer calls `path2uid()` on that value with no type check, so an object there makes every save of the page 500
+- `ref` — the same image address as ONE reference object, `{"@id": url}`, for an image field whose name the server does not resolve. plone.restapi resolves a bare string, and attaches `image_scales` to it, only in `url`, `href` and `preview_image`; under any other name (a hero's `image`, a summary's `image`) the object is the only shape anything resolves
+- `link` — a link target, stored as the object-browser form, `[{"@id": url}]`. Note that the `link` CONVERSION (`convertFieldValue`, used when a block changes type) gives one reference and `links` gives the list: this part still writes the list, so a prototype and a conversion can disagree until the two are brought together
 - `lang`, `textarea`, `meta` — a fenced block's language, code, or info string
 - `level` — a heading's depth, for composing a tag name
 
 Pick `text` or `textarea` by the widget of the field it fills. They differ only in a paragraph wrapped across lines: `text` reads the wrap as a space, as markdown and a rich value do, while `textarea` keeps every line, because a textarea's newlines are the author's own. A hard break (a trailing `\`) is a newline in both.
 
-Note that `src` and `link` name different fields, not two spellings of one: `src` is a bare source url (an image's `url`), while `link` is a link target in the object-browser form (a button or teaser `href`).
+Note that `src`, `ref` and `link` name different fields, not spellings of one. `src` is a bare source url (Volto's image block `url`, which must be a string). `ref` is one reference object, for an image field under a name the server does not resolve. `link` is a link target in the object-browser form (a button or teaser `href`). Which one a field takes is the field's, not the markdown's — blockmd has no schema to ask, so the prototype says.
 
 ## Regions hold a container's children
 

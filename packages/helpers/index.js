@@ -777,22 +777,39 @@ export function convertFieldValue(value, targetType) {
       if (typeof value === 'string') return textToSlate(value);
       return textToSlate(String(value ?? ''));
 
+    // ONE reference: `{ '@id': url, title?: '...' }`.
+    //
+    // The multiplicity is in the TYPE now, so this no longer has to guess:
+    // `link` for a single picker, `links` for a multi one, derived from the
+    // picker's `mode` (widgetToTargetType). It produced a list either way
+    // while every link field was assumed to hold one, which is how fields
+    // holding one link came to store a list of one.
     case 'link':
-      // Volto link format: [{ '@id': url, title?: '...' }]
-      if (typeof value === 'string') return [{ '@id': value }];
-      if (Array.isArray(value)) {
-        // Strip image-specific metadata, keep only link fields
-        if (value.length > 0 && value[0]?.['@id']) {
-          return value.map((item) => {
-            const { image_field, image_scales, ...linkFields } = item;
-            return linkFields;
-          });
-        }
-        return value;
+    case 'links': {
+      const many = targetType === 'links';
+      // A link is not an image: its scales describe a picture, not an address.
+      const lean = (item) => {
+        const { image_field, image_scales, ...linkFields } = item;
+        return linkFields;
+      };
+      if (value === null || value === undefined) return value;
+      if (typeof value === 'string') {
+        const one = { '@id': value };
+        return many ? [one] : one;
       }
-      if (value && typeof value === 'object' && value['@id'])
-        return [{ '@id': value['@id'] }];
-      return [{ '@id': String(value) }];
+      if (Array.isArray(value)) {
+        if (value.length === 0) return value; // nothing selected
+        if (!value[0]?.['@id']) return value;
+        // A list of one is what content written before this holds; a single
+        // picker takes the first, since that is all it could ever have.
+        return many ? value.map(lean) : lean(value[0]);
+      }
+      if (value && typeof value === 'object' && value['@id']) {
+        return many ? [lean(value)] : lean(value);
+      }
+      const asRef = { '@id': String(value) };
+      return many ? [asRef] : asRef;
+    }
 
     case 'image':
       // ImageWidget format: plain string URL (siblings handled by pack/unpack in convertBlockType)

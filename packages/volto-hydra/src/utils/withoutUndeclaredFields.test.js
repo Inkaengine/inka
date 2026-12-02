@@ -8,7 +8,10 @@ import { describe, test, expect } from 'vitest';
 import { convertBlockType } from './blockSync.js';
 import { withoutUndeclaredFields } from './withoutUndeclaredFields.js';
 
+// Stored as content holds it (a list of one); converted to what a `link`
+// conversion names (ONE reference), since `mode: 'link'` is a single picker.
 const link = [{ '@id': '/a-page' }];
+const oneRef = { '@id': '/a-page' };
 const blocksConfig = {
   card: {
     id: 'card',
@@ -37,7 +40,7 @@ describe('the save keeps only what each block declares', () => {
     expect(convertBlockType(converted, 'card', blocksConfig).tag).toBe('News');
 
     const saved = withoutUndeclaredFields(page({ c: converted }), { blocksConfig, intl });
-    expect(saved.blocks.c).toEqual({ '@type': 'contentBlock', title: 'T', linkUrl: link });
+    expect(saved.blocks.c).toEqual({ '@type': 'contentBlock', title: 'T', linkUrl: oneRef });
   });
 
   test("a list item's own key and type stay; its stray fields go", () => {
