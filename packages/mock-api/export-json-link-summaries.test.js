@@ -100,8 +100,10 @@ describe('@export (json) of markdown ships links as the content gives them', () 
 
   it('the mock serves each link with its summary filled in', () => {
     assert.equal(textLink(served).data.item?.title, 'Other page');
-    // As a search returns the page: where it sits in its folder too.
-    assert.equal(textLink(served).data.item?.getObjPositionInParent, 1);
+    // As the object browser's search returns the page (metadata_fields: '_all'):
+    // its catalog columns, and so not its place in its folder, which is not one.
+    assert.equal(textLink(served).data.item?.getObjSize, '0 KB');
+    assert.equal('getObjPositionInParent' in textLink(served).data.item, false);
     // `${a/link}` stores ONE reference, so the summary is filled in on it.
     assert.equal(ordered(served)[1].href.title, 'Other page');
   });
