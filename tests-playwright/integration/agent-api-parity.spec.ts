@@ -11,6 +11,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
+import { isFixed, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const PAGE = '/template-test-page';
 const STORED = `/_test_data${PAGE}`;
@@ -41,7 +42,7 @@ function shape(doc: any) {
   const text = (v: any): string => (Array.isArray(v) ? v.map((n) => (n.text ?? '') + text(n.children)).join('') : '');
   return doc.blocks_layout.items.map((id: string) => {
     const b = doc.blocks[id];
-    return { type: b['@type'], slot: b.slotId ?? null, fixed: !!b.fixed, text: text(b.value) };
+    return { type: b['@type'], slot: slotOf(b) ?? null, fixed: isFixed(b), text: text(b.value) };
   });
 }
 
@@ -167,8 +168,8 @@ test.describe('Agent API parity with the editor', () => {
     await editing(agentPage);
     const { version: agentVersion } = await agent(agentPage, (a) => a.getPage());
     await agent(agentPage, (a) => a.unlockTemplateOf('template-header'));
-    const agentFooter = await agent(agentPage, (a) => Object.entries(a.getPage().formData.blocks as Record<string, any>)
-      .find(([, b]) => b.slotId === 'footer')![0]);
+    const agentBlocks = await agent(agentPage, (a) => a.getPage().formData.blocks as Record<string, any>);
+    const agentFooter = Object.entries(agentBlocks).find(([, b]) => slotOf(b) === 'footer')![0];
     await agent(agentPage, (a, id) => a.remove(id), agentFooter);
     expect(await agent(agentPage, (a) => a.lockTemplates())).toEqual([TEMPLATE]);
     await agent(agentPage, (a, v) => a.save({ expectedVersion: v }), agentVersion);

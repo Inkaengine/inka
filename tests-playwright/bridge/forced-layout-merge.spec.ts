@@ -1,3 +1,4 @@
+import { instanceOf, isReadOnly, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * The mock parent must merge templates the way the real admin does.
  *
@@ -27,13 +28,9 @@ const test = base.extend<{ helper: AdminUIHelper }>({
 // (test-frontend/index.html), i.e. a forced footer, exactly like a real site's.
 const PAGE = '/_test_data/another-page';
 
-interface TemplateBlock {
-  uid: string;
-  type: string;
-  templateId?: string;
-  templateInstanceId?: string;
-  readOnly?: boolean;
-}
+// A merged block, with the block's own data: its membership is read from it
+// with the accessors, here in the test (they aren't loaded in the frame).
+type TemplateBlock = Record<string, any> & { uid: string; type: string };
 
 test.describe('Forced-layout merge (mock parent ↔ admin fidelity)', () => {
   test.beforeEach(async ({ page, helper, urls }, testInfo) => {
@@ -54,21 +51,13 @@ test.describe('Forced-layout merge (mock parent ↔ admin fidelity)', () => {
   /** Every block the merge stamped onto the page, read from the bridge's own data. */
   async function mergedTemplateBlocks(page: import('@playwright/test').Page) {
     const frame = page.frames().find((f) => f !== page.mainFrame())!;
-    return frame.evaluate<TemplateBlock[]>(() => {
+    const all = await frame.evaluate<TemplateBlock[]>(() => {
       const bridge = (window as any).__hydraBridge;
       const found: TemplateBlock[] = [];
       const walk = (blocks: Record<string, any>) => {
         for (const [uid, block] of Object.entries(blocks || {})) {
           if (!block || typeof block !== 'object') continue;
-          if (block.templateId || block.templateInstanceId) {
-            found.push({
-              uid,
-              type: block['@type'],
-              templateId: block.templateId,
-              templateInstanceId: block.templateInstanceId,
-              readOnly: block.readOnly,
-            });
-          }
+          found.push({ ...block, uid, type: block['@type'] });
           for (const [key, value] of Object.entries<any>(block)) {
             if (key === 'blocks' && value && typeof value === 'object') walk(value);
             else if (value && typeof value === 'object' && value.blocks) walk(value.blocks);
@@ -78,6 +67,7 @@ test.describe('Forced-layout merge (mock parent ↔ admin fidelity)', () => {
       walk(bridge?.formData?.blocks || {});
       return found;
     });
+    return all.filter((block) => templateIdOf(block) || instanceOf(block));
   }
 
   test('a forced footer layout reaches the bridge as page blocks', async ({ page }) => {
@@ -93,7 +83,7 @@ test.describe('Forced-layout merge (mock parent ↔ admin fidelity)', () => {
     // The unlock key. isBlockInEditedTemplate() reads templateInstanceId, so a
     // merged block without one can never be edited, on any page.
     for (const block of blocks) {
-      expect(block.templateInstanceId, `${block.uid} (${block.type}) has no templateInstanceId`).toBeTruthy();
+      expect(instanceOf(block), `${block.uid} (${block.type}) has no templateInstanceId`).toBeTruthy();
     }
   });
 
@@ -144,7 +134,7 @@ test.describe('Forced-layout merge (mock parent ↔ admin fidelity)', () => {
     page,
   }) => {
     const blocks = await mergedTemplateBlocks(page);
-    const locked = blocks.find((b) => b.readOnly);
+    const locked = blocks.find((b) => isReadOnly(b));
     expect(locked, 'no readOnly block in the merged footer to unlock').toBeTruthy();
     const frame = page.frames().find((f) => f !== page.mainFrame())!;
 
@@ -160,7 +150,7 @@ test.describe('Forced-layout merge (mock parent ↔ admin fidelity)', () => {
         { type: 'TEMPLATE_EDIT_MODE', instanceIds: [instanceId] },
         '*',
       );
-    }, locked!.templateInstanceId!);
+    }, instanceOf(locked!)!);
 
     await expect
       .poll(

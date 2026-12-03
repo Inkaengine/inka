@@ -1,3 +1,4 @@
+import { slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * inka#231: a template made from a container must save the container's children
  * as the template's own (templateId). The merge takes a template's blocks by
@@ -47,7 +48,7 @@ test('a template made from a section saves its children as the template\'s own',
   const section = sections[0];
   const children = section.blocks_layout.items.map((id: string) => section.blocks[id]);
   expect(children.map((c: any) => c.value[0].children.map((n: any) => n.text).join(""))).toEqual(['Inside the section']);
-  expect(children.map((c: any) => c.templateId), 'each child is the template\'s own').toEqual([section.templateId]);
+  expect(children.map((c: any) => templateIdOf(c)), 'each child is the template\'s own').toEqual([templateIdOf(section)]);
 });
 
 // inka#693: what the author sets on a new template before its first save is
@@ -113,7 +114,7 @@ test('a new template saves the kind chosen before its first save', async ({ page
   const sections = Object.values(saved.blocks).filter((b: any) => b['@type'] === 'section') as any[];
   expect(sections).toHaveLength(1);
   expect(sections[0]).toMatchObject({ fixed: true, readOnly: true });
-  expect(Object.values(sections[0].blocks).map((c: any) => c.slotId), 'the text has the slot the author named').toEqual(['body']);
+  expect(Object.values(sections[0].blocks).map((c: any) => slotOf(c)), 'the text has the slot the author named').toEqual(['body']);
   const children = sections[0].blocks_layout.items.map((id: string) => sections[0].blocks[id]);
   expect(children.map((c: any) => c.value[0].children.map((n: any) => n.text).join(""))).toEqual(['Inside the section']);
 });

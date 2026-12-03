@@ -1,3 +1,5 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Where a moved block belongs afterwards.
  *
@@ -39,8 +41,8 @@ const pageWith = (items, moved) => ({
   '@type': 'Document',
   blocks: {
     top: { '@type': 'slate' },
-    'tpl-a': { '@type': 'slate', templateId: 't', templateInstanceId: 'i1', slotId: 'body' },
-    'tpl-b': { '@type': 'slate', templateId: 't', templateInstanceId: 'i1', slotId: 'body' },
+    'tpl-a': { '@type': 'slate', '@template': { '@id': 't', instance: 'i1', slot: 'body' } },
+    'tpl-b': { '@type': 'slate', '@template': { '@id': 't', instance: 'i1', slot: 'body' } },
     bottom: { '@type': 'slate' },
     moved,
   },
@@ -62,8 +64,8 @@ describe('a moved block takes the membership of where it lands', () => {
       '@type': 'slate',
     });
     const after = run(before);
-    expect(after.blocks.moved.templateInstanceId).toBe('i1');
-    expect(after.blocks.moved.slotId).toBe('body');
+    expect(instanceOf(after.blocks.moved)).toBe('i1');
+    expect(slotOf(after.blocks.moved)).toBe('body');
   });
 
   test('landing outside the instance sheds the membership it arrived with', () => {
@@ -75,27 +77,22 @@ describe('a moved block takes the membership of where it lands', () => {
     // member is still at the template's edge and joins it (the next test).
     const before = pageWith(['moved', 'top', 'tpl-a', 'tpl-b', 'bottom'], {
       '@type': 'slate',
-      templateId: 't',
-      templateInstanceId: 'i1',
-      slotId: 'body',
+      '@template': { '@id': 't', instance: 'i1', slot: 'body' },
     });
     const after = run(before);
-    expect(after.blocks.moved.templateInstanceId).toBeUndefined();
-    expect(after.blocks.moved.slotId).toBeUndefined();
+    expect(instanceOf(after.blocks.moved)).toBeUndefined();
+    expect(slotOf(after.blocks.moved)).toBeUndefined();
   });
 
   test('a FIXED member keeps its identity wherever it is dragged', () => {
     // fixed IS the template: a fixed member dragged within it stays itself.
     const before = pageWith(['top', 'moved', 'tpl-a', 'tpl-b', 'bottom'], {
       '@type': 'slate',
-      templateId: 't',
-      templateInstanceId: 'i1',
-      slotId: 'body',
-      fixed: true,
+      '@template': { '@id': 't', instance: 'i1', slot: 'body', fixed: true },
     });
     const after = run(before);
-    expect(after.blocks.moved.templateInstanceId).toBe('i1');
-    expect(after.blocks.moved.fixed).toBe(true);
+    expect(instanceOf(after.blocks.moved)).toBe('i1');
+    expect(templateOf(after.blocks.moved)?.fixed).toBe(true);
   });
 
   test('in template edit mode a move INSIDE the template keeps the slot', () => {
@@ -103,13 +100,11 @@ describe('a moved block takes the membership of where it lands', () => {
     // how you change one.
     const before = pageWith(['top', 'tpl-a', 'moved', 'tpl-b', 'bottom'], {
       '@type': 'slate',
-      templateId: 't',
-      templateInstanceId: 'i1',
-      slotId: 'aside',
+      '@template': { '@id': 't', instance: 'i1', slot: 'aside' },
     });
     const after = run(before, { templateEditMode: ['i1'] });
-    expect(after.blocks.moved.slotId).toBe('aside');
-    expect(after.blocks.moved.templateInstanceId).toBe('i1');
+    expect(slotOf(after.blocks.moved)).toBe('aside');
+    expect(instanceOf(after.blocks.moved)).toBe('i1');
   });
 
   test('landing at the template\'s edge joins it — the neighbour decides', () => {
@@ -118,18 +113,16 @@ describe('a moved block takes the membership of where it lands', () => {
     const before = pageWith(['top', 'moved', 'tpl-a', 'tpl-b', 'bottom'], {
       '@type': 'slate',
     });
-    expect(run(before).blocks.moved.templateInstanceId).toBe('i1');
+    expect(instanceOf(run(before).blocks.moved)).toBe('i1');
   });
 
   test('in template edit mode a move OUT of the template still sheds it', () => {
     const before = pageWith(['moved', 'top', 'tpl-a', 'tpl-b', 'bottom'], {
       '@type': 'slate',
-      templateId: 't',
-      templateInstanceId: 'i1',
-      slotId: 'body',
+      '@template': { '@id': 't', instance: 'i1', slot: 'body' },
     });
     const after = run(before, { templateEditMode: ['i1'] });
-    expect(after.blocks.moved.templateInstanceId).toBeUndefined();
+    expect(instanceOf(after.blocks.moved)).toBeUndefined();
   });
 
   test('a block that neither arrives nor lands in a template gains nothing', () => {
@@ -137,9 +130,9 @@ describe('a moved block takes the membership of where it lands', () => {
       '@type': 'slate',
     });
     const moved = run(before).blocks.moved;
-    expect(moved.templateInstanceId).toBeUndefined();
-    expect(moved.templateId).toBeUndefined();
-    expect(moved.slotId).toBeUndefined();
+    expect(instanceOf(moved)).toBeUndefined();
+    expect(templateIdOf(moved)).toBeUndefined();
+    expect(slotOf(moved)).toBeUndefined();
   });
 });
 
@@ -190,11 +183,10 @@ describe("a moved container's children follow its membership", () => {
     }));
     const after = runWith(before);
     const joined = after.blocks.moved;
-    expect(joined.templateInstanceId).toBe('i1');
+    expect(instanceOf(joined)).toBe('i1');
     for (const id of ['c1', 'c2']) {
       expect(joined.blocks[id], id).toMatchObject({
-        templateId: joined.templateId,
-        templateInstanceId: 'i1',
+        '@template': { '@id': templateIdOf(joined), instance: 'i1' },
       });
     }
   });
@@ -208,19 +200,19 @@ describe("a moved container's children follow its membership", () => {
       c2: { '@type': 'slate' },
     }));
     const joined = runWith(before).blocks.moved;
-    expect(joined.slotId).toBeTruthy();
-    expect([joined.blocks.c1.slotId, joined.blocks.c2.slotId]).toEqual([joined.slotId, joined.slotId]);
+    expect(slotOf(joined)).toBeTruthy();
+    expect([slotOf(joined.blocks.c1), slotOf(joined.blocks.c2)]).toEqual([slotOf(joined), slotOf(joined)]);
   });
 
   test('moved OUT of a template instance, its children leave it too', () => {
     const before = pageWith(['moved', 'top', 'tpl-a', 'tpl-b', 'bottom'], grid(
-      { c1: { '@type': 'slate', templateId: 't', templateInstanceId: 'i1' } },
-      { templateId: 't', templateInstanceId: 'i1', slotId: 'body' },
+      { c1: { '@type': 'slate', '@template': { '@id': 't', instance: 'i1' } } },
+      { '@template': { '@id': 't', instance: 'i1', slot: 'body' } },
     ));
     const after = runWith(before);
-    expect(after.blocks.moved.templateInstanceId).toBeUndefined();
-    expect(after.blocks.moved.blocks.c1.templateInstanceId).toBeUndefined();
-    expect(after.blocks.moved.blocks.c1.templateId).toBeUndefined();
+    expect(instanceOf(after.blocks.moved)).toBeUndefined();
+    expect(instanceOf(after.blocks.moved.blocks.c1)).toBeUndefined();
+    expect(templateIdOf(after.blocks.moved.blocks.c1)).toBeUndefined();
   });
 });
 
@@ -249,12 +241,8 @@ describe('an added block takes the membership of where it landed', () => {
     blocks: {
       col1: {
         '@type': 'column',
-        fixed: true,
-        readOnly: true,
-        templateId: 'resolveuid/x',
-        templateInstanceId: 'inst-1',
-        slotId: 'col1',
-        blocks: { a: { '@type': 'slate', templateId: 'resolveuid/x', templateInstanceId: 'inst-1', slotId: 'a', ...a } },
+        '@template': { fixed: true, readOnly: true, '@id': 'resolveuid/x', instance: 'inst-1', slot: 'col1' },
+        blocks: { a: { '@type': 'slate', ...a, '@template': { '@id': 'resolveuid/x', instance: 'inst-1', slot: 'a', ...a?.['@template'] } } },
         blocks_layout: { items: ['a'] },
       },
     },
@@ -264,17 +252,13 @@ describe('an added block takes the membership of where it landed', () => {
   test("beside a slot member: it joins that slot, in the member's instance", () => {
     const col = add(column({}), 'a');
     expect(col.blocks_layout.items).toEqual(['a', 'b']);
-    expect(col.blocks.b).toMatchObject({ templateId: 'resolveuid/x', templateInstanceId: 'inst-1', slotId: 'a', fixed: false });
+    expect(col.blocks.b).toMatchObject({ '@template': { '@id': 'resolveuid/x', instance: 'inst-1', slot: 'a', fixed: false } });
   });
 
   test('beside a fixed block, no slot facing the gap: a fresh slot, fixed and readOnly like it', () => {
-    const col = add(column({ fixed: true, readOnly: true }), 'a');
+    const col = add(column({ '@template': { fixed: true, readOnly: true } }), 'a');
     expect(col.blocks.b).toMatchObject({
-      templateId: 'resolveuid/x',
-      templateInstanceId: 'inst-1',
-      slotId: 'slate-1',
-      fixed: true,
-      readOnly: true,
+      '@template': { '@id': 'resolveuid/x', instance: 'inst-1', slot: 'slate-1', fixed: true, readOnly: true },
     });
   });
 });

@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Dropping a block onto a forced region's empty placeholder.
  *
@@ -77,7 +78,7 @@ function pageWithSeededRegion() {
 /** The drop, in the order both paths now use. */
 function drop({ removeFirst = false } = {}) {
   const { formData, placeholderId } = pageWithSeededRegion();
-  const instanceId = formData.blocks[placeholderId].templateInstanceId;
+  const instanceId = instanceOf(formData.blocks[placeholderId]);
   let out = moveBlockBetweenContainers(
     formData,
     buildBlockPathMap(formData, cfg, intl),
@@ -112,7 +113,7 @@ describe('a block dropped onto a forced region placeholder', () => {
     const { out, instanceId } = drop();
     expect(instanceId, 'the seeded placeholder had no instance to inherit').toBeTruthy();
     expect(
-      out.blocks.dragged.templateInstanceId,
+      instanceOf(out.blocks.dragged),
       'the dropped block does not belong to the region it was dropped into — nothing to lock',
     ).toBe(instanceId);
   });
@@ -126,6 +127,6 @@ describe('a block dropped onto a forced region placeholder', () => {
     // Not a wish — a record of why the order is fixed. This is exactly what the
     // chooser's drop did.
     const { out } = drop({ removeFirst: true });
-    expect(out.blocks.dragged.templateInstanceId).toBeUndefined();
+    expect(instanceOf(out.blocks.dragged)).toBeUndefined();
   });
 });

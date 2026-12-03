@@ -50,15 +50,15 @@ describe('the save keeps only what each block declares', () => {
   });
 
   test('bookkeeping and template membership stay', () => {
-    const block = { '@type': 'card', title: 'T', templateId: '/t', slotId: 's', fixed: false, searchableText: 'T', '@uid': 'x' };
+    const block = { '@type': 'card', title: 'T', '@template': { '@id': '/t', slot: 's', fixed: false }, searchableText: 'T', '@uid': 'x' };
     const saved = withoutUndeclaredFields(page({ c: block }), { blocksConfig, intl });
     expect(saved.blocks.c).toEqual(block);
   });
 
   test('a template instance, which the editor groups blocks by but nothing stores, is passed over', () => {
-    const block = { '@type': 'card', title: 'T', templateId: '/t', templateInstanceId: 'i1', slotId: 's', fixed: false, stray: 1 };
+    const block = { '@type': 'card', title: 'T', '@template': { '@id': '/t', instance: 'i1', slot: 's', fixed: false }, stray: 1 };
     const saved = withoutUndeclaredFields(page({ a: block }), { blocksConfig, intl });
-    expect(saved.blocks.a).toEqual({ '@type': 'card', title: 'T', templateId: '/t', templateInstanceId: 'i1', slotId: 's', fixed: false });
+    expect(saved.blocks.a).toEqual({ '@type': 'card', title: 'T', '@template': { '@id': '/t', instance: 'i1', slot: 's', fixed: false } });
   });
 
   test("the page's own fields and the input are untouched", () => {

@@ -1,3 +1,4 @@
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * The MCP server end to end: an MCP client starts it over stdio, as an agent's
  * host would, and it drives its own headless admin against the mock API.
@@ -231,7 +232,7 @@ test.describe('MCP server', () => {
     test.setTimeout(240000);
     const USES = '/_test_data/template-test-page';
     const ALSO_USES = '/_test_data/template-test-page-2';
-    const headerOf = (page: any) => page.blocks.find((b: any) => b.slotId === 'header').value.md;
+    const headerOf = (page: any) => page.blocks.find((b: any) => slotOf(b) === 'header').value.md;
     const read = (await call('get_page', { path: USES })).json();
     expect(headerOf(read)).toBe('# Template Header - From Template');
     const ops = [{ op: 'update', id: 'template-header', set: { value: { md: '# New header' } } }];
@@ -275,7 +276,7 @@ test.describe('MCP server', () => {
     // placeholder, and stayed lost through every save after.
     test.setTimeout(240000);
     const USES = '/_test_data/template-test-page';
-    const slotOf = (page: any) => page.blocks.filter((b: any) => b.slotId === 'default').map((b: any) => b.value?.md);
+    const slotOf = (page: any) => page.blocks.filter((b: any) => slotOf(b) === 'default').map((b: any) => b.value?.md);
     const read = (await call('get_page', { path: USES })).json();
     const before = slotOf(read);
     expect(before).toEqual(['User content - different from template default', 'Second user content block in placeholder']);

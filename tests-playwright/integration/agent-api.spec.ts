@@ -12,6 +12,7 @@
  */
 import { test, expect } from '../fixtures';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const slate = (text: string) => [{ type: 'p', children: [{ text }] }];
 
@@ -240,7 +241,7 @@ test.describe('Agent API', () => {
     const template = await (await page.request.get(`${urls.mockApi}/_test_data/templates/test-layout`, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
     })).json();
-    const header = Object.values(template.blocks as Record<string, any>).find((b) => b.slotId === 'header');
+    const header = Object.values(template.blocks as Record<string, any>).find((b) => slotOf(b) === 'header');
     expect(JSON.stringify(header.value)).toContain('Header for every page');
   });
 });

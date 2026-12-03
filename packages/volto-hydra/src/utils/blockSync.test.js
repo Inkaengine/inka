@@ -1,3 +1,4 @@
+import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // The schema context block sync reads, stubbed so each test chooses it.
@@ -93,9 +94,7 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
     const allBlocks = {
       'col-1': {
         '@type': 'column',
-        slotId: 'cols-slot',
-        templateId: '/t/footer',
-        templateInstanceId: 'inst-1',
+        '@template': { slot: 'cols-slot', '@id': '/t/footer', instance: 'inst-1' },
         // not fixed → a real slot member whose slotId should be inherited
       },
     };
@@ -114,9 +113,9 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
 
     // The new column is a real member of the slot region: same slotId as its
     // neighbour, and the same template membership — NOT undefined, NOT a fresh slot.
-    expect(result.slotId).toBe('cols-slot');
-    expect(result.templateId).toBe('/t/footer');
-    expect(result.templateInstanceId).toBe('inst-1');
+    expect(slotOf(result)).toBe('cols-slot');
+    expect(templateIdOf(result)).toBe('/t/footer');
+    expect(instanceOf(result)).toBe('inst-1');
   });
 
   test('a column added outside any template gets no slotId (no spurious membership)', () => {
@@ -136,9 +135,9 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
 
     const result = applyBlockDefaultsWithContext({ '@type': 'column' }, context);
 
-    expect(result.slotId).toBeUndefined();
-    expect(result.templateId).toBeUndefined();
-    expect(result.templateInstanceId).toBeUndefined();
+    expect(slotOf(result)).toBeUndefined();
+    expect(templateIdOf(result)).toBeUndefined();
+    expect(instanceOf(result)).toBeUndefined();
   });
 
   test('a block added after a FIXED neighbour with nextSlotId inherits that slot + membership', () => {
@@ -149,11 +148,8 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
     const allBlocks = {
       'grid-1': {
         '@type': 'gridBlock',
-        fixed: true,
-        slotId: 'grid',
+        '@template': { fixed: true, slot: 'grid', '@id': '/t/test-layout', instance: 'inst-1' },
         nextSlotId: 'primary',
-        templateId: '/t/test-layout',
-        templateInstanceId: 'inst-1',
       },
     };
     const context = {
@@ -170,9 +166,9 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
 
     const result = applyBlockDefaultsWithContext({ '@type': 'slate' }, context);
 
-    expect(result.slotId).toBe('primary');
-    expect(result.templateId).toBe('/t/test-layout');
-    expect(result.templateInstanceId).toBe('inst-1');
+    expect(slotOf(result)).toBe('primary');
+    expect(templateIdOf(result)).toBe('/t/test-layout');
+    expect(instanceOf(result)).toBe('inst-1');
   });
 
   test('a block dropped BEFORE a fixed anchor with no leading slot is OUTSIDE the template (position, not drag direction)', () => {
@@ -187,11 +183,7 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
       'standalone-1': { '@type': 'slate' }, // page block, no template
       header: {
         '@type': 'slate',
-        fixed: true,
-        readOnly: true,
-        slotId: 'header',
-        templateId: '/t/layout',
-        templateInstanceId: 'inst-1',
+        '@template': { fixed: true, readOnly: true, slot: 'header', '@id': '/t/layout', instance: 'inst-1' },
         // no nextSlotId, no prevSlotId — nothing offers a slot before it
       },
     };
@@ -208,8 +200,8 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
 
     const result = applyBlockDefaultsWithContext({ '@type': 'slate' }, context);
 
-    expect(result.templateId).toBeUndefined();
-    expect(result.slotId).toBeUndefined();
+    expect(templateIdOf(result)).toBeUndefined();
+    expect(slotOf(result)).toBeUndefined();
     expect(result.fixed).toBeFalsy();
   });
 
@@ -222,11 +214,8 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
     const allBlocks = {
       footer: {
         '@type': 'slate',
-        fixed: true,
-        slotId: 'footer',
+        '@template': { fixed: true, slot: 'footer', '@id': '/t/layout', instance: 'inst-1' },
         prevSlotId: 'primary',
-        templateId: '/t/layout',
-        templateInstanceId: 'inst-1',
       },
     };
     const context = {
@@ -243,9 +232,9 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
 
     const result = applyBlockDefaultsWithContext({ '@type': 'slate' }, context);
 
-    expect(result.slotId).toBe('primary');
-    expect(result.templateId).toBe('/t/layout');
-    expect(result.templateInstanceId).toBe('inst-1');
+    expect(slotOf(result)).toBe('primary');
+    expect(templateIdOf(result)).toBe('/t/layout');
+    expect(instanceOf(result)).toBe('inst-1');
     expect(result.fixed).toBeFalsy();
   });
 
@@ -257,8 +246,7 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
     // template-instance case, as opposed to the template's outer edge. (allowed-layouts:685.)
     const containerBlock = {
       '@type': 'columns',
-      templateId: '/t/footer',
-      templateInstanceId: 'inst-1',
+      '@template': { '@id': '/t/footer', instance: 'inst-1' },
     };
     const context = {
       blocksConfig: { column: {} },
@@ -266,10 +254,7 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
       allBlocks: {
         'col-1': {
           '@type': 'column',
-          fixed: true,
-          slotId: 'col-1',
-          templateId: '/t/footer',
-          templateInstanceId: 'inst-1',
+          '@template': { fixed: true, slot: 'col-1', '@id': '/t/footer', instance: 'inst-1' },
         },
       },
       parentBlock: containerBlock,
@@ -282,10 +267,10 @@ describe('applyBlockDefaultsWithContext — slotId inheritance on add', () => {
 
     const result = applyBlockDefaultsWithContext({ '@type': 'column' }, context);
 
-    expect(result.templateId).toBe('/t/footer');
-    expect(result.templateInstanceId).toBe('inst-1');
-    expect(result.slotId).toBeTruthy(); // a freshly generated slot
-    expect(result.slotId).not.toBe('col-1'); // NOT the fixed neighbour's slot
+    expect(templateIdOf(result)).toBe('/t/footer');
+    expect(instanceOf(result)).toBe('inst-1');
+    expect(slotOf(result)).toBeTruthy(); // a freshly generated slot
+    expect(slotOf(result)).not.toBe('col-1'); // NOT the fixed neighbour's slot
     expect(result.fixed).toBeFalsy();
   });
 });

@@ -1,3 +1,4 @@
+import { instanceOf, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Region-awareness of the blockPath operation funnel.
  *
@@ -286,9 +287,7 @@ describe('ensureEmptyBlockIfEmpty — auto-content joins the template instance',
       blocks: {
         col1: {
           '@type': 'column',
-          templateId: 'resolveuid/x',
-          templateInstanceId: 'inst-1',
-          slotId: 'col1',
+          '@template': { '@id': 'resolveuid/x', instance: 'inst-1', slot: 'col1' },
           blocks: {},
           blocks_layout: { items: [] },
         },
@@ -306,7 +305,7 @@ describe('ensureEmptyBlockIfEmpty — auto-content joins the template instance',
     expect(child, 'empty template-instance column should be seeded with a default child').toBeTruthy();
     // Reproduces the bug: the seeded child currently has NO templateInstanceId, so
     // it renders read-only in template edit mode (no add-after "+").
-    expect(child.templateInstanceId).toBe('inst-1');
+    expect(instanceOf(child)).toBe('inst-1');
   });
 });
 
@@ -318,17 +317,14 @@ describe('ensureEmptyBlockIfEmpty — empty slot placeholders at fixed-anchor ed
   // it is clickable/droppable. The two cases are mirror images.
   const anchor = (extra) => ({
     '@type': 'slate',
-    fixed: true,
-    readOnly: true,
-    templateId: 'resolveuid/x',
-    templateInstanceId: 'inst-1',
     ...extra,
+    '@template': { fixed: true, readOnly: true, '@id': 'resolveuid/x', instance: 'inst-1', ...(extra)?.['@template'] },
   });
 
   test('nextSlotId: an empty trailing slot after a fixed header seeds a placeholder AFTER it', () => {
     const form = {
       '@type': 'Document',
-      blocks: { header: anchor({ slotId: 'header', nextSlotId: 'primary' }) },
+      blocks: { header: anchor({ '@template': { slot: 'header' }, nextSlotId: 'primary' }) },
       blocks_layout: { items: ['header'] },
     };
     const map = buildBlockPathMap(form, blocksConfig, intl);
@@ -338,15 +334,15 @@ describe('ensureEmptyBlockIfEmpty — empty slot placeholders at fixed-anchor ed
     expect(items[0]).toBe('header');
     expect(items.length).toBe(2);
     const trailing = result.blocks[items[1]];
-    expect(trailing.slotId).toBe('primary');
-    expect(trailing.templateInstanceId).toBe('inst-1');
+    expect(slotOf(trailing)).toBe('primary');
+    expect(instanceOf(trailing)).toBe('inst-1');
     expect(trailing.fixed).toBeFalsy();
   });
 
   test('prevSlotId: an empty leading slot before a fixed footer seeds a placeholder BEFORE it', () => {
     const form = {
       '@type': 'Document',
-      blocks: { footer: anchor({ slotId: 'footer', prevSlotId: 'primary' }) },
+      blocks: { footer: anchor({ '@template': { slot: 'footer' }, prevSlotId: 'primary' }) },
       blocks_layout: { items: ['footer'] },
     };
     const map = buildBlockPathMap(form, blocksConfig, intl);
@@ -356,8 +352,8 @@ describe('ensureEmptyBlockIfEmpty — empty slot placeholders at fixed-anchor ed
     expect(items[items.length - 1]).toBe('footer');
     expect(items.length).toBe(2);
     const leading = result.blocks[items[0]];
-    expect(leading.slotId).toBe('primary');
-    expect(leading.templateInstanceId).toBe('inst-1');
+    expect(slotOf(leading)).toBe('primary');
+    expect(instanceOf(leading)).toBe('inst-1');
     expect(leading.fixed).toBeFalsy();
   });
 });
