@@ -1607,18 +1607,48 @@ export class Bridge {
   }
 
   /**
-   * The old default, kept for when there is nothing to measure: nesting-depth
-   * parity. It is a guess — page level stacks, one level in is a row — and it is
-   * wrong for any container that stacks its children at an odd depth.
+   * What a block's axis ACTUALLY is, by the two means that know: what the
+   * frontend declared on it (`data-block-add`), or what the page measures from
+   * its real siblings. Null when neither does — nothing is inferred here.
    */
-  _guessAddDirectionByDepth(blockElement) {
-    let depth = 0;
-    let parent = blockElement.parentElement;
-    while (parent) {
-      if (parent.hasAttribute('data-block-uid')) depth++;
-      parent = parent.parentElement;
-    }
-    return depth % 2 === 0 ? 'bottom' : 'right';
+  _knownAxisOf(blockElement) {
+    const declared = blockElement?.getAttribute('data-block-add');
+    if (declared === 'right' || declared === 'bottom') return declared;
+    return blockElement ? this._measureAddDirection(blockElement) : null;
+  }
+
+  /**
+   * Which way this block's siblings run. Known for itself where it can be
+   * (declared, or measured from its siblings); otherwise the opposite of its
+   * PARENT's, because a container's children run across the way the container
+   * itself runs.
+   *
+   * The parent's axis is taken as whatever it actually IS — declared by the
+   * frontend, or measured from the parent's own siblings — and that is the end
+   * of it. One flip from something known, never a guess stacked on a guess: if
+   * the parent's axis is not known either, there is no basis for an answer, and
+   * the page's own stacking is the default.
+   *
+   * It used to be nesting-depth parity: count every uid-carrying ancestor to
+   * the top of the page, even depth stacks, odd depth is a row. That makes a
+   * container's children depend on how deeply the PAGE happens to nest it — a
+   * cards grid gave its lone card 'right' at page level and 'bottom' inside a
+   * section: same grid, same flow. The '+' then sat under the card instead of
+   * beside it, and the drop indicator was drawn across the column rather than
+   * down the gap beside it, leaving a target a few pixels tall.
+   */
+  _axisOf(blockElement) {
+    const own = this._knownAxisOf(blockElement);
+    if (own) return own;
+
+    const uid = blockElement?.getAttribute('data-block-uid');
+    const parentId = uid ? this.blockPathMap?.[uid]?.parentId : null;
+    const parentAxis = parentId
+      ? this._knownAxisOf(this.queryBlockElement(parentId))
+      : null;
+    if (parentAxis) return parentAxis === 'bottom' ? 'right' : 'bottom';
+
+    return 'bottom';
   }
 
   /**
@@ -1665,12 +1695,11 @@ export class Bridge {
 
     let addDirection = blockElement.getAttribute('data-block-add');
     if (!addDirection) {
-      // MEASURE the siblings before guessing. The direction decides where the +
-      // sits, which edges a drag inserts at, and which axis the drop indicator
-      // is drawn on — so getting it wrong makes a container's inner edges hard
-      // to hit, and a drop lands beside the parent instead of inside it.
-      addDirection = this._measureAddDirection(blockElement) ??
-        this._guessAddDirectionByDepth(blockElement);
+      // The direction decides where the + sits, which edges a drag inserts at,
+      // and which axis the drop indicator is drawn on — so getting it wrong
+      // makes a container's inner edges hard to hit, and a drop lands beside
+      // the parent instead of inside it.
+      addDirection = this._axisOf(blockElement);
     }
     return addDirection;
   }
@@ -2766,15 +2795,13 @@ export class Bridge {
     const pathInfo = this.blockPathMap?.[blockUid];
     if (!pathInfo) return null;
 
+    // The same question the '+' asks, through the same rule: an arrow moves
+    // along the axis the siblings actually run on. This had its own inline copy
+    // of the nesting-depth guess, so Left/Right and the '+' could disagree
+    // about the same block.
     let addDirection = blockElement?.getAttribute('data-block-add');
     if (!addDirection && blockElement) {
-      let depth = 0;
-      let parent = blockElement.parentElement;
-      while (parent) {
-        if (parent.hasAttribute('data-block-uid')) depth++;
-        parent = parent.parentElement;
-      }
-      addDirection = depth % 2 === 0 ? 'bottom' : 'right';
+      addDirection = this._axisOf(blockElement);
     }
     const isTableMode = pathInfo.parentAddMode === 'table';
 
