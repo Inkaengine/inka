@@ -1,3 +1,4 @@
+import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -33,15 +34,15 @@ test('round-trip: a new default slot block survives a re-merge (save → view-mo
     uuidGenerator,
   });
 
-  const defaultAfterLoad = Object.values(loaded.blocks).filter((b) => b.slotId === 'default' && !b.fixed);
+  const defaultAfterLoad = Object.values(loaded.blocks).filter((b) => slotOf(b) === 'default' && !b.fixed);
   expect(defaultAfterLoad.length).toBeGreaterThan(0);
-  const instanceId = defaultAfterLoad[0].templateInstanceId;
-  const tplId = defaultAfterLoad[0].templateId;
+  const instanceId = instanceOf(defaultAfterLoad[0]);
+  const tplId = templateIdOf(defaultAfterLoad[0]);
 
   // 2. EDIT (mirror :203): remove the existing default content, add ONE new default block.
   const items = [...loaded.blocks_layout.items];
   for (const id of [...items]) {
-    if (loaded.blocks[id]?.slotId === 'default' && !loaded.blocks[id]?.fixed) {
+    if (slotOf(loaded.blocks[id]) === 'default' && !loaded.blocks[id]?.fixed) {
       delete loaded.blocks[id];
       items.splice(items.indexOf(id), 1);
     }
@@ -49,13 +50,11 @@ test('round-trip: a new default slot block survives a re-merge (save → view-mo
   const newId = 'new-default-block';
   loaded.blocks[newId] = {
     '@type': 'slate',
-    slotId: 'default',
-    templateId: tplId,
-    templateInstanceId: instanceId,
+    '@template': { slot: 'default', '@id': tplId, instance: instanceId },
     value: [{ type: 'p', children: [{ text: 'New slot content' }] }],
     plaintext: 'New slot content',
   };
-  const gridIdx = items.findIndex((id) => loaded.blocks[id]?.slotId === 'grid');
+  const gridIdx = items.findIndex((id) => slotOf(loaded.blocks[id]) === 'grid');
   items.splice(gridIdx + 1, 0, newId);
   loaded.blocks_layout.items = items;
 

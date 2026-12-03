@@ -1,3 +1,4 @@
+import { instanceOf } from './templateMembership.js';
 /**
  * A block and the blocks inside it may share its slot: they are one place. The
  * merge never finds the block as content of its own slot (inka#708: a section
@@ -22,16 +23,13 @@ async function open(page, tpl) {
 }
 
 const EMPTY_PAGE = { '@id': '/p', blocks: {}, blocks_layout: { items: [] } };
-const text = (t, extra = {}) => ({ '@type': 'slate', templateId: T, text: t, ...extra });
+const text = (t, extra = {}) => ({ '@type': 'slate', text: t, ...extra, '@template': { '@id': T, ...extra['@template'] } });
 const box = (slotId, children, extra = {}) => ({
   '@type': 'box',
-  templateId: T,
-  slotId,
-  fixed: true,
-  readOnly: true,
   blocks: Object.fromEntries(children.map(([id, b]) => [id, b])),
   blocks_layout: { items: children.map(([id]) => id) },
   ...extra,
+  '@template': { '@id': T, slot: slotId, fixed: true, readOnly: true, ...extra['@template'] },
 });
 const regionTexts = (container) => container.blocks_layout.items.map((id) => container.blocks[id].text);
 const boxes = (doc) => doc.blocks_layout.items.map((id) => doc.blocks[id]).filter((b) => b['@type'] === 'box');
@@ -41,7 +39,7 @@ describe('a slot id shared by a container and what is inside it', () => {
   // and its text share the slot (inka#708).
   const tpl = {
     '@id': T,
-    blocks: { sec: box('default', [['p', text('Section text', { slotId: 'default', fixed: true, readOnly: true })]]) },
+    blocks: { sec: box('default', [['p', text('Section text', { '@template': { slot: 'default', fixed: true, readOnly: true } })]]) },
     blocks_layout: { items: ['sec'] },
   };
 
@@ -63,7 +61,7 @@ describe('a slot id shared by a container and what is inside it', () => {
     const { merged } = await mergeInstanceIntoTemplate(
       tpl,
       opened,
-      Object.values(opened.blocks)[0].templateInstanceId,
+      instanceOf(Object.values(opened.blocks)[0]),
       { uuidGenerator, idFieldMap: {} },
     );
     const [sec] = boxes(merged);

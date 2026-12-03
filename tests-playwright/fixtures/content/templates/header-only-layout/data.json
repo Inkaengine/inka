@@ -8,34 +8,49 @@
   "blocks": {
     "fixed-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/header-only-layout-uid",
-      "templateInstanceId": "header-only-def-instance",
-      "slotId": "header",
       "value": [
         {
           "type": "h1",
-          "children": [{ "text": "Header Only" }]
+          "children": [
+            {
+              "text": "Header Only"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/header-only-layout-uid",
+        "instance": "header-only-def-instance",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "default-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/header-only-layout-uid",
-      "templateInstanceId": "header-only-def-instance",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "" }]
+          "children": [
+            {
+              "text": ""
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/header-only-layout-uid",
+        "instance": "header-only-def-instance",
+        "slot": "default",
+        "fixed": false
+      }
     }
   },
   "blocks_layout": {
-    "items": ["fixed-header", "default-slot"]
+    "items": [
+      "fixed-header",
+      "default-slot"
+    ]
   },
   "@components": {
     "actions": {
@@ -52,8 +67,14 @@
     "breadcrumbs": {
       "@id": "/templates/header-only-layout/@breadcrumbs",
       "items": [
-        { "@id": "/templates", "title": "Templates" },
-        { "@id": "/templates/header-only-layout", "title": "Header Only Layout" }
+        {
+          "@id": "/templates",
+          "title": "Templates"
+        },
+        {
+          "@id": "/templates/header-only-layout",
+          "title": "Header Only Layout"
+        }
       ]
     }
   }

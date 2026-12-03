@@ -1,3 +1,4 @@
+import { slotOf, templateIdOf, templateOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Integration tests for allowedLayouts configuration.
  *
@@ -755,7 +756,7 @@ test.describe('allowedLayouts', () => {
 
       expect(JSON.stringify(patch.blocks['lfp-block-1'])).toContain('EDITED');
       const stored = Object.values(patch.blocks as Record<string, { templateId?: string }>);
-      expect(stored.filter((b) => b.templateId?.includes('locked-footer-layout'))).toEqual([]);
+      expect(stored.filter((b) => templateIdOf(b)?.includes('locked-footer-layout'))).toEqual([]);
       // Unchanged (empty before and after), so the save may leave it out.
       expect(patch.blocks_layout?.footer ?? []).toEqual([]);
 
@@ -1012,27 +1013,27 @@ test.describe('allowedLayouts', () => {
       const placed = Object.values<any>(box.blocks).find((b) =>
         Object.values<any>(b.blocks ?? {}).some((c) => c.title === movedText),
       );
-      const footerTemplateId = box.templateId;
+      const footerTemplateId = templateIdOf(box);
       const boxContents = Object.values<any>(box.blocks)
         .map((b) => `${b['@type']}[${Object.values<any>(b.blocks ?? {}).map((c) => c.title).join(', ')}]`)
         .join(' ');
       expect(boxContents, 'the saved footer box holds the placed container').toContain(movedText);
-      expect(placed).toMatchObject({ '@type': 'convGroupDst', fixed: true, slotId: 'convGroupDst-1', templateId: footerTemplateId });
+      expect(placed).toMatchObject({ '@type': 'convGroupDst', '@template': { fixed: true, slot: 'convGroupDst-1', '@id': footerTemplateId } });
       // Every block of a template has a slot, nested ones too: the child joins the
       // slot the block landed in.
       const child = Object.values<any>(placed.blocks).find((c) => c.title === movedText);
-      expect(child).toMatchObject({ fixed: true, templateId: footerTemplateId, slotId: placed.slotId });
+      expect(child).toMatchObject({ '@template': { fixed: true, '@id': footerTemplateId, slot: slotOf(placed) } });
       // A template nested inside it — a snippet — is its own: its blocks keep the
       // snippet's template, instance and slots, not the footer's.
       // (Its template is recorded by the path it was loaded from. Instance ids are
       // not compared: a template document's are never read — applying it mints
       // new ones.)
-      const snippet = Object.values<any>(placed.blocks).filter((c) => c.templateId !== footerTemplateId);
-      expect(snippet.map((c) => [c.title, c.slotId, c.fixed])).toEqual([
+      const snippet = Object.values<any>(placed.blocks).filter((c) => templateIdOf(c) !== footerTemplateId);
+      expect(snippet.map((c) => [c.title, slotOf(c), templateOf(c)?.fixed])).toEqual([
         ['Conv snippet heading', 'conv-snippet-heading', true],
         ['Snippet body on the page', 'conv-snippet-body', false],
       ]);
-      for (const block of snippet) expect(block.templateId).toMatch(/\/conv-snippet$/);
+      for (const block of snippet) expect(templateIdOf(block)).toMatch(/\/conv-snippet$/);
 
       // Another page forcing the same footer has the placed container's child.
       await helper.navigateToView('/conv-footer-page-2');

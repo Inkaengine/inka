@@ -8,20 +8,24 @@
   "blocks": {
     "conv-snippet-heading": {
       "@type": "convTargetA",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/conv-snippet-uid",
-      "templateInstanceId": "conv-snippet-def-instance",
-      "slotId": "conv-snippet-heading",
-      "title": "Conv snippet heading"
+      "title": "Conv snippet heading",
+      "@template": {
+        "@id": "resolveuid/conv-snippet-uid",
+        "instance": "conv-snippet-def-instance",
+        "slot": "conv-snippet-heading",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "conv-snippet-body": {
       "@type": "convTargetA",
-      "fixed": false,
-      "templateId": "resolveuid/conv-snippet-uid",
-      "templateInstanceId": "conv-snippet-def-instance",
-      "slotId": "conv-snippet-body",
-      "title": "Default conv snippet body"
+      "title": "Default conv snippet body",
+      "@template": {
+        "@id": "resolveuid/conv-snippet-uid",
+        "instance": "conv-snippet-def-instance",
+        "slot": "conv-snippet-body",
+        "fixed": false
+      }
     }
   },
   "blocks_layout": {

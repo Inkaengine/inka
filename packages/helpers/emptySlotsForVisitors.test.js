@@ -1,3 +1,4 @@
+import { slotOf } from './templateMembership.js';
 /**
  * A template keeps its empty slots as `empty` blocks (inka#708): the editor
  * shows each one as a place to add to. A visitor's page never has one: the
@@ -13,13 +14,13 @@ const T = '/templates/band';
 const template = {
   '@id': T,
   blocks: {
-    head: { '@type': 'slate', templateId: T, slotId: 'head', fixed: true, readOnly: true, plaintext: 'Heading' },
-    links: { '@type': 'empty', templateId: T, slotId: 'links', fixed: false },
+    head: { '@type': 'slate', '@template': { '@id': T, slot: 'head', fixed: true, readOnly: true }, plaintext: 'Heading' },
+    links: { '@type': 'empty', '@template': { '@id': T, slot: 'links', fixed: false } },
   },
   blocks_layout: { items: ['head', 'links'] },
 };
 const page = {
-  blocks: { mine: { '@type': 'slate', templateId: T, slotId: 'head', fixed: true, readOnly: true } },
+  blocks: { mine: { '@type': 'slate', '@template': { '@id': T, slot: 'head', fixed: true, readOnly: true } } },
   blocks_layout: { items: ['mine'] },
 };
 
@@ -39,7 +40,7 @@ describe("a template's empty slot", () => {
       loadTemplate: async () => template,
       uuidGenerator: (() => { let n = 0; return () => `u${++n}`; })(),
     });
-    const types = merged.blocks_layout.items.map((id) => [merged.blocks[id]['@type'], merged.blocks[id].slotId]);
+    const types = merged.blocks_layout.items.map((id) => [merged.blocks[id]['@type'], slotOf(merged.blocks[id])]);
     expect(types).toEqual([['slate', 'head'], ['empty', 'links']]);
   });
 });

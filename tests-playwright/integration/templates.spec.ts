@@ -96,19 +96,11 @@ test.describe('Templates', () => {
                 ]
               }
             ],
-            "templateId": "/_test_data/templates/orphan-cell-layout",
-            "templateInstanceId": "orphan-cell-def-instance",
-            "slotId": "header",
-            "fixed": true,
-            "readOnly": true
+            '@template': { '@id': "/_test_data/templates/orphan-cell-layout", instance: "orphan-cell-def-instance", slot: "header", fixed: true, readOnly: true }
           },
           "oc-grid": {
             "@type": "gridBlock",
-            "templateId": "/_test_data/templates/orphan-cell-layout",
-            "templateInstanceId": "orphan-cell-def-instance",
-            "slotId": "grid",
-            "fixed": true,
-            "readOnly": true,
+            '@template': { '@id': "/_test_data/templates/orphan-cell-layout", instance: "orphan-cell-def-instance", slot: "grid", fixed: true, readOnly: true },
             "blocks": {
               "oc-cell-1": {
                 "@type": "slate",
@@ -122,11 +114,7 @@ test.describe('Templates', () => {
                     ]
                   }
                 ],
-                "templateId": "/_test_data/templates/orphan-cell-layout",
-                "templateInstanceId": "orphan-cell-def-instance",
-                "slotId": "oc-cell-1",
-                "fixed": true,
-                "readOnly": true
+                '@template': { '@id': "/_test_data/templates/orphan-cell-layout", instance: "orphan-cell-def-instance", slot: "oc-cell-1", fixed: true, readOnly: true }
               },
               "oc-cell-2": {
                 "@type": "slate",
@@ -161,10 +149,7 @@ test.describe('Templates', () => {
                 ]
               }
             ],
-            "templateId": "/_test_data/templates/orphan-cell-layout",
-            "templateInstanceId": "orphan-cell-def-instance",
-            "slotId": "default",
-            "fixed": false
+            '@template': { '@id': "/_test_data/templates/orphan-cell-layout", instance: "orphan-cell-def-instance", slot: "default", fixed: false }
           }
         },
         "blocks_layout": {
@@ -192,11 +177,7 @@ test.describe('Templates', () => {
                 ]
               }
             ],
-            "templateId": "/_test_data/templates/orphan-cell-layout",
-            "templateInstanceId": "oc-inst",
-            "slotId": "header",
-            "fixed": true,
-            "readOnly": true
+            '@template': { '@id': "/_test_data/templates/orphan-cell-layout", instance: "oc-inst", slot: "header", fixed: true, readOnly: true }
           },
           "oc-page-content": {
             "@type": "slate",
@@ -210,9 +191,7 @@ test.describe('Templates', () => {
                 ]
               }
             ],
-            "templateId": "/_test_data/templates/orphan-cell-layout",
-            "templateInstanceId": "oc-inst",
-            "slotId": "default"
+            '@template': { '@id': "/_test_data/templates/orphan-cell-layout", instance: "oc-inst", slot: "default" }
           }
         },
         "blocks_layout": {

@@ -1,3 +1,5 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { initializeContainerBlock } from './blockPath';
 
@@ -21,25 +23,25 @@ describe('initializeContainerBlock — seeded children inherit template membersh
       },
     };
     // The form is template content (added inside a template instance).
-    const form = { '@type': 'form', templateInstanceId: 'inst-1', templateId: '/t', fixed: true };
+    const form = { '@type': 'form', '@template': { instance: 'inst-1', '@id': '/t', fixed: true } };
     const result = initializeContainerBlock(form, {}, uuid, { intl, blockType: 'form' }, schema);
     const field = result.subblocks[0];
     // eslint-disable-next-line no-console
     console.log('SEEDED FIELD:', JSON.stringify(field));
     expect(field.field_type).toBe('empty');
-    expect(field.templateInstanceId).toBe('inst-1');
-    expect(field.fixed).toBe(true);
+    expect(instanceOf(field)).toBe('inst-1');
+    expect(templateOf(field)?.fixed).toBe(true);
   });
 
   test('blocks_layout: a seeded empty child inside a template instance inherits templateInstanceId + fixed', () => {
     const schema = { properties: { items: { widget: 'blocks_layout', defaultBlockType: 'slate' } } };
-    const container = { '@type': 'column', templateInstanceId: 'inst-1', templateId: '/t', fixed: true };
+    const container = { '@type': 'column', '@template': { instance: 'inst-1', '@id': '/t', fixed: true } };
     const result = initializeContainerBlock(container, {}, uuid, { intl, blockType: 'column' }, schema);
     // eslint-disable-next-line no-console
     console.log('BLOCKS_LAYOUT RESULT:', JSON.stringify(result));
     const child = Object.values(result.blocks || {})[0];
     expect(child, 'container should seed a child').toBeTruthy();
-    expect(child.templateInstanceId).toBe('inst-1');
-    expect(child.fixed).toBe(true);
+    expect(instanceOf(child)).toBe('inst-1');
+    expect(templateOf(child)?.fixed).toBe(true);
   });
 });

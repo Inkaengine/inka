@@ -16,7 +16,7 @@ describe('the page case of the empty-region sweep', () => {
     const blocks = [
       block('/'),
       block('/docs/intro'),
-      block('/_test_data/templates/layout', { templateId: '/_test_data/templates/layout' }),
+      block('/_test_data/templates/layout', { '@template': { '@id': '/_test_data/templates/layout' } }),
       block('/_test_data/test-page'),
       block('/_test_data/another-page'),
     ];
@@ -26,7 +26,7 @@ describe('the page case of the empty-region sweep', () => {
   test('fixtures at the root: the first ordinary page', () => {
     const blocks = [
       block('/'),
-      block('/templates/site-footer', { templateId: '/templates/site-footer' }),
+      block('/templates/site-footer', { '@template': { '@id': '/templates/site-footer' } }),
       block('/dev/blocks/accordion'),
       block('/dev/blocks/callout'),
     ];
@@ -79,7 +79,7 @@ describe('which example a region is emptied on', () => {
 
   test("an ordinary page still wins over a template's locked block holding blocks there", () => {
     const blocks = [
-      { ...layout('templated', { rightSidebar: ['aside'] }), blockData: { templateId: '/t', readOnly: true, blocks_layout: { rightSidebar: ['aside'] } } },
+      { ...layout('templated', { rightSidebar: ['aside'] }), blockData: { '@template': { '@id': '/t', readOnly: true }, blocks_layout: { rightSidebar: ['aside'] } } },
       layout('plain', {}),
     ];
     expect(caseFor(blocks, 'rightSidebar')).toMatchObject({ blockId: 'plain' });
@@ -89,7 +89,7 @@ describe('which example a region is emptied on', () => {
     // A page's content in a slot carries the template's id, but it isn't
     // locked: an editor empties its regions like any other block's.
     const blocks = [
-      { ...layout('in-slot', { rightSidebar: ['aside'] }), blockData: { templateId: '/t', slotId: 'example', fixed: false, readOnly: false, blocks_layout: { rightSidebar: ['aside'] } } },
+      { ...layout('in-slot', { rightSidebar: ['aside'] }), blockData: { '@template': { '@id': '/t', slot: 'example', fixed: false, readOnly: false }, blocks_layout: { rightSidebar: ['aside'] } } },
       layout('plain', {}),
     ];
     expect(caseFor(blocks, 'rightSidebar')).toMatchObject({ blockId: 'in-slot' });

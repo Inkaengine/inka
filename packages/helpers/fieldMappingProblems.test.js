@@ -102,7 +102,7 @@ describe('fieldMappingProblems', () => {
   test.each([
     ['@id', '@id'],
     ['@type', '@type'],
-    ['templateId', 'templateId'],
+    ['its template membership', '@template'],
     ['the idField of a list it is an item of', 'key'],
     ['the typeField of a list it is an item of', 'kind'],
   ])('a destination that is %s', (_label, field) => {

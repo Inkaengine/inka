@@ -51,17 +51,11 @@ const page = () => ({
     ordinary: { '@type': 'slate' },
     chrome: {
       '@type': 'slate',
-      templateId: 't',
-      templateInstanceId: INSTANCE,
-      slotId: 'header',
-      fixed: true,
-      readOnly: true,
+      '@template': { '@id': 't', instance: INSTANCE, slot: 'header', fixed: true, readOnly: true },
     },
     slotMember: {
       '@type': 'slate',
-      templateId: 't',
-      templateInstanceId: INSTANCE,
-      slotId: 'body',
+      '@template': { '@id': 't', instance: INSTANCE, slot: 'body' },
     },
   },
   blocks_layout: { items: ['ordinary', 'chrome', 'slotMember'], announcement: ['placeholder'] },
@@ -72,10 +66,7 @@ const withPlaceholder = () => {
   const formData = page();
   formData.blocks.placeholder = {
     '@type': 'empty',
-    templateId: '/templates/site-announcement',
-    templateInstanceId: '/templates/site-announcement',
-    fixed: true,
-    readOnly: true,
+    '@template': { '@id': '/templates/site-announcement', instance: '/templates/site-announcement', fixed: true, readOnly: true },
   };
   return formData;
 };

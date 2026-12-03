@@ -376,7 +376,7 @@ describe('buildQuerystringSearchBody — depth', () => {
 });
 
 describe('loadTemplates — the per-template timeout', () => {
-  const page = { blocks: { b1: { templateId: '/templates/one' } } };
+  const page = { blocks: { b1: { '@template': { '@id': '/templates/one' } } } };
   const template = { blocks: {}, blocks_layout: { items: [] } };
 
   afterEach(() => {
@@ -430,7 +430,7 @@ describe('loadTemplates — the per-template timeout', () => {
 describe('loadTemplates — a response that carries no templates', () => {
   it('fetches every template the page references', async () => {
     const page = {
-      blocks: { b0: { templateId: '/templates/one' } },
+      blocks: { b0: { '@template': { '@id': '/templates/one' } } },
       blocks_layout: { items: ['b0'] },
     };
     const one = { blocks: {}, blocks_layout: { items: [] } };
@@ -454,7 +454,7 @@ describe('loadTemplates — uses the templates a search expansion carries', () =
   // nothing but their @id, a URL whose path ends with the template id.
   const template = (refs = [], title = 'T') => ({
     title,
-    blocks: Object.fromEntries(refs.map((id, i) => [`b${i}`, { templateId: id }])),
+    blocks: Object.fromEntries(refs.map((id, i) => [`b${i}`, { '@template': { '@id': id } }])),
     blocks_layout: { items: refs.map((_, i) => `b${i}`) },
   });
   const result = (url, t) => ({ '@id': url, ...t });

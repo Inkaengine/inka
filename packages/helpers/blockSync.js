@@ -109,7 +109,7 @@ import {
 import {
   instanceOf,
   isFixed,
-  membershipSchemaProperties,
+  withDerivedMembership,
   slotOf,
   templateIdOf,
   templateOf,
@@ -619,26 +619,18 @@ export function applyBlockDefaultsWithContext(blockData, context) {
   // Compute derived template fields based on neighbors using choices pattern
   // These are calculated fields - values are always determined by position
   const neighborTemplateInfo = getTemplateInfoFromNeighbors(context);
+  let derived = null; // outside a template: no template, instance or slot
   if (neighborTemplateInfo) {
     // Inside a template - derive the template fields
-    const derivedTemplateId = templateIdOf(neighborTemplateInfo);
-    const derivedInstanceId = instanceOf(neighborTemplateInfo);
-    // Priority: keep existing slotId > inherit from neighbors > generate new
-    const derivedSlotId = slotOf(blockData) || slotOf(neighborTemplateInfo) || generateSlotId(blockType, allBlocks);
-
-    Object.assign(
-      schema.properties,
-      membershipSchemaProperties({
-        id: derivedTemplateId,
-        instance: derivedInstanceId,
-        slot: derivedSlotId,
-        fixed: templateOf(neighborTemplateInfo).fixed,
-        readOnly: templateOf(neighborTemplateInfo).readOnly,
-      }),
-    );
-  } else {
-    // Outside a template - values should be undefined
-    Object.assign(schema.properties, membershipSchemaProperties(null));
+    const info = templateOf(neighborTemplateInfo);
+    derived = {
+      id: info.id,
+      instance: info.instance,
+      // Priority: keep existing slotId > inherit from neighbors > generate new
+      slot: slotOf(blockData) || info.slot || generateSlotId(blockType, allBlocks),
+      fixed: info.fixed,
+      readOnly: info.readOnly,
+    };
   }
 
   // Apply block-specific schemaEnhancer with extended context
@@ -660,8 +652,12 @@ export function applyBlockDefaultsWithContext(blockData, context) {
     }
   }
 
-  // Apply defaults with context (supports function defaults)
-  return applySchemaDefaultsToBlockWithContext(blockData, schema, context);
+  // Apply defaults with context (supports function defaults), then the
+  // membership this place gives the block.
+  return withDerivedMembership(
+    applySchemaDefaultsToBlockWithContext(blockData, schema, context),
+    derived,
+  );
 }
 
 /**

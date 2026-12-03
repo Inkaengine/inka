@@ -422,7 +422,7 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
   // block that holds it is that one slot, in that one place, not a second;
   // unless the block holding it is fixed and this one is open.
   // `open`: the nearest open template block this container is inside, as
-  // { instance, slotId }: what is inside it is its example content.
+  // { instance, slot }: what is inside it is its example content.
   const visit = (container, where, inherited, open = null) => {
     if (!container || typeof container !== 'object' || visited.has(container)) {
       return;
@@ -442,24 +442,24 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'fixed-inside-open',
-              slots: [slotOf(open)],
+              slots: [open.slot],
               region,
               title: 'Fixed Inside An Open Block',
               message:
-                `This block is fixed, inside an open block of the slot "${slotOf(open)}". An open block's ` +
+                `This block is fixed, inside an open block of the slot "${open.slot}". An open block's ` +
                 "contents are example content the page replaces whole: nothing inside it can be fixed.",
             },
           };
         }
-        if (instance && open && instance === open.instance && slotOf(block) !== slotOf(open) && !blocksErrors[blockId]) {
+        if (instance && open && instance === open.instance && slotOf(block) !== open.slot && !blocksErrors[blockId]) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'slot-inside-open',
-              slots: [slotOf(block), slotOf(open)],
+              slots: [slotOf(block), open.slot],
               region,
               title: 'Slot Inside An Open Block',
               message:
-                `This block is inside an open block of the slot "${slotOf(open)}", which is example ` +
+                `This block is inside an open block of the slot "${open.slot}", which is example ` +
                 `content taken whole: give it that slot too, not ${slotOf(block) ? `"${slotOf(block)}"` : 'none'}.`,
             },
           };
@@ -500,7 +500,7 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
       for (const { block } of entries) {
         const within = slotOf(block) ? new Map([...inherited, [slotOf(block), isFixed(block)]]) : inherited;
         const blockInstance = templateIdOf(block) && (instanceOf(block) || templateIdOf(block));
-        const inside = open ?? (blockInstance && slotOf(block) && !isFixed(block) ? { instance: blockInstance, slotId: slotOf(block) } : null);
+        const inside = open ?? (blockInstance && slotOf(block) && !isFixed(block) ? { instance: blockInstance, slot: slotOf(block) } : null);
         visit(block, `${block?.['@type'] ?? 'block'}`, within, inside);
       }
     }

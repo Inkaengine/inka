@@ -89,7 +89,7 @@ describe('a codeExample that shows a block type\'s schema', () => {
     accordion: { blocks: { accordion: { blockSchema: { properties: { panels: { widget: 'object_list' } } } } } },
   });
   const page = () => ({
-    blocks: { 'ce-schema': { '@type': 'codeExample', slotId: 'schema', source: 'accordion', format: 'schema' } },
+    blocks: { 'ce-schema': { '@type': 'codeExample', '@template': { slot: 'schema' }, source: 'accordion', format: 'schema' } },
     blocks_layout: { items: ['ce-schema'] },
   });
 

@@ -8,33 +8,48 @@
   "blocks": {
     "snippet-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/snippet-template-uid",
-      "templateInstanceId": "snippet-def-instance",
-      "slotId": "snippet-heading",
       "value": [
         {
           "type": "h2",
-          "children": [{ "text": "Snippet Header - From Template" }]
+          "children": [
+            {
+              "text": "Snippet Header - From Template"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/snippet-template-uid",
+        "instance": "snippet-def-instance",
+        "slot": "snippet-heading",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "snippet-content": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/snippet-template-uid",
-      "templateInstanceId": "snippet-def-instance",
-      "slotId": "snippet-body",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "Default snippet content" }]
+          "children": [
+            {
+              "text": "Default snippet content"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/snippet-template-uid",
+        "instance": "snippet-def-instance",
+        "slot": "snippet-body",
+        "fixed": false
+      }
     }
   },
   "blocks_layout": {
-    "items": ["snippet-header", "snippet-content"]
+    "items": [
+      "snippet-header",
+      "snippet-content"
+    ]
   }
 }

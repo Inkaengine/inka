@@ -22,6 +22,7 @@ import { getAtPath, ensureMutablePath } from '@volto-hydra/helpers';
 import { joined } from '@volto-hydra/helpers/blockText.js';
 import { tagOf, mdParser, mdSerializer, blockToSlate, slateToMd, fmtTagAttrs, cleanAttrStr, normaliseTables, tableToMd, gridTableToMd, NoCellForm, NoFit, slateBlockToMdast, isBrTag,
          mdastToHtml, htmlToMd, htmlRichtext, isFlatDict, boundAttr, attrName, withoutLinkSnapshots, withListsOfItems } from './slate-md.mjs';
+import { migrateTemplateMembership, withFlatMembership } from '@volto-hydra/helpers/templateMembership.js';
 
 // ${node[n]/part} -- node kind, optional match-index, optional accessor part.
 // No `/part` means match-only: consume the node, capture nothing (separator,
@@ -1146,8 +1147,12 @@ export function decodePage(md, { ignoreAssignments = false } = {}) {
   const assignments = ignoreAssignments ? [] : (ba ?? oldA ?? []);
   const protos = [...parsePrototypes(bm ?? oldP ?? ''), ...parsePrototypes(bt ?? '', { explicit: true })];
   const keyed = keyBlocks(matchBlocks(protos, md.slice(m[0].length)), assignments, protos);
+  // Markdown spells a block's template membership as plain attributes;
+  // stored, it is the block's @template.
+  migrateTemplateMembership(keyed);
   return { ...metadata, ...keyed };
 }
+
 
 // ------------------------------------------------------------------ emit -----
 
@@ -1222,9 +1227,9 @@ function emitFields(proto, obj, depth) {
   for (const [field, v] of Object.entries(proto.fields)) {
     const ref = parseRef(v);
     if (!ref) continue;
-    const slot = `${ref.label ?? ''}|${ref.node}[${ref.index ?? 1}]`;
-    let entry = nodes.find((e) => e.slot === slot);
-    if (!entry) { entry = { slot, node: ref.node, label: ref.label, parts: {} }; nodes.push(entry); }
+    const nodeKey = `${ref.label ?? ''}|${ref.node}[${ref.index ?? 1}]`;
+    let entry = nodes.find((e) => e.nodeKey === nodeKey);
+    if (!entry) { entry = { nodeKey, node: ref.node, label: ref.label, parts: {} }; nodes.push(entry); }
     if (ref.part !== null) entry.parts[ref.part] = field;
   }
   // An optional field that's absent (a grid with no headline) emits nothing; a
@@ -1234,8 +1239,8 @@ function emitFields(proto, obj, depth) {
   // first entry is: `Term\n: definition` per position (`Term\n:` when empty).
   const defs = nodes.filter((e) => DEF_PARTS.has(e.node) && !e.label);
   const defList = () => {
-    const at = (node, i) => defs.find((e) => e.node === node && (Number(/\[(\d+)\]$/.exec(e.slot)?.[1]) || 1) === i);
-    const count = Math.max(...defs.map((e) => Number(/\[(\d+)\]$/.exec(e.slot)?.[1]) || 1));
+    const at = (node, i) => defs.find((e) => e.node === node && (Number(/\[(\d+)\]$/.exec(e.nodeKey)?.[1]) || 1) === i);
+    const count = Math.max(...defs.map((e) => Number(/\[(\d+)\]$/.exec(e.nodeKey)?.[1]) || 1));
     const textOf = (e) => (e ? obj[e.parts.text ?? e.parts.textarea] : null);
     const entries = [];
     for (let i = 1; i <= count; i += 1) {
@@ -1821,7 +1826,7 @@ function withoutPlaintext(value) {
 
 /** Emit a block list as one markdown string (per-block segments, joined). */
 export function emitBlocks(prototypes, blocks, depth = 2) {
-  return emitSegments(prototypes, withoutDerivedFields(blocks), depth).join('\n\n');
+  return emitSegments(prototypes, withoutDerivedFields(withFlatMembership(blocks)), depth).join('\n\n');
 }
 
 /**
@@ -2121,7 +2126,7 @@ function hoistShallow(protos, blocks, depth, notHoisted) {
 const rawTags = (md) => (md.match(/<block [^>]*data-json=/g) || []).length;
 
 export function emitPage(prototypes, keyed) {
-  const { blocks, assignments } = unkeyBlocks(withoutDerivedFields(keyed), prototypes);
+  const { blocks, assignments } = unkeyBlocks(withoutDerivedFields(withFlatMembership(keyed)), prototypes);
   let markdown = emitBlocks(prototypes, blocks);
   // Prefer the hoisted form, but only if it still round-trips to the same blocks
   // (page-level verify-on-emit) AND is no less readable. Stripping a hoisted

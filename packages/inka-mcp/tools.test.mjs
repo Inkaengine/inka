@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, it, expect } from 'vitest';
 import { fillNewPage, describeBlock, getPage, editPage, movePage, renamePage, deletePage, previewLayout, search, listChildren, getTransitions, transitionPage, editTarget, contentTypes, getHistory, revertPage, copyPage, getPageVersion, savedVersion } from './tools.mjs';
 
@@ -151,7 +152,7 @@ describe('editPage changing a template', () => {
   const formData = {
     '@type': 'Document', title: 'News', modified: 'v1',
     blocks: {
-      head: { '@type': 'slate', templateInstanceId: 'i1', readOnly: true, fixed: true, value: [{ type: 'p', children: [{ text: 'Old' }] }] },
+      head: { '@type': 'slate', '@template': { instance: 'i1', readOnly: true, fixed: true }, value: [{ type: 'p', children: [{ text: 'Old' }] }] },
       own: { '@type': 'slate', value: [{ type: 'p', children: [{ text: 'Mine' }] }] },
     },
     blocks_layout: { items: ['head', 'own'] },
@@ -169,7 +170,7 @@ describe('editPage changing a template', () => {
           slate: { title: 'Text', blockSchema: { properties: { value: { widget: 'slate' } } }, regions: [] },
         },
       }),
-      unlockTemplateOf: async (id) => { did.push(`unlock ${id}`); return formData.blocks[id].templateInstanceId ?? null; },
+      unlockTemplateOf: async (id) => { did.push(`unlock ${id}`); return instanceOf(formData.blocks[id]) ?? null; },
       getBlock: async (id) => structuredClone(formData.blocks[id]),
       replace: async ({ id }) => { did.push(`update ${id}`); },
       lockTemplates: async () => { did.push('lock'); return ['/templates/news-layout']; },
@@ -543,7 +544,7 @@ describe('a new page given its first blocks', () => {
   });
 
   it("keeps a template's empty block", async () => {
-    const agent = created({ slot: { '@type': 'slate', fixed: true, slotId: 'a', templateId: '/t', value: [{ type: 'p', children: [{ text: '' }] }] } });
+    const agent = created({ slot: { '@type': 'slate', '@template': { fixed: true, slot: 'a', '@id': '/t' }, value: [{ type: 'p', children: [{ text: '' }] }] } });
     await fill(agent);
     expect(agent.did).toEqual(['insert', 'save']);
   });

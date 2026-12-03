@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
@@ -17,11 +18,11 @@ describe('merge stamps every block with its resolved instance id', () => {
       '@id': '/t/outer',
       blocks: {
         cols: {
-          '@type': 'columns', fixed: true, slotId: 'cols', templateId: '/t/outer',
+          '@type': 'columns', '@template': { fixed: true, slot: 'cols', '@id': '/t/outer' },
           blocks: {
             col1: {
-              '@type': 'column', fixed: true, slotId: 'col1', templateId: '/t/outer',
-              blocks: { cell: { '@type': 'slate', fixed: true, slotId: 'cell', templateId: '/t/outer', value: [{ text: 'x' }] } },
+              '@type': 'column', '@template': { fixed: true, slot: 'col1', '@id': '/t/outer' },
+              blocks: { cell: { '@type': 'slate', '@template': { fixed: true, slot: 'cell', '@id': '/t/outer' }, value: [{ text: 'x' }] } },
               blocks_layout: { items: ['cell'] },
             },
           },
@@ -34,12 +35,12 @@ describe('merge stamps every block with its resolved instance id', () => {
       blocks: {}, templates: { '/t/outer': A }, templateState: {}, allowedLayouts: ['/t/outer'],
     });
     const cols = result.find((b) => b['@type'] === 'columns');
-    const topId = cols.templateInstanceId;
+    const topId = instanceOf(cols);
     expect(topId).toBeTruthy();
     const col = cols.blocks[cols.blocks_layout.columns[0]];
     const cell = col.blocks[col.blocks_layout.items[0]];
-    expect(col.templateInstanceId).toBe(topId);   // currently undefined
-    expect(cell.templateInstanceId).toBe(topId);  // currently undefined
+    expect(instanceOf(col)).toBe(topId);   // currently undefined
+    expect(instanceOf(cell)).toBe(topId);  // currently undefined
   });
 
   // STEP 5 (template-in-template): a nested block whose templateId DIFFERS must be

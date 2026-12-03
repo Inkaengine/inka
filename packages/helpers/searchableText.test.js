@@ -404,14 +404,14 @@ describe('a page', () => {
 });
 
 describe('template blocks', () => {
-  const locked = { templateId: '/t', templateInstanceId: 'i', fixed: true, readOnly: true };
+  const locked = { '@template': { '@id': '/t', instance: 'i', fixed: true, readOnly: true } };
 
   test('a block the template owns is left out: shared chrome is on every page', () => {
     expect(textOf({ '@type': 'card', title: 'Shared', ...locked })).toBeUndefined();
   });
 
   test('an editable fixed block is the page\'s', () => {
-    expect(textOf({ '@type': 'card', title: 'Mine', ...locked, readOnly: false })).toBe('Mine');
+    expect(textOf({ '@type': 'card', title: 'Mine', '@template': { ...locked['@template'], readOnly: false } })).toBe('Mine');
   });
 
   test('page content in a slot inside a locked block is the page\'s', () => {
@@ -421,7 +421,7 @@ describe('template blocks', () => {
       ...locked,
       blocks: {
         chrome: { '@type': 'slate', value: slate('Shared text'), plaintext: 'Shared text', ...locked },
-        mine: { '@type': 'slate', value: slate('Page text'), templateId: '/t', templateInstanceId: 'i', slotId: 's' },
+        mine: { '@type': 'slate', value: slate('Page text'), '@template': { '@id': '/t', instance: 'i', slot: 's' } },
       },
       blocks_layout: { items: ['chrome', 'mine'] },
     // A locked Text block is the template's like any other: its stored plaintext, which

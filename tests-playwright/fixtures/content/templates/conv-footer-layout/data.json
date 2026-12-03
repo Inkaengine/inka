@@ -8,31 +8,31 @@
   "blocks": {
     "conv-footer-box": {
       "@type": "convGroupBox",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/conv-footer-layout-uid",
-      "slotId": "conv-box",
       "blocks": {
         "cf-dst-1": {
           "@type": "convGroupDst",
-          "fixed": true,
-          "readOnly": true,
-          "templateId": "resolveuid/conv-footer-layout-uid",
-          "slotId": "cf-dst-1",
           "blocks": {
             "cf-dst-child": {
               "@type": "convTargetA",
               "title": "Footer group child",
-              "fixed": true,
-              "readOnly": true,
-              "templateId": "resolveuid/conv-footer-layout-uid",
-              "slotId": "cf-dst-child"
+              "@template": {
+                "@id": "resolveuid/conv-footer-layout-uid",
+                "slot": "cf-dst-child",
+                "fixed": true,
+                "readOnly": true
+              }
             }
           },
           "blocks_layout": {
             "items": [
               "cf-dst-child"
             ]
+          },
+          "@template": {
+            "@id": "resolveuid/conv-footer-layout-uid",
+            "slot": "cf-dst-1",
+            "fixed": true,
+            "readOnly": true
           }
         }
       },
@@ -40,13 +40,16 @@
         "items": [
           "cf-dst-1"
         ]
+      },
+      "@template": {
+        "@id": "resolveuid/conv-footer-layout-uid",
+        "slot": "conv-box",
+        "fixed": true,
+        "readOnly": true
       }
     },
     "default-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/conv-footer-layout-uid",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
@@ -56,7 +59,12 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/conv-footer-layout-uid",
+        "slot": "default",
+        "fixed": false
+      }
     }
   },
   "blocks_layout": {

@@ -12,6 +12,7 @@ import { mediaIn, withMedia, dataUrlOf } from './media.mjs';
 import { describeBlockTypes, describeBlockType } from './blockTypes.mjs';
 import { whereItBelongs } from './checkDraft.mjs';
 import validator from '@inka/content-validator';
+import { isFixed, isReadOnly } from '@volto-hydra/helpers/templateMembership.js';
 
 const { checkBlockSchemas, fieldMapFromSchemas, idFieldMapFor } = validator;
 
@@ -81,7 +82,7 @@ export async function getPageVersion(agent, site, { path, version }) {
  */
 function isLeftToTypeIn(block, type) {
   const { '@uid': _uid, '@type': _type, ...held } = block;
-  if (held.fixed || held.readOnly) return false;
+  if (isFixed(block) || isReadOnly(block)) return false;
   const fields = type.blockSchema.properties;
   const text = Object.keys(fields).filter((name) => fields[name].widget === 'slate');
   if (!text.length) return false;

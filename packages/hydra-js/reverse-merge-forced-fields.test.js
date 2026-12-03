@@ -1,3 +1,4 @@
+import { instanceOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import { mergeTemplatesIntoPage, mergeInstanceIntoTemplate } from '@volto-hydra/helpers/mergeTemplates.js';
 
@@ -29,12 +30,9 @@ const templates = {
     '@id': LAYOUT,
     blocks: {
       'lay-header': slate('Layout header', {
-        templateId: LAYOUT,
-        slotId: 'header',
-        fixed: true,
-        readOnly: true,
+        '@template': { '@id': LAYOUT, slot: 'header', fixed: true, readOnly: true },
       }),
-      'lay-main': slate('', { templateId: LAYOUT, slotId: 'default' }),
+      'lay-main': slate('', { '@template': { '@id': LAYOUT, slot: 'default' } }),
     },
     blocks_layout: { items: ['lay-header', 'lay-main'] },
   },
@@ -42,16 +40,10 @@ const templates = {
     '@id': FOOTER,
     blocks: {
       'ft-footer': slate('Footer copy', {
-        templateId: FOOTER,
-        slotId: 'footer0',
-        fixed: true,
-        readOnly: true,
+        '@template': { '@id': FOOTER, slot: 'footer0', fixed: true, readOnly: true },
       }),
       'ft-consent': slate('Consent copy', {
-        templateId: FOOTER,
-        slotId: 'consent0',
-        fixed: true,
-        readOnly: true,
+        '@template': { '@id': FOOTER, slot: 'consent0', fixed: true, readOnly: true },
       }),
     },
     blocks_layout: { items: ['ft-footer', 'ft-consent'] },
@@ -60,10 +52,7 @@ const templates = {
     '@id': ANNOUNCEMENT,
     blocks: {
       'an-alert': slate('Announcement copy', {
-        templateId: ANNOUNCEMENT,
-        slotId: 'alert0',
-        fixed: true,
-        readOnly: true,
+        '@template': { '@id': ANNOUNCEMENT, slot: 'alert0', fixed: true, readOnly: true },
       }),
     },
     blocks_layout: { items: ['an-alert'] },
@@ -106,7 +95,7 @@ test('committing a forced footer saves only the footer, not the other fields\' t
 
   const footerIds = formData.blocks_layout.footer || [];
   expect(footerIds.length).toBeGreaterThan(0);
-  const footerInstanceId = formData.blocks[footerIds[0]].templateInstanceId;
+  const footerInstanceId = instanceOf(formData.blocks[footerIds[0]]);
   expect(footerInstanceId).toBeTruthy();
 
   // 2. Commit the footer unchanged — the reverse merge commitTemplateEdit runs
@@ -121,7 +110,7 @@ test('committing a forced footer saves only the footer, not the other fields\' t
   expect(saved).not.toContain('Layout header');
   expect(saved).not.toContain('Announcement copy');
   const savedTemplateIds = new Set(
-    Object.values(savedFooter.blocks).map((b) => b.templateId),
+    Object.values(savedFooter.blocks).map((b) => templateIdOf(b)),
   );
   expect([...savedTemplateIds]).toEqual([FOOTER]);
 });

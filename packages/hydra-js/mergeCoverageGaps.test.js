@@ -1,3 +1,4 @@
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
@@ -15,10 +16,10 @@ describe('gap #2 — object_list slot placeholder filled from user content', () 
     '@id': '/t/slider',
     blocks: {
       slider: {
-        '@type': 'slider', fixed: true, readOnly: true, templateId: '/t/slider', slotId: 'slider',
+        '@type': 'slider', '@template': { fixed: true, readOnly: true, '@id': '/t/slider', slot: 'slider' },
         slides: [
-          { '@id': 'intro', '@type': 'slide', fixed: true, readOnly: true, templateId: '/t/slider', slotId: 'intro', title: 'Intro' },
-          { '@id': 'user-slot', '@type': 'slide', templateId: '/t/slider', slotId: 'slides' }, // non-fixed = slot
+          { '@id': 'intro', '@type': 'slide', '@template': { fixed: true, readOnly: true, '@id': '/t/slider', slot: 'intro' }, title: 'Intro' },
+          { '@id': 'user-slot', '@type': 'slide', '@template': { '@id': '/t/slider', slot: 'slides' } }, // non-fixed = slot
         ],
       },
     },
@@ -27,8 +28,8 @@ describe('gap #2 — object_list slot placeholder filled from user content', () 
 
   test('user slides fill the object_list slot; the fixed intro slide is kept', () => {
     const pageBlocks = {
-      s1: { '@id': 's1', '@type': 'slide', slotId: 'slides', title: 'User Slide 1' },
-      s2: { '@id': 's2', '@type': 'slide', slotId: 'slides', title: 'User Slide 2' },
+      s1: { '@id': 's1', '@type': 'slide', '@template': { slot: 'slides' }, title: 'User Slide 1' },
+      s2: { '@id': 's2', '@type': 'slide', '@template': { slot: 'slides' }, title: 'User Slide 2' },
     };
     const result = expandEveryContainer(['s1', 's2'], {
       blocks: pageBlocks, templates: { '/t/slider': template }, templateState: {}, allowedLayouts: ['/t/slider'],
@@ -49,10 +50,10 @@ describe('gap #3 — multi-region container: every blocks_layout region is fille
     '@id': '/t/multi',
     blocks: {
       box: {
-        '@type': 'box', fixed: true, readOnly: true, templateId: '/t/multi', slotId: 'box',
+        '@type': 'box', '@template': { fixed: true, readOnly: true, '@id': '/t/multi', slot: 'box' },
         blocks: {
-          'main-slot': { '@type': 'slate', templateId: '/t/multi', slotId: 'main' },
-          'foot-slot': { '@type': 'slate', templateId: '/t/multi', slotId: 'foot' },
+          'main-slot': { '@type': 'slate', '@template': { '@id': '/t/multi', slot: 'main' } },
+          'foot-slot': { '@type': 'slate', '@template': { '@id': '/t/multi', slot: 'foot' } },
         },
         blocks_layout: { main: ['main-slot'], foot: ['foot-slot'] }, // TWO regions
       },
@@ -62,8 +63,8 @@ describe('gap #3 — multi-region container: every blocks_layout region is fille
 
   test('user content lands in the correct region (main vs foot), not cross-contaminated', () => {
     const pageBlocks = {
-      'u-main': { '@type': 'slate', slotId: 'main', value: [{ text: 'MAIN' }] },
-      'u-foot': { '@type': 'slate', slotId: 'foot', value: [{ text: 'FOOT' }] },
+      'u-main': { '@type': 'slate', '@template': { slot: 'main' }, value: [{ text: 'MAIN' }] },
+      'u-foot': { '@type': 'slate', '@template': { slot: 'foot' }, value: [{ text: 'FOOT' }] },
     };
     const result = expandEveryContainer(['u-main', 'u-foot'], {
       blocks: pageBlocks, templates: { '/t/multi': template }, templateState: {}, allowedLayouts: ['/t/multi'],
@@ -86,10 +87,10 @@ describe('gap #4 — a loaded (prior-pass) instance is re-applied, not passed th
     '@id': '/t/box',
     blocks: {
       box: {
-        '@type': 'box', fixed: true, readOnly: true, templateId: '/t/box', slotId: 'box',
+        '@type': 'box', '@template': { fixed: true, readOnly: true, '@id': '/t/box', slot: 'box' },
         blocks: {
-          title: { '@type': 'slate', fixed: true, readOnly: true, templateId: '/t/box', slotId: 'title', value: [{ text: 'Template Title' }] },
-          body: { '@type': 'slate', templateId: '/t/box', slotId: 'body' },
+          title: { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/box', slot: 'title' }, value: [{ text: 'Template Title' }] },
+          body: { '@type': 'slate', '@template': { '@id': '/t/box', slot: 'body' } },
         },
         blocks_layout: { items: ['title', 'body'] },
       },
@@ -103,10 +104,10 @@ describe('gap #4 — a loaded (prior-pass) instance is re-applied, not passed th
     // re-injects the template content — proving recognition keys on "minted this pass".
     const pageBlocks = {
       box: {
-        '@type': 'box', fixed: true, readOnly: true, templateId: '/t/box', templateInstanceId: 'stale', slotId: 'box',
+        '@type': 'box', '@template': { fixed: true, readOnly: true, '@id': '/t/box', instance: 'stale', slot: 'box' },
         blocks: {
-          t: { '@type': 'slate', fixed: true, readOnly: true, templateId: '/t/box', templateInstanceId: 'stale', slotId: 'title', value: [{ text: 'STALE TITLE' }] },
-          b: { '@type': 'slate', templateId: '/t/box', templateInstanceId: 'stale', slotId: 'body', value: [{ text: 'My Body' }] },
+          t: { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/box', instance: 'stale', slot: 'title' }, value: [{ text: 'STALE TITLE' }] },
+          b: { '@type': 'slate', '@template': { '@id': '/t/box', instance: 'stale', slot: 'body' }, value: [{ text: 'My Body' }] },
         },
         blocks_layout: { items: ['t', 'b'] },
       },
@@ -116,8 +117,8 @@ describe('gap #4 — a loaded (prior-pass) instance is re-applied, not passed th
     });
     const box = result.find((b) => b['@type'] === 'box');
     expect(box).toBeDefined();
-    const title = Object.values(box.blocks).find((b) => b.slotId === 'title');
-    const body = Object.values(box.blocks).find((b) => b.slotId === 'body');
+    const title = Object.values(box.blocks).find((b) => slotOf(b) === 'title');
+    const body = Object.values(box.blocks).find((b) => slotOf(b) === 'body');
     expect(title?.value?.[0]?.text).toBe('Template Title'); // re-injected, not STALE
     expect(body?.value?.[0]?.text).toBe('My Body');          // user content preserved
   });
@@ -131,17 +132,17 @@ describe("a template's definition is not a use of it — in every region, both s
     '@id': '/t/def',
     blocks: {
       cols: {
-        '@type': 'columns', fixed: true, readOnly: true, templateId: '/t/def', slotId: 'cols',
+        '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/t/def', slot: 'cols' },
         blocks: {
-          cell: { '@type': 'slate', fixed: true, readOnly: true, templateId: '/t/def', slotId: 'cell', plaintext: 'Cell' },
+          cell: { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/def', slot: 'cell' }, plaintext: 'Cell' },
         },
         blocks_layout: { items: ['cell'] },
       },
       slider: {
-        '@type': 'slider', fixed: true, readOnly: true, templateId: '/t/def', slotId: 'slider',
+        '@type': 'slider', '@template': { fixed: true, readOnly: true, '@id': '/t/def', slot: 'slider' },
         slides: [
-          { '@id': 'slide-1', '@type': 'slide', fixed: true, readOnly: true, templateId: '/t/def', slotId: 'slide', title: 'One' },
-          { '@id': 'slide-2', '@type': 'slide', fixed: true, readOnly: true, templateId: '/t/def', slotId: 'slide', title: 'Two' },
+          { '@id': 'slide-1', '@type': 'slide', '@template': { fixed: true, readOnly: true, '@id': '/t/def', slot: 'slide' }, title: 'One' },
+          { '@id': 'slide-2', '@type': 'slide', '@template': { fixed: true, readOnly: true, '@id': '/t/def', slot: 'slide' }, title: 'Two' },
         ],
       },
     },

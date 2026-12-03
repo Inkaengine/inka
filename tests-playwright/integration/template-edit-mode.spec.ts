@@ -1,3 +1,4 @@
+import { isFixed, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Integration tests for template edit mode.
  *
@@ -504,7 +505,7 @@ test.describe('Template Edit Mode - Save', () => {
     // template saved without its slot leaves every page using it nowhere to show its own.
     const saved = writes.find((w) => !pageEnds(w.url))!.body;
     const slots = saved.blocks_layout.items.map((id: string) => saved.blocks[id]);
-    expect(slots.filter((b: any) => !b.fixed).map((b: any) => b.slotId)).toEqual(['default']);
+    expect(slots.filter((b: any) => !isFixed(b)).map((b: any) => slotOf(b))).toEqual(['default']);
     expect(JSON.stringify(saved.blocks)).not.toContain('User content - different from template default');
   });
 
