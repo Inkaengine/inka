@@ -1175,10 +1175,20 @@ async function fetchQuerystringSearch(url, headers, payload) {
  * @param {string} options.apiUrl - Plone site URL (e.g., 'http://localhost:8080/Plone')
  * @param {string} [options.contextPath='/'] - Path for relative queries
  * @param {Object} [options.extraCriteria={}] - Additional query params (SearchableText, criteria, sort_on, sort_order)
+ * @param {string} [options.language] - The page's language on a multilingual
+ *   site: the search asks for it and for the language-neutral items
+ *   (`Language: [language, '']`). A Language criterion of the listing's own,
+ *   or a facet's, wins. Folder-contents listings are unaffected. An absolute
+ *   location outside the page's navigation root is read as its folder's
+ *   translation in this language, when there is one.
+ * @param {string} [options.navigationRoot='/'] - The page's navigation root
+ *   (on a multilingual site, its language folder): navigation paths
+ *   (`string.path`) are read from it, as Plone reads them for the page.
  * @returns {Function} fetchItems(block, { start, size }) => Promise<{ items, total }>
  */
 const RELATIVE_PATH = 'plone.app.querystring.operation.string.relativePath';
 const ABSOLUTE_PATH = 'plone.app.querystring.operation.string.absolutePath';
+const NAVIGATION_PATH = 'plone.app.querystring.operation.string.path';
 
 const UID_NONE = 'plone.app.querystring.operation.selection.none';
 
@@ -1277,6 +1287,81 @@ function locationSearches(query, contextPath) {
     excludeTop,
     topQuery: topQuery && resolved.map((c) => (c.i === 'path' ? { ...c, v: topQuery } : c)),
   };
+}
+
+/** A navigation root as a path with no trailing slash; the site root is '/'. */
+function rootPath(navigationRoot) {
+  return (navigationRoot || '/').replace(/\/+$/, '') || '/';
+}
+
+/** A path location's folder, its ending ('', '/' or '/*') and its `::depth`
+ * suffix (or ''). A UID location has no folder path: `folder` is null. */
+function locationParts(value) {
+  const sep = value.indexOf('::');
+  const body = sep === -1 ? value : value.slice(0, sep);
+  const depth = sep === -1 ? '' : value.slice(sep);
+  if (!body.startsWith('/')) return { folder: null, ending: '', depth };
+  let ending = '';
+  if (body.length > 1 && body.endsWith('/*')) ending = '/*';
+  else if (body.length > 1 && body.endsWith('/')) ending = '/';
+  return { folder: body.slice(0, body.length - ending.length), ending, depth };
+}
+
+function isUnder(path, root) {
+  return root !== '/' && (path === root || path.startsWith(`${root}/`));
+}
+
+/**
+ * Navigation paths (`string.path`) as absolute ones. Plone reads them from the
+ * navigation root of the page asked from (`_navigationPath`); asked from the
+ * site root, that is the site, so they are read here from the page's own:
+ * `/news` under `/vi` is `/vi/news`. A path already under the root, and a UID,
+ * are as given.
+ */
+function navigationPaths(query, navigationRoot) {
+  const root = rootPath(navigationRoot);
+  return query.map((c) => {
+    if (c.i !== 'path' || c.o !== NAVIGATION_PATH) return c;
+    const { folder, ending, depth } = locationParts(c.v);
+    if (folder === null || root === '/' || isUnder(folder, root)) {
+      return { ...c, o: ABSOLUTE_PATH };
+    }
+    const path = folder === '/' ? root : `${root}${folder}`;
+    return { ...c, o: ABSOLUTE_PATH, v: `${path}${ending}${depth}` };
+  });
+}
+
+/**
+ * A translated page's blocks are copied from the original, so an absolute
+ * location in one names the original's folder (`/en/news`), where the page's
+ * language has nothing to find. Each such location outside the page's
+ * navigation root is read as that folder's translation in `language`
+ * (GET @translations), keeping its ending and depth; with none, or with the
+ * folder gone (404), it is as given. The site root and UIDs are as given.
+ */
+async function translatedLocations(query, { apiUrl, language, navigationRoot }) {
+  const root = rootPath(navigationRoot);
+  const sitePath = new URL(apiUrl).pathname.replace(/\/+$/, '');
+  return Promise.all(
+    query.map(async (c) => {
+      if (c.i !== 'path' || c.o !== ABSOLUTE_PATH || typeof c.v !== 'string') return c;
+      const { folder, ending, depth } = locationParts(c.v);
+      if (folder === null || folder === '/' || isUnder(folder, root)) return c;
+      const response = await fetch(`${apiUrl}${folder}/++api++/@translations`, {
+        headers: _getAuthHeaders(),
+      });
+      if (response.status === 404) return c;
+      if (!response.ok) {
+        throw new Error(`ploneFetchItems: the translations of ${folder} answered ${response.status}`);
+      }
+      const { items = [] } = await response.json();
+      const translation = items.find((t) => t.language === language);
+      if (!translation) return c;
+      let path = new URL(translation['@id']).pathname;
+      if (sitePath && path.startsWith(`${sitePath}/`)) path = path.slice(sitePath.length);
+      return { ...c, v: `${path}${ending}${depth}` };
+    }),
+  );
 }
 
 const FOLDER_CONTENTS_CRITERION = {
@@ -1408,6 +1493,12 @@ export function ploneFetchItems({
   contextContent,
   // The listing field holding its mapping: the recipe's mappingField.
   mappingField = 'fieldMapping',
+  // On a multilingual site, the language of the page the listing is on:
+  // applied when it is fetched, never saved into the block.
+  language,
+  // The page's navigation root (on a multilingual site, its language folder),
+  // which navigation paths are read from.
+  navigationRoot,
 } = {}) {
   if (!apiUrl) {
     throw new Error('ploneFetchItems requires apiUrl');
@@ -1442,6 +1533,20 @@ export function ploneFetchItems({
         start,
         size,
       });
+    }
+
+    // The page's language and the items in none (shared assets, what stays at
+    // the site root, indexed as ''), unless the listing or a facet names a
+    // language itself.
+    if (language && !body.query.some((c) => c.i === 'Language')) {
+      body.query = [
+        ...body.query,
+        { i: 'Language', o: SELECTION_ANY, v: [language, ''] },
+      ];
+    }
+    body.query = navigationPaths(body.query, navigationRoot);
+    if (language) {
+      body.query = await translatedLocations(body.query, { apiUrl, language, navigationRoot });
     }
 
     const headers = _getAuthHeaders();
@@ -1593,7 +1698,9 @@ function _linkUrl(value, field) {
  * A linked `pageField` ⇒ THIS page's values of that field; no `pageField` ⇒ the
  * values the index actually holds, read from the catalog (see
  * `_indexValuesFromCatalog` — it used to read the index's vocabulary, which an
- * anonymous visitor may not be allowed to, #762).
+ * anonymous visitor may not be allowed to, #762). On a multilingual site, the
+ * page's `language` limits them to that language's items and the neutral ones
+ * (`Language: [language, '']`), as ploneFetchItems limits a listing.
  */
 /** How many brains a shortcuts strip scans for an index's values. */
 const SHORTCUT_VALUE_SCAN = 500;
@@ -1628,7 +1735,7 @@ const SHORTCUT_VALUE_SCAN = 500;
  * where content lives. `/search` has nothing beneath it, so site-wide mode
  * returned nothing at all.
  */
-async function _indexValuesFromCatalog({ apiUrl, index, headers }) {
+async function _indexValuesFromCatalog({ apiUrl, index, headers, language }) {
   // The site root, recursively: `absolutePath` with `/` is every object the
   // caller may see (checked against a live Plone 6.2 — 213 of them).
   const criterion = {
@@ -1648,7 +1755,9 @@ async function _indexValuesFromCatalog({ apiUrl, index, headers }) {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      query: [criterion],
+      query: language
+        ? [criterion, { i: 'Language', o: SELECTION_ANY, v: [language, ''] }]
+        : [criterion],
       b_start: 0,
       b_size: SHORTCUT_VALUE_SCAN,
       // The brains carry every catalog column, so `index` is on each one.
@@ -1684,7 +1793,7 @@ async function _indexValuesFromCatalog({ apiUrl, index, headers }) {
   return seen;
 }
 
-export function searchShortcutsFetcher({ apiUrl, contextPath = '/' } = {}) {
+export function searchShortcutsFetcher({ apiUrl, contextPath = '/', language } = {}) {
   if (!apiUrl) throw new Error('searchShortcutsFetcher requires apiUrl');
   return async function fetchItems(block, { start, size }) {
     const index = block.index || 'Subject';
@@ -1698,7 +1807,7 @@ export function searchShortcutsFetcher({ apiUrl, contextPath = '/' } = {}) {
       const v = content?.[block.pageField];
       values = Array.isArray(v) ? v : v == null ? [] : [v];
     } else {
-      values = await _indexValuesFromCatalog({ apiUrl, index, headers });
+      values = await _indexValuesFromCatalog({ apiUrl, index, headers, language });
     }
 
     const all = values.map((value) => ({
