@@ -1,4 +1,4 @@
-import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
+import { isFixed, isReadOnly, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * inka#705: editing a page changed the templates it uses, though the author
  * never meant to. A template is written by its own commit ("Change on all
@@ -338,7 +338,7 @@ test.describe("a block the author adds in a template's empty region", () => {
     await expect.poll(async () => {
       const saved = await stored(template, helper.authToken);
       const aside = Object.values(saved.blocks).find((b: any) => b['@type'] === 'section') as any;
-      return aside.blocks_layout.items.map((id: string) => aside.blocks[id]).map((b: any) => [b['@type'], !!b.fixed, !!b.readOnly]);
+      return aside.blocks_layout.items.map((id: string) => aside.blocks[id]).map((b: any) => [b['@type'], isFixed(b), isReadOnly(b)]);
     }, { message: 'the section holds the added block alone, editable' }).toEqual([['slate', false, false]]);
   });
 });

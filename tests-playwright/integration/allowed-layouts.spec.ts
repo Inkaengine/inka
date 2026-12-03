@@ -1,4 +1,4 @@
-import { slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
+import { slotOf, templateIdOf, templateOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Integration tests for allowedLayouts configuration.
  *
@@ -1029,7 +1029,7 @@ test.describe('allowedLayouts', () => {
       // not compared: a template document's are never read — applying it mints
       // new ones.)
       const snippet = Object.values<any>(placed.blocks).filter((c) => templateIdOf(c) !== footerTemplateId);
-      expect(snippet.map((c) => [c.title, slotOf(c), c.fixed])).toEqual([
+      expect(snippet.map((c) => [c.title, slotOf(c), templateOf(c)?.fixed])).toEqual([
         ['Conv snippet heading', 'conv-snippet-heading', true],
         ['Snippet body on the page', 'conv-snippet-body', false],
       ]);

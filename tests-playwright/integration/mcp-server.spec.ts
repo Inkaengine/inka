@@ -276,15 +276,15 @@ test.describe('MCP server', () => {
     // placeholder, and stayed lost through every save after.
     test.setTimeout(240000);
     const USES = '/_test_data/template-test-page';
-    const slotOf = (page: any) => page.blocks.filter((b: any) => slotOf(b) === 'default').map((b: any) => b.value?.md);
+    const defaultSlotText = (page: any) => page.blocks.filter((b: any) => slotOf(b) === 'default').map((b: any) => b.value?.md);
     const read = (await call('get_page', { path: USES })).json();
-    const before = slotOf(read);
+    const before = defaultSlotText(read);
     expect(before).toEqual(['User content - different from template default', 'Second user content block in placeholder']);
     const ops = [{ op: 'update', id: 'template-header', set: { value: { md: '# Welcome to Riverside' } } }];
     (await call('edit_blocks', { path: USES, expectedVersion: read.version, ops, changeTemplates: true, dryRun: true })).json();
     (await call('edit_blocks', { path: USES, expectedVersion: read.version, ops, changeTemplates: true })).json();
     const after = (await call('get_page', { path: USES })).json();
-    expect(slotOf(after)).toEqual(before);
+    expect(defaultSlotText(after)).toEqual(before);
   });
 
   test('get_page opens the home page', async () => {

@@ -113,7 +113,7 @@ test('a new template saves the kind chosen before its first save', async ({ page
   const saved = posts[posts.length - 1];
   const sections = Object.values(saved.blocks).filter((b: any) => b['@type'] === 'section') as any[];
   expect(sections).toHaveLength(1);
-  expect(sections[0]).toMatchObject({ fixed: true, readOnly: true });
+  expect(sections[0]).toMatchObject({ '@template': { fixed: true, readOnly: true } });
   expect(Object.values(sections[0].blocks).map((c: any) => slotOf(c)), 'the text has the slot the author named').toEqual(['body']);
   const children = sections[0].blocks_layout.items.map((id: string) => sections[0].blocks[id]);
   expect(children.map((c: any) => c.value[0].children.map((n: any) => n.text).join(""))).toEqual(['Inside the section']);
