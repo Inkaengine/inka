@@ -14,7 +14,7 @@ import {
   getChildBlockEntries,
   getFieldValue,
 } from './index.js';
-import { instanceOf, slotOf, templateIdOf } from './templateMembership.js';
+import { instanceOf, isFixed, slotOf, templateIdOf } from './templateMembership.js';
 
 // Re-export for convenience
 export { isSlateFieldType };
@@ -313,7 +313,7 @@ function validateRegionSlots(entries, blocksErrors, region) {
 
   for (let i = 0; i < entries.length; i++) {
     const { id: blockId, block } = entries[i];
-    const isFixed = block?.fixed === true;
+    const fixed = isFixed(block);
 
     // A template's block is matched to a page's by its slot. One that names
     // none belongs nowhere: the merge drops it, or moves it to another region on
@@ -333,7 +333,7 @@ function validateRegionSlots(entries, blocksErrors, region) {
       continue;
     }
 
-    if (isFixed) {
+    if (fixed) {
       lastSlotId = null; // Reset - fixed block separates groups
       continue;
     }
@@ -438,7 +438,7 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
       validateRegionSlots(entries, blocksErrors, region);
       for (const { id: blockId, block } of entries) {
         const instance = templateIdOf(block) && (instanceOf(block) || templateIdOf(block));
-        if (instance && open && instance === open.instance && block.fixed && !blocksErrors[blockId]) {
+        if (instance && open && instance === open.instance && isFixed(block) && !blocksErrors[blockId]) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'fixed-inside-open',
@@ -464,7 +464,7 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
             },
           };
         }
-        if (instance && slotOf(block) && !blocksErrors[blockId] && inherited.get(slotOf(block)) && !block.fixed) {
+        if (instance && slotOf(block) && !blocksErrors[blockId] && inherited.get(slotOf(block)) && !isFixed(block)) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'open-in-fixed-slot',
@@ -498,9 +498,9 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
         }
       }
       for (const { block } of entries) {
-        const within = slotOf(block) ? new Map([...inherited, [slotOf(block), !!block.fixed]]) : inherited;
+        const within = slotOf(block) ? new Map([...inherited, [slotOf(block), isFixed(block)]]) : inherited;
         const blockInstance = templateIdOf(block) && (instanceOf(block) || templateIdOf(block));
-        const inside = open ?? (blockInstance && slotOf(block) && !block.fixed ? { instance: blockInstance, slotId: slotOf(block) } : null);
+        const inside = open ?? (blockInstance && slotOf(block) && !isFixed(block) ? { instance: blockInstance, slotId: slotOf(block) } : null);
         visit(block, `${block?.['@type'] ?? 'block'}`, within, inside);
       }
     }

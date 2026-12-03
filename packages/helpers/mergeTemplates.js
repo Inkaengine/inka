@@ -15,7 +15,7 @@ import {
   setChildBlockEntries,
   isUnlabelledDefinition,
 } from './index.js';
-import { instanceOf, slotOf, templateIdOf } from './templateMembership.js';
+import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate } from './templateMembership.js';
 
 /**
  * Merge templates into page data. Expands template references in every blocks field via
@@ -122,7 +122,7 @@ function stampDefinitionInstanceIds(block, isOwnTemplate) {
   if (!block || typeof block !== 'object') return block;
   let next = block;
   if (isOwnTemplate(templateIdOf(block)) && !instanceOf(block)) {
-    next = { ...next, templateInstanceId: templateIdOf(block) };
+    next = withTemplate(next, { instance: templateIdOf(block) });
   }
   for (const [key, value] of Object.entries(next)) {
     if (!value || typeof value !== 'object') continue;
@@ -474,7 +474,7 @@ function slotsOf(template, idFieldMap = null) {
   const visit = (container) => {
     for (const field of getChildFields(container, idFieldMap, { allObjectLists: true, templateChildren: true })) {
       for (const { block } of getChildBlockEntries(container, field)) {
-        if (slotOf(block) && block.readOnly !== true) slots.add(slotOf(block));
+        if (slotOf(block) && !isReadOnly(block)) slots.add(slotOf(block));
         if (block) visit(block);
       }
     }

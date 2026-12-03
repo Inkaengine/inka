@@ -23,7 +23,14 @@ import { getBlockType } from './index.js';
 import { foldSlateStyleRules } from './slateStyles.js';
 import { isObjectListRegion, regionIdField } from './regionWidgets.js';
 import { createFieldRulesEnhancer } from './fieldRules.js';
-import { instanceOf, slotOf, templateIdOf } from './templateMembership.js';
+import {
+  instanceOf,
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  withTemplate,
+} from './templateMembership.js';
 
 // Same value as PAGE_BLOCK_UID in hydra.js — defined locally to avoid
 // importing from @volto-hydra/hydra-js (which would pull in Volto deps).
@@ -520,7 +527,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
   // Insert restriction logic for fixed block/item boundaries.
   // Can't insert between two adjacent fixed items, or at container edges next to a fixed item.
   function getInsertRestrictions(item, index, count, prevIsFixed, nextIsFixed) {
-    const isFixed = item.fixed === true;
+    const fixedItem = isFixed(item);
     const atStart = index === 0;
     const atEnd = index === count - 1;
     // A fixed block's slot hints name an empty template slot beside it, which is
@@ -532,8 +539,8 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
     const hasPrevPlaceholder = item.prevSlotId != null;
     return {
       canInsertBefore:
-        !(isFixed && (atStart || prevIsFixed)) || hasPrevPlaceholder,
-      canInsertAfter: !(isFixed && (atEnd || nextIsFixed)) || hasNextPlaceholder,
+        !(fixedItem && (atStart || prevIsFixed)) || hasPrevPlaceholder,
+      canInsertAfter: !(fixedItem && (atEnd || nextIsFixed)) || hasNextPlaceholder,
     };
   }
 
@@ -690,7 +697,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
     layout.forEach(blockId => {
       const block = blocks[blockId];
       if (block) {
-        blockFixedStatus[blockId] = block.fixed === true;
+        blockFixedStatus[blockId] = isFixed(block);
       }
     });
 
@@ -727,8 +734,8 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       const blockSchema = getBlockTypeSchema(blockType, intl, blocksConfig);
 
       // Check Volto's standard block properties
-      const isFixed = block.fixed === true;        // Volto standard: position locked
-      const isReadonly = block.readOnly === true;  // Volto standard: content locked
+      const blockIsFixed = isFixed(block);        // Volto standard: position locked
+      const isReadonly = isReadOnly(block);  // Volto standard: content locked
 
       // Insert restrictions based on fixed block boundaries
       const prevBlockId = layout[index - 1];
@@ -775,7 +782,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
               blockType: instanceBlockType, // Virtual type for sidebar display
               isTemplateInstance: true,
               ...(isNestedInTemplate && { isNestedTemplateInstance: true }),
-              templateId: templateIdOf(block),
+              ...withTemplate({}, { id: templateIdOf(block) }),
               // Virtual block data for components that need blockData (e.g., ParentBlocksWidget)
               blockData: { '@type': instanceBlockType, '@uid': instanceId },
               // Template instances can be moved/deleted as a unit (TODO: implement group operations)
@@ -819,13 +826,13 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
         maxSiblings: effectiveMaxLength,
         siblingCount: layout.length, // Total siblings in this container
         emptyRequiredFields: getEmptyRequiredFields(block, blockSchema),
-        ...(isFixed && { isFixed: true }), // Fixed template blocks can't be moved/deleted
+        ...(blockIsFixed && { isFixed: true }), // Fixed template blocks can't be moved/deleted
         ...(isReadonly && { isReadonly: true }), // Readonly template blocks can't be edited
         // Insert restrictions for fixed block boundaries
         ...(!canInsertBefore && { canInsertBefore: false }),
         ...(!canInsertAfter && { canInsertAfter: false }),
         // Its layout slot and position, for markDefaultSlotAnchors.
-        ...(slotOf(block) && { slotId: slotOf(block), regionIndex: index }),
+        ...(slotOf(block) && { ...withTemplate({}, { slot: slotOf(block) }), regionIndex: index }),
       };
 
       // RECURSE: process this block's container fields. `disallow` is the set
@@ -945,14 +952,14 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       }
 
       // Check template properties on the item itself (same as regular blocks)
-      const itemIsFixed = item.fixed === true;
-      const itemIsReadonly = item.readOnly === true;
+      const itemIsFixed = isFixed(item);
+      const itemIsReadonly = isReadOnly(item);
 
       // Insert restrictions based on fixed item boundaries
       const { canInsertBefore, canInsertAfter } = getInsertRestrictions(
         item, index, itemsArray.length,
-        itemsArray[index - 1]?.fixed === true,
-        itemsArray[index + 1]?.fixed === true,
+        isFixed(itemsArray[index - 1]),
+        isFixed(itemsArray[index + 1]),
       );
 
       pathMap[itemId] = {
