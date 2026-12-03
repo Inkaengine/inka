@@ -77,6 +77,6 @@ describe("a Markdown page's template slots are the Markdown's", () => {
   it('a template block the Markdown gives no slot is refused, not given one', () => {
     const run = start({ CONTENT_MOUNTS: `/:${mount({ secondSlot: null })}`, CONTENT_SCHEMAS: schemas() });
     assert.notEqual(run.status, 0, 'the mock served a template block with no slot');
-    assert.match(run.stderr, /missing slotId|names no slot/, run.stderr.slice(-2000));
+    assert.match(run.stderr, /missing @template slot|names no slot/, run.stderr.slice(-2000));
   });
 });
