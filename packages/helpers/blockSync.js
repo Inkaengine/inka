@@ -106,7 +106,16 @@ import {
   getConvertibleTypes,
   hasValidDefault,
 } from './conversionValidation.js';
-import { assignTemplate, instanceOf, slotOf, templateIdOf } from './templateMembership.js';
+import {
+  instanceOf,
+  isFixed,
+  membershipSchemaProperties,
+  slotOf,
+  templateIdOf,
+  templateOf,
+  withTemplate,
+  withoutTemplate,
+} from './templateMembership.js';
 
 // Re-export getBlockTypeSchema from blockPath for convenience
 export { getBlockTypeSchema };
@@ -473,13 +482,13 @@ function getTemplateInfoFromNeighbors(context) {
       // parent-level allBlocks (e.g. a top-level container's empty slot).
       const parentBlock = context.parentBlock || allBlocks?.[containerId];
       if (templateIdOf(parentBlock) && parentBlock?.childSlotIds?.[field]) {
-        return {
-          templateId: templateIdOf(parentBlock),
-          templateInstanceId: instanceOf(parentBlock),
-          slotId: parentBlock.childSlotIds[field],
+        return withTemplate({}, {
+          id: templateIdOf(parentBlock),
+          instance: instanceOf(parentBlock),
+          slot: parentBlock.childSlotIds[field],
           fixed: true,
           readOnly: true,
-        };
+        });
       }
     }
     return undefined;
@@ -514,9 +523,9 @@ function getTemplateInfoFromNeighbors(context) {
     // author had nothing to lock.
     const isPlaceholder = neighbor['@type'] === 'empty';
     const slotId =
-      (isPlaceholder || !neighbor.fixed) && slotOf(neighbor)
+      (isPlaceholder || !isFixed(neighbor)) && slotOf(neighbor)
         ? slotOf(neighbor)
-        : neighbor.fixed && neighbor[fixedSlotField]
+        : isFixed(neighbor) && neighbor[fixedSlotField]
           ? neighbor[fixedSlotField]
           : null;
     // A placeholder in a FORCED region has no slot of its own — the region IS
@@ -525,24 +534,24 @@ function getTemplateInfoFromNeighbors(context) {
     // neighbour's, then a fresh one). Requiring a slot here is what left a block
     // dropped into an emptied announcement belonging to nothing.
     if (!slotId && !isPlaceholder) return null;
-    return {
-      templateId: templateIdOf(neighbor),
-      templateInstanceId: instanceOf(neighbor),
-      slotId,
-    };
+    return withTemplate({}, {
+      id: templateIdOf(neighbor),
+      instance: instanceOf(neighbor),
+      slot: slotId,
+    });
   };
 
   // prev reaches forward via nextSlotId; next reaches backward via prevSlotId.
   const offer =
     slotOffer(prevNeighbor, 'nextSlotId') || slotOffer(nextNeighbor, 'prevSlotId');
   if (offer) {
-    return {
-      templateId: templateIdOf(offer),
-      templateInstanceId: instanceOf(offer),
-      slotId: slotOf(offer),
+    return withTemplate({}, {
+      id: templateIdOf(offer),
+      instance: instanceOf(offer),
+      slot: slotOf(offer),
       fixed: false,
       readOnly: false,
-    };
+    });
   }
 
   // No slot faces this position. If the CONTAINER itself is a template instance (e.g. a
@@ -553,13 +562,13 @@ function getTemplateInfoFromNeighbors(context) {
   // top/bottom fixed anchor correctly stays out).
   const container = context.parentBlock || allBlocks?.[containerId];
   if (templateIdOf(container)) {
-    return {
-      templateId: templateIdOf(container),
-      templateInstanceId: instanceOf(container),
-      slotId: null,
+    return withTemplate({}, {
+      id: templateIdOf(container),
+      instance: instanceOf(container),
+      slot: null,
       fixed: false,
       readOnly: false,
-    };
+    });
   }
 
   return undefined;
@@ -617,38 +626,19 @@ export function applyBlockDefaultsWithContext(blockData, context) {
     // Priority: keep existing slotId > inherit from neighbors > generate new
     const derivedSlotId = slotOf(blockData) || slotOf(neighborTemplateInfo) || generateSlotId(blockType, allBlocks);
 
-    schema.properties.templateId = {
-      choices: [derivedTemplateId],
-      default: derivedTemplateId,
-    };
-    schema.properties.templateInstanceId = {
-      choices: [derivedInstanceId],
-      default: derivedInstanceId,
-    };
-    schema.properties.slotId = {
-      choices: [derivedSlotId],
-      default: derivedSlotId,
-    };
-    schema.properties.fixed = {
-      default: neighborTemplateInfo.fixed,
-    };
-    schema.properties.readOnly = {
-      default: neighborTemplateInfo.readOnly,
-    };
+    Object.assign(
+      schema.properties,
+      membershipSchemaProperties({
+        id: derivedTemplateId,
+        instance: derivedInstanceId,
+        slot: derivedSlotId,
+        fixed: templateOf(neighborTemplateInfo).fixed,
+        readOnly: templateOf(neighborTemplateInfo).readOnly,
+      }),
+    );
   } else {
     // Outside a template - values should be undefined
-    schema.properties.templateId = {
-      choices: [undefined],
-      default: undefined,
-    };
-    schema.properties.templateInstanceId = {
-      choices: [undefined],
-      default: undefined,
-    };
-    schema.properties.slotId = {
-      choices: [undefined],
-      default: undefined,
-    };
+    Object.assign(schema.properties, membershipSchemaProperties(null));
   }
 
   // Apply block-specific schemaEnhancer with extended context
@@ -2732,9 +2722,7 @@ export function convertBlockInPlace(formData, blockPathMap, blockId, newType, bl
   // fields, so without this, filling a locked empty (in template-edit-mode)
   // would drop templateId/templateInstanceId/fixed/readOnly and the new block
   // would become per-page (and lose its lock). No-op for normal page blocks.
-  for (const k of ['templateId', 'templateInstanceId', 'slotId', 'fixed', 'readOnly']) {
-    if (blockData[k] !== undefined) newBlockData = { ...newBlockData, [k]: blockData[k] };
-  }
+  newBlockData = withTemplate(newBlockData, templateOf(blockData) || {});
   // An object_list item is found by its idField, which is not one of its
   // type's fields, so a conversion with no field mapping (filling an empty
   // placeholder) drops it: the item then has no id and cannot be rendered,
@@ -2942,15 +2930,10 @@ export function applyMembershipWhereLanded(formData, blockPathMap, blockId, opti
   // Kept as it is: a template's own fixed block, or a move inside the template
   // being edited. Anything else lands as a block ADDED here would: its membership,
   // slot and fixed are the add rules' for this position (applyBlockDefaultsWithContext).
-  const keepsIdentity = (source.fixed && instanceOf(source) === instanceOf(originalBlockData)) || insideTemplate;
+  const keepsIdentity = (isFixed(source) && instanceOf(source) === instanceOf(originalBlockData)) || insideTemplate;
   let blockData = originalBlockData;
   if (!keepsIdentity) {
-    blockData = { ...blockData };
-    assignTemplate(blockData, { id: undefined });
-    assignTemplate(blockData, { instance: undefined });
-    assignTemplate(blockData, { slot: undefined });
-    delete blockData.fixed;
-    delete blockData.readOnly;
+    blockData = withoutTemplate(blockData);
   }
   const parentBlock = container === formData ? undefined : container;
   let updatedBlockData = applyBlockDefaultsWithContext(blockData, {
@@ -3035,7 +3018,6 @@ function landingOf(formData, blockPathMap, blockId, blocksConfig, intl) {
  * Walked through the container API, so blocks_layout and object_list regions
  * alike. Returns `block` itself when nothing changed.
  */
-const MEMBERSHIP_FIELDS = ['templateId', 'templateInstanceId', 'slotId', 'fixed', 'readOnly'];
 function withDescendantMembership(block, fromInstanceId, idFieldMap) {
   const joined = !!instanceOf(block);
   let out = block;
@@ -3045,15 +3027,12 @@ function withDescendantMembership(block, fromInstanceId, idFieldMap) {
     const next = entries.map(({ id, block: child }) => {
       const own = instanceOf(child) ?? null;
       if (!child || (own !== null && own !== fromInstanceId)) return { id, block: child };
-      const rest = Object.fromEntries(
-        Object.entries(child).filter(([key]) => !MEMBERSHIP_FIELDS.includes(key)),
+      const member = joined ? templateOf(block) || {} : {};
+      const placed = withDescendantMembership(
+        withTemplate(withoutTemplate(child), member),
+        fromInstanceId,
+        idFieldMap,
       );
-      const member = joined
-        ? Object.fromEntries(
-            MEMBERSHIP_FIELDS.filter((key) => block[key] !== undefined).map((key) => [key, block[key]]),
-          )
-        : {};
-      const placed = withDescendantMembership({ ...rest, ...member }, fromInstanceId, idFieldMap);
       if (JSON.stringify(placed) === JSON.stringify(child)) return { id, block: child };
       changed = true;
       return { id, block: placed };

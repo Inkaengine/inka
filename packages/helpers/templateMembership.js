@@ -112,3 +112,25 @@ export function clearTemplate(block) {
   for (const field of Object.values(FIELDS)) delete block[field];
   return block;
 }
+
+/**
+ * The schema properties that give a block its membership where it is placed
+ * (blockSync's derived fields): the template, instance and slot are the only
+ * choice; fixed and readOnly are defaults. Outside a template (`membership`
+ * null), each of the three can only be unset.
+ */
+export function membershipSchemaProperties(membership) {
+  if (!membership) {
+    return Object.fromEntries(
+      ['id', 'instance', 'slot'].map((name) => [FIELDS[name], { choices: [undefined], default: undefined }]),
+    );
+  }
+  const properties = {};
+  for (const name of ['id', 'instance', 'slot']) {
+    properties[FIELDS[name]] = { choices: [membership[name]], default: membership[name] };
+  }
+  for (const name of ['fixed', 'readOnly']) {
+    properties[FIELDS[name]] = { default: membership[name] };
+  }
+  return properties;
+}
