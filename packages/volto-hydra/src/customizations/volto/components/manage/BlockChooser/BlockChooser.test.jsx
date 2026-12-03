@@ -11,7 +11,7 @@ const store = configureStore()({
   userSession: { token: jwt.sign({ fullname: 'Test' }, 'secret') },
 });
 
-// A single allowed block that is NOT `mostUsed`, so the "Most used" section is empty.
+// A single block that is NOT `mostUsed`, so the "Most used" section is empty.
 const blocksConfig = {
   text: {
     id: 'text',
@@ -19,6 +19,27 @@ const blocksConfig = {
     icon: {},
     group: 'text',
     restricted: false,
+    mostUsed: false,
+  },
+};
+
+// What a container allows: two types the site's chooser taxonomy files under
+// DIFFERENT sections. A cards block is exactly this — `card` and `listing`.
+const containerBlocksConfig = {
+  card: {
+    id: 'card',
+    title: 'Card',
+    icon: {},
+    group: 'common',
+    restricted: true,
+    mostUsed: false,
+  },
+  listing: {
+    id: 'listing',
+    title: 'Listing',
+    icon: {},
+    group: 'dynamic',
+    restricted: true,
     mostUsed: false,
   },
 };
@@ -31,13 +52,13 @@ const blocksConfig = {
  */
 describe('BlockChooser (shadow) — empty sections', () => {
   it('hides the empty "Most used" section and opens the first non-empty section', () => {
+    // The PAGE palette: no allow-list, so this is the accordion's own path.
     render(
       <Provider store={store}>
         <BlockChooser
           onInsertBlock={() => {}}
           currentBlock="theblockid"
           blocksConfig={blocksConfig}
-          allowedBlocks={['text']}
         />
       </Provider>,
     );
@@ -74,5 +95,58 @@ describe('BlockChooser (shadow) — block descriptions', () => {
       // A tooltip cannot hold a link: the link's words stay, its URL goes.
       'Paragraphs, headings and lists. Guidance',
     );
+  });
+});
+
+/**
+ * Every type a CONTAINER allows is offered at once, with no section to open.
+ *
+ * The accordion is there to tame the page palette: forty-odd blocks, grouped,
+ * one section open. A container's `allowedBlocks` is already a short, deliberate
+ * list — the answer, not a menu to narrow — and grouping it by the site's
+ * page-level taxonomy only hides part of it.
+ *
+ * A cards block allows two types, `card` and `listing`. The NSW design system
+ * files `listing` under "Dynamic" and leaves `card` in "Common" (its taxonomy
+ * assumes restricted child blocks are never offered in the chooser, which is
+ * wrong: an allow-list bypasses `restricted` entirely). Dynamic sorts first, so
+ * '+' inside a cards block opened on Listing and the Card was behind a collapsed
+ * "Common" — one of two options, hidden, with nothing to say it was there.
+ */
+describe('BlockChooser (shadow) — what a container allows', () => {
+  it('offers every allowed type at once, with no section to unfold', () => {
+    render(
+      <Provider store={store}>
+        <BlockChooser
+          onInsertBlock={() => {}}
+          currentBlock="theblockid"
+          blocksConfig={containerBlocksConfig}
+          allowedBlocks={['card', 'listing']}
+        />
+      </Provider>,
+    );
+    expect(screen.getByRole('button', { name: /Card/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Listing/ })).toBeInTheDocument();
+    // No section titles at all: nothing is folded away.
+    expect(screen.queryByText('Common')).toBeNull();
+    expect(screen.queryByText('Dynamic')).toBeNull();
+  });
+
+  it("keeps the container's own order, not the taxonomy's", () => {
+    render(
+      <Provider store={store}>
+        <BlockChooser
+          onInsertBlock={() => {}}
+          currentBlock="theblockid"
+          blocksConfig={containerBlocksConfig}
+          allowedBlocks={['listing', 'card']}
+        />
+      </Provider>,
+    );
+    const offered = screen
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+      .filter((t) => t === 'Card' || t === 'Listing');
+    expect(offered).toEqual(['Listing', 'Card']);
   });
 });
