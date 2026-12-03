@@ -1072,12 +1072,14 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     // Scroll down again to check fieldMapping
     await sidebarWrapper.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 
-    // The fieldMapping should now show image's target fields (Image, Alt text)
-    // Wait for the fieldMapping to update with image fields
+    // The fieldMapping should now be asking about the IMAGE block's fields
+    // (Image, Alt text), so its own image field is the row — titled "Image" by
+    // the frontend's schema — filled from the result's lead image.
     await expect(fieldMappingTable).toBeVisible({ timeout: 5000 });
-    // The Lead Image row should map to "Image" (image's url field for src)
-    const imageRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'Lead Image' }) });
-    await expect(imageRow.locator('.react-select__single-value')).toHaveText('Image', { timeout: 5000 });
+    const imageRow = fieldMappingTable
+      .locator('tr')
+      .filter({ has: page.locator('td:first-child', { hasText: /^Image$/ }) });
+    await expect(imageRow.locator('.react-select__single-value')).toHaveText('Lead Image', { timeout: 5000 });
   });
 
   test('changing variation transforms child block types', async ({ page }) => {
