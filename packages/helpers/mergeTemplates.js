@@ -15,7 +15,7 @@ import {
   setChildBlockEntries,
   isUnlabelledDefinition,
 } from './index.js';
-import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate } from './templateMembership.js';
+import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate, templateRefMatcher } from './templateMembership.js';
 
 /**
  * Merge templates into page data. Expands template references in every blocks field via
@@ -42,26 +42,6 @@ import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate } from './te
  * @param {Object} options.preloadedTemplates - Pre-loaded template cache
  * @returns {Promise<{merged: Object, newTemplateIds: string[]}>}
  */
-/**
- * The ids by which THIS document is referenced as a template: its path, and the
- * resolveuid form of its UID. A template's own blocks carry one of these in
- * `templateId` (the fixtures use both spellings), and a `templateId` may also
- * arrive as a full URL.
- *
- * @param {Object} page - Page formData
- * @returns {(templateId: string) => boolean} predicate: "is this me?"
- */
-function ownTemplateMatcher(page) {
-  const ids = new Set();
-  if (page?.['@id']) ids.add(new URL(page['@id'], 'http://x').pathname);
-  if (page?.UID) ids.add(`resolveuid/${page.UID}`);
-  return (templateId) => {
-    if (!templateId || typeof templateId !== 'string') return false;
-    if (ids.has(templateId)) return true;
-    // Path-compare so an absolute URL matches the same document.
-    return ids.has(new URL(templateId, 'http://x').pathname);
-  };
-}
 
 const listedIds = (page) => new Set(Object.values(page.blocks_layout || {}).flat());
 
@@ -256,7 +236,7 @@ export async function mergeTemplatesIntoPage(page, options = {}) {
   // its own template (`loadTemplate: async () => formData`), and it is the far
   // more common call, so guarding by default drops every "Change on all pages"
   // edit and every capture the unit tests cover. Opt in, don't opt out.
-  const isOwnTemplate = skipOwnTemplate ? ownTemplateMatcher(page) : () => false;
+  const isOwnTemplate = skipOwnTemplate ? templateRefMatcher(page) : () => false;
 
   // Offered to each switch: expandTemplatesSync takes back what the incoming
   // layout has a slot for, and hides what it hasn't.

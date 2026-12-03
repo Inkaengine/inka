@@ -11,7 +11,8 @@
  */
 
 import { isObjectListRegion, regionIdField } from '@volto-hydra/helpers/regionWidgets.js';
-import { isFixed, isReadOnly, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
+import { isFixed, isReadOnly, slotOf, templateIdOf, templateRefMatcher } from '@volto-hydra/helpers/templateMembership.js';
+import { isUnlabelledDefinition } from '@volto-hydra/helpers';
 
 /**
  * Build a map of blockType → { fieldName → idField } for object_list fields.
@@ -470,38 +471,6 @@ function variationOf(blockData) {
   );
 }
 
-/**
- * Is this document the template the block belongs to? A `templateId` is written
- * either as the template's path or as `resolveuid/<uid>`, so match both.
- *
- * @param {Object} content - The page JSON the block was found in
- * @param {string} templateId
- * @returns {boolean}
- */
-function isOwnDefinition(content, templateId) {
-  if (!templateId || typeof templateId !== 'string') return false;
-  const ids = new Set();
-  if (content?.['@id']) ids.add(new URL(content['@id'], 'http://x').pathname);
-  if (content?.UID) ids.add(`resolveuid/${content.UID}`);
-  if (ids.has(templateId)) return true;
-  return ids.has(new URL(templateId, 'http://x').pathname);
-}
-
-/**
- * Is this document a template definition that does not name itself? A definition
- * need not: its top-level blocks hold slots and name no template at all (the same
- * test the editor's merge uses when the document is opened).
- *
- * @param {Object} content - The page JSON
- * @returns {boolean}
- */
-function isUnlabelledDefinition(content) {
-  const top = Object.values(content?.blocks_layout || {})
-    .flatMap((ids) => (Array.isArray(ids) ? ids : []))
-    .map((id) => content.blocks?.[id])
-    .filter(Boolean);
-  return top.some((block) => slotOf(block)) && !top.some((block) => templateIdOf(block));
-}
 
 /**
  * Can an author edit this instance, and what does it take? Only an editable
@@ -546,7 +515,7 @@ function isUnlabelledDefinition(content) {
 function editableInstance(content, blockData) {
   const templateId = templateIdOf(blockData);
   const onOwnDefinition =
-    isOwnDefinition(content, templateId) ||
+    templateRefMatcher(content)(templateId) ||
     (!templateId && Boolean(slotOf(blockData)) && isUnlabelledDefinition(content));
   // Template CHROME (`fixed` or `readOnly`) as opposed to slot CONTENT (neither,
   // and the author's own). A `fixed` member is re-inserted from the template on

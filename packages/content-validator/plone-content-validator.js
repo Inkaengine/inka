@@ -25,7 +25,14 @@ import { pathToFileURL } from 'node:url';
 // the same enumeration the editor does instead of reading blocks_layout itself.
 import { getChildFields, getChildBlockEntries, isUnlabelledDefinition, adoptTemplate } from '@volto-hydra/helpers';
 import { validateTemplatePlaceholders } from '@volto-hydra/helpers/formDataValidation.js';
-import { isFixed, isReadOnly, slotOf, templateIdOf, templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import {
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  templateOf,
+  templateRefMatcher,
+} from '@volto-hydra/helpers/templateMembership.js';
 import { buildBlockPathMap, buildIdFieldMap, getResolvedSchema } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import { storedImageShape, storedLinkShape } from '@volto-hydra/helpers/mappingConversions.js';
 import { fieldMappingProblems, reservedFieldProblems } from '@volto-hydra/helpers/conversionValidation.js';
@@ -1052,8 +1059,8 @@ function imageDimensions(file) {
   // every other block on the page. Inferred from content, not from the path, so
   // a template stored outside /templates is still checked.
   for (const { rel, data } of items) {
-    const own = new Set([data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean));
-    const isTemplate = childEntries(data, idFieldMap).some(({ block }) => own.has(templateIdOf(block)));
+    const isOwn = templateRefMatcher(data);
+    const isTemplate = childEntries(data, idFieldMap).some(({ block }) => isOwn(templateIdOf(block)));
     if (!isTemplate) continue;
     // EVERY depth, not just the top. fillRegionEntries is the same function for
     // a nested container's regions as for the page's, and it opens with
@@ -1167,9 +1174,9 @@ function imageDimensions(file) {
     // top blocks name itself, OR one whose top blocks hold slots and name no
     // other template. A definition need not name itself.
     const topBlocks = childEntries(data, idFieldMap).map(({ block }) => block);
-    const ownRefs = [data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean);
+    const isOwn = templateRefMatcher(data);
     const isDefinition =
-      topBlocks.some((block) => ownRefs.includes(templateIdOf(block))) ||
+      topBlocks.some((block) => isOwn(templateIdOf(block))) ||
       isUnlabelledDefinition(data, idFieldMap);
     if (!isDefinition) continue;
 
@@ -1275,8 +1282,8 @@ function imageDimensions(file) {
     // not name itself — whose top-level blocks hold slots and name no template at all.
     const isTemplateDoc = (data) => {
       const top = childEntries(data, idFieldMap).map(({ block }) => block);
-      const own = [data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean);
-      if (top.some((block) => own.includes(templateIdOf(block)))) return true;
+      const isOwn = templateRefMatcher(data);
+      if (top.some((block) => isOwn(templateIdOf(block)))) return true;
       return isUnlabelledDefinition(data, idFieldMap);
     };
     const templateChrome = new Map(); // templateRef -> Map(slotId -> fixed)
@@ -2082,7 +2089,7 @@ async function checkEditorRules(source, schemas, { exemptSlots = [], volto, cont
     // (inheritFixed in blockPath.js), so their values are checked here too,
     // locked or not. A locked COPY on a page using the template is not: the
     // save skips it, and the template it came from is checked as itself.
-    const ownTemplate = new Set([data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean));
+    const isOwnTemplate = templateRefMatcher(data);
     const regionCounts = new Map(); // parent + region -> [counted blocks, max, where]
     for (const [uid, info] of Object.entries(pathMap)) {
       if (uid.startsWith('_') || !info || typeof info !== 'object' || !info.blockType) continue;
@@ -2150,7 +2157,7 @@ async function checkEditorRules(source, schemas, { exemptSlots = [], volto, cont
       // What the save refuses: every Volto validator on the block's fields
       // (required, lengths, pattern, url, email, number limits, item counts)
       // and a fieldRules `error` — the save's own step, with Volto's own code.
-      const lockedCopy = blockData && isReadOnly(blockData) && !ownTemplate.has(templateIdOf(blockData));
+      const lockedCopy = blockData && isReadOnly(blockData) && !isOwnTemplate(templateIdOf(blockData));
       if (schema && schema.properties && blockData && !lockedCopy) {
         const refused = blockFieldErrors({
           schema,

@@ -134,3 +134,21 @@ export function membershipSchemaProperties(membership) {
   }
   return properties;
 }
+
+/**
+ * "Is this reference to `page`?": a predicate over template references, true
+ * for the page's path (or a URL with that path) and for `resolveuid/<its UID>`.
+ * How a template's own blocks, and a definition, are told from another
+ * template's.
+ */
+export function templateRefMatcher(page) {
+  const ids = new Set();
+  if (page?.['@id']) ids.add(new URL(page['@id'], 'http://x').pathname);
+  if (page?.UID) ids.add(`resolveuid/${page.UID}`);
+  return (ref) => {
+    if (!ref || typeof ref !== 'string') return false;
+    if (ids.has(ref)) return true;
+    // Path-compare so an absolute URL matches the same document.
+    return ids.has(new URL(ref, 'http://x').pathname);
+  };
+}

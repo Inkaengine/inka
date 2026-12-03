@@ -12,6 +12,7 @@ import {
   withTemplate,
   withoutTemplate,
   MEMBERSHIP_KEYS,
+  templateRefMatcher,
 } from './templateMembership.js';
 
 // Only the interface: these hold whatever shape a block keeps membership in.
@@ -87,4 +88,22 @@ test('the membership keys hold all of it', () => {
     Object.entries(block).filter(([key]) => !MEMBERSHIP_KEYS.includes(key)),
   );
   expect(content).toEqual({ '@type': 'slate', value: 1 });
+});
+
+describe('templateRefMatcher', () => {
+  const page = { '@id': 'http://site/templates/hero', UID: 'abc' };
+  const isOwn = templateRefMatcher(page);
+
+  test('a reference to the page by path, URL or uid is its own', () => {
+    expect(isOwn('/templates/hero')).toBe(true);
+    expect(isOwn('http://other/templates/hero')).toBe(true);
+    expect(isOwn('resolveuid/abc')).toBe(true);
+  });
+
+  test('anything else is not', () => {
+    expect(isOwn('/templates/other')).toBe(false);
+    expect(isOwn(undefined)).toBe(false);
+    expect(isOwn(42)).toBe(false);
+    expect(templateRefMatcher({})('/templates/hero')).toBe(false);
+  });
 });

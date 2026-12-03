@@ -31,6 +31,7 @@ import {
   slotOf,
   templateIdOf,
   templateOf,
+  templateRefMatcher,
 } from '@volto-hydra/helpers/templateMembership.js';
 
 /**
@@ -636,8 +637,8 @@ function normalizeInstanceTemplateFields(items) {
   for (const [, page] of items) {
     const blocks = page.blocks || {};
     const top = (page.blocks_layout || {}).items || [];
-    const own = new Set([page.UID && `resolveuid/${page.UID}`, page['@id']].filter(Boolean));
-    const isTemplate = top.some((bid) => blocks[bid] && own.has(templateIdOf(blocks[bid])));
+    const isOwn = templateRefMatcher(page);
+    const isTemplate = top.some((bid) => blocks[bid] && isOwn(templateIdOf(blocks[bid])));
     if (isTemplate) continue;
     const walk = (container) => {
       for (const block of Object.values(container.blocks || {})) {
