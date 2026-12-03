@@ -1864,10 +1864,16 @@ function getRootNavigationItems(sessionId) {
 // frontend that wants a Home crumb adds it from `root` (as Volto's Breadcrumbs
 // does). The mock used to put {title: 'Home'} first, so a frontend rendering
 // `items` as given looked right here and lost its Home crumb against Plone.
-function buildBreadcrumbsComponent(cleanPath, baseUrl) {
-  const pathParts = cleanPath.split('/').filter(Boolean);
+function buildBreadcrumbsComponent(cleanPath, baseUrl, sessionId) {
+  // plone.restapi's breadcrumbs run from the navigation root, which inside a
+  // language folder is the folder (plone.app.multilingual makes each one a
+  // navroot): `root` is the folder, and the trail starts below it, so the
+  // folder itself has none, as the site root has none.
+  const languageRoot = languageRootFor(cleanPath, sessionId);
+  const rootPath = languageRoot || '';
+  const pathParts = cleanPath.slice(rootPath.length).split('/').filter(Boolean);
   const items = [];
-  let currentPath = '';
+  let currentPath = rootPath;
   for (const part of pathParts) {
     currentPath += '/' + part;
     const partContent = loadRawContentFromDisk(currentPath);
@@ -1880,7 +1886,7 @@ function buildBreadcrumbsComponent(cleanPath, baseUrl) {
   return {
     '@id': `${fullUrl}/@breadcrumbs`,
     items,
-    root: baseUrl,
+    root: baseUrl + rootPath,
   };
 }
 
@@ -2368,7 +2374,7 @@ function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
     // directly, and that route IS session-aware, so a working copy still
     // reports iterate_checkin.
     actions: buildActionsComponent(cleanPath, baseUrl),
-    breadcrumbs: buildBreadcrumbsComponent(cleanPath, baseUrl),
+    breadcrumbs: buildBreadcrumbsComponent(cleanPath, baseUrl, sessionId),
     // navigation DOES need it. A frontend reads the menu from `?expand=
     // navigation` on the page it is rendering, not from the /@navigation
     // route — so leaving the session out here means the menu is the one on
@@ -6039,7 +6045,7 @@ app.get('{/*path}/@types/:typeName', (req, res) => {
  */
 app.get('{/*path}/@breadcrumbs', (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@breadcrumbs$/, '') || '/').replace(/\/+$/, '') || '/';
-  res.json(buildBreadcrumbsComponent(cleanPath, `http://localhost:${PORT}`));
+  res.json(buildBreadcrumbsComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)));
 });
 
 /**
