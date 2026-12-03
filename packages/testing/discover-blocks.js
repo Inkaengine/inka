@@ -917,7 +917,7 @@ function collectFieldMappingIssues(blockData, blockSchema, blocksConfig, issues)
     if (!kind) continue; // reported above: not a source the sidebar offers
     // The renderer converts as stored, and refuses an entry that stores none.
     if (!isAccepted(kind, targetDef, type)) {
-      const fix = conversionFor(kind, targetDef);
+      const fix = conversionFor(kind, targetDef, target);
       const how = type !== undefined ? `converted as "${type}"` : 'with no conversion stored';
       issues.push(
         `fieldMapping "${source}" → "${target}": puts a ${kind} ${how} into a ${targetKind(targetDef) ?? 'field nothing maps onto'}, ` +

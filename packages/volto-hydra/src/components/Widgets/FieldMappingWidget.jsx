@@ -166,7 +166,7 @@ const FieldMappingWidget = (props) => {
     return [
       { value: '', label: '(none)' },
       ...schemaFields.filter(
-        (opt) => conversionFor(kind, targetSchema?.properties?.[opt.value]) !== undefined,
+        (opt) => conversionFor(kind, targetSchema?.properties?.[opt.value], opt.value) !== undefined,
       ),
     ];
   };
@@ -177,7 +177,7 @@ const FieldMappingWidget = (props) => {
     const newValue = { ...value };
     if (targetValue) {
       const kind = sourceKind(sourceKey, sourceFields[sourceKey]);
-      const conversion = conversionFor(kind, targetSchema?.properties?.[targetValue]);
+      const conversion = conversionFor(kind, targetSchema?.properties?.[targetValue], targetValue);
       newValue[sourceKey] = { field: targetValue, type: conversion };
     } else {
       delete newValue[sourceKey];

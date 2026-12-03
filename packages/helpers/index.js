@@ -748,6 +748,8 @@ export function convertFieldValue(value, targetType) {
             return `${value['@id'] || ''}/${scaleData[0].download}`;
           }
         }
+        // ONE reference (a single picker, #880): its address, as a list's first.
+        if (typeof value['@id'] === 'string') return value['@id'];
         return String(value);
       }
       return String(value);
@@ -761,6 +763,8 @@ export function convertFieldValue(value, targetType) {
         return value.join(', ');
       }
       if (typeof value === 'string') return value;
+      // ONE reference (a single picker, #880): its address.
+      if (value && typeof value === 'object' && typeof value['@id'] === 'string') return value['@id'];
       return String(value ?? '');
 
     case 'slate':
@@ -775,6 +779,8 @@ export function convertFieldValue(value, targetType) {
         return textToSlate(value.join(', '));
       }
       if (typeof value === 'string') return textToSlate(value);
+      // ONE reference (a single picker, #880): its address.
+      if (value && typeof value === 'object' && typeof value['@id'] === 'string') return textToSlate(value['@id']);
       return textToSlate(String(value ?? ''));
 
     // ONE reference: `{ '@id': url, title?: '...' }`.

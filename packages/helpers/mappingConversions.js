@@ -160,7 +160,7 @@ export function targetKind(wrapped) {
  * @param {string} widget - The widget name from the schema field
  * @param {Object} fieldDef - The full field definition (to check mode, etc.)
  */
-export function widgetToTargetType(widget, fieldDef) {
+export function widgetToTargetType(widget, fieldDef, fieldName) {
   if (widget === 'object_browser') {
     // `mode` says how many the author can pick, so it says which type: one
     // image reference, one link, or several. 'multiple' is the widget's own
@@ -168,8 +168,20 @@ export function widgetToTargetType(widget, fieldDef) {
     if (fieldDef?.mode === 'image') return 'image_link';
     return fieldDef?.mode === 'link' ? 'link' : 'links';
   }
-  // ImageWidget: string value + sibling image_field/image_scales fields on the block
-  if (widget === 'image') return 'image';
+  // An image widget stores what storedImageShape says (#880), as the editor
+  // writes it: a plain url under a name the server resolves (`image`, its
+  // image_field/image_scales beside it on the block), else ONE image
+  // reference (`image_link`, its scales inside). The shape depends on the
+  // field's name, so a caller that doesn't give it is refused.
+  if (widget === 'image') {
+    if (typeof fieldName !== 'string') {
+      throw new Error('widgetToTargetType: an image widget\'s conversion depends on the field\'s name; none given');
+    }
+    const shape = storedImageShape(fieldName, fieldDef);
+    if (shape === 'string') return 'image';
+    if (shape === 'single') return 'image_link';
+    return 'links';
+  }
   if (widget === 'url') return 'link';
   if (widget === 'slate') return 'slate';
   if (widget === 'textarea') return 'textarea';
@@ -378,9 +390,9 @@ export function isAccepted(kind, def, conversion) {
  * source needs (a list into text is joined: `string`). undefined: nothing makes
  * it fit, so it isn't offered.
  */
-export function conversionFor(kind, def) {
+export function conversionFor(kind, def, fieldName) {
   const field = unwrap(def);
-  const derived = widgetToTargetType(field?.widget, field);
+  const derived = widgetToTargetType(field?.widget, field, fieldName);
   if (isAccepted(kind, def, derived)) return derived;
   return ACCEPTED[kind]?.[targetKind(def)]?.[0];
 }

@@ -385,9 +385,9 @@ const isRegionDef = (def) =>
   def?.widget === 'blocks_layout' || def?.widget === 'object_list';
 
 /** What a field holds, as a kind a conversion can be compared with, or null. */
-function acceptedKind(def) {
+function acceptedKind(def, fieldName) {
   if (!def || isRegionDef(def)) return null;
-  const target = widgetToTargetType(def.widget, def);
+  const target = widgetToTargetType(def.widget, def, fieldName);
   if (target) return ACCEPTS_BY_TARGET[target];
   if (def.type === 'string') return 'text';
   if (def.type === 'array') return 'list';
@@ -597,10 +597,10 @@ export function fieldMappingProblems(blocksConfig) {
           // Not a catalog field: reported above for @default; for @target, an
           // attribute of the linked page, whose kind isn't known.
           if (!kind) continue;
-          const fits = conversion !== undefined ? isAccepted(kind, def, conversion) : conversionFor(kind, def) !== undefined;
+          const fits = conversion !== undefined ? isAccepted(kind, def, conversion) : conversionFor(kind, def, field) !== undefined;
           if (!fits) {
             const how = conversion !== undefined ? `converted as ${conversion}` : 'by any conversion';
-            const fix = conversionFor(kind, def);
+            const fix = conversionFor(kind, def, field);
             const instead = fix !== undefined ? ` Write { field: '${field}', type: '${fix}' }.` : ` A ${kind} can't become what "${field}" holds.`;
             report('type-mismatch', type, `${where}['${source}'] puts a ${kind} ${how} into "${field}" (${targetKind(def) ?? 'not a mapping target'}).${instead}`);
           }
@@ -612,7 +612,7 @@ export function fieldMappingProblems(blocksConfig) {
           continue;
         }
         const produced = PRODUCES[conversion];
-        const accepted = acceptedKind(def);
+        const accepted = acceptedKind(def, field);
         if (produced && accepted && produced !== accepted) {
           report('type-mismatch', type, `${where}['${source}'] converts to ${conversion} (${produced}), but "${field}" holds ${accepted}.`);
         }
