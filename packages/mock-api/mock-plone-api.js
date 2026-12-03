@@ -5007,7 +5007,10 @@ app.get('{/*path}/@querystring', (req, res) => {
 app.get('/@site', (req, res) => {
   res.json({
     '@id': API_ORIGIN,
-    'plone.site_title': 'Plone Site',
+    // The Site control panel's title, which Plone keeps apart from the site
+    // root's own: a frontend naming its site from here is tested as a given
+    // site with MOCK_SITE_TITLE.
+    'plone.site_title': process.env.MOCK_SITE_TITLE || 'Plone Site',
     'plone.site_logo': null,
     // Volto 19 reads `plone.default_language` from this response as the
     // middle fallback in its SSR language-resolution chain
