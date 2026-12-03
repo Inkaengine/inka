@@ -13,6 +13,12 @@
  * conversation is also written as a Ragas multi-turn sample (*.ragas.json),
  * to score with Ragas's own metrics where a model API key is to hand.
  *
+ * Deleting a page and publishing one, the site puts to the person themselves
+ * (server.mjs, personAgrees), and a headless run has no one to show the
+ * question to. The run answers for its person (answer.mjs, as Claude Code's
+ * Elicitation hook): yes, unless the journey says they would say no
+ * (`person.toAQuestion`). Each question and its answer is in the results.
+ *
  * The agent is Claude Code, headless (`claude -p`), in an empty directory so
  * no project instructions reach it, with its built-in tools off, a chat
  * assistant's system prompt in place of Claude Code's, and the Inka MCP
@@ -31,7 +37,7 @@
  * Each run gets its own mock session (its own token), so all start from the
  * same pages. Transcripts and a summary go to a results directory, printed.
  */
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -49,6 +55,7 @@ import mockTokens from '@inka/mock-api/tokens';
 const { mintToken } = mockTokens;
 
 const SERVER = fileURLToPath(new URL('../stdio.mjs', import.meta.url));
+const ANSWER = fileURLToPath(new URL('./answer.mjs', import.meta.url));
 const RUN_LIMIT_MS = 20 * 60 * 1000;
 /** Agent turns in a conversation before it is cut off. */
 const MAX_TURNS = 6;
@@ -149,9 +156,20 @@ async function runOnce(task, n) {
       },
     },
   }));
+  // The person's answer to what the site asks them, and each question it asked.
+  const questions = join(dir, 'questions.jsonl');
+  const settings = join(dir, 'settings.json');
+  writeFileSync(settings, JSON.stringify({
+    hooks: {
+      Elicitation: [{
+        matcher: 'inka',
+        hooks: [{ type: 'command', command: `"${process.execPath}" "${ANSWER}" ${task.person?.toAQuestion ?? 'accept'} "${questions}"` }],
+      }],
+    },
+  }));
   const name = `${task.id}-${n}`;
   const agentArgs = [
-    '--mcp-config', config, '--strict-mcp-config', '--setting-sources', '',
+    '--mcp-config', config, '--strict-mcp-config', '--setting-sources', '', '--settings', settings,
     '--tools', '', '--allowedTools', 'mcp__inka', '--permission-mode', 'dontAsk',
     '--system-prompt', CHAT_SYSTEM,
     ...(opts.model ? ['--model', opts.model] : []),
@@ -217,6 +235,8 @@ async function runOnce(task, n) {
     toolCalls: tools.length,
     calls,
     toolErrors: tools.filter((t) => t.isError).length,
+    // What the site asked the person themselves, and what the run answered for them.
+    asked: existsSync(questions) ? readFileSync(questions, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [],
     minutes,
     costUsd: +costUsd.toFixed(4),
     agentSaid: turns.at(-1).text.slice(0, 500),
@@ -234,6 +254,7 @@ async function main() {
         .map(([id, v]) => `${v.measures === 'mcp' ? 'judge' : 'note (agent)'}: ${id}: ${v.reason}`);
       console.log(`${result.passed ? 'PASS' : 'FAIL'} ${result.task} #${result.run}: ${result.toolCalls} calls, `
         + `${result.toolErrors} errors, ${result.personTurns} person turns, ${result.minutes} min`
+        + `${result.asked.length ? `, asked the person ${result.asked.map((a) => `"${a.question}" (${a.answer})`).join(', ')}` : ''}`
         + `${result.problems.length ? ` — ${result.problems.join('; ')}` : ''}`
         + `${failed.length ? `\n     ${failed.join('\n     ')}` : ''}`);
     }

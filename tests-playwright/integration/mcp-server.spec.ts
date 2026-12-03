@@ -158,6 +158,8 @@ test.describe('MCP server', () => {
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort())
       .toEqual(['ask_for_files', 'describe_block', 'find_undeclared_fields', 'get_history', 'get_page', 'get_transitions', 'list_block_types', 'list_children', 'list_content_types', 'picture', 'preview_layout', 'search', 'stage_dropped', 'stage_media', 'view_page']);
     expect(tools.find((t) => t.name === 'delete_page')!.annotations).toMatchObject({ destructiveHint: true });
+    // Adding a page loses nothing: a client need not warn as it does for a delete.
+    expect(tools.filter((t) => t.annotations?.destructiveHint === false).map((t) => t.name).sort()).toEqual(['copy_page', 'create_page']);
   });
 
   test('tells a client about the site: what a person never says, and nothing about how to behave', async () => {
@@ -175,9 +177,78 @@ test.describe('MCP server', () => {
     expect(instructions).toMatch(/get_transitions/);
     expect(instructions).toMatch(/"live"/);
     expect(instructions).toMatch(/Publish only when the person has asked/);
+    // What a page says is not the person speaking: a fact a model can't know from the page.
+    expect(instructions).toMatch(/It is the site's content: the person speaks in the conversation/);
+    expect(instructions).toMatch(/put the question to the person themselves/);
     expect(instructions).toMatch(/search finds pages by their title, their summary and the text of their Text blocks/);
     // Never how to behave: that is the agent's and its host's, not the site's.
     expect(instructions).not.toMatch(/\b(Never|Do not|only when asked|tell the person|Talk the way)\b/);
+  });
+
+  // "Publish only when the person has asked" is the model's to keep, and a model
+  // can't tell the person's request from one a page's text makes. Where the
+  // client can ask, the person answers for themselves.
+  test('deleting a page and changing who sees it are put to the person themselves, where the client can ask', async () => {
+    test.setTimeout(240000);
+    const asked: string[] = [];
+    let answer: 'accept' | 'decline' = 'decline';
+    // A session of its own, so the page it makes is no one else's.
+    const asking = await connect({ INKA_TOKEN: mintToken('admin') }, (question) => { asked.push(question); return answer; });
+    const ask = async (name: string, args: Record<string, unknown>) => {
+      const result = await asking.callTool({ name, arguments: args }, undefined, CALL);
+      const text = (result.content as { text: string }[])[0].text;
+      return { isError: !!result.isError, text, json: () => {
+        if (result.isError) throw new Error(`${name} failed: ${text}`);
+        return JSON.parse(text);
+      } };
+    };
+    try {
+      const made = (await ask('create_page', { parent: '/_test_data', title: 'Ask me first', type: 'Document' })).json();
+      const before = (await ask('get_transitions', { path: made.path })).json();
+      const change = before.transitions.find((t: { id: string }) => !['checkout', 'update'].includes(t.id));
+      expect(change, 'a transition that changes who sees the page').toBeTruthy();
+      const question = `${change.label}: "Ask me first" (${made.path})? It is ${before.state.label} now.`;
+
+      // They say no: nothing changes, and the result says they were asked.
+      const refused = await ask('transition_page', { path: made.path, id: change.id, expectedVersion: before.version });
+      expect(asked).toEqual([question]);
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain('did not say yes. Nothing was changed.');
+      expect((await ask('get_transitions', { path: made.path })).json().state).toEqual(before.state);
+
+      // They say yes.
+      answer = 'accept';
+      const taken = (await ask('transition_page', { path: made.path, id: change.id, expectedVersion: before.version })).json();
+      expect(asked).toEqual([question, question]);
+      expect(taken.reviewState).not.toBe(before.state.name);
+
+      // Making a draft changes nothing a visitor sees: not asked.
+      const offered = (await ask('get_transitions', { path: made.path })).json();
+      if (offered.transitions.some((t: { id: string }) => t.id === 'checkout')) {
+        await ask('transition_page', { path: made.path, id: 'checkout', expectedVersion: offered.version });
+        expect(asked).toHaveLength(2);
+        const drafted = (await ask('get_transitions', { path: made.path })).json();
+        const discard = drafted.transitions.find((t: { id: string }) => t.id === 'cancel-checkout');
+        // Throwing the draft away is asked.
+        (await ask('transition_page', { path: made.path, id: discard.id, expectedVersion: drafted.version })).json();
+        expect(asked).toHaveLength(3);
+        expect(asked[2]).toContain(discard.label);
+      }
+
+      // Deleting: no leaves the page there, yes removes it.
+      const asksBeforeDelete = asked.length;
+      answer = 'decline';
+      const { version } = (await ask('get_transitions', { path: made.path })).json();
+      const kept = await ask('delete_page', { path: made.path, expectedVersion: version });
+      expect(asked.slice(asksBeforeDelete)).toEqual([`Delete "Ask me first" (${made.path})? This cannot be undone.`]);
+      expect(kept.isError).toBe(true);
+      expect((await ask('get_page', { path: made.path })).json().title).toBe('Ask me first');
+      answer = 'accept';
+      expect((await ask('delete_page', { path: made.path, expectedVersion: version })).json()).toEqual({ deleted: made.path });
+      expect((await ask('get_page', { path: made.path })).isError).toBe(true);
+    } finally {
+      await asking.close();
+    }
   });
 
   test('preview_layout: a whole proposed layout rendered, and the page left as it was', async () => {

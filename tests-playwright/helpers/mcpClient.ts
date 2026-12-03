@@ -4,6 +4,7 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { URLS } from '../ports';
 
 const SERVER = new URL('../../packages/inka-mcp/stdio.mjs', import.meta.url).pathname;
@@ -12,8 +13,14 @@ const SERVER = new URL('../../packages/inka-mcp/stdio.mjs', import.meta.url).pat
 // default 60s per request is less than that under a loaded test machine.
 export const CALL = { timeout: 170000 };
 
-export async function connect(env: Record<string, string>): Promise<Client> {
-  const client = new Client({ name: 'mcp-server-spec', version: '0.0.1' });
+/**
+ * `person`, when given, answers what the server puts to the person themselves
+ * ('accept', 'decline' or 'cancel' to each question): the client then says it
+ * can ask, as a host with a place to show a question does.
+ */
+export async function connect(env: Record<string, string>, person?: (question: string) => 'accept' | 'decline' | 'cancel'): Promise<Client> {
+  const client = new Client({ name: 'mcp-server-spec', version: '0.0.1' }, { capabilities: person ? { elicitation: {} } : {} });
+  if (person) client.setRequestHandler(ElicitRequestSchema, async ({ params }) => ({ action: person(params.message) }));
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [SERVER],
