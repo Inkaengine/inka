@@ -73,8 +73,10 @@ test.describe('a listing saves its result address as getURL', () => {
       return options;
     };
 
-    // The teaser's LINK takes an address and nothing else.
-    expect(await offered('Target')).toEqual(['(none)', 'URL']);
+    // The teaser's LINK takes the REFERENCE sources: the result's address, and
+    // its lead image — an image is stored as the same `{'@id': url}` a link is,
+    // so mapping it there is a link to the image file. Not its words.
+    expect(await offered('Target')).toEqual(['(none)', 'URL', 'Lead Image']);
     // Its text fields take the text sources, a date, a list joined, and an
     // address written out — but never the result's image.
     const kicker = await offered('Kicker');

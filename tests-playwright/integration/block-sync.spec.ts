@@ -181,9 +181,10 @@ test.describe('Block Sync - Listing Block Item Type', () => {
     const menu = page.locator('.react-select__menu');
     await menu.waitFor({ state: 'visible', timeout: 3000 });
 
-    // A link field takes an ADDRESS and nothing else (mappingConversions): the
-    // result's URL, not its title, its date or its image.
-    await expect(menu.locator('.react-select__option')).toHaveText(['(none)', 'URL']);
+    // A link field takes a REFERENCE (mappingConversions): the result's address,
+    // and its lead image, which is stored as the same `{'@id': url}` — a link to
+    // the image file. Not its title, and not its date.
+    await expect(menu.locator('.react-select__option')).toHaveText(['(none)', 'URL', 'Lead Image']);
 
     // Close dropdown by clicking elsewhere (not Escape, which deselects the block)
     await mappingTable.locator('th', { hasText: 'Field' }).click();
@@ -225,13 +226,13 @@ test.describe('Block Sync - Listing Block Item Type', () => {
     // fields of the type that is actually there.
     await expect(rowAfter('Target')).toHaveCount(0);
 
-    // The image block's link field takes the address; nothing else does, and
-    // the address cannot fill its image.
+    // The image block's link field takes the reference sources, as the teaser's
+    // did: the address and the lead image.
     const linkToDropdown = rowAfter('Link to').locator('.react-select__control');
     await linkToDropdown.scrollIntoViewIfNeeded();
     await linkToDropdown.click();
     await menu.waitFor({ state: 'visible', timeout: 3000 });
-    await expect(menu.locator('.react-select__option')).toHaveText(['(none)', 'URL']);
+    await expect(menu.locator('.react-select__option')).toHaveText(['(none)', 'URL', 'Lead Image']);
 
     // Close dropdown by clicking elsewhere
     await mappingTable.locator('th', { hasText: 'Field' }).click();
