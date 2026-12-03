@@ -1099,12 +1099,12 @@ function imageDimensions(file) {
     };
     const yieldBlock = (label, block) => {
       const missing = [];
-      if (!templateIdOf(block)) missing.push('templateId');
+      if (!templateIdOf(block)) missing.push('@template @id');
       // A non-fixed child is a SLOT, matched to the page's content by slotId
       // (`else if (child.slotId)`); without one it matches neither branch and is
       // dropped too. A fixed child needs it to be matched when the page has
       // overridden it, and the top-level rule has always required it.
-      if (!slotOf(block)) missing.push('slotId');
+      if (!slotOf(block)) missing.push('@template slot');
       // `fixed` must be stated, true or false. Omitting it does not mean "not
       // fixed" — it makes the block a SLOT for the page to fill, so on a page
       // whose region is empty the block renders as nothing. Requiring the
@@ -1245,7 +1245,7 @@ function imageDimensions(file) {
           fail(rel,
             `${rel}: ${where}'s region "${descriptor.region}" holds nothing, so it has no slot — ` +
             `content for it on a page has nowhere to go. Store an empty slot there: ` +
-            `{ "@type": "empty", "slotId": "<its name>", "fixed": false }.`,
+            `{ "@type": "empty", "@template": { "slot": "<its name>", "fixed": false } }.`,
           );
         }
         for (const { id, block } of entries) emptyRegions(block, `${where} > ${id}`);
@@ -1357,7 +1357,7 @@ function imageDimensions(file) {
             `and name no template, so it is read as a template definition — but nothing uses it as a ` +
             `template: no page's blocks name it, and the site offers it as no layout or template ` +
             `(allowedLayouts / allowedTemplates). On a page, a block's slot belongs to the template ` +
-            `its templateId names: give the blocks that templateId, or remove their slotId.`,
+            `its @template's @id names: give the blocks that @id, or remove their slot.`,
         );
       }
     }
@@ -1389,13 +1389,13 @@ function imageDimensions(file) {
             // block is classified as chrome by its OWN `fixed`, so a slot the
             // template marks fixed must say so on the instance too.
             const missing = [];
-            if (!slotOf(block)) missing.push('slotId');
+            if (!slotOf(block)) missing.push('@template slot');
             if (missing.length) {
               stats.instanceBlocksBroken = (stats.instanceBlocksBroken || 0) + 1;
               fail(rel, 
                 `  ${rel}: block ${bid} (${block['@type']}) fills template ` +
                 `${templateIdOf(block)} but is missing ${missing.join(', ')} — a block ` +
-                `with no slotId is dropped by forced-layout expansion and never ` +
+                `with no slot is dropped by forced-layout expansion and never ` +
                 `renders`,
               );
             } else if (chrome.has(slotOf(block))) {

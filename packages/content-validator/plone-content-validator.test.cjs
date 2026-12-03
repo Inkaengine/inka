@@ -632,7 +632,7 @@ describe('plone-content-validator checkIntegrity()', () => {
           },
         },
       ]);
-      assert.ok(noSlot.some((e) => e.includes('/p') && e.includes('slotId')), noSlot.join('\n'));
+      assert.ok(noSlot.some((e) => e.includes('/p') && e.includes('@template slot')), noSlot.join('\n'));
     });
   });
 
@@ -765,7 +765,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('orphan') && e.includes('templateId')),
+    assert.ok(r.errors.some((e) => e.includes('orphan') && e.includes('@template @id')),
       r.errors.join('\n'));
   });
 
@@ -805,7 +805,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('buried') && e.includes('templateId')),
+    assert.ok(r.errors.some((e) => e.includes('buried') && e.includes('@template @id')),
       r.errors.join('\n'));
   });
 
@@ -831,7 +831,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('nameless') && e.includes('slotId')),
+    assert.ok(r.errors.some((e) => e.includes('nameless') && e.includes('@template slot')),
       r.errors.join('\n'));
   });
 
@@ -865,7 +865,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('btn') && e.includes('slotId')),
+    assert.ok(r.errors.some((e) => e.includes('btn') && e.includes('@template slot')),
       r.errors.join('\n') || '(no error raised)');
   });
 
@@ -910,7 +910,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('noslot') && e.includes('slotId')),
+    assert.ok(r.errors.some((e) => e.includes('noslot') && e.includes('@template slot')),
       r.errors.join('\n'));
   });
 

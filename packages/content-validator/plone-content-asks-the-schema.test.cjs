@@ -65,7 +65,7 @@ describe('the template slot rule reads both storages', () => {
       },
     });
     const r = checkIntegrity([template, inst], { idFieldMap, schemasFor: () => SCHEMAS });
-    assert.equal(r.errors.filter((e) => /missing slotId/.test(e)).length, 1, r.errors.join('\n'));
+    assert.equal(r.errors.filter((e) => /missing @template slot/.test(e)).length, 1, r.errors.join('\n'));
   });
 
   it('reports an object_list child of a template slot with no slotId', () => {
@@ -77,7 +77,7 @@ describe('the template slot rule reads both storages', () => {
       },
     });
     const r = checkIntegrity([template, inst], { idFieldMap, schemasFor: () => SCHEMAS });
-    assert.equal(r.errors.filter((e) => /missing slotId/.test(e)).length, 1, r.errors.join('\n'));
+    assert.equal(r.errors.filter((e) => /missing @template slot/.test(e)).length, 1, r.errors.join('\n'));
   });
 });
 
