@@ -111,6 +111,15 @@ const BlockChooser = ({
       )
     : [];
 
+  // Only while the whole list is still ONE GLANCE. The chooser is 310px wide
+  // and its block buttons are 100px (theme blocks.less, `.blocks-chooser`), so
+  // three to a row: six is two rows. A container that allows a dozen types is
+  // a menu again, and the accordion earns its place.
+  const FLAT_ROWS = 2;
+  const BUTTONS_PER_ROW = 3;
+  const showAllAllowed =
+    hasAllowedBlocks && allowedInOrder.length <= FLAT_ROWS * BUTTONS_PER_ROW;
+
   const [activeIndex, setActiveIndex] = React.useState(0);
 
   function handleClick(e, titleProps) {
@@ -200,7 +209,7 @@ const BlockChooser = ({
             </h4>
           )}
         </>
-      ) : hasAllowedBlocks ? (
+      ) : showAllAllowed ? (
         <div className="blocks-chooser-allowed">
           {map(allowedInOrder, (block) => (
             <ButtonGroup block={block} key={block.id} />

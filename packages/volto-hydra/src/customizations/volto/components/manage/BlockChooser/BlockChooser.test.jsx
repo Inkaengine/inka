@@ -150,3 +150,59 @@ describe('BlockChooser (shadow) — what a container allows', () => {
     expect(offered).toEqual(['Listing', 'Card']);
   });
 });
+
+/**
+ * ...but only while the whole list is one glance. Three buttons to a row (the
+ * chooser is 310px wide, its buttons 100px — theme blocks.less), so six is two
+ * rows. A container that allows more than that is a menu again, and the
+ * accordion is the right shape for a menu.
+ */
+describe('BlockChooser (shadow) — a long allow-list', () => {
+  const many = Object.fromEntries(
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => [
+      id,
+      {
+        id,
+        title: `Block ${id.toUpperCase()}`,
+        icon: {},
+        group: i < 4 ? 'text' : 'media',
+        restricted: true,
+        mostUsed: false,
+      },
+    ]),
+  );
+
+  it('goes back to sections once it no longer fits in two rows', () => {
+    render(
+      <Provider store={store}>
+        <BlockChooser
+          onInsertBlock={() => {}}
+          currentBlock="theblockid"
+          blocksConfig={many}
+          allowedBlocks={['a', 'b', 'c', 'd', 'e', 'f', 'g']}
+        />
+      </Provider>,
+    );
+    expect(screen.getByLabelText('Fold Text blocks')).toBeInTheDocument();
+  });
+
+  it('and shows all six flat when it does fit', () => {
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'];
+    render(
+      <Provider store={store}>
+        <BlockChooser
+          onInsertBlock={() => {}}
+          currentBlock="theblockid"
+          blocksConfig={many}
+          allowedBlocks={six}
+        />
+      </Provider>,
+    );
+    expect(screen.queryByLabelText('Fold Text blocks')).toBeNull();
+    for (const id of six) {
+      expect(
+        screen.getByRole('button', { name: new RegExp(`Block ${id.toUpperCase()}`) }),
+      ).toBeInTheDocument();
+    }
+  });
+});
