@@ -35,7 +35,6 @@ import { isObjectListRegion, regionIdField } from './regionWidgets.js';
 // evaluator's esbuild bundle stays free of @plone/volto-slate / registry.
 import { mergeBlockValues } from './slateMerge.js';
 import {
-  assignTemplate,
   instanceOf,
   isFixed,
   isReadOnly,

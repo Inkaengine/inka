@@ -31,12 +31,10 @@ import {
   instanceOf,
   isFixed,
   isReadOnly,
-  isTemplateMember,
   slotOf,
   templateIdOf,
   templateOf,
   withTemplate,
-  withoutTemplate,
 } from './templateMembership.js';
 
 ////////////////////////////////////////////////////////////////////////////////
