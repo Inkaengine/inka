@@ -335,7 +335,7 @@ describe('checkEditorRules()', () => {
     // would not put them — a design system's documentation showing a component
     // as an example. `exemptSlots` lets a caller name such slots: their blocks'
     // PLACEMENT is not checked; every other rule still is.
-    const inSlot = (block) => ({ ...block, '@template': { ...(block)?.['@template'], slot: 'example', instance: 'doc' } });
+    const inSlot = (block) => ({ ...block, '@template': { ...block['@template'], slot: 'example', instance: 'doc' } });
 
     it("does not report the placement of a block in an exempt slot", async () => {
       const r = await checkEditorRules(
@@ -650,7 +650,7 @@ describe('a template stores an empty slot', () => {
     data: {
       '@id': T,
       blocks: {
-        s: { ...section([['p', { '@type': 'slate', '@template': { '@id': T, slot: 'body', fixed: false } }]]), '@template': { ...(section([['p', { '@type': 'slate', '@template': { '@id': T, slot: 'body', fixed: false } }]]))?.['@template'], '@id': T, slot: 's', fixed: true, readOnly: true } },
+        s: { ...section([['p', { '@type': 'slate', '@template': { '@id': T, slot: 'body', fixed: false } }]]), '@template': { ...section([['p', { '@type': 'slate', '@template': { '@id': T, slot: 'body', fixed: false } }]])['@template'], '@id': T, slot: 's', fixed: true, readOnly: true } },
         e: { '@type': 'empty', '@template': { '@id': T, slot: 'aside', fixed: false } },
       },
       blocks_layout: { items: ['s', 'e'] },
@@ -703,10 +703,10 @@ describe('checkEditorRules() checks a page merged into its forced layout', () =>
     ...member,
     blocks: Object.fromEntries([...hero, ...main]),
     blocks_layout: { hero: hero.map(([id]) => id), main: main.map(([id]) => id) },
-    '@template': { ...(member)?.['@template'], slot: 'layout', fixed: true, readOnly: true },
+    '@template': { ...member['@template'], slot: 'layout', fixed: true, readOnly: true },
   });
-  const heroTitle = { '@type': 'title', ...member, '@template': { ...(member)?.['@template'], slot: 'hero', fixed: true, readOnly: false } };
-  const template = (main = [['m0', { '@type': 'slate', ...member, '@template': { ...(member)?.['@template'], slot: 'default', fixed: false } }]]) => ({
+  const heroTitle = { '@type': 'title', ...member, '@template': { ...member['@template'], slot: 'hero', fixed: true, readOnly: false } };
+  const template = (main = [['m0', { '@type': 'slate', ...member, '@template': { ...member['@template'], slot: 'default', fixed: false } }]]) => ({
     rel: 'content/templates/layout',
     data: {
       '@id': LAYOUT,
@@ -725,7 +725,7 @@ describe('checkEditorRules() checks a page merged into its forced layout', () =>
   });
 
   it('passes a saved page that stores the layout with its title inside', async () => {
-    const saved = layoutBlock([['t', heroTitle]], [['p', { '@type': 'slate', ...member, '@template': { ...(member)?.['@template'], slot: 'default' } }]]);
+    const saved = layoutBlock([['t', heroTitle]], [['p', { '@type': 'slate', ...member, '@template': { ...member['@template'], slot: 'default' } }]]);
     const r = await checkEditorRules([template(), doc({ L1: saved }, ['L1'])], LAYOUT_SCHEMAS);
     assert.deepEqual(r.errors, []);
   });
@@ -741,7 +741,7 @@ describe('checkEditorRules() checks a page merged into its forced layout', () =>
   });
 
   it("reports a layout's own misplaced block once, on the layout, not on every page using it", async () => {
-    const bad = template([['m0', { '@type': 'banner', ...member, '@template': { ...(member)?.['@template'], slot: 'default', fixed: true, readOnly: true } }]]);
+    const bad = template([['m0', { '@type': 'banner', ...member, '@template': { ...member['@template'], slot: 'default', fixed: true, readOnly: true } }]]);
     const r = await checkEditorRules(
       [bad, doc({ t: heroTitle, p: { '@type': 'slate' } }, ['t', 'p'])],
       LAYOUT_SCHEMAS,

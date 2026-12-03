@@ -56,7 +56,7 @@ describe('a markdown export leaves out the blocks a page\'s template owns', () =
   });
 
   it('knows a template referenced by uid', () => {
-    const page = { '@id': '/page', blocks: { a: slate('What it is', { ...locked('h-intro'), '@template': { ...(locked('h-intro'))?.['@template'], '@id': 'resolveuid/doc-uid' } }) }, blocks_layout: { items: ['a'] } };
+    const page = { '@id': '/page', blocks: { a: slate('What it is', { ...locked('h-intro'), '@template': { ...locked('h-intro')['@template'], '@id': 'resolveuid/doc-uid' } }) }, blocks_layout: { items: ['a'] } };
     const byUid = { pathOf: (id) => (id === 'resolveuid/doc-uid' ? '/templates/doc' : id), load: (path) => templates[path] };
     assert.deepEqual(withoutTemplateOwnedBlocks(page, byUid).blocks_layout.items, []);
   });
@@ -66,7 +66,7 @@ describe('a markdown export leaves out the blocks a page\'s template owns', () =
   });
 
   it('fails loud on a template that isn\'t there', () => {
-    const page = { '@id': '/page', blocks: { a: slate('x', { ...locked('h'), '@template': { ...(locked('h'))?.['@template'], '@id': '/templates/missing' } }) }, blocks_layout: { items: ['a'] } };
+    const page = { '@id': '/page', blocks: { a: slate('x', { ...locked('h'), '@template': { ...locked('h')['@template'], '@id': '/templates/missing' } }) }, blocks_layout: { items: ['a'] } };
     assert.throws(() => withoutTemplateOwnedBlocks(page, templateFor), /\/templates\/missing/);
   });
 });

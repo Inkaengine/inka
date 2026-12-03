@@ -14,7 +14,7 @@ import { expandTemplatesSync } from '@volto-hydra/helpers';
  * own items in the slot is drawn with those.
  */
 const TPL = '/templates/with-aside';
-const tpl = (block) => ({ ...block, '@template': { ...(block)?.['@template'], '@id': TPL } });
+const tpl = (block) => ({ ...block, '@template': { ...block['@template'], '@id': TPL } });
 const template = {
   '@id': TPL,
   blocks: {
@@ -44,7 +44,7 @@ const template = {
   blocks_layout: { items: ['layout0'] },
 };
 
-const inst = (block) => ({ ...block, '@template': { ...(block)?.['@template'], '@id': TPL, instance: 'i1' } });
+const inst = (block) => ({ ...block, '@template': { ...block['@template'], '@id': TPL, instance: 'i1' } });
 
 // The page as it stores its instance: the layout, and inside it whatever the
 // page has of its own — here a body paragraph, and optionally its nav.

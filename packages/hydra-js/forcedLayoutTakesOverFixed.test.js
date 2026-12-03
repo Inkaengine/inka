@@ -243,7 +243,7 @@ describe('a nested template of several blocks is expanded as one', () => {
     },
     blocks_layout: { items: ['ex-h', 'ex', 'rel-h', 'rel'] },
   };
-  const mark = (slotId, extra = {}) => ({ ...extra, '@template': { '@id': '/templates/doc', instance: 'doc-1', slot: slotId, ...(extra)?.['@template'] } });
+  const mark = (slotId, extra = {}) => ({ ...extra, '@template': { '@id': '/templates/doc', instance: 'doc-1', slot: slotId, ...extra['@template'] } });
 
   test("the template's fixed headings stay between its slots", () => {
     const out = expandEveryContainer(['page-title', 'd-exh', 'd-ex', 'd-relh', 'd-rel'], {

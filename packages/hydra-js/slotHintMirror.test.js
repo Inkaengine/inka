@@ -43,7 +43,7 @@ describe('an empty LEADING slot can be added to, as a trailing one can', () => {
           f: {
             '@type': 'title',
             ...footerHints,
-            '@template': { '@id': '/t', instance: 'i', slot: 'footer', fixed: true, ...(footerHints)?.['@template'] },
+            '@template': { '@id': '/t', instance: 'i', slot: 'footer', fixed: true, ...footerHints['@template'] },
           },
         },
         blocks_layout: { main: ['f'] },
@@ -104,7 +104,7 @@ describe('the slot hints are recomputed on every apply, not inherited', () => {
         '@type': 'slate',
         heading: 'Get in touch',
         ...anchorHints,
-        '@template': { fixed: true, slot: 'footer', ...(anchorHints)?.['@template'] },
+        '@template': { fixed: true, slot: 'footer', ...anchorHints['@template'] },
       },
     },
     blocks_layout: { items: ['slot', 'footer'] },

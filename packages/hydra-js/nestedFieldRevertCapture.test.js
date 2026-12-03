@@ -46,7 +46,7 @@ describe('REPRO: converted field nested in a NEW column survives the reverse mer
         },
       },
       blocks_layout: { items: ['add-form'] },
-      '@template': { ...(firstCol)?.['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
+      '@template': { ...firstCol['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
     };
     cols.blocks_layout.columns = [...cols.blocks_layout.columns, 'add-col'];
 

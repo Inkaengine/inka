@@ -598,7 +598,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     };
     const page = (fill) => ({
       '@id': '/p', '@type': 'Document', id: 'p', UID: 'page-uid',
-      blocks: { f: { '@type': 'slate', ...fill, '@template': { '@id': '/templates/frame', slot: 'body', fixed: false, ...(fill)?.['@template'] } } },
+      blocks: { f: { '@type': 'slate', ...fill, '@template': { '@id': '/templates/frame', slot: 'body', fixed: false, ...fill['@template'] } } },
       blocks_layout: { items: ['f'] },
     });
     const fillErrors = (items) =>
@@ -870,7 +870,7 @@ describe('plone-content-validator checkIntegrity()', () => {
   });
 
   it('PASSES a fully-tagged nested template', () => {
-    const tag = (extra) => ({ ...extra, '@template': { '@id': 'resolveuid/pageauid1234567', fixed: true, readOnly: true, ...(extra)?.['@template'] } });
+    const tag = (extra) => ({ ...extra, '@template': { '@id': 'resolveuid/pageauid1234567', fixed: true, readOnly: true, ...extra['@template'] } });
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
@@ -2090,7 +2090,7 @@ describe('template slot arrangement covers every region', () => {
     rel: '/templates/t',
     data: {
       '@id': '/templates/t', '@type': 'Document', id: 't', UID: 'tuid000000000000',
-      blocks: { row: { '@type': 'columns', ...blocks, '@template': { slot: 'row', fixed: true, readOnly: true, ...(blocks)?.['@template'] } } },
+      blocks: { row: { '@type': 'columns', ...blocks, '@template': { slot: 'row', fixed: true, readOnly: true, ...blocks['@template'] } } },
       blocks_layout: { items: ['row'] },
       ...blocksLayout,
     },
@@ -2124,7 +2124,7 @@ describe('template slot arrangement covers every region', () => {
     // An object_list child carries `templateId` — that is what marks it as the
     // template's own, and what getChildFields keys off to call the field a
     // region at all. A bare array is not one, so the fixture states it.
-    const inList = (id) => ({ ...slot(id), '@id': `oid-${id}`, '@template': { ...(slot(id))?.['@template'], '@id': 'resolveuid/tuid000000000000' } });
+    const inList = (id) => ({ ...slot(id), '@id': `oid-${id}`, '@template': { ...slot(id)['@template'], '@id': 'resolveuid/tuid000000000000' } });
     const r = errs(tpl({}, {
       slides: [inList('alpha'), inList('beta')],
       blocks: {}, blocks_layout: { items: [] },

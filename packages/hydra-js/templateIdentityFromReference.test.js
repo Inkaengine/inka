@@ -20,7 +20,7 @@ const page = (templateId) => ({
 });
 
 const definition = (label) => {
-  const withLabel = (block) => (label === undefined ? block : { ...block, '@template': { ...(block)?.['@template'], '@id': label } });
+  const withLabel = (block) => (label === undefined ? block : { ...block, '@template': { ...block['@template'], '@id': label } });
   return {
     '@id': '/t/layout',
     blocks: {

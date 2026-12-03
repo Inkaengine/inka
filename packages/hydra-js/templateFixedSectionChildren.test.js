@@ -34,9 +34,8 @@ describe('a template made from a section keeps its button on published pages (#2
     // Set "Fixed, read-only", name the button's slot, then "Change on all pages".
     const fixedSection = {
       ...section,
-      fixed: true,
-      readOnly: true,
-      blocks: { b1: { ...section.blocks.b1, '@template': { ...(section.blocks.b1)?.['@template'], slot: 'button' } } },
+      '@template': { ...section['@template'], fixed: true, readOnly: true },
+      blocks: { b1: { ...section.blocks.b1, '@template': { ...section.blocks.b1['@template'], slot: 'button' } } },
     };
     const page = { blocks: { 'sec-1': fixedSection }, blocks_layout: { items: ['sec-1'] } };
     let n = 0;
@@ -48,7 +47,7 @@ describe('a template made from a section keeps its button on published pages (#2
   function renderPublished(template) {
     const [secId] = template.blocks_layout.items;
     const page = {
-      blocks: { s: { ...template.blocks[secId], '@template': { ...(template.blocks[secId])?.['@template'], instance: 'other-page' } } },
+      blocks: { s: { ...template.blocks[secId], '@template': { ...template.blocks[secId]['@template'], instance: 'other-page' } } },
       blocks_layout: { items: ['s'] },
     };
     const templateState = {};
