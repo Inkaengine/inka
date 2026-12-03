@@ -154,7 +154,7 @@ describe('a template member inside an object-wrapped region of another', () => {
     },
     slate: { id: 'slate' },
   };
-  const member = { templateId: '/templates/doc', templateInstanceId: 'inst-1', slotId: 'example' };
+  const member = { '@template': { '@id': '/templates/doc', instance: 'inst-1', slot: 'example' } };
   const formData = {
     '@type': 'Document',
     blocks: {

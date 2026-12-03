@@ -18,8 +18,8 @@ describe('validateTemplatePlaceholders — every region, every container (region
     const formData = {
       blocks: {
         'ok-1': { '@type': 'slate' },
-        'slot-a': { '@type': 'slate', slotId: 'x' },
-        'slot-b': { '@type': 'slate', slotId: 'y' },
+        'slot-a': { '@type': 'slate', '@template': { slot: 'x' } },
+        'slot-b': { '@type': 'slate', '@template': { slot: 'y' } },
       },
       // items is clean; the footer region has two slot groups with no fixed separator.
       blocks_layout: { items: ['ok-1'], footer: ['slot-a', 'slot-b'] },
@@ -37,8 +37,8 @@ describe('validateTemplatePlaceholders — every region, every container (region
         cols: {
           '@type': 'columns',
           blocks: {
-            sa: { '@type': 'slate', slotId: 'x' },
-            sb: { '@type': 'slate', slotId: 'y' },
+            sa: { '@type': 'slate', '@template': { slot: 'x' } },
+            sb: { '@type': 'slate', '@template': { slot: 'y' } },
           },
           blocks_layout: { items: ['sa', 'sb'] },
         },
@@ -58,8 +58,8 @@ describe('validateTemplatePlaceholders — every region, every container (region
         sl: {
           '@type': 'slider',
           slides: [
-            { '@id': 'sa', '@type': 'slate', templateId: '/t', slotId: 'x' },
-            { '@id': 'sb', '@type': 'slate', templateId: '/t', slotId: 'y' },
+            { '@id': 'sa', '@type': 'slate', '@template': { '@id': '/t', slot: 'x' } },
+            { '@id': 'sb', '@type': 'slate', '@template': { '@id': '/t', slot: 'y' } },
           ],
         },
       },
@@ -82,8 +82,8 @@ describe('validateTemplatePlaceholders — every region, every container (region
   test('still flags two adjacent slot groups in the page items region', () => {
     const formData = {
       blocks: {
-        'slot-a': { '@type': 'slate', slotId: 'x' },
-        'slot-b': { '@type': 'slate', slotId: 'y' },
+        'slot-a': { '@type': 'slate', '@template': { slot: 'x' } },
+        'slot-b': { '@type': 'slate', '@template': { slot: 'y' } },
       },
       blocks_layout: { items: ['slot-a', 'slot-b'] },
     };
@@ -94,12 +94,12 @@ describe('validateTemplatePlaceholders — every region, every container (region
   test('valid when slot groups are separated by a fixed block, across regions', () => {
     const formData = {
       blocks: {
-        'f-1': { '@type': 'slate', fixed: true, slotId: 'top' },
-        'sx-1': { '@type': 'slate', slotId: 'x' },
-        'sx-2': { '@type': 'slate', slotId: 'x' },
-        'f-2': { '@type': 'slate', fixed: true, slotId: 'mid' },
-        'sy-1': { '@type': 'slate', slotId: 'y' },
-        foot: { '@type': 'slate', fixed: true, slotId: 'footer' },
+        'f-1': { '@type': 'slate', '@template': { fixed: true, slot: 'top' } },
+        'sx-1': { '@type': 'slate', '@template': { slot: 'x' } },
+        'sx-2': { '@type': 'slate', '@template': { slot: 'x' } },
+        'f-2': { '@type': 'slate', '@template': { fixed: true, slot: 'mid' } },
+        'sy-1': { '@type': 'slate', '@template': { slot: 'y' } },
+        foot: { '@type': 'slate', '@template': { fixed: true, slot: 'footer' } },
       },
       blocks_layout: {
         items: ['f-1', 'sx-1', 'sx-2', 'f-2', 'sy-1'],
@@ -127,8 +127,8 @@ describe('validateTemplatePlaceholders — every template block names its own sl
   test('refuses a template block that names no slot, and says to name it', () => {
     const formData = {
       blocks: {
-        head: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'head' },
-        loose: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', fixed: false },
+        head: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'head' } },
+        loose: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', fixed: false } },
       },
       blocks_layout: { items: ['head', 'loose'] },
     };
@@ -141,7 +141,7 @@ describe('validateTemplatePlaceholders — every template block names its own sl
 
   test('refuses a placeholder in a template region that names no slot', () => {
     const formData = {
-      blocks: { ph: { '@type': 'empty', templateId: T, templateInstanceId: 'i1', readOnly: true } },
+      blocks: { ph: { '@type': 'empty', '@template': { '@id': T, instance: 'i1', readOnly: true } } },
       blocks_layout: { items: ['ph'] },
     };
     const { valid, blocksErrors } = validateTemplatePlaceholders(formData);
@@ -161,10 +161,9 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     const formData = {
       blocks: {
         layout: {
-          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
-          blocks: {
-            m: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default' },
-            s: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default' },
+          '@type': 'contentLayout', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'layout' }, blocks: {
+            m: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', slot: 'default' } },
+            s: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', slot: 'default' } },
           },
           blocks_layout: { main: ['m'], sidebar: ['s'] },
         },
@@ -185,11 +184,9 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     const formData = {
       blocks: {
         layout: {
-          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
-          blocks: {
+          '@type': 'contentLayout', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'layout' }, blocks: {
             grid: {
-              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
-              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'default' } },
+              '@type': 'gridBlock', '@template': { '@id': T, instance: 'i1', slot: 'default' }, blocks: { c1: { '@type': 'teaser', '@template': { '@id': T, instance: 'i1', slot: 'default' } } },
               blocks_layout: { items: ['c1'] },
             },
           },
@@ -210,8 +207,7 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     const formData = {
       blocks: {
         sec: {
-          '@type': 'section', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'default',
-          blocks: { p: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default' } },
+          '@type': 'section', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'default' }, blocks: { p: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', slot: 'default' } } },
           blocks_layout: { items: ['p'] },
         },
       },
@@ -228,8 +224,7 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     const formData = {
       blocks: {
         sec: {
-          '@type': 'section', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'default',
-          blocks: { p: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default', fixed: true, readOnly: true } },
+          '@type': 'section', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'default' }, blocks: { p: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', slot: 'default', fixed: true, readOnly: true } } },
           blocks_layout: { items: ['p'] },
         },
       },
@@ -244,11 +239,9 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     const formData = {
       blocks: {
         layout: {
-          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
-          blocks: {
+          '@type': 'contentLayout', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'layout' }, blocks: {
             grid: {
-              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
-              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'cards' } },
+              '@type': 'gridBlock', '@template': { '@id': T, instance: 'i1', slot: 'default' }, blocks: { c1: { '@type': 'teaser', '@template': { '@id': T, instance: 'i1', slot: 'cards' } } },
               blocks_layout: { items: ['c1'] },
             },
           },
@@ -268,11 +261,9 @@ describe('validateTemplatePlaceholders — every template block names its own sl
     const formData = {
       blocks: {
         layout: {
-          '@type': 'contentLayout', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'layout',
-          blocks: {
+          '@type': 'contentLayout', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'layout' }, blocks: {
             grid: {
-              '@type': 'gridBlock', templateId: T, templateInstanceId: 'i1', slotId: 'default',
-              blocks: { c1: { '@type': 'teaser', templateId: T, templateInstanceId: 'i1', slotId: 'default', fixed: true } },
+              '@type': 'gridBlock', '@template': { '@id': T, instance: 'i1', slot: 'default' }, blocks: { c1: { '@type': 'teaser', '@template': { '@id': T, instance: 'i1', slot: 'default', fixed: true } } },
               blocks_layout: { items: ['c1'] },
             },
           },
@@ -289,20 +280,20 @@ describe('validateTemplatePlaceholders — every template block names its own sl
   test('the same slot id in two different templates is two slots', () => {
     const formData = {
       blocks: {
-        a: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default' },
-        sep: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', fixed: true, readOnly: true, slotId: 'sep' },
+        a: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', slot: 'default' } },
+        sep: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', fixed: true, readOnly: true, slot: 'sep' } },
       },
       blocks_layout: { items: ['a', 'sep'], footer: ['b'] },
     };
-    formData.blocks.b = { '@type': 'slate', templateId: '/templates/footer', templateInstanceId: 'f1', slotId: 'default' };
+    formData.blocks.b = { '@type': 'slate', '@template': { '@id': '/templates/footer', instance: 'f1', slot: 'default' } };
     expect(validateTemplatePlaceholders(formData).valid).toBe(true);
   });
 
   test('two instances of one template each have their own slots', () => {
     const formData = {
       blocks: {
-        a: { '@type': 'slate', templateId: T, templateInstanceId: 'i1', slotId: 'default' },
-        b: { '@type': 'slate', templateId: T, templateInstanceId: 'i2', slotId: 'default' },
+        a: { '@type': 'slate', '@template': { '@id': T, instance: 'i1', slot: 'default' } },
+        b: { '@type': 'slate', '@template': { '@id': T, instance: 'i2', slot: 'default' } },
       },
       blocks_layout: { items: ['a'], footer: ['b'] },
     };

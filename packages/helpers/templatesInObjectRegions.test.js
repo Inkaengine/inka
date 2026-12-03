@@ -27,11 +27,8 @@ const template = {
   blocks: {
     head: {
       '@type': 'slate',
-      fixed: true,
-      readOnly: true,
+      '@template': { fixed: true, readOnly: true, '@id': '/t/s', instance: 'def' },
       placeholder: 'head',
-      templateId: '/t/s',
-      templateInstanceId: 'def',
       value: 'CURRENT',
     },
   },
@@ -40,11 +37,8 @@ const template = {
 
 const placedBlock = {
   '@type': 'slate',
-  fixed: true,
-  readOnly: true,
+  '@template': { fixed: true, readOnly: true, '@id': '/t/s', instance: 'inst-1' },
   placeholder: 'head',
-  templateId: '/t/s',
-  templateInstanceId: 'inst-1',
   value: 'STALE',
 };
 const placed = () => ({ s1: { ...placedBlock } });
@@ -183,19 +177,18 @@ describe('instanceContent finds an instance inside an object', () => {
 
 describe('a template whose own block holds a region inside an object', () => {
   test('the container\'s call fills it, with no schema, and leaves nothing behind', () => {
-    const own = { fixed: true, readOnly: true, templateId: '/t/s' };
+    const own = { '@template': { fixed: true, readOnly: true, '@id': '/t/s' } };
     const definition = {
       '@id': '/t/s',
       blocks: {
         acc: {
           ...own,
-          slotId: 'acc',
           '@type': 'acc',
-          templateInstanceId: 'def',
           data: {
-            blocks: { head: { ...own, slotId: 'head', '@type': 'slate', templateInstanceId: 'def', value: 'CURRENT' } },
+            blocks: { head: { ...own, '@type': 'slate', value: 'CURRENT', '@template': { ...own['@template'], slot: 'head', instance: 'def' } } },
             blocks_layout: { items: ['head'] },
           },
+          '@template': { ...own['@template'], slot: 'acc', instance: 'def' },
         },
       },
       blocks_layout: { items: ['acc'] },
@@ -206,13 +199,12 @@ describe('a template whose own block holds a region inside an object', () => {
       blocks: {
         acc: {
           ...own,
-          slotId: 'acc',
           '@type': 'acc',
-          templateInstanceId: 'inst-1',
           data: {
-            blocks: { old: { ...own, slotId: 'head', '@type': 'slate', templateInstanceId: 'inst-1', value: 'STALE' } },
+            blocks: { old: { ...own, '@type': 'slate', value: 'STALE', '@template': { ...own['@template'], slot: 'head', instance: 'inst-1' } } },
             blocks_layout: { items: ['old'] },
           },
+          '@template': { ...own['@template'], slot: 'acc', instance: 'inst-1' },
         },
       },
       templateState,
@@ -237,7 +229,7 @@ describe('copying a block with a region inside an object', () => {
       '@type': 'acc',
       data: {
         blocks: {
-          kept: { '@type': 'slate', templateId: '/t/s', value: 'kept' },
+          kept: { '@type': 'slate', '@template': { '@id': '/t/s' }, value: 'kept' },
           dropped: { '@type': 'slate', value: 'dropped' },
         },
         blocks_layout: { items: ['kept', 'dropped'] },

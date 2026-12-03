@@ -15,7 +15,7 @@ import { emptiedByMove, leftBehind } from './blockSync.js';
 const layoutHero = { parentId: 'layout', region: 'hero' };
 const layoutMain = { parentId: 'layout', region: 'main' };
 const column = { parentId: 'col-1', region: 'items' };
-const title = { '@type': 'title', templateId: '/templates/plain', slotId: 'hero' };
+const title = { '@type': 'title', '@template': { '@id': '/templates/plain', slot: 'hero' } };
 
 describe('emptiedByMove', () => {
   test('a move between two regions of one container empties the region it left', () => {
@@ -41,7 +41,7 @@ describe('emptiedByMove', () => {
 
 describe('leftBehind', () => {
   test('the region a block leaves, with the slot it held', () => {
-    expect(leftBehind(column, { slotId: 'tips' })).toEqual({ ...column, vacatedSlotId: 'tips' });
+    expect(leftBehind(column, { '@template': { slot: 'tips' } })).toEqual({ ...column, vacatedSlotId: 'tips' });
     expect(leftBehind(column, { '@type': 'slate' })).toBe(column);
   });
 });

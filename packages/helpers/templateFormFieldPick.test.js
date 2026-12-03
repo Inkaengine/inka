@@ -71,8 +71,8 @@ describe('form field keeps its typeField in the blockPathMap — nested + top-le
   });
 
   const tmpl = [
-    { templateInstanceId: 'inst-1', templateId: '/templates/footer', slotId: 'form-1', fixed: true },
-    { templateInstanceId: 'inst-1', fixed: true },
+    { '@template': { instance: 'inst-1', '@id': '/templates/footer', slot: 'form-1', fixed: true } },
+    { '@template': { instance: 'inst-1', fixed: true } },
   ];
 
   test('control: a top-level form field gets typeField (this case already worked)', () => {

@@ -1,5 +1,6 @@
 import { getChildBlockEntries, getChildFields, translatableFieldIds } from './index.js';
 import { isObjectListRegion, regionIdField } from './regionWidgets.js';
+import { isFixed, isReadOnly } from './templateMembership.js';
 
 /**
  * A block's text, as a person reads it: the fields a person writes, as the schema for that
@@ -129,7 +130,7 @@ export function fieldPiece(value, path) {
 }
 
 // A block the template owns: it is on every page using it, so it finds none of them.
-export const templateOwned = (block) => block.fixed && block.readOnly;
+export const templateOwned = (block) => isFixed(block) && isReadOnly(block);
 
 export function schemaOf(block, id, options) {
   const schema = options.schemaFor(block, id);
