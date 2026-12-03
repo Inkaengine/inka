@@ -66,6 +66,19 @@ describe('link summaries: a bare link to a local page gets its summary', () => {
     });
   });
 
+  // A single picker (mode link or image) holds ONE reference, not a list of
+  // one: it gets the same summary, or a PDF block's link shows no title.
+  it('fills the summary onto a single reference too', () => {
+    const items = tree({
+      'target.md': '---\n"@type": Document\nUID: tgtuid1234567\nid: target\ntitle: Target Page\ndescription: A described target\n---\n',
+      'source.md': source(`<block is="teaser" data-json='{"href":{"@id":"/target"},"title":"See"}' />`),
+    });
+    const [teaser] = Object.values(items.get('/source').blocks);
+    assert.equal(teaser.href['@id'], '/target');
+    assert.equal(teaser.href.Title, 'Target Page');
+    assert.equal(teaser.href.title, 'Target Page');
+  });
+
   it('leaves a url-widget field (an external string) untouched', () => {
     const items = tree({ 'source.md': source(`<block is="card" data-json='{"href":"https://example.com"}' />`) });
     const [card] = Object.values(items.get('/source').blocks);
@@ -388,6 +401,16 @@ describe('a markdown export writes a link field as the link alone', () => {
     const out = withoutLinkSummaries(loaded, { schemaFor, targetOf: (id) => items.get(id) ?? null });
     assert.deepEqual(out.blocks.c.url, [{ '@id': '/about' }]);
     assert.equal(loaded.blocks.c.url[0].Title, 'About us', 'the loaded page is not changed');
+  });
+
+  it('leaves out the summary on a single reference too', async () => {
+    const { resolveLinkSummaries, withoutLinkSummaries } = await import('./from-schemas.js');
+    const items = new Map([['/about', target], ['/', page({ '@id': '/about' })]]);
+    resolveLinkSummaries(items, { schemaFor });
+    const loaded = items.get('/');
+    assert.equal(loaded.blocks.c.url.Title, 'About us', 'loading gave the link its summary');
+    const out = withoutLinkSummaries(loaded, { schemaFor, targetOf: (id) => items.get(id) ?? null });
+    assert.deepEqual(out.blocks.c.url, { '@id': '/about' });
   });
 
   it("keeps a summary that isn't its target's: the content's own snapshot", async () => {

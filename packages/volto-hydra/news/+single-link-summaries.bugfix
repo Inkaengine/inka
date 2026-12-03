@@ -1,0 +1,1 @@
+A link loaded from Markdown that a single picker holds, one reference rather than a list of one, gets its target's title and description, as a list's link does, and the export leaves them out again. A PDF block's download link showed no title. @djay

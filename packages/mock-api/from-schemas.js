@@ -52,8 +52,9 @@ export function resolveSchemaExamples(page, { schemaFor }) {
 }
 
 // The markdown mount stores a link to a local object as the bare, non-stale
-// reference `[{'@id':'/path'}]` — the readable form, and the one that can't go
-// stale because the label lives on the target, not the link. Volto snapshots a
+// reference `{'@id':'/path'}` (a list of them where the picker takes
+// several): the readable form, and the one that can't go stale because the
+// label lives on the target, not the link. Volto snapshots a
 // block link's summary at edit time and NEVER re-resolves it, so the
 // DISTRIBUTION this builds (what gets imported) must already carry the summary,
 // or the deployed teaser/link ships with no title/description. So fill it after
@@ -132,18 +133,16 @@ export function resolveLinkSummaries(items, { schemaFor, prefix = '', catalogEnt
   const isBareLink = (o) => o && typeof o === 'object' && !Array.isArray(o)
     && typeof o['@id'] === 'string' && Object.keys(o).length === 1;
 
-  // Fill a single object_browser field value in place. The widget stores the
-  // object-list-of-one shape Volto uses, `[{'@id'}]`; a value already carrying a
-  // summary (the snapshot form) is left untouched, so this only ever ENRICHES a
-  // bare reference and can't overwrite authored data.
-  const fillField = (value) => {
-    if (!Array.isArray(value)) return value;
-    return value.map((el) => {
-      if (!isBareLink(el)) return el;
-      const target = items.get(localId(el['@id']));
-      return target ? linkSummary(el['@id'], target) : el; // unresolvable -> keep bare
-    });
+  // Fill an object_browser field value. A single picker (mode link or image)
+  // stores ONE reference, `{'@id'}`; a multiple one a list of them. A value
+  // already carrying a summary (the snapshot form) is left untouched, so this
+  // only ever ENRICHES a bare reference and can't overwrite authored data.
+  const fillOne = (el) => {
+    if (!isBareLink(el)) return el;
+    const target = items.get(localId(el['@id']));
+    return target ? linkSummary(el['@id'], target) : el; // unresolvable -> keep bare
   };
+  const fillField = (value) => (Array.isArray(value) ? value.map(fillOne) : fillOne(value));
 
   // Every text link in a value: a slate node `{ type: 'link', data: { url } }`.
   const fillTextLinks = (value) => {
@@ -181,11 +180,13 @@ export function resolveLinkSummaries(items, { schemaFor, prefix = '', catalogEnt
 export function withoutLinkSummaries(page, { schemaFor, targetOf, catalogEntry = null }) {
   if (!page.blocks) return page;
   const blocks = structuredClone(page.blocks);
-  const strip = (value) => (Array.isArray(value) ? value.map((el) => {
+  // One reference (a single picker) or a list of them (a multiple one).
+  const stripOne = (el) => {
     if (!el || typeof el !== 'object' || typeof el['@id'] !== 'string' || Object.keys(el).length === 1) return el;
     const target = targetOf(el['@id']);
     return target && JSON.stringify(el) === JSON.stringify(linkSummary(el['@id'], target)) ? { '@id': el['@id'] } : el;
-  }) : value);
+  };
+  const strip = (value) => (Array.isArray(value) ? value.map(stripOne) : stripOne(value));
   const stripTextLinks = (value) => {
     if (!value || typeof value !== 'object') return;
     if (Array.isArray(value)) { value.forEach(stripTextLinks); return; }
