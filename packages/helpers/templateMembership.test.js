@@ -11,6 +11,7 @@ import {
   templateOf,
   withTemplate,
   withoutTemplate,
+  MEMBERSHIP_KEYS,
 } from './templateMembership.js';
 
 // Only the interface: these hold whatever shape a block keeps membership in.
@@ -78,4 +79,12 @@ describe('template membership', () => {
   test('a name that is not membership is refused', () => {
     expect(() => assignTemplate({}, { slotId: 'a' })).toThrow(/slotId/);
   });
+});
+
+test('the membership keys hold all of it', () => {
+  const block = withTemplate({ '@type': 'slate', value: 1 }, MEMBERSHIP);
+  const content = Object.fromEntries(
+    Object.entries(block).filter(([key]) => !MEMBERSHIP_KEYS.includes(key)),
+  );
+  expect(content).toEqual({ '@type': 'slate', value: 1 });
 });

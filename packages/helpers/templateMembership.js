@@ -25,6 +25,12 @@ const FIELDS = {
   readOnly: 'readOnly',
 };
 
+/**
+ * The keys a block keeps its membership in. Never content an author wrote:
+ * lists of a block's non-content keys include them.
+ */
+export const MEMBERSHIP_KEYS = Object.freeze(Object.values(FIELDS));
+
 /** The template's path, or undefined. */
 export function templateIdOf(block) {
   return block?.[FIELDS.id];
