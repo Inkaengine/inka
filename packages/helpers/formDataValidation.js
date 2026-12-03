@@ -14,6 +14,7 @@ import {
   getChildBlockEntries,
   getFieldValue,
 } from './index.js';
+import { instanceOf, slotOf, templateIdOf } from './templateMembership.js';
 
 // Re-export for convenience
 export { isSlateFieldType };
@@ -317,15 +318,15 @@ function validateRegionSlots(entries, blocksErrors, region) {
     // A template's block is matched to a page's by its slot. One that names
     // none belongs nowhere: the merge drops it, or moves it to another region on
     // every save (inka#708). Fixed blocks too, and the editor's placeholders.
-    if (block?.templateId && !block.slotId) {
+    if (templateIdOf(block) && !slotOf(block)) {
       blocksErrors[blockId] = {
         _layout: {
           rule: 'unnamed-slot',
           region,
-          templateId: block.templateId,
+          templateId: templateIdOf(block),
           title: 'Unnamed Slot',
           message:
-            `This block belongs to the template ${block.templateId} but names no slot, so ` +
+            `This block belongs to the template ${templateIdOf(block)} but names no slot, so ` +
             'pages using the template have nowhere to put it. Name its slot.',
         },
       };
@@ -337,7 +338,7 @@ function validateRegionSlots(entries, blocksErrors, region) {
       continue;
     }
 
-    const slotId = block?.slotId;
+    const slotId = slotOf(block);
     if (!slotId) continue;
 
     // Track for contiguity check
@@ -436,60 +437,60 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
       const region = where ? `${where}.${field.region}` : field.region;
       validateRegionSlots(entries, blocksErrors, region);
       for (const { id: blockId, block } of entries) {
-        const instance = block?.templateId && (block.templateInstanceId || block.templateId);
+        const instance = templateIdOf(block) && (instanceOf(block) || templateIdOf(block));
         if (instance && open && instance === open.instance && block.fixed && !blocksErrors[blockId]) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'fixed-inside-open',
-              slots: [open.slotId],
+              slots: [slotOf(open)],
               region,
               title: 'Fixed Inside An Open Block',
               message:
-                `This block is fixed, inside an open block of the slot "${open.slotId}". An open block's ` +
+                `This block is fixed, inside an open block of the slot "${slotOf(open)}". An open block's ` +
                 "contents are example content the page replaces whole: nothing inside it can be fixed.",
             },
           };
         }
-        if (instance && open && instance === open.instance && block.slotId !== open.slotId && !blocksErrors[blockId]) {
+        if (instance && open && instance === open.instance && slotOf(block) !== slotOf(open) && !blocksErrors[blockId]) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'slot-inside-open',
-              slots: [block.slotId, open.slotId],
+              slots: [slotOf(block), slotOf(open)],
               region,
               title: 'Slot Inside An Open Block',
               message:
-                `This block is inside an open block of the slot "${open.slotId}", which is example ` +
-                `content taken whole: give it that slot too, not ${block.slotId ? `"${block.slotId}"` : 'none'}.`,
+                `This block is inside an open block of the slot "${slotOf(open)}", which is example ` +
+                `content taken whole: give it that slot too, not ${slotOf(block) ? `"${slotOf(block)}"` : 'none'}.`,
             },
           };
         }
-        if (instance && block.slotId && !blocksErrors[blockId] && inherited.get(block.slotId) && !block.fixed) {
+        if (instance && slotOf(block) && !blocksErrors[blockId] && inherited.get(slotOf(block)) && !block.fixed) {
           blocksErrors[blockId] = {
             _layout: {
               rule: 'open-in-fixed-slot',
-              slots: [block.slotId],
+              slots: [slotOf(block)],
               region,
               title: 'Slot Of A Fixed Block',
               message:
-                `This block is open, inside a fixed block whose slot is "${block.slotId}". The fixed ` +
+                `This block is open, inside a fixed block whose slot is "${slotOf(block)}". The fixed ` +
                 "block is the template's and this is where a page puts its content: give it a slot of its own.",
             },
           };
         }
-        if (instance && block.slotId && !blocksErrors[blockId] && !inherited.has(block.slotId)) {
+        if (instance && slotOf(block) && !blocksErrors[blockId] && !inherited.has(slotOf(block))) {
           if (!slotRegions.has(instance)) slotRegions.set(instance, new Map());
           const seen = slotRegions.get(instance);
-          const first = seen.get(block.slotId);
-          if (first === undefined) seen.set(block.slotId, region);
+          const first = seen.get(slotOf(block));
+          if (first === undefined) seen.set(slotOf(block), region);
           else if (first !== region) {
             blocksErrors[blockId] = {
               _layout: {
                 rule: 'slot-in-one-place',
-                slots: [block.slotId],
+                slots: [slotOf(block)],
                 regions: [first, region],
                 title: 'Slot In Two Places',
                 message:
-                  `The slot "${block.slotId}" is in both ${first} and ${region}. A slot is one place ` +
+                  `The slot "${slotOf(block)}" is in both ${first} and ${region}. A slot is one place ` +
                   'in its template: give this one its own name.',
               },
             };
@@ -497,9 +498,9 @@ export function validateTemplatePlaceholders(formData, idFieldMap = null) {
         }
       }
       for (const { block } of entries) {
-        const within = block?.slotId ? new Map([...inherited, [block.slotId, !!block.fixed]]) : inherited;
-        const blockInstance = block?.templateId && (block.templateInstanceId || block.templateId);
-        const inside = open ?? (blockInstance && block.slotId && !block.fixed ? { instance: blockInstance, slotId: block.slotId } : null);
+        const within = slotOf(block) ? new Map([...inherited, [slotOf(block), !!block.fixed]]) : inherited;
+        const blockInstance = templateIdOf(block) && (instanceOf(block) || templateIdOf(block));
+        const inside = open ?? (blockInstance && slotOf(block) && !block.fixed ? { instance: blockInstance, slotId: slotOf(block) } : null);
         visit(block, `${block?.['@type'] ?? 'block'}`, within, inside);
       }
     }

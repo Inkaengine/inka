@@ -106,6 +106,7 @@ import {
   getConvertibleTypes,
   hasValidDefault,
 } from './conversionValidation.js';
+import { assignTemplate, instanceOf, slotOf, templateIdOf } from './templateMembership.js';
 
 // Re-export getBlockTypeSchema from blockPath for convenience
 export { getBlockTypeSchema };
@@ -420,7 +421,7 @@ function generateSlotId(blockType, allBlocks) {
   const existingNames = new Set();
 
   for (const block of Object.values(allBlocks || {})) {
-    if (block?.slotId) existingNames.add(block.slotId);
+    if (slotOf(block)) existingNames.add(slotOf(block));
   }
 
   let counter = 1;
@@ -471,10 +472,10 @@ function getTemplateInfoFromNeighbors(context) {
       // level up and isn't in it. The id lookup only resolves when a caller passes the
       // parent-level allBlocks (e.g. a top-level container's empty slot).
       const parentBlock = context.parentBlock || allBlocks?.[containerId];
-      if (parentBlock?.templateId && parentBlock?.childSlotIds?.[field]) {
+      if (templateIdOf(parentBlock) && parentBlock?.childSlotIds?.[field]) {
         return {
-          templateId: parentBlock.templateId,
-          templateInstanceId: parentBlock.templateInstanceId,
+          templateId: templateIdOf(parentBlock),
+          templateInstanceId: instanceOf(parentBlock),
           slotId: parentBlock.childSlotIds[field],
           fixed: true,
           readOnly: true,
@@ -503,7 +504,7 @@ function getTemplateInfoFromNeighbors(context) {
   const nextNeighbor = getNeighborData(position, context);
 
   const slotOffer = (neighbor, fixedSlotField) => {
-    if (!neighbor?.templateId) return null;
+    if (!templateIdOf(neighbor)) return null;
     // An 'empty' placeholder offers its OWN slot, fixed or not. A fixed block is
     // otherwise chrome — its slotId is its identity, not an invitation, which is
     // why fixed blocks only reach a neighbouring slot through next/prevSlotId.
@@ -513,8 +514,8 @@ function getTemplateInfoFromNeighbors(context) {
     // author had nothing to lock.
     const isPlaceholder = neighbor['@type'] === 'empty';
     const slotId =
-      (isPlaceholder || !neighbor.fixed) && neighbor.slotId
-        ? neighbor.slotId
+      (isPlaceholder || !neighbor.fixed) && slotOf(neighbor)
+        ? slotOf(neighbor)
         : neighbor.fixed && neighbor[fixedSlotField]
           ? neighbor[fixedSlotField]
           : null;
@@ -525,8 +526,8 @@ function getTemplateInfoFromNeighbors(context) {
     // dropped into an emptied announcement belonging to nothing.
     if (!slotId && !isPlaceholder) return null;
     return {
-      templateId: neighbor.templateId,
-      templateInstanceId: neighbor.templateInstanceId,
+      templateId: templateIdOf(neighbor),
+      templateInstanceId: instanceOf(neighbor),
       slotId,
     };
   };
@@ -536,9 +537,9 @@ function getTemplateInfoFromNeighbors(context) {
     slotOffer(prevNeighbor, 'nextSlotId') || slotOffer(nextNeighbor, 'prevSlotId');
   if (offer) {
     return {
-      templateId: offer.templateId,
-      templateInstanceId: offer.templateInstanceId,
-      slotId: offer.slotId,
+      templateId: templateIdOf(offer),
+      templateInstanceId: instanceOf(offer),
+      slotId: slotOf(offer),
       fixed: false,
       readOnly: false,
     };
@@ -551,10 +552,10 @@ function getTemplateInfoFromNeighbors(context) {
   // edge (746: the container is the page, which has no templateId, so a drop before a
   // top/bottom fixed anchor correctly stays out).
   const container = context.parentBlock || allBlocks?.[containerId];
-  if (container?.templateId) {
+  if (templateIdOf(container)) {
     return {
-      templateId: container.templateId,
-      templateInstanceId: container.templateInstanceId,
+      templateId: templateIdOf(container),
+      templateInstanceId: instanceOf(container),
       slotId: null,
       fixed: false,
       readOnly: false,
@@ -611,10 +612,10 @@ export function applyBlockDefaultsWithContext(blockData, context) {
   const neighborTemplateInfo = getTemplateInfoFromNeighbors(context);
   if (neighborTemplateInfo) {
     // Inside a template - derive the template fields
-    const derivedTemplateId = neighborTemplateInfo.templateId;
-    const derivedInstanceId = neighborTemplateInfo.templateInstanceId;
+    const derivedTemplateId = templateIdOf(neighborTemplateInfo);
+    const derivedInstanceId = instanceOf(neighborTemplateInfo);
     // Priority: keep existing slotId > inherit from neighbors > generate new
-    const derivedSlotId = blockData.slotId || neighborTemplateInfo.slotId || generateSlotId(blockType, allBlocks);
+    const derivedSlotId = slotOf(blockData) || slotOf(neighborTemplateInfo) || generateSlotId(blockType, allBlocks);
 
     schema.properties.templateId = {
       choices: [derivedTemplateId],
@@ -2928,11 +2929,11 @@ export function applyMembershipWhereLanded(formData, blockPathMap, blockId, opti
   const position = fullLayout.indexOf(blockId);
   const layoutItems = fullLayout.filter((id) => id !== blockId);
 
-  const instId = source.templateInstanceId;
+  const instId = instanceOf(source);
   const editingThisTemplate =
     !!instId && (templateEditMode || []).includes(instId);
   const inSameInstance = (id) =>
-    id && siblings[id]?.templateInstanceId === instId;
+    id && instanceOf(siblings[id]) === instId;
   const insideTemplate =
     editingThisTemplate &&
     layoutItems.slice(0, position).some(inSameInstance) &&
@@ -2941,13 +2942,13 @@ export function applyMembershipWhereLanded(formData, blockPathMap, blockId, opti
   // Kept as it is: a template's own fixed block, or a move inside the template
   // being edited. Anything else lands as a block ADDED here would: its membership,
   // slot and fixed are the add rules' for this position (applyBlockDefaultsWithContext).
-  const keepsIdentity = (source.fixed && source.templateInstanceId === originalBlockData.templateInstanceId) || insideTemplate;
+  const keepsIdentity = (source.fixed && instanceOf(source) === instanceOf(originalBlockData)) || insideTemplate;
   let blockData = originalBlockData;
   if (!keepsIdentity) {
     blockData = { ...blockData };
-    delete blockData.templateId;
-    delete blockData.templateInstanceId;
-    delete blockData.slotId;
+    assignTemplate(blockData, { id: undefined });
+    assignTemplate(blockData, { instance: undefined });
+    assignTemplate(blockData, { slot: undefined });
     delete blockData.fixed;
     delete blockData.readOnly;
   }
@@ -2966,7 +2967,7 @@ export function applyMembershipWhereLanded(formData, blockPathMap, blockId, opti
     blocksConfig,
     intl,
   });
-  if (!keepsIdentity && parentBlock?.templateInstanceId) {
+  if (!keepsIdentity && instanceOf(parentBlock)) {
     // Then, inside a template CONTAINER, what the insert does for an ADDED block
     // (insertBlockInContainer): it joins the instance of the block it lands
     // beside, else of the container, fixed like it — the same order, and result,
@@ -2979,13 +2980,13 @@ export function applyMembershipWhereLanded(formData, blockPathMap, blockId, opti
     // joins the template as that content, not fixed and read-only like the
     // placeholder, or no page could edit it (inka#705).
     updatedBlockData = inheritTemplateMembership(updatedBlockData, beside, {
-      inheritFixed: !!parentBlock?.templateInstanceId && beside?.['@type'] !== 'empty',
+      inheritFixed: !!instanceOf(parentBlock) && beside?.['@type'] !== 'empty',
     });
   }
   // Rule 4: the block's contents go where it went, in its slot.
   const withContents = withDescendantMembership(
     updatedBlockData,
-    source.templateInstanceId ?? null,
+    instanceOf(source) ?? null,
     buildIdFieldMap(blocksConfig, intl),
   );
   // Compare against originalBlockData, not the (possibly membership-stripped)
@@ -3036,13 +3037,13 @@ function landingOf(formData, blockPathMap, blockId, blocksConfig, intl) {
  */
 const MEMBERSHIP_FIELDS = ['templateId', 'templateInstanceId', 'slotId', 'fixed', 'readOnly'];
 function withDescendantMembership(block, fromInstanceId, idFieldMap) {
-  const joined = !!block?.templateInstanceId;
+  const joined = !!instanceOf(block);
   let out = block;
   for (const field of getChildFields(block, idFieldMap, { allObjectLists: true })) {
     const entries = getChildBlockEntries(out, field);
     let changed = false;
     const next = entries.map(({ id, block: child }) => {
-      const own = child?.templateInstanceId ?? null;
+      const own = instanceOf(child) ?? null;
       if (!child || (own !== null && own !== fromInstanceId)) return { id, block: child };
       const rest = Object.fromEntries(
         Object.entries(child).filter(([key]) => !MEMBERSHIP_FIELDS.includes(key)),
@@ -3212,7 +3213,7 @@ export function deleteBlocks(formData, blockPathMap, blockIds, options = {}) {
  * @returns {Object} the region, with `vacatedSlotId` when the block held a slot
  */
 export function leftBehind(containerConfig, block) {
-  return block?.slotId ? { ...containerConfig, vacatedSlotId: block.slotId } : containerConfig;
+  return slotOf(block) ? { ...containerConfig, vacatedSlotId: slotOf(block) } : containerConfig;
 }
 
 /**

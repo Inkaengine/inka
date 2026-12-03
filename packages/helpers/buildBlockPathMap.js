@@ -23,6 +23,7 @@ import { getBlockType } from './index.js';
 import { foldSlateStyleRules } from './slateStyles.js';
 import { isObjectListRegion, regionIdField } from './regionWidgets.js';
 import { createFieldRulesEnhancer } from './fieldRules.js';
+import { instanceOf, slotOf, templateIdOf } from './templateMembership.js';
 
 // Same value as PAGE_BLOCK_UID in hydra.js — defined locally to avoid
 // importing from @volto-hydra/hydra-js (which would pull in Volto deps).
@@ -430,14 +431,14 @@ function _hashString(str) {
 function markDefaultSlotAnchors(pathMap) {
   const firstDefault = {};
   for (const [id, info] of Object.entries(pathMap)) {
-    if (info?.slotId !== 'default' || info.parentId == null) continue;
+    if (slotOf(info) !== 'default' || info.parentId == null) continue;
     const current = firstDefault[info.parentId];
     if (!current || info.regionIndex < pathMap[current].regionIndex) {
       firstDefault[info.parentId] = id;
     }
   }
   for (const info of Object.values(pathMap)) {
-    if (!info?.slotId || info.slotId === 'default') continue;
+    if (!slotOf(info) || slotOf(info) === 'default') continue;
     const anchor = firstDefault[info.parentId];
     if (anchor) info.defaultSlotAnchor = anchor;
   }
@@ -742,14 +743,14 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       // Only FIRST-LEVEL template blocks get the virtual instance as parent
       // Nested blocks (inside containers that are part of the template) keep their actual parent
       let effectiveParentId = parentId;
-      if (block.templateInstanceId) {
-        const instanceId = block.templateInstanceId;
+      if (instanceOf(block)) {
+        const instanceId = instanceOf(block);
 
         // Check if the block holding this region is also part of this template
         // instance. If so, this is a nested block - keep actual parent. The
         // block, not `parent`: an object wrapper (an accordion's `data`) carries
         // no membership of its own.
-        const parentInSameInstance = owner.templateInstanceId === instanceId;
+        const parentInSameInstance = instanceOf(owner) === instanceId;
 
         if (!parentInSameInstance) {
           // First-level template block - create/use virtual instance as parent
@@ -757,12 +758,12 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
             createdTemplateInstances.add(instanceId);
 
             // Derive display name from templateId path (e.g., "/templates/test-layout" -> "test-layout")
-            const templatePath = block.templateId || '';
+            const templatePath = templateIdOf(block) || '';
             const templateName = templatePath.split('/').filter(Boolean).pop() || 'unknown';
 
             // Nested: parent container belongs to the same template (different instanceId
             // because merge assigns new IDs to top-level but children keep original)
-            const isNestedInTemplate = owner.templateId === block.templateId;
+            const isNestedInTemplate = templateIdOf(owner) === templateIdOf(block);
 
             const instanceBlockType = isNestedInTemplate
               ? 'Template blocks'
@@ -774,7 +775,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
               blockType: instanceBlockType, // Virtual type for sidebar display
               isTemplateInstance: true,
               ...(isNestedInTemplate && { isNestedTemplateInstance: true }),
-              templateId: block.templateId,
+              templateId: templateIdOf(block),
               // Virtual block data for components that need blockData (e.g., ParentBlocksWidget)
               blockData: { '@type': instanceBlockType, '@uid': instanceId },
               // Template instances can be moved/deleted as a unit (TODO: implement group operations)
@@ -824,7 +825,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
         ...(!canInsertBefore && { canInsertBefore: false }),
         ...(!canInsertAfter && { canInsertAfter: false }),
         // Its layout slot and position, for markDefaultSlotAnchors.
-        ...(block?.slotId && { slotId: block.slotId, regionIndex: index }),
+        ...(slotOf(block) && { slotId: slotOf(block), regionIndex: index }),
       };
 
       // RECURSE: process this block's container fields. `disallow` is the set

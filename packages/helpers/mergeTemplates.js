@@ -15,6 +15,7 @@ import {
   setChildBlockEntries,
   isUnlabelledDefinition,
 } from './index.js';
+import { instanceOf, slotOf, templateIdOf } from './templateMembership.js';
 
 /**
  * Merge templates into page data. Expands template references in every blocks field via
@@ -76,7 +77,7 @@ const listedIds = (page) => new Set(Object.values(page.blocks_layout || {}).flat
 export function hiddenBlocks(page) {
   const listed = listedIds(page);
   return Object.entries(page.blocks || {})
-    .filter(([id, block]) => !listed.has(id) && block?.slotId)
+    .filter(([id, block]) => !listed.has(id) && slotOf(block))
     .map(([blockId, block]) => ({ blockId, block }));
 }
 
@@ -120,8 +121,8 @@ export function withoutHiddenBlocks(page) {
 function stampDefinitionInstanceIds(block, isOwnTemplate) {
   if (!block || typeof block !== 'object') return block;
   let next = block;
-  if (isOwnTemplate(block.templateId) && !block.templateInstanceId) {
-    next = { ...next, templateInstanceId: block.templateId };
+  if (isOwnTemplate(templateIdOf(block)) && !instanceOf(block)) {
+    next = { ...next, templateInstanceId: templateIdOf(block) };
   }
   for (const [key, value] of Object.entries(next)) {
     if (!value || typeof value !== 'object') continue;
@@ -293,7 +294,7 @@ export async function mergeTemplatesIntoPage(page, options = {}) {
     // This field holds the document's own definition blocks — leave their content
     // exactly as stored, so the template can be authored on its own page, and
     // give them the instance id the unlock toggle keys on.
-    if (Object.values(fieldBlocks).some((block) => isOwnTemplate(block?.templateId))) {
+    if (Object.values(fieldBlocks).some((block) => isOwnTemplate(templateIdOf(block)))) {
       const stamped = { ...result.blocks };
       for (const [uid, block] of Object.entries(fieldBlocks)) {
         stamped[uid] = stampDefinitionInstanceIds(block, isOwnTemplate);
@@ -371,11 +372,11 @@ export function instanceContent(formData, instanceId, idFieldMap) {
       const key = `${path}/${[...(field.regionPath || []), field.region].join('/')}`;
       layouts[key] = entries.map((entry) => entry.id);
       const own = entries
-        .filter((entry) => entry.block?.templateInstanceId === instanceId)
+        .filter((entry) => instanceOf(entry.block) === instanceId)
         .map((entry) => entry.id);
       if (own.length) regions[key] = own;
       for (const { id, block } of entries) {
-        if (block?.templateInstanceId === instanceId) blocks[id] = block;
+        if (instanceOf(block) === instanceId) blocks[id] = block;
         else if (block) visit(block, `${path}/${id}`);
       }
     }
@@ -391,8 +392,8 @@ export function instanceContent(formData, instanceId, idFieldMap) {
 function filledSlots(container, idFieldMap, out = new Set()) {
   for (const field of getChildFields(container, idFieldMap, { allObjectLists: true })) {
     for (const { block } of getChildBlockEntries(container, field)) {
-      if (block?.slotId && block['@type'] !== 'empty') {
-        out.add(`${block.templateInstanceId || block.templateId}|${block.slotId}`);
+      if (slotOf(block) && block['@type'] !== 'empty') {
+        out.add(`${instanceOf(block) || templateIdOf(block)}|${slotOf(block)}`);
       }
       filledSlots(block, idFieldMap, out);
     }
@@ -414,7 +415,7 @@ function withoutPlaceholders(container, idFieldMap, filled = filledSlots(contain
   if (!fields.length) return container;
   const out = { ...container };
   const isEmptySlot = (block) =>
-    block.slotId && !filled.has(`${block.templateInstanceId || block.templateId}|${block.slotId}`);
+    slotOf(block) && !filled.has(`${instanceOf(block) || templateIdOf(block)}|${slotOf(block)}`);
   for (const field of fields) {
     const kept = getChildBlockEntries(container, field)
       .filter(({ block }) => block?.['@type'] !== 'empty' || isEmptySlot(block))
@@ -473,7 +474,7 @@ function slotsOf(template, idFieldMap = null) {
   const visit = (container) => {
     for (const field of getChildFields(container, idFieldMap, { allObjectLists: true, templateChildren: true })) {
       for (const { block } of getChildBlockEntries(container, field)) {
-        if (block?.slotId && block.readOnly !== true) slots.add(block.slotId);
+        if (slotOf(block) && block.readOnly !== true) slots.add(slotOf(block));
         if (block) visit(block);
       }
     }
