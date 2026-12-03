@@ -84,6 +84,48 @@ describe('link summaries: a bare link gets what a pick stores', () => {
   });
 });
 
+describe('an image field loaded from Markdown gets what the image widget stores', () => {
+  // A picked image is stored as one reference with its title and scales inside
+  // it (imageOnChangeArgs, imagePickMeta). Markdown writes the image alone, so
+  // loading puts the same back; without its scales a frontend can only guess
+  // which sizes exist.
+  const scales = { image: [{ width: 400, height: 200, download: '@@images/image-400-abc.png', scales: {} }] };
+  const catalogEntry = (target) => ({
+    '@id': `http://site${target['@id']}`, '@type': target['@type'], title: target.title,
+    image_field: 'image', image_scales: scales, getObjSize: '6 KB',
+  });
+  const schemaFor = (t) => (t === 'card'
+    ? { properties: { image: { widget: 'image' }, url: { widget: 'image' } } }
+    : t === 'gallery' ? { properties: { image: { widget: 'image', return: 'multiple' } } } : null);
+  const picture = { '@id': '/pic.png', '@type': 'Image', title: 'A picture' };
+  const page = (block) => ({ blocks: { c: block }, blocks_layout: { items: ['c'] } });
+  const load = (block) => {
+    const items = new Map([['/pic.png', picture], ['/', page(block)]]);
+    resolveLinkSummaries(items, { schemaFor, catalogEntry });
+    return items.get('/').blocks.c;
+  };
+  const stored = { '@id': '/pic.png', title: 'A picture', image_field: 'image', image_scales: scales };
+
+  it('one reference gets its title and scales, inside it', () => {
+    assert.deepEqual(load({ '@type': 'card', image: { '@id': '/pic.png' } }).image, stored);
+  });
+
+  it('a list of them, each', () => {
+    assert.deepEqual(load({ '@type': 'gallery', image: [{ '@id': '/pic.png' }] }).image, [stored]);
+  });
+
+  it('a name the server resolves holds a plain string, left as written', () => {
+    assert.equal(load({ '@type': 'card', url: '/pic.png' }).url, '/pic.png');
+  });
+
+  it('the export leaves out what loading puts back', async () => {
+    const { withoutLinkSummaries } = await import('./from-schemas.js');
+    const loaded = load({ '@type': 'card', image: { '@id': '/pic.png' } });
+    const out = withoutLinkSummaries(page(loaded), { schemaFor, catalogEntry, targetOf: (id) => (id === '/pic.png' ? picture : null) });
+    assert.deepEqual(out.blocks.c.image, { '@id': '/pic.png' });
+  });
+});
+
 describe('a codeExample that shows a block type\'s schema', () => {
   const schemaFor = () => schemaRegistryFromBlockDefinitions({
     accordion: { blocks: { accordion: { blockSchema: { properties: { panels: { widget: 'object_list' } } } } } },
