@@ -19,16 +19,36 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { definePorts, harnessUrls, portEnvName } from './ports';
 
 const BASE = 'HYDRA_PORT_BASE';
-let saved: string | undefined;
+
+/**
+ * EVERY port variable, swept from the environment rather than listed here.
+ *
+ * Setting the base is not enough to describe the environment: a single-port
+ * `HYDRA_<NAME>_PORT` beats it (portOf reads the explicit name first), and
+ * CI's "Port block" step exports all twenty-three of them into $GITHUB_ENV.
+ * Set the base alone and these cases measure whatever block the caller is
+ * already in — which is how this file passed here and failed on CI, asserting
+ * 8981 against a run that had HYDRA_TEST_FRONTEND_PORT=8889 exported.
+ * tests-playwright/ports.test.ts documents the same trap from the other side.
+ */
+const portVars = () =>
+  Object.keys(process.env).filter(
+    (v) => v === BASE || /^HYDRA_[A-Z0-9_]*PORT$/.test(v),
+  );
+
+let saved: Record<string, string | undefined>;
 
 beforeEach(() => {
-  saved = process.env[BASE];
+  saved = Object.fromEntries(portVars().map((v) => [v, process.env[v]]));
+  for (const v of Object.keys(saved)) delete process.env[v];
   process.env[BASE] = '8980';
 });
 
 afterEach(() => {
-  if (saved === undefined) delete process.env[BASE];
-  else process.env[BASE] = saved;
+  for (const v of portVars()) delete process.env[v];
+  for (const [v, value] of Object.entries(saved)) {
+    if (value !== undefined) process.env[v] = value;
+  }
 });
 
 describe('the host a port is addressed by', () => {
