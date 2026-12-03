@@ -1,0 +1,1 @@
+A block's template membership is read and written only through `@volto-hydra/helpers/templateMembership.js`, so where a block keeps it can change in one place (#895). @djay
