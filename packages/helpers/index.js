@@ -170,7 +170,8 @@ export function contentPath(url, apiUrl) {
  * different places (a listing's own query, a search block's facets, what a
  * site always leaves out) therefore have to be combined, not appended:
  *
- *   any of + any of   → the values both allow
+ *   any of + any of   → the values both allow ("list contains" counts as
+ *     "any of": Plone runs both as the index's own query, any of the values)
  *   none of + none of → every value either leaves out
  *   any of + none of  → the "any of" values less the "none of" ones
  *   the same criterion twice → once
@@ -191,13 +192,18 @@ export function contentPath(url, apiUrl) {
  */
 const ANY = 'plone.app.querystring.operation.selection.any';
 const NONE = 'plone.app.querystring.operation.selection.none';
+const LIST_CONTAINS = 'plone.app.querystring.operation.list.contains';
 const DATE_BOUND = /\.date\.(largerThan|lessThan|largerThanRelativeDate|lessThanRelativeDate)$/;
 
 const MATCHES_NOTHING = Symbol('matches nothing');
 const same = (a, b) => a.o === b.o && JSON.stringify(a.v) === JSON.stringify(b.v);
 const values = (c) => (Array.isArray(c.v) ? c.v : c.v === undefined ? [] : [c.v]);
 
-function combineTwo(kept, next) {
+const asAny = (c) => (c.o === LIST_CONTAINS ? { ...c, o: ANY } : c);
+
+function combineTwo(keptAsSaved, nextAsSaved) {
+  const kept = asAny(keptAsSaved);
+  const next = asAny(nextAsSaved);
   const { i } = next;
   if (kept.o === NONE && next.o === NONE) {
     return { ...kept, v: [...new Set([...values(kept), ...values(next)])] };

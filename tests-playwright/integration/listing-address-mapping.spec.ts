@@ -48,10 +48,10 @@ test.describe('a listing saves its result address as getURL', () => {
     expect(Object.keys(mapping)).toContain('getURL');
   });
 
-  // The widget offers each result field only the item fields it can be
-  // converted into, and stores that conversion: no list in a title, no date
-  // wrapped as a link, no bare name passed through.
-  test('each source is offered only the fields it converts into, and saves the conversion', async ({ page }) => {
+  // The widget offers each item field only the sources that can be converted
+  // into it, and stores that conversion: no list in a title, no date wrapped as
+  // a link, no bare name passed through.
+  test('each field is offered only the sources that convert into it, and saves the conversion', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     const saves = captureSaves(page);
     await helper.login();
@@ -68,20 +68,29 @@ test.describe('a listing saves its result address as getURL', () => {
       await row(label).locator('.react-select__control').click();
       const options = await menu.locator('.react-select__option').allInnerTexts();
       // Not Escape: it deselects the block.
-      await table.locator('th', { hasText: 'Source' }).click();
+      await table.locator('th', { hasText: 'Field' }).click();
       await expect(menu).toHaveCount(0);
       return options;
     };
 
-    // A list (the teaser's text fields take it joined); never a link or image.
-    expect(await offered('Categories')).toEqual(['(none)', 'Title', 'Kicker', 'Description']);
-    // A date: text only.
-    expect(await offered('Created')).toEqual(['(none)', 'Title', 'Kicker', 'Description']);
-    // The address: the link, or as text.
-    expect(await offered('URL')).toEqual(['(none)', 'Target', 'Title', 'Kicker', 'Description']);
+    // The teaser's LINK takes the REFERENCE sources: the result's address, and
+    // its lead image — an image is stored as the same `{'@id': url}` a link is,
+    // so mapping it there is a link to the image file. Not its words.
+    expect(await offered('Target')).toEqual(['(none)', 'URL', 'Lead Image']);
+    // Its text fields take the text sources, a date, a list joined, and an
+    // address written out — but never the result's image.
+    const kicker = await offered('Kicker');
+    expect(kicker).toContain('Categories');
+    expect(kicker).toContain('Created');
+    expect(kicker).toContain('URL');
+    expect(kicker).not.toContain('Lead Image');
+    // And its image takes the result's image, not its words.
+    const image = await offered('Image override');
+    expect(image).toContain('Lead Image');
+    expect(image).not.toContain('Title');
 
-    await row('Categories').locator('.react-select__control').click();
-    await menu.locator('.react-select__option', { hasText: /^Kicker$/ }).click();
+    await row('Kicker').locator('.react-select__control').click();
+    await menu.locator('.react-select__option', { hasText: /^Categories$/ }).click();
     await helper.saveContent();
     const mapping = await savedMapping(saves);
     expect(mapping.Subject).toEqual({ field: 'head_title', type: 'string' });

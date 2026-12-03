@@ -1168,6 +1168,15 @@ function applyMetadataFields(item, req) {
 }
 
 /**
+ * An item as the object browser's search returns it (metadata_fields: '_all'):
+ * every catalog column. What a pick stores of it, in a link field or beside a
+ * text link, comes from this; so does what loading Markdown puts back.
+ */
+function objectBrowserEntry(content) {
+  return applyMetadataFields(formatSearchItem(content, ''), { query: { metadata_fields: '_all' } });
+}
+
+/**
  * Format a content item for search results
  * Includes image_field and image_scales matching real Plone API structure
  * Includes is_folderish for folder navigation in object browser
@@ -2641,59 +2650,6 @@ function enrichImageBrains(obj, baseUrl) {
 }
 
 /**
- * Resolve an object-browser link (a block's `href`/`link`) that carries ONLY an
- * `@id` -- the non-redundant form the markdown mount stores -- into a fresh
- * summary of its target (title/description/hasPreviewImage), the way a listing
- * resolves its items. A link that already carries an embedded summary (the
- * distribution/JSON form, snapshotted at edit time) is left untouched, so this
- * changes only markdown-mount content and cannot alter existing fixtures.
- *
- * This is a DELIBERATE divergence from Plone, which snapshots block links at edit
- * time and never re-resolves them: the markdown owns the reference, the server
- * resolves the label, so the stored title cannot go stale.
- */
-const LINK_FIELDS = new Set(['href', 'link']);
-const isBareLink = (o) => o && typeof o === 'object' && !Array.isArray(o)
-  && typeof o['@id'] === 'string' && Object.keys(o).length === 1;
-
-function resolveHrefLinks(obj, baseUrl) {
-  if (Array.isArray(obj)) return obj.map((x) => resolveHrefLinks(x, baseUrl));
-  if (!obj || typeof obj !== 'object') return obj;
-
-  /** One bare reference, with the target's summary filled in. */
-  const withSummary = (item) => {
-    // An absolute URL names a page here only on this site's origin: one to
-    // another site (https://example.com) is not this site's page at its path.
-    let path = item['@id'];
-    if (/^https?:\/\//.test(path)) {
-      const url = new URL(path);
-      if (url.origin !== new URL(baseUrl).origin) return item;
-      path = url.pathname;
-    }
-    const raw = loadRawContentFromDisk(path);
-    if (!raw) return item; // unresolvable -> keep the bare @id
-    return { ...formatSearchItem(raw, baseUrl), '@id': `${baseUrl}${path}` };
-  };
-
-  const out = {};
-  for (const [key, value] of Object.entries(obj)) {
-    // A reference field holds ONE reference where its picker selects one thing
-    // and a list where it selects several, so both shapes get the summary.
-    // plone.restapi's ResolveUIDSerializerBase walks a dict as well as a list;
-    // filling only the list left a single reference with no title, which is
-    // what a teaser reads to show its target.
-    if (LINK_FIELDS.has(key) && Array.isArray(value) && value.length && value.every(isBareLink)) {
-      out[key] = value.map(withSummary);
-    } else if (LINK_FIELDS.has(key) && isBareLink(value)) {
-      out[key] = withSummary(value);
-    } else {
-      out[key] = resolveHrefLinks(value, baseUrl);
-    }
-  }
-  return out;
-}
-
-/**
  * Get folder child items sorted by __metadata__.json ordering.
  * Like Plone's content serializer, returns summary representations of children.
  */
@@ -2903,7 +2859,7 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
   // 4. Give every form block the validator catalogue its serializer injects
   return addFormValidationSettings(
     enrichImageBrains(
-      resolveHrefLinks(summarizeRelations(resolveUidUrls(enriched), baseUrl), baseUrl),
+      summarizeRelations(resolveUidUrls(enriched), baseUrl),
       baseUrl,
     ),
   );
@@ -3101,7 +3057,7 @@ function loadMarkdownMount(mount) {
   // A text link's item snapshot (data.item) is put back from the item it points
   // at, as a search returns it: the link editor's snapshot, which Markdown omits.
   // After the pages are registered: a search gives each its place in its folder.
-  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: (item) => formatSearchItem(item, '') });
+  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: objectBrowserEntry });
   // A folder another layer serves keeps that layer's order, and its blobs.
   if (order) for (const [p, list] of order) if (serves(p)) markdownOrder.set(urlFor(p), list);
   for (const [p, file] of blobFiles) if (serves(p)) markdownBlobs.set(urlFor(p), file);
@@ -3855,7 +3811,7 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
     ? mdRuntime.fromSchemas.withoutLinkSummaries(data, {
       schemaFor: mdRuntime.schemaFor,
       targetOf: (id) => loadRawContentFromDisk(id),
-      catalogEntry: (item) => formatSearchItem(item, ''),
+      catalogEntry: objectBrowserEntry,
     })
     : data);
   const items = [];
@@ -4159,7 +4115,7 @@ async function exportContent(req, res) {
         const own = contentSchemas
           ? withoutLinkSummaries(
             withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas, { format: SEARCHABLE_TEXT_FORMAT }), contentSchemas, { keep: statedDefaults(protos) }),
-            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id) })
+            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id), catalogEntry: objectBrowserEntry })
           : ownBlocks;
         const blocks = structuredClone(own.blocks);
         unresolveBlocks(blocks, baseSegs, m);

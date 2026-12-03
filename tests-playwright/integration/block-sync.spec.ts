@@ -160,35 +160,34 @@ test.describe('Block Sync - Listing Block Item Type', () => {
     const hasFieldMappingField = await helper.hasSidebarField('fieldMapping');
     expect(hasFieldMappingField).toBe(true);
 
-    // The field mapping widget should show source fields in the first column
+    // One row per field of the ITEM type (the teaser), each asking where that
+    // field comes from.
     const fieldMappingWidget = page.locator('#sidebar-properties .field-wrapper-fieldMapping');
     const mappingTable = fieldMappingWidget.locator('.field-mapping-table');
     await expect(mappingTable).toBeVisible();
 
-    // Check source field labels exist in the Source column (first td of each row)
-    await expect(mappingTable.locator('td:first-child', { hasText: 'Title' })).toBeVisible();
-    await expect(mappingTable.locator('td:first-child', { hasText: 'Description' })).toBeVisible();
+    // The teaser's own fields in the first column, not the result's.
+    await expect(mappingTable.locator('td:first-child', { hasText: 'Target' })).toBeVisible();
+    await expect(mappingTable.locator('td:first-child', { hasText: 'Kicker' })).toBeVisible();
 
-    // Open the URL row's target dropdown to verify target type fields are available
-    const urlRowDropdown = mappingTable.locator('tr', { hasText: 'URL' }).locator('.react-select__control');
-    await urlRowDropdown.click();
+    // Open the Target (link) row to verify which sources it is offered
+    const targetRowDropdown = mappingTable
+      .locator('tr')
+      .filter({ has: page.locator('td:first-child', { hasText: /^Target$/ }) })
+      .locator('.react-select__control');
+    await targetRowDropdown.click();
 
     // Wait for dropdown menu to appear
     const menu = page.locator('.react-select__menu');
     await menu.waitFor({ state: 'visible', timeout: 3000 });
 
-    // The teaser's fields an address converts into (mappingConversions): its
-    // link, or its text fields. Not its image, nor its yes/no settings.
-    await expect(menu.locator('.react-select__option')).toHaveText([
-      '(none)',
-      'Target',
-      'Title',
-      'Kicker',
-      'Description',
-    ]);
+    // A link field takes a REFERENCE (mappingConversions): the result's address,
+    // and its lead image, which is stored as the same `{'@id': url}` — a link to
+    // the image file. Not its title, and not its date.
+    await expect(menu.locator('.react-select__option')).toHaveText(['(none)', 'URL', 'Lead Image']);
 
     // Close dropdown by clicking elsewhere (not Escape, which deselects the block)
-    await mappingTable.locator('th', { hasText: 'Source' }).click();
+    await mappingTable.locator('th', { hasText: 'Field' }).click();
     await menu.waitFor({ state: 'hidden', timeout: 1000 });
 
     // Now change variation to "image" and verify dropdown options change
@@ -210,36 +209,33 @@ test.describe('Block Sync - Listing Block Item Type', () => {
     const imageDefaultsFieldset = page.locator('#blockform-fieldset-inherited_fields');
     await expect(imageDefaultsFieldset).toBeVisible({ timeout: 5000 });
 
-    // Verify smart defaults are recalculated for image block
-    // The "Lead Image" row should now show a mapped value (smart defaults for image type)
-    const imageRow = mappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'Lead Image' }) });
-    const imageRowSelect = imageRow.locator('.react-select__single-value');
-    // Image block's url field should be mapped (it's an image type field), under
-    // the title the frontend's image schema gives it.
-    await expect(imageRowSelect).toHaveText('Image');
+    // Verify smart defaults are recalculated for image block. The rows are the
+    // IMAGE block's fields now, so its image field — titled "Image" by the
+    // frontend's schema — is the row, filled from the result's lead image.
+    const rowAfter = (label: string) =>
+      mappingTable
+        .locator('tr')
+        .filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${label}$`) }) });
+    await expect(rowAfter('Image').locator('.react-select__single-value')).toHaveText('Lead Image');
 
     // Scroll to show the fieldMapping table after variation change
     const sidebarWrapper = page.locator('.sidebar-content-wrapper');
     await sidebarWrapper.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 
-    // Re-query the URL row dropdown (first-child filter: match the row's label, not a target's)
-    const urlRowAfterChange = mappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'URL' }) });
-    const urlRowDropdownAfterChange = urlRowAfterChange.locator('.react-select__control');
-    await urlRowDropdownAfterChange.scrollIntoViewIfNeeded();
-    await urlRowDropdownAfterChange.click();
+    // The teaser's own field is gone with the teaser: the table asks about the
+    // fields of the type that is actually there.
+    await expect(rowAfter('Target')).toHaveCount(0);
+
+    // The image block's link field takes the reference sources, as the teaser's
+    // did: the address and the lead image.
+    const linkToDropdown = rowAfter('Link to').locator('.react-select__control');
+    await linkToDropdown.scrollIntoViewIfNeeded();
+    await linkToDropdown.click();
     await menu.waitFor({ state: 'visible', timeout: 3000 });
-
-    // Image block should have different fields than teaser
-    // Verify "Target" (teaser-specific) is NOT present
-    await expect(menu.locator('.react-select__option:has-text("Target")')).not.toBeVisible();
-
-    // The image block's link field ("Link to") is offered for the address;
-    // its image field isn't: an address can't become an image.
-    await expect(menu.locator('.react-select__option', { hasText: /^Link to$/ })).toBeVisible();
-    await expect(menu.locator('.react-select__option', { hasText: /^Image$/ })).toHaveCount(0);
+    await expect(menu.locator('.react-select__option')).toHaveText(['(none)', 'URL', 'Lead Image']);
 
     // Close dropdown by clicking elsewhere
-    await mappingTable.locator('th', { hasText: 'Source' }).click();
+    await mappingTable.locator('th', { hasText: 'Field' }).click();
     await menu.waitFor({ state: 'hidden', timeout: 1000 });
   });
 
@@ -257,11 +253,23 @@ test.describe('Block Sync - Listing Block Item Type', () => {
 
     const mappingTable = page.locator('#sidebar-properties .field-wrapper-fieldMapping .field-mapping-table');
     await expect(mappingTable).toBeVisible();
-    const sources = mappingTable.locator('tbody tr td:first-child');
-    await expect(sources.filter({ hasText: /^Effective date$/ })).toHaveCount(1);
-    await expect(sources.filter({ hasText: /^Exclude from navigation$/ })).toHaveCount(1);
-    await expect(sources.filter({ hasText: /^Published$/ })).toHaveCount(1);
-    await expect(sources.filter({ hasText: /^Effective$/ })).toHaveCount(0);
+    // The columns are SOURCES, so they are what a field is offered. Read from
+    // the teaser's Kicker, a text field every one of these converts into.
+    const menu = page.locator('.react-select__menu');
+    const kicker = mappingTable
+      .locator('tr')
+      .filter({ has: page.locator('td:first-child', { hasText: /^Kicker$/ }) })
+      .locator('.react-select__control');
+    await kicker.click();
+    await menu.waitFor({ state: 'visible' });
+    const offered = await menu.locator('.react-select__option').allInnerTexts();
+    await mappingTable.locator('th', { hasText: 'Field' }).click();
+    await expect(menu).toHaveCount(0);
+    expect(offered.filter((o) => o === 'Effective date')).toHaveLength(1);
+    // A declared source keeps its own title: `effective` is "Published", and it
+    // is not offered twice under the column's name as well.
+    expect(offered.filter((o) => o === 'Published')).toHaveLength(1);
+    expect(offered).not.toContain('Effective');
     await expect(page.locator('#sidebar-properties .field-wrapper-fieldMapping .help.error')).toHaveCount(0);
   });
 
@@ -282,21 +290,24 @@ test.describe('Block Sync - Listing Block Item Type', () => {
 
     const mappingTable = page.locator('#sidebar-properties .field-wrapper-fieldMapping .field-mapping-table');
     const menu = page.locator('.react-select__menu');
-    const optionsOf = async (label: RegExp) => {
+    const sourcesFor = async (label: RegExp) => {
       const row = mappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: label }) });
       await row.locator('.react-select__control').scrollIntoViewIfNeeded();
       await row.locator('.react-select__control').click();
       await menu.waitFor({ state: 'visible' });
       const options = await menu.locator('.react-select__option').allTextContents();
-      await mappingTable.locator('th', { hasText: 'Source' }).click();
+      await mappingTable.locator('th', { hasText: 'Field' }).click();
       await menu.waitFor({ state: 'hidden' });
       return options;
     };
-    await expect(mappingTable.locator('tbody tr td:first-child').filter({ hasText: /^Exclude from navigation$/ })).toHaveCount(1);
-    const yesNo = await optionsOf(/^Exclude from navigation$/);
-    expect(yesNo).toContain('Open in a new tab');
-    expect(yesNo).not.toContain('Title');
-    expect(await optionsOf(/^Creation date$/)).toContain('Title');
+    // The teaser's yes/no field is offered the yes/no column and not a text
+    // one; its text fields are offered the text column.
+    const yesNo = await sourcesFor(/^Open in a new tab$/);
+    expect(yesNo).toContain('Exclude from navigation');
+    expect(yesNo).not.toContain('Creation date');
+    const text = await sourcesFor(/^Kicker$/);
+    expect(text).toContain('Creation date');
+    expect(text).not.toContain('Exclude from navigation');
   });
 
   test('fieldMapping shows smart defaults based on field types', async ({ page }) => {
@@ -318,21 +329,22 @@ test.describe('Block Sync - Listing Block Item Type', () => {
     const fieldMappingTable = page.locator('#sidebar-properties .field-mapping-table');
     await expect(fieldMappingTable).toBeVisible();
 
-    // Check that URL row has a default mapping to "Target" (href/link field)
-    const urlRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'URL' }) });
-    await expect(urlRow.locator('.react-select__single-value')).toContainText('Target');
+    const row = (label: string) =>
+      fieldMappingTable
+        .locator('tr')
+        .filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${label}$`) }) });
 
-    // Check that Title row has a default mapping to "Title" (first string field)
-    const titleRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'Title' }) });
-    await expect(titleRow.locator('.react-select__single-value')).toContainText('Title');
+    // The teaser's link comes from the result's URL
+    await expect(row('Target').locator('.react-select__single-value')).toContainText('URL');
 
-    // Check that Description row has a default mapping to "Description"
-    const descriptionRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'Description' }) });
-    await expect(descriptionRow.locator('.react-select__single-value')).toContainText('Description');
+    // its title from the result's title
+    await expect(row('Title').locator('.react-select__single-value')).toContainText('Title');
 
-    // Check that Lead Image row has a default mapping to "Image override" (preview_image)
-    const imageRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'Lead Image' }) });
-    await expect(imageRow.locator('.react-select__single-value')).toContainText('Image override');
+    // its description from the result's description
+    await expect(row('Description').locator('.react-select__single-value')).toContainText('Description');
+
+    // and its image override from the result's lead image
+    await expect(row('Image override').locator('.react-select__single-value')).toContainText('Lead Image');
   });
 
   test('Teaser Defaults fieldset hides fields that are in fieldMapping', async ({ page }) => {
@@ -1039,10 +1051,12 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     const fieldMappingTable = fieldMappingWidget.locator('.field-mapping-table');
     await expect(fieldMappingTable).toBeVisible({ timeout: 5000 });
 
-    // The fieldMapping should show teaser's target fields in the dropdowns
-    // Check that "Target" (teaser's href field) is available as an option
-    const urlRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'URL' }) });
-    await expect(urlRow.locator('.react-select__single-value')).toContainText('Target');
+    // The fieldMapping should now be asking about the TEASER's fields
+    // Check that its link ("Target") is filled from the result's URL
+    const targetRow = fieldMappingTable
+      .locator('tr')
+      .filter({ has: page.locator('td:first-child', { hasText: /^Target$/ }) });
+    await expect(targetRow.locator('.react-select__single-value')).toContainText('URL');
 
     // Now change Grid's variation to "image" and verify fieldMapping updates
     // First scroll back up to access the Grid section
@@ -1058,12 +1072,14 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     // Scroll down again to check fieldMapping
     await sidebarWrapper.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 
-    // The fieldMapping should now show image's target fields (Image, Alt text)
-    // Wait for the fieldMapping to update with image fields
+    // The fieldMapping should now be asking about the IMAGE block's fields
+    // (Image, Alt text), so its own image field is the row — titled "Image" by
+    // the frontend's schema — filled from the result's lead image.
     await expect(fieldMappingTable).toBeVisible({ timeout: 5000 });
-    // The Lead Image row should map to "Image" (image's url field for src)
-    const imageRow = fieldMappingTable.locator('tr').filter({ has: page.locator('td:first-child', { hasText: 'Lead Image' }) });
-    await expect(imageRow.locator('.react-select__single-value')).toHaveText('Image', { timeout: 5000 });
+    const imageRow = fieldMappingTable
+      .locator('tr')
+      .filter({ has: page.locator('td:first-child', { hasText: /^Image$/ }) });
+    await expect(imageRow.locator('.react-select__single-value')).toHaveText('Lead Image', { timeout: 5000 });
   });
 
   test('changing variation transforms child block types', async ({ page }) => {

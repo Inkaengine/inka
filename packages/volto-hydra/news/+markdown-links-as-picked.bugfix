@@ -1,0 +1,1 @@
+A link field loaded from Markdown gets exactly what picking its target in the editor stores: the catalog entry the object browser's search returns (a file's size among it), or only the field's selectedItemAttrs, from one helper (objectBrowserSnapshot) that a test pins to Volto's widget. It got a hand-written summary of a few fields instead. @djay

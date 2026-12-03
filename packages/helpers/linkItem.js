@@ -28,3 +28,23 @@ export function linkItemSnapshot(item) {
     ),
   );
 }
+
+/**
+ * What a link field (an object_browser widget) keeps of the item picked for
+ * it, as Volto's ObjectBrowserWidget stores it on a pick: the catalog entry
+ * the object browser's search returned (metadata_fields: '_all'), or only the
+ * field's `selectedItemAttrs` with `@id` and `title`. A single picker stores
+ * this; a multiple one a list of them.
+ *
+ * Markdown writes the link alone, and loading puts this snapshot back, from
+ * the same function, so a link named in Markdown deploys as one picked in the
+ * editor. A test pins it to the widget, which is Volto's own code.
+ */
+export function objectBrowserSnapshot(item, { selectedItemAttrs } = {}) {
+  if (typeof item?.['@id'] !== 'string') {
+    throw new Error(`a picked item names what it links to by @id, got ${JSON.stringify(item)}`);
+  }
+  if (!selectedItemAttrs) return { ...item };
+  const keep = new Set([...selectedItemAttrs, '@id', 'title']);
+  return Object.fromEntries(Object.entries(item).filter(([key]) => keep.has(key)));
+}
