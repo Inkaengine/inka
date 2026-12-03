@@ -75,7 +75,9 @@ describe('plone-content convert-block', () => {
       '@type': 'teaser',
       heading: 'Find a park',
       summary: 'Over 900 parks.',
-      picture: '/images/park.jpg',
+      // An image field the server does not resolve by name holds ONE image
+      // reference (storedImageShape, #880), as the editor writes it.
+      picture: { '@id': '/images/park.jpg' },
       // A teaser's `href` is a single picker, so the conversion gives ONE
       // reference. `links` is the conversion for a field that holds several.
       href: { '@id': '/parks' },

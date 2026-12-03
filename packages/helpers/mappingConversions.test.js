@@ -45,7 +45,6 @@ describe('targetKind', () => {
     ['textarea', 'textarea'],
     ['slate', 'slate'],
     ['link', 'link'],
-    ['url', 'link'],
     ['imageLink', 'image_link'],
     ['image', 'image'],
     ['date', 'date'],
@@ -81,7 +80,26 @@ describe('widgetToTargetType', () => {
     ['textarea', 'textarea'],
     ['text', null],
     ['date', null],
-  ])('%s → %s', (field, type) => expect(widgetToTargetType(f[field].widget, f[field])).toBe(type));
+  ])('%s → %s', (field, type) => expect(widgetToTargetType(f[field].widget, f[field], 'image')).toBe(type === 'image' ? 'image_link' : type));
+
+  // An image widget's value follows storedImageShape (#880), as the editor
+  // writes it: a plain string under a name the server resolves, else ONE
+  // image reference. A conversion has to build the same, or converting a card
+  // to a Feature stores a string its own data-shape check refuses.
+  test.each([
+    ['url', 'image'],
+    ['href', 'image'],
+    ['preview_image', 'image'],
+    ['image', 'image_link'],
+    ['coBrandImage', 'image_link'],
+  ])('an image widget named %s → %s', (name, type) =>
+    expect(widgetToTargetType('image', f.image, name)).toBe(type));
+
+  test('return: "string" says so outright, whatever the name', () =>
+    expect(widgetToTargetType('image', { widget: 'image', return: 'string' }, 'image')).toBe('image'));
+
+  test('an image widget with no field name is refused: its shape depends on it', () =>
+    expect(() => widgetToTargetType('image', f.image)).toThrow(/name/));
 });
 
 // Every stored entry carries its conversion: the listing renderer has no
@@ -105,7 +123,7 @@ describe('conversionFor: the conversion the widget offers with and stores', () =
     ['list', 'textarea', 'textarea'],
     ['boolean', 'bool', 'boolean'],
   ])('%s onto a %s field', (kind, field, expected) => {
-    expect(conversionFor(kind, f[field])).toBe(expected);
+    expect(conversionFor(kind, f[field], field)).toBe(expected);
   });
 
   test.each([
@@ -119,11 +137,13 @@ describe('conversionFor: the conversion the widget offers with and stores', () =
     ['address', 'image'],
     ['text', 'choice'],
   ])('%s onto a %s field: not offered', (kind, field) => {
-    expect(conversionFor(kind, f[field])).toBeUndefined();
+    expect(conversionFor(kind, f[field], field)).toBeUndefined();
   });
 
   // An image keeps its scales: `image` would reduce the result's image object
-  // to its `@id`, the page's address.
+  // to its `@id`, the page's address. So a listing's image is image_link into
+  // every image field, even one named `url` or `preview_image`, where a block
+  // conversion gives the image's own plain url (widgetToTargetType).
   test('an image is never converted as image, nor as a plain link', () => {
     expect(isAccepted('image', f.image, 'image')).toBe(false);
     expect(isAccepted('image', f.url, 'link')).toBe(false);

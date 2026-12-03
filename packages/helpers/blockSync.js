@@ -1312,7 +1312,7 @@ function withConversions(mapping, sourceFields, targetSchema) {
     }
     const def = targetSchema.properties[field];
     const declared = typeof entry === 'object' ? entry.type : undefined;
-    const conversion = declared !== undefined && isAccepted(kind, def, declared) ? declared : conversionFor(kind, def);
+    const conversion = declared !== undefined && isAccepted(kind, def, declared) ? declared : conversionFor(kind, def, field);
     if (conversion === undefined) continue;
     out[source] = { field, type: conversion };
   }
@@ -2450,7 +2450,7 @@ export function convertBlockType(blockData, newType, blocksConfig, typeFieldName
         const targetFieldDef = targetSchema?.properties?.[targetField];
         newData[targetField] = convertFieldValue(
           value,
-          widgetToTargetType(targetFieldDef?.widget, targetFieldDef),
+          widgetToTargetType(targetFieldDef?.widget, targetFieldDef, targetField),
         );
         consumeSourceRegion(region, consumedSourceFields);
         continue;
@@ -2462,7 +2462,7 @@ export function convertBlockType(blockData, newType, blocksConfig, typeFieldName
       // via convertBlockInPlace, never this function.
       if (canonicalData[sourceField] !== undefined) {
         const targetFieldDef = targetSchema?.properties?.[targetField];
-        const targetType = widgetToTargetType(targetFieldDef?.widget, targetFieldDef);
+        const targetType = widgetToTargetType(targetFieldDef?.widget, targetFieldDef, targetField);
         // Unpack: when target is widget:'image' (string + siblings), hoist image_field/image_scales
         // from the packed array before convertFieldValue extracts just the string
         if (targetType === 'image') {
@@ -2498,7 +2498,7 @@ export function convertBlockType(blockData, newType, blocksConfig, typeFieldName
     for (const [field, value] of Object.entries(originalFields)) {
       if (convertedFields[field] !== undefined) continue; // Already mapped
       const fieldDef = targetSchema.properties[field];
-      const targetType = widgetToTargetType(fieldDef?.widget, fieldDef);
+      const targetType = widgetToTargetType(fieldDef?.widget, fieldDef, field);
       if (targetType) {
         originalFields[field] = convertFieldValue(value, targetType);
       }
