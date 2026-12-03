@@ -20,6 +20,7 @@ const BEFORE = 'plone.app.querystring.operation.date.lessThan';
 const REL = 'plone.app.querystring.operation.string.relativePath';
 const ABS = 'plone.app.querystring.operation.string.absolutePath';
 const CONTAINS = 'plone.app.querystring.operation.string.contains';
+const LIST_CONTAINS = 'plone.app.querystring.operation.list.contains';
 
 describe('buildQuerystringSearchBody: one criterion per index', () => {
   test('criteria on different indexes are all kept, in order', () => {
@@ -98,6 +99,33 @@ describe('buildQuerystringSearchBody: one criterion per index', () => {
   test('the same criterion twice is one', () => {
     const c = { i: 'review_state', o: ANY, v: ['published'] };
     expect(combineQueries([c], [{ ...c }])).toEqual([c]);
+  });
+
+  // Plone runs "list contains" as it runs "any of" (both are its _equal: the
+  // index's own query, matching any of the values), so a query naming both on
+  // one index combines like two "any of"s. Seen on a converted site: a listing
+  // with ReportType as both, which Plone answered and the builder refused.
+  test('"list contains" combines as "any of" does', () => {
+    expect(
+      combineQueries(
+        [{ i: 'ReportType', o: ANY, v: ['Fact Sheet', 'Video', 'Submission'] }],
+        [{ i: 'ReportType', o: LIST_CONTAINS, v: ['Video', 'Fact Sheet'] }],
+      ),
+    ).toEqual([{ i: 'ReportType', o: ANY, v: ['Fact Sheet', 'Video'] }]);
+  });
+
+  test('"list contains" less "none of" leaves the values not left out', () => {
+    expect(
+      combineQueries(
+        [{ i: 'Subject', o: LIST_CONTAINS, v: ['a', 'b'] }],
+        [{ i: 'Subject', o: NONE, v: ['b'] }],
+      ),
+    ).toEqual([{ i: 'Subject', o: ANY, v: ['a'] }]);
+  });
+
+  test('a "list contains" alone is sent as it is', () => {
+    const c = { i: 'Subject', o: LIST_CONTAINS, v: ['a'] };
+    expect(combineQueries([c])).toEqual([c]);
   });
 
   test('any other second criterion on an index fails, naming it, instead of one silently replacing the other', () => {
