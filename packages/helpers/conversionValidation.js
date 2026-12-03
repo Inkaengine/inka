@@ -10,6 +10,7 @@
 
 import { ADDRESS_SOURCE, RETIRED_ADDRESS_SOURCE } from './catalogAddress.js';
 import { CATALOG_SOURCE_KINDS, SOURCE_TYPES, conversionFor, isAccepted, sourceKind, targetKind, widgetToTargetType } from './mappingConversions.js';
+import { MEMBERSHIP_KEYS } from './templateMembership.js';
 
 export const DEFAULT_TYPE_FIELDS = new Set(Object.keys(CATALOG_SOURCE_KINDS));
 
@@ -342,11 +343,7 @@ const INKA_BLOCK_KEYS = new Set([
   '@id',
   '@type',
   '@uid',
-  'templateId',
-  'templateInstanceId',
-  'slotId',
-  'fixed',
-  'readOnly',
+  ...MEMBERSHIP_KEYS,
   '_pullFrom',
   'image_field',
   'image_scales',

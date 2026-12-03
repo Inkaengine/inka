@@ -22,6 +22,20 @@ import { linkRefs } from './mappingConversions.js';
 export { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
 // A form question's rules, read alike by a frontend's form and the mock's @submit-form.
 export { isComplete, ruleMet, rulesHold } from './questionRules.js';
+// A block's template membership: read and written only through these (#895).
+export * from './templateMembership.js';
+import {
+  MEMBERSHIP_KEYS,
+  assignTemplate,
+  clearTemplate,
+  instanceOf,
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  templateOf,
+  withTemplate,
+} from './templateMembership.js';
 
 ////////////////////////////////////////////////////////////////////////////////
 // Internal: SSR-safe logging + auth header
@@ -2505,11 +2519,7 @@ export function deterministicUUID(seed) {
 const SYSTEM_FIELDS = new Set([
   '@type',
   '@uid',
-  'templateId',
-  'templateInstanceId',
-  'slotId',
-  'fixed',
-  'readOnly',
+  ...MEMBERSHIP_KEYS,
   'fieldPlaceholders',
   'fieldMappings',
   'blocks',
@@ -2561,8 +2571,8 @@ export function isLayoutTemplate(templateData) {
   const lastBlock = blocks?.[layout[layout.length - 1]];
 
   // If first or last block has fixed: true (Volto standard), it's a layout
-  const firstIsFixed = firstBlock?.fixed === true;
-  const lastIsFixed = lastBlock?.fixed === true;
+  const firstIsFixed = isFixed(firstBlock);
+  const lastIsFixed = isFixed(lastBlock);
 
   return firstIsFixed || lastIsFixed;
 }
@@ -2582,9 +2592,9 @@ export function findSlotRegions(templateData) {
   for (const blockId of layout) {
     const block = blocks?.[blockId];
     // Slot blocks have fixed: false (or undefined) and a slotId
-    if (block?.fixed) continue; // Skip fixed blocks
+    if (isFixed(block)) continue; // Skip fixed blocks
 
-    const slotId = block?.slotId;
+    const slotId = slotOf(block);
     if (slotId) {
       if (!regions[slotId]) {
         regions[slotId] = {
@@ -2724,7 +2734,7 @@ export function cloneBlockFilteringNested(block, uuidGenerator, idFieldMap = nul
     // Read from the ORIGINAL block (cloned.blocks may already be reset above).
     for (const { block: nestedBlock } of getChildBlockEntries(block, field)) {
       // Only include nested blocks that have template markers
-      if (nestedBlock.slotId || nestedBlock.templateId) {
+      if (slotOf(nestedBlock) || templateIdOf(nestedBlock)) {
         kept.push({
           id: uuidGenerator(),
           // Recursively filter this nested block's children too
@@ -3564,19 +3574,19 @@ export function insertSnippetBlocks(
     const originalId = Object.entries(idMap).find(([_, v]) => v === newId)?.[0];
     const originalBlock = templateData.blocks?.[originalId];
 
-    // Set flat template fields
-    block.templateId = templateId;
-    block.templateInstanceId = instanceId;
-    block.slotId = originalBlock?.slotId || originalId;
-
-    // Preserve Volto's fixed/readOnly from template
-    if (originalBlock?.fixed !== undefined) block.fixed = originalBlock.fixed;
-    if (originalBlock?.readOnly !== undefined)
-      block.readOnly = originalBlock.readOnly;
+    // Its membership, keeping fixed/readOnly as the template has them
+    const own = templateOf(originalBlock) || {};
+    assignTemplate(block, {
+      id: templateId,
+      instance: instanceId,
+      slot: slotOf(originalBlock) || originalId,
+      ...(own.fixed !== undefined && { fixed: own.fixed }),
+      ...(own.readOnly !== undefined && { readOnly: own.readOnly }),
+    });
 
     // Snippet insert is always a user action — store content as fieldPlaceholders
     // for editable blocks so authored text shows as hints
-    if (!block.readOnly) {
+    if (!isReadOnly(block)) {
       const placeholders = extractFieldPlaceholders(originalBlock || block);
       if (Object.keys(placeholders).length > 0) {
         block.fieldPlaceholders = placeholders;
@@ -3603,7 +3613,7 @@ export function getTemplateBlocks(formData, tplId) {
   const blockIds = [];
   for (const blockId of allRegionIds(formData.blocks_layout)) {
     const block = formData.blocks?.[blockId];
-    if (block?.templateId === tplId) {
+    if (templateIdOf(block) === tplId) {
       blockIds.push(blockId);
     }
   }
@@ -3619,7 +3629,7 @@ export function getTemplateBlocks(formData, tplId) {
  */
 export function isFixedTemplateBlock(block) {
   // Fixed if it has templateId AND fixed: true (Volto standard)
-  return block?.templateId && block?.fixed === true;
+  return templateIdOf(block) && isFixed(block);
 }
 
 /**
@@ -3631,7 +3641,7 @@ export function isFixedTemplateBlock(block) {
  */
 export function isPlaceholderContent(block) {
   // Placeholder if it has templateId but is NOT fixed
-  return block?.templateId && !block?.fixed;
+  return templateIdOf(block) && !isFixed(block);
 }
 
 /**
@@ -3887,7 +3897,7 @@ export function getChildFields(block, idFieldMap = null, options = {}) {
       // `@id` when the real key might be `field_type` or `key` — the API's own
       // note for that case is "mints a bogus id".
       const idField = typeIds?.[[...regionPath, key].join('/')];
-      const isTemplateList = !!(options.templateChildren && val[0]?.templateId);
+      const isTemplateList = !!(options.templateChildren && templateIdOf(val[0]));
       const isDeclaredList = !!(options.allObjectLists && idField);
       if (isTemplateList || isDeclaredList) {
         fields.push({
@@ -3984,13 +3994,13 @@ export function stripFixedInsideSlots(node, insideSlot = false) {
   const newBlocks = {};
   for (const [id, block] of Object.entries(node.blocks)) {
     let b = block;
-    if (insideSlot && (b?.fixed || b?.readOnly)) {
-      b = { ...b, fixed: false, readOnly: false };
+    if (insideSlot && (isFixed(b) || isReadOnly(b))) {
+      b = withTemplate(b, { fixed: false, readOnly: false });
       changed = true;
     }
     // A block is a slot when it belongs to a template instance and is neither fixed nor
     // readOnly. Its descendants are "inside a slot".
-    const isSlot = !!b?.templateInstanceId && !b?.fixed && !b?.readOnly;
+    const isSlot = !!instanceOf(b) && !isFixed(b) && !isReadOnly(b);
     const recursed = stripFixedInsideSlots(b, insideSlot || isSlot);
     if (recursed !== b) {
       b = recursed;
@@ -4023,7 +4033,7 @@ export function unlockedTemplateIds(templateEditMode) {
  * @returns {boolean} True if the block is inside an unlocked template, false otherwise
  */
 export function isBlockInEditedTemplate(blockData, templateEditMode) {
-  const iid = blockData?.templateInstanceId;
+  const iid = instanceOf(blockData);
   if (!iid) return false;
   return unlockedTemplateIds(templateEditMode).includes(iid);
 }
@@ -4076,7 +4086,7 @@ export function isBlockReadonly(blockData, templateEditMode) {
   // A block in an unlocked template is editable, even if flagged readOnly.
   if (isBlockInEditedTemplate(blockData, templateEditMode)) return false;
   // Otherwise the block's own readOnly property (Volto standard).
-  return !!blockData?.readOnly;
+  return isReadOnly(blockData);
 }
 
 /**
@@ -4137,7 +4147,7 @@ export function isBlockPositionLocked(blockData, templateEditMode) {
   // A block in an unlocked template can be moved, even if flagged fixed.
   if (isBlockInEditedTemplate(blockData, templateEditMode)) return false;
   // Otherwise the block's own fixed property (Volto standard).
-  return !!blockData?.fixed;
+  return isFixed(blockData);
 }
 
 /**
@@ -4314,14 +4324,14 @@ function isSameTemplateBlock(a, b) {
  * a definition's own blocks so they can be unlocked) and `@uid` (added by the
  * merge) — and object keys sorted so the order a block was built in doesn't matter.
  */
-const TEMPLATE_LABELS = new Set(['templateId', 'templateInstanceId', '@uid']);
 function withoutTemplateLabels(value) {
   if (Array.isArray(value)) return value.map(withoutTemplateLabels);
   if (!value || typeof value !== 'object') return value;
+  const unlabelled = withTemplate(value, { id: undefined, instance: undefined });
   const out = {};
-  for (const key of Object.keys(value).sort()) {
-    if (TEMPLATE_LABELS.has(key)) continue;
-    out[key] = withoutTemplateLabels(value[key]);
+  for (const key of Object.keys(unlabelled).sort()) {
+    if (key === '@uid') continue;
+    out[key] = withoutTemplateLabels(unlabelled[key]);
   }
   return out;
 }
@@ -4376,8 +4386,8 @@ export function getUniqueTemplateIds(formData) {
   const templateIds = new Set();
   for (const blockId of Object.keys(formData.blocks || {})) {
     const block = formData.blocks[blockId];
-    if (block?.templateId) {
-      templateIds.add(block.templateId);
+    if (templateIdOf(block)) {
+      templateIds.add(templateIdOf(block));
     }
   }
   return Array.from(templateIds);
@@ -4478,7 +4488,7 @@ export function collectNestedAuthorContent(block, pendingContent, visited = new 
     for (const blockId of ids) {
       const child = nested[blockId];
       if (!child) continue;
-      if (child.fixed) {
+      if (isFixed(child)) {
         // Furniture. It goes, but it may be a container holding content.
         collectNestedAuthorContent(child, pendingContent, visited);
         continue;
@@ -4487,7 +4497,7 @@ export function collectNestedAuthorContent(block, pendingContent, visited = new 
       // on collected each child a second time as content of its own, so a
       // grid's cards were drawn twice — in the grid, and alone after it
       // (collectContentFromTree takes content whole for the same reason).
-      const slotId = child.slotId || 'default';
+      const slotId = slotOf(child) || 'default';
       if (!pendingContent.has(slotId)) pendingContent.set(slotId, []);
       pendingContent.get(slotId).push({ blockId, block: child });
     }
@@ -4533,19 +4543,19 @@ export function collectContentFromTree(
     // recursed into — what is inside it is its own template's.
     if (
       regionSlotId &&
-      block.templateId &&
-      block.templateInstanceId &&
-      block.templateInstanceId !== instanceId
+      templateIdOf(block) &&
+      instanceOf(block) &&
+      instanceOf(block) !== instanceId
     ) {
       if (!pendingContent.has(regionSlotId)) pendingContent.set(regionSlotId, []);
       pendingContent.get(regionSlotId).push({ blockId, block });
       return;
     }
-    if (block.templateInstanceId === instanceId) {
-      const slotId = block.slotId;
-      if (slotId && !block.fixed && fixedAbove?.slotId === slotId) throw openInFixedSlot(block, fixedAbove);
+    if (instanceOf(block) === instanceId) {
+      const slotId = slotOf(block);
+      if (slotId && !isFixed(block) && slotOf(fixedAbove) === slotId) throw openInFixedSlot(block, fixedAbove);
       if (slotId) {
-        if (block.fixed) {
+        if (isFixed(block)) {
           // Track existing fixed block ID and content for reuse
           addFixedBlock(existingFixedBlockIds, slotId, { blockId, block });
         } else {
@@ -4559,7 +4569,7 @@ export function collectContentFromTree(
           return;
         }
       }
-    } else if (!block.templateId && !block.slotId) {
+    } else if (!templateIdOf(block) && !slotOf(block)) {
       // In a region of this instance's own block, a block with no template marks is
       // the page's content of that region's slot, taken whole, as at the page's
       // own level. Elsewhere it is standalone page content: track its position.
@@ -4578,7 +4588,7 @@ export function collectContentFromTree(
       standaloneBlocks,
       existingFixedBlockIds,
       visited,
-      block.templateInstanceId === instanceId && block.fixed ? block : fixedAbove,
+      instanceOf(block) === instanceId && isFixed(block) ? block : fixedAbove,
     );
   };
 
@@ -4611,11 +4621,13 @@ export function collectContentFromTree(
     // In a region of this instance's own block, the slot its page content
     // fills: a sibling slot block's, else `default`.
     const regionSlotId =
-      container.templateInstanceId === instanceId
-        ? entries.find(
-            ({ block }) =>
-              block?.templateInstanceId === instanceId && block.slotId && !block.fixed,
-          )?.block.slotId || 'default'
+      instanceOf(container) === instanceId
+        ? slotOf(
+            entries.find(
+              ({ block }) =>
+              instanceOf(block) === instanceId && slotOf(block) && !isFixed(block),
+          )?.block,
+        ) || 'default'
         : null;
     for (const { id, block } of entries) {
       processBlock(id, block, regionSlotId);
@@ -4647,11 +4659,7 @@ export function collectContentFromTree(
  *     into a template from an older layout cannot outlive it.
  */
 const TEMPLATE_OWNED_FIELDS = new Set([
-  'templateId',
-  'slotId',
-  'templateInstanceId',
-  'fixed',
-  'readOnly',
+  ...MEMBERSHIP_KEYS,
   'blocks',
   'blocks_layout',
   'nextSlotId',
@@ -4695,7 +4703,10 @@ function mintChildBlockId(instanceId, tplChildId) {
 // The block, and its descendants that `own` picks, marked as `instanceId`'s.
 function markInstance(block, own, instanceId) {
   if (!own(block)) return block;
-  const out = { ...block, templateInstanceId: instanceId, ...(block.blocks && { blocks: { ...block.blocks } }) };
+  const out = withTemplate(
+    { ...block, ...(block.blocks && { blocks: { ...block.blocks } }) },
+    { instance: instanceId },
+  );
   for (const field of getChildFields(block, null, { templateChildren: true })) {
     mapChildBlocks(out, block, field, (child) => markInstance(child, own, instanceId));
   }
@@ -4717,7 +4728,7 @@ export function isUnlabelledDefinition(doc, idFieldMap = null) {
   const top = getChildFields(doc, idFieldMap, { allObjectLists: true }).flatMap((field) =>
     getChildBlockEntries(doc, field).map(({ block }) => block),
   );
-  return top.some((block) => block?.slotId) && !top.some((block) => block?.templateId);
+  return top.some((block) => slotOf(block)) && !top.some((block) => templateIdOf(block));
 }
 
 // The names of a template's slots, fixed ones included, at every depth.
@@ -4726,8 +4737,8 @@ function templateSlotIds(template) {
   const visit = (container) => {
     for (const field of getChildFields(container, null, { templateChildren: true })) {
       for (const block of getChildBlocks(container, field)) {
-        if (!block?.templateId) continue;
-        slots.add(block.slotId || 'default');
+        if (!templateIdOf(block)) continue;
+        slots.add(slotOf(block) || 'default');
         visit(block);
       }
     }
@@ -4759,7 +4770,7 @@ function fillRegionEntries(entries, templateState, options) {
   const ctx = templateState.instances?.[instanceId];
   const { firstInsert } = options;
   const out = [];
-  const slotOf = (block) => (block && !block.fixed ? block.slotId || 'default' : null);
+  const filledSlotOf = (block) => (block && !isFixed(block) ? slotOf(block) || 'default' : null);
   // The slots of this region the target has nothing for: each of the template's
   // blocks for one of them goes in, in order (a hero's three suggested topics).
   const unfilledSlots = new Set();
@@ -4772,7 +4783,7 @@ function fillRegionEntries(entries, templateState, options) {
     // editing furniture for visitors.
     if (child['@type'] === 'empty' && !options.keepEmptySlots) return;
     const { blocks: _slotBlocks, blocks_layout: _slotLayout, ...childDef } = child;
-    const nb = { ...childDef, slotId, templateInstanceId: instanceId };
+    const nb = withTemplate(childDef, { slot: slotId, instance: instanceId });
     if (firstInsert) {
       const placeholders = extractFieldPlaceholders(child);
       if (Object.keys(placeholders).length > 0) nb.fieldPlaceholders = placeholders;
@@ -4781,11 +4792,11 @@ function fillRegionEntries(entries, templateState, options) {
   };
   for (let idx = 0; idx < entries.length; idx++) {
     const { id: tplChildId, block: child } = entries[idx];
-    if (!child || !child.templateId) continue; // not the template's: malformed, dropped
+    if (!child || !templateIdOf(child)) continue; // not the template's: malformed, dropped
 
-    if (child.fixed) {
-      const editable = !child.readOnly && !!child.slotId;
-      const existingFixed = takeFixedBlock(ctx?.existingFixedBlockIds, child.slotId);
+    if (isFixed(child)) {
+      const editable = !isReadOnly(child) && !!slotOf(child);
+      const existingFixed = takeFixedBlock(ctx?.existingFixedBlockIds, slotOf(child));
       const outId = existingFixed
         ? existingFixed.blockId || objectListItemId(existingFixed.block, options.idField)
         : mintChildBlockId(instanceId, tplChildId);
@@ -4798,13 +4809,13 @@ function fillRegionEntries(entries, templateState, options) {
       // Hints for the editor's add rules: the slot after this block and before it,
       // up to the next fixed block, so an empty slot can still be joined.
       let nextSlotId;
-      for (let i = idx + 1; i < entries.length && !entries[i].block?.fixed; i++) {
-        nextSlotId = slotOf(entries[i].block);
+      for (let i = idx + 1; i < entries.length && !isFixed(entries[i].block); i++) {
+        nextSlotId = filledSlotOf(entries[i].block);
         if (nextSlotId) break;
       }
       let prevSlotId;
-      for (let i = idx - 1; i >= 0 && !entries[i].block?.fixed; i--) {
-        prevSlotId = slotOf(entries[i].block);
+      for (let i = idx - 1; i >= 0 && !isFixed(entries[i].block); i--) {
+        prevSlotId = filledSlotOf(entries[i].block);
         if (prevSlotId) break;
       }
       // And a container's first slot in each of its regions (blockSync reads
@@ -4812,15 +4823,14 @@ function fillRegionEntries(entries, templateState, options) {
       let childSlotIds;
       for (const field of getChildFields(child, null, { templateChildren: true })) {
         const key = field.isObjectList ? field.region : 'blocks';
-        const first = getChildBlocks(child, field).find((block) => block && !block.fixed && block.slotId);
+        const first = getChildBlocks(child, field).find((block) => block && !isFixed(block) && slotOf(block));
         if (first) {
           if (!childSlotIds) childSlotIds = {};
-          if (!childSlotIds[key]) childSlotIds[key] = first.slotId;
+          if (!childSlotIds[key]) childSlotIds[key] = slotOf(first);
         }
       }
       const stamped = {
-        ...child,
-        templateInstanceId: instanceId,
+        ...withTemplate(child, { instance: instanceId }),
         ...(editable && existingFixed?.block ? editedFieldsOf(existingFixed.block) : {}),
       };
       // The hints are RECOMPUTED here, never inherited: they name the slots
@@ -4847,7 +4857,7 @@ function fillRegionEntries(entries, templateState, options) {
       continue;
     }
 
-    const slotId = slotOf(child);
+    const slotId = filledSlotOf(child);
     if (ctx.emittedSlotIds.has(slotId)) {
       // The rest of this slot's run: the target's content is in its place, or,
       // when the target has none, the template's blocks for the slot, each one.
@@ -4884,16 +4894,16 @@ function fillRegionEntries(entries, templateState, options) {
       // see a single block of its template and lose the fixed blocks between its
       // slots. The shared state's current template/instance are restored after.
       const nested =
-        block.templateId &&
-        block.templateInstanceId &&
-        !templateIdsMatch(block.templateId, templateId) &&
-        !(ctx.previousTemplateId && templateIdsMatch(block.templateId, ctx.previousTemplateId));
+        templateIdOf(block) &&
+        instanceOf(block) &&
+        !templateIdsMatch(templateIdOf(block), templateId) &&
+        !(ctx.previousTemplateId && templateIdsMatch(templateIdOf(block), ctx.previousTemplateId));
       if (nested) {
         const run = { [blockId]: block };
         const runIds = [blockId];
         while (
           u + 1 < content.length &&
-          content[u + 1].block.templateInstanceId === block.templateInstanceId
+          instanceOf(content[u + 1].block) === instanceOf(block)
         ) {
           u += 1;
           const nextId = content[u].blockId || objectListItemId(content[u].block, options.idField);
@@ -4921,10 +4931,7 @@ function fillRegionEntries(entries, templateState, options) {
       out.push({
         id: blockId,
         block: {
-          ...block,
-          templateId,
-          templateInstanceId: instanceId,
-          slotId,
+          ...withTemplate(block, { id: templateId, instance: instanceId, slot: slotId }),
           ...(orphaned && { _orphaned: true }),
         },
       });
@@ -4971,7 +4978,7 @@ function regionKey(entries) {
 function openInFixedSlot(block, fixedBlock) {
   return new Error(
     `expandTemplates: a ${block['@type'] ?? 'block'} block is open inside a fixed ` +
-      `${fixedBlock['@type'] ?? 'block'} block and shares its slot "${fixedBlock.slotId}". ` +
+      `${fixedBlock['@type'] ?? 'block'} block and shares its slot "${slotOf(fixedBlock)}". ` +
       `An open block inside a fixed one is a place of its own: give it a slot of its own.`,
   );
 }
@@ -4987,14 +4994,14 @@ function leaveRegionsWaiting(stamped, tplBlock, ctx) {
   const fields = getChildFields(tplBlock, null, { templateChildren: true });
   for (const field of fields) {
     for (const block of getChildBlocks(tplBlock, field)) {
-      if (block?.templateId && !block.fixed && block.slotId && block.slotId === tplBlock.slotId) {
+      if (templateIdOf(block) && !isFixed(block) && slotOf(block) && slotOf(block) === slotOf(tplBlock)) {
         throw openInFixedSlot(block, tplBlock);
       }
     }
   }
   clearRegions(stamped, fields);
   for (const field of fields) {
-    const inInstance = (block) => ({ ...block, templateInstanceId: ctx.instanceId });
+    const inInstance = (block) => withTemplate(block, { instance: ctx.instanceId });
     mapChildBlocks(stamped, tplBlock, field, inInstance);
     // A list's ids are in its items, for the block's own call to read by its idField.
     const entries = field.isObjectList
@@ -5014,7 +5021,7 @@ function leaveRegionsWaiting(stamped, tplBlock, ctx) {
  * already filled, when it is rendered again) in this state.
  */
 function waitingRegion(blocks, layout, isObjectList, templateState) {
-  const ctx = templateState.instances[blocks[layout[0]]?.templateInstanceId];
+  const ctx = templateState.instances[instanceOf(blocks[layout[0]])];
   if (!ctx?.waitingRegions?.size) return null;
   const entries = layout.map((id) => ({ id: isObjectList ? null : id, block: blocks[id] }));
   return ctx.waitingRegions.get(regionKey(entries)) ?? null;
@@ -5028,7 +5035,7 @@ function waitingRegion(blocks, layout, isObjectList, templateState) {
  */
 function fillWaitingRegion(region, blocks, layout, isObjectList, idField, templateState, options) {
   if (!region.filled) {
-    const instanceId = blocks[layout[0]].templateInstanceId;
+    const instanceId = instanceOf(blocks[layout[0]]);
     const outer = { instanceId: templateState.instanceId, templateId: templateState.templateId };
     templateState.instanceId = instanceId;
     templateState.templateId = templateState.instances[instanceId].templateId;
@@ -5101,14 +5108,14 @@ export function adoptTemplate(template, id) {
   // The template's own label, if it stored one: the first templateId in layout order.
   let ownLabel = null;
   for (const blockId of allRegionIds(template.blocks_layout)) {
-    const label = template.blocks?.[blockId]?.templateId;
+    const label = templateIdOf(template.blocks?.[blockId]);
     if (label) {
       ownLabel = label;
       break;
     }
   }
   const isDefinitionBlock = (block) =>
-    ownLabel ? block.templateId === ownLabel : !block.templateId && Boolean(block.slotId);
+    ownLabel ? templateIdOf(block) === ownLabel : !templateIdOf(block) && Boolean(slotOf(block));
 
   const adopt = (value) => {
     if (Array.isArray(value)) {
@@ -5116,8 +5123,8 @@ export function adoptTemplate(template, id) {
       return items.some((item, i) => item !== value[i]) ? items : value;
     }
     if (!value || typeof value !== 'object') return value;
-    const isBlock = typeof value['@type'] === 'string' || 'slotId' in value;
-    if (isBlock && value.templateId && value.templateId !== ownLabel) {
+    const isBlock = typeof value['@type'] === 'string' || slotOf(value) !== undefined;
+    if (isBlock && templateIdOf(value) && templateIdOf(value) !== ownLabel) {
       return value; // a nested template, with its own content
     }
     let out = value;
@@ -5128,9 +5135,9 @@ export function adoptTemplate(template, id) {
         out[key] = next;
       }
     }
-    if (isBlock && isDefinitionBlock(value) && value.templateId !== id) {
+    if (isBlock && isDefinitionBlock(value) && templateIdOf(value) !== id) {
       if (out === value) out = { ...value };
-      out.templateId = id;
+      assignTemplate(out, { id: id });
     }
     return out;
   };
@@ -5205,8 +5212,8 @@ export async function loadTemplates(
         return;
       }
 
-      if (o.templateId && typeof o.templateId === 'string') {
-        ids.add(o.templateId);
+      if (templateIdOf(o) && typeof templateIdOf(o) === 'string') {
+        ids.add(templateIdOf(o));
       }
 
       for (const value of Object.values(o)) {
@@ -5701,8 +5708,8 @@ export function expandTemplatesSync(inputItems, options = {}) {
   if (!allowedLayouts?.length && layout.length > 0) {
     const firstBlock = blocks[layout[0]];
     if (
-      firstBlock?.templateInstanceId &&
-      templateState.instances?.[firstBlock.templateInstanceId]
+      instanceOf(firstBlock) &&
+      templateState.instances?.[instanceOf(firstBlock)]
     ) {
       for (const id of layout) {
         if (blocks[id]) addItem(blocks[id], id);
@@ -5735,8 +5742,8 @@ export function expandTemplatesSync(inputItems, options = {}) {
     const seenInstances = new Set();
     for (const id of layout) {
       const b = blocks[id];
-      if (b?.templateId && b?.templateInstanceId)
-        seenInstances.add(b.templateInstanceId);
+      if (templateIdOf(b) && instanceOf(b))
+        seenInstances.add(instanceOf(b));
     }
     if (seenInstances.size > 1) {
       let run = null;
@@ -5751,7 +5758,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
         run = null;
       };
       for (const id of layout) {
-        const key = blocks[id]?.templateInstanceId ?? null;
+        const key = instanceOf(blocks[id]) ?? null;
         if (!run || run.key !== key) {
           flushRun();
           run = { key, ids: [] };
@@ -5768,9 +5775,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
   let existingInstanceId = null;
   for (const blockId of layout) {
     const block = blocks[blockId];
-    if (block?.templateId) {
-      templateId = block.templateId;
-      existingInstanceId = block.templateInstanceId;
+    if (templateIdOf(block)) {
+      templateId = templateIdOf(block);
+      existingInstanceId = instanceOf(block);
       break;
     }
   }
@@ -5786,7 +5793,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
       templateId &&
       layout.every((blockId) => {
         const block = blocks[blockId];
-        return block?.templateInstanceId === existingInstanceId;
+        return instanceOf(block) === existingInstanceId;
       });
 
     // Use path-normalised comparison: block templateId may be a full URL
@@ -5822,7 +5829,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
     removingTemplate = true;
     templateId = '__none__';
     templates['__none__'] = {
-      blocks: { __default__: { '@type': 'slate', slotId: 'default' } },
+      blocks: { __default__: withTemplate({ '@type': 'slate' }, { slot: 'default' }) },
       blocks_layout: { items: ['__default__'] },
     };
   }
@@ -5849,7 +5856,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
   // (the admin drops a document's own template from the forced layouts, too).
   if (!removingTemplate) {
     const ownTemplate = templates?.[templateId];
-    const templateBlockIds = layout.filter((id) => blocks[id]?.templateId);
+    const templateBlockIds = layout.filter((id) => templateIdOf(blocks[id]));
     // At any depth, through the container API, blocks_layout and object_list alike:
     // a container's re-entry brings a region nested inside the definition, whose
     // blocks are nested in the template — found by the merge's own region rule.
@@ -5987,7 +5994,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
       let lastTemplateBlockIndex = -1;
       for (let i = 0; i < layout.length; i++) {
         const block = blocks[layout[i]];
-        if (block?.templateInstanceId === existingInstanceId) {
+        if (instanceOf(block) === existingInstanceId) {
           if (!foundFirstTemplateBlock) foundFirstTemplateBlock = true;
           lastTemplateBlockIndex = i;
         }
@@ -5997,7 +6004,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
         const blockId = layout[i];
         const block = blocks[blockId];
         if (!block) continue;
-        if (!block.templateId && !block.templateInstanceId && !block.slotId) {
+        if (!templateIdOf(block) && !instanceOf(block) && !slotOf(block)) {
           if (
             !foundFirstTemplateBlock ||
             i <
@@ -6005,7 +6012,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
                 layout.find((id, idx) => {
                   const b = blocks[id];
                   return (
-                    b?.templateInstanceId === existingInstanceId &&
+                    instanceOf(b) === existingInstanceId &&
                     idx <= lastTemplateBlockIndex
                   );
                 }),
@@ -6028,9 +6035,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
         // is the template of the page's first templated block
         // (previousTemplateId); only ITS blocks are leftovers.
         if (
-          block.templateId &&
-          !templateIdsMatch(block.templateId, templateId) &&
-          !(previousTemplateId && templateIdsMatch(block.templateId, previousTemplateId))
+          templateIdOf(block) &&
+          !templateIdsMatch(templateIdOf(block), templateId) &&
+          !(previousTemplateId && templateIdsMatch(templateIdOf(block), previousTemplateId))
         ) {
           if (!ctx.pendingContent.has('default')) {
             ctx.pendingContent.set('default', []);
@@ -6038,23 +6045,23 @@ export function expandTemplatesSync(inputItems, options = {}) {
           ctx.pendingContent.get('default').push({ blockId, block });
           continue;
         }
-        if (block.templateId && block.templateId !== templateId) {
-          ctx.newTemplateIds.add(block.templateId);
+        if (templateIdOf(block) && templateIdOf(block) !== templateId) {
+          ctx.newTemplateIds.add(templateIdOf(block));
         }
         if (
-          block.fixed &&
-          block.templateId &&
-          block.templateId !== templateId
+          isFixed(block) &&
+          templateIdOf(block) &&
+          templateIdOf(block) !== templateId
         ) {
-          if (block.readOnly) {
+          if (isReadOnly(block)) {
             // Dropped — but not what the author put INSIDE it. A layout whose
             // frame is a single container block keeps the page's content in
             // that frame, so letting it go whole loses the page.
             collectNestedAuthorContent(block, ctx.pendingContent);
             continue;
           }
-          if (block.slotId) {
-            addFixedBlock(ctx.existingFixedBlockIds, block.slotId, { blockId, block });
+          if (slotOf(block)) {
+            addFixedBlock(ctx.existingFixedBlockIds, slotOf(block), { blockId, block });
           }
           continue;
         }
@@ -6063,9 +6070,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
         // instance is merged into it. It is this instance's, at every depth, and is
         // collected as any instance's blocks are: its fixed blocks by slot, to keep
         // their ids (an editable one its edits), its slots' content whole.
-        if (block.templateId && templateIdsMatch(block.templateId, templateId) && !block.templateInstanceId) {
+        if (templateIdOf(block) && templateIdsMatch(templateIdOf(block), templateId) && !instanceOf(block)) {
           const own = (b) =>
-            b?.templateId && templateIdsMatch(b.templateId, templateId) && !b.templateInstanceId;
+            templateIdOf(b) && templateIdsMatch(templateIdOf(b), templateId) && !instanceOf(b);
           collectContentFromTree(
             { blocks: { [blockId]: markInstance(block, own, instanceId) }, blocks_layout: { items: [blockId] } },
             instanceId,
@@ -6075,8 +6082,8 @@ export function expandTemplatesSync(inputItems, options = {}) {
           );
           continue;
         }
-        if (block.slotId) {
-          const slotId = block.slotId;
+        if (slotOf(block)) {
+          const slotId = slotOf(block);
           if (!ctx.pendingContent.has(slotId)) {
             ctx.pendingContent.set(slotId, []);
           }
@@ -6100,7 +6107,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
   if (ctx.previousTemplateId && templateState.hidden?.length) {
     if (!templateState.restored) templateState.restored = new Set();
     for (const entry of templateState.hidden) {
-      const slotId = entry.block.slotId;
+      const slotId = slotOf(entry.block);
       if (!ctx.pendingContent.has(slotId)) ctx.pendingContent.set(slotId, []);
       ctx.pendingContent.get(slotId).push(entry);
       templateState.restored.add(entry.blockId);
@@ -6139,17 +6146,17 @@ export function expandTemplatesSync(inputItems, options = {}) {
 
   for (let i = 0; i < templateLayout.length; i++) {
     const tplBlock = template.blocks?.[templateLayout[i]];
-    if (!tplBlock?.slotId) continue;
-    if (tplBlock.fixed) {
+    if (!slotOf(tplBlock)) continue;
+    if (isFixed(tplBlock)) {
       if (firstFixedIndex === -1) firstFixedIndex = i;
       lastFixedIndex = i;
     } else {
       if (firstFixedIndex === -1) {
-        slotPositions[tplBlock.slotId] = 'top';
+        slotPositions[slotOf(tplBlock)] = 'top';
       } else if (i > lastFixedIndex) {
-        slotPositions[tplBlock.slotId] = 'bottom';
+        slotPositions[slotOf(tplBlock)] = 'bottom';
       } else {
-        slotPositions[tplBlock.slotId] = 'middle';
+        slotPositions[slotOf(tplBlock)] = 'middle';
       }
     }
   }
@@ -6203,11 +6210,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
   // Template removal: strip all template markers so blocks are clean
   if (removingTemplate) {
     for (const item of items) {
-      delete item.templateId;
-      delete item.templateInstanceId;
-      delete item.slotId;
-      delete item.fixed;
-      delete item.readOnly;
+      clearTemplate(item);
       delete item.nextSlotId;
       delete item.prevSlotId;
       delete item.childSlotIds;

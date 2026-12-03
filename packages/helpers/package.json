@@ -39,7 +39,8 @@
     "./slateMerge.js": "./slateMerge.js",
     "./storeFieldMappings.js": "./storeFieldMappings.js",
     "./storedFields.js": "./storedFields.js",
-    "./slateStyles.js": "./slateStyles.js"
+    "./slateStyles.js": "./slateStyles.js",
+    "./templateMembership.js": "./templateMembership.js"
   },
   "files": [
     "blockFieldErrors.js",
@@ -61,7 +62,8 @@
     "searchableText.js",
     "slateMerge.js",
     "slateStyles.js",
-    "storedFields.js"
+    "storedFields.js",
+    "templateMembership.js"
   ],
   "keywords": [],
   "author": ""

@@ -11,6 +11,8 @@
  */
 
 import { isObjectListRegion, regionIdField } from '@volto-hydra/helpers/regionWidgets.js';
+import { isFixed, isReadOnly, slotOf, templateIdOf, templateRefMatcher } from '@volto-hydra/helpers/templateMembership.js';
+import { isUnlabelledDefinition } from '@volto-hydra/helpers';
 
 /**
  * Build a map of blockType → { fieldName → idField } for object_list fields.
@@ -121,7 +123,7 @@ function holdsBlocksIn(blockData, field) {
  * template's id but is the page's own, emptied like any other block.
  */
 function isLockedExample(b) {
-  return !!(b.blockData?.readOnly || /\/templates\//.test(b.pagePath));
+  return !!(isReadOnly(b.blockData) || /\/templates\//.test(b.pagePath));
 }
 
 /**
@@ -195,7 +197,7 @@ function offerRegionHolder(holders, key, candidate) {
 function buildEmptyRegionCases(blocksConfig, blocks) {
   // Prefer an example an editor can empty (see isLockedExample).
   // A page holding template content at all, open slots included.
-  const isTemplated = (b) => !!(b.blockData?.templateId || isLockedExample(b));
+  const isTemplated = (b) => !!(templateIdOf(b.blockData) || isLockedExample(b));
   // Then an example with blocks in THIS region: a container may draw only some
   // of its regions (a layout whose setting picks the left or the right
   // sidebar), and one that has content in a region draws it. Emptying a region
@@ -469,38 +471,6 @@ function variationOf(blockData) {
   );
 }
 
-/**
- * Is this document the template the block belongs to? A `templateId` is written
- * either as the template's path or as `resolveuid/<uid>`, so match both.
- *
- * @param {Object} content - The page JSON the block was found in
- * @param {string} templateId
- * @returns {boolean}
- */
-function isOwnDefinition(content, templateId) {
-  if (!templateId || typeof templateId !== 'string') return false;
-  const ids = new Set();
-  if (content?.['@id']) ids.add(new URL(content['@id'], 'http://x').pathname);
-  if (content?.UID) ids.add(`resolveuid/${content.UID}`);
-  if (ids.has(templateId)) return true;
-  return ids.has(new URL(templateId, 'http://x').pathname);
-}
-
-/**
- * Is this document a template definition that does not name itself? A definition
- * need not: its top-level blocks hold slots and name no template at all (the same
- * test the editor's merge uses when the document is opened).
- *
- * @param {Object} content - The page JSON
- * @returns {boolean}
- */
-function isUnlabelledDefinition(content) {
-  const top = Object.values(content?.blocks_layout || {})
-    .flatMap((ids) => (Array.isArray(ids) ? ids : []))
-    .map((id) => content.blocks?.[id])
-    .filter(Boolean);
-  return top.some((block) => block.slotId) && !top.some((block) => block.templateId);
-}
 
 /**
  * Can an author edit this instance, and what does it take? Only an editable
@@ -543,10 +513,10 @@ function isUnlabelledDefinition(content) {
  * @returns {{needsUnlock: boolean}|null} null when not a subject
  */
 function editableInstance(content, blockData) {
-  const templateId = blockData?.templateId;
+  const templateId = templateIdOf(blockData);
   const onOwnDefinition =
-    isOwnDefinition(content, templateId) ||
-    (!templateId && Boolean(blockData?.slotId) && isUnlabelledDefinition(content));
+    templateRefMatcher(content)(templateId) ||
+    (!templateId && Boolean(slotOf(blockData)) && isUnlabelledDefinition(content));
   // Template CHROME (`fixed` or `readOnly`) as opposed to slot CONTENT (neither,
   // and the author's own). A `fixed` member is re-inserted from the template on
   // every render — "copy block content from a page block with the same slotId" —
@@ -556,10 +526,10 @@ function editableInstance(content, blockData) {
   //
   // `fixed` alone is NOT chrome: a contentLayout is fixed with no templateId,
   // position-locked rather than template-owned, and is edited in place.
-  if (templateId && blockData?.fixed === true && !onOwnDefinition) {
+  if (templateId && isFixed(blockData) && !onOwnDefinition) {
     return null;
   }
-  if (blockData?.readOnly === true) {
+  if (isReadOnly(blockData)) {
     return onOwnDefinition ? { needsUnlock: true } : null;
   }
   return { needsUnlock: false };
@@ -1477,7 +1447,7 @@ function isContainmentExempt(entry, blockData, rules = { slots: [] }, pagePath =
     return true;
   }
   if (entry.allowedSiblingTypes.includes(entry.blockType)) return true;
-  const slotId = blockData && blockData.slotId;
+  const slotId = blockData && slotOf(blockData);
   return !!slotId && (rules.slots || []).includes(slotId);
 }
 

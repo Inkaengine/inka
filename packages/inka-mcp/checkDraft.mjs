@@ -12,6 +12,7 @@
  * before it may change anything else.
  */
 import validator from '@inka/content-validator';
+import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const { checkContent } = validator;
 
@@ -20,7 +21,16 @@ export class DraftInvalid extends Error {}
 
 /** The templates a page's blocks fill, as references (a path, or resolveuid/<uid>). */
 function templateRefs(page) {
-  return [...new Set([...JSON.stringify(page).matchAll(/"templateId":"([^"]+)"/g)].map(([, ref]) => ref))];
+  const refs = new Set();
+  const visit = (value) => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (!value || typeof value !== 'object') return;
+    const ref = templateIdOf(value);
+    if (typeof ref === 'string') refs.add(ref);
+    Object.values(value).forEach(visit);
+  };
+  visit(page);
+  return [...refs];
 }
 
 /** The path `ref` (a path, or resolveuid/<uid>) names on `site`, or null when nothing has it. */

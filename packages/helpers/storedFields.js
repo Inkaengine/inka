@@ -1,3 +1,4 @@
+import { MEMBERSHIP_KEYS } from './templateMembership.js';
 /**
  * What a stored block may hold beyond the fields its schema declares, and which
  * of its fields are undeclared. One answer for the content check (a stored
@@ -15,7 +16,7 @@
 // The merge reads these keys, so no block schema may name a field after one
 // (checkReservedFields).
 export const TEMPLATE_MEMBERSHIP_KEYS = [
-  'fixed', 'slotId', 'templateId', 'templateInstanceId', 'readOnly',
+  ...MEMBERSHIP_KEYS,
   // Written by the merge beside slotId when a fixed slot separates two groups
   // (apply-templates stamps it); hydra's bookkeeping, never sidebar-authored.
   // `prevSlotId` mirrors it for a slot region BEFORE a fixed block

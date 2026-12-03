@@ -31,6 +31,7 @@ import AddLinkForm from '@plone/volto/components/manage/AnchorPlugin/components/
 import { ImageInput } from '@plone/volto/components/manage/Widgets/ImageWidget';
 import { createLog } from '../../utils/log';
 import { probeToolbarButtons } from '../../utils/toolbarButtonKinds';
+import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const log = createLog('TOOLBAR');
 
@@ -1335,7 +1336,7 @@ const SyncedSlateToolbar = ({
   // lock/save a template WITHOUT opening the settings sidebar.
   const toolbarTemplateInstanceId = topTemplateInstanceOf(blockPathMap, selectedBlock);
   const toolbarTemplateId = toolbarTemplateInstanceId
-    ? blockPathMap?.[toolbarTemplateInstanceId]?.templateId
+    ? templateIdOf(blockPathMap?.[toolbarTemplateInstanceId])
     : null;
   const canEditToolbarTemplate =
     templatePermissions?.[toolbarTemplateId]?.can_edit ?? true;

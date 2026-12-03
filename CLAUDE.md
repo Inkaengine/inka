@@ -15,6 +15,8 @@ Read `docs/architecture.md` ("Merging templates: every container is expanded, by
 
 Read `docs/architecture.md` ("Template membership") BEFORE changing how a placed block gets its `templateId` / `templateInstanceId` / `slotId` / `fixed` / `readOnly`.
 
+- Read and write a block's membership only through `@volto-hydra/helpers/templateMembership.js` (`templateIdOf`, `instanceOf`, `slotOf`, `isFixed`, `isReadOnly`, `templateOf`, `assignTemplate`, `withTemplate`, `withoutTemplate`), never the fields themselves: where a block keeps its membership is the module's business (#895). Anything else that carries membership (a path map entry, "template info") is built with `withTemplate` too. A list of non-content keys spreads `MEMBERSHIP_KEYS`.
+
 - Every author placement — add, paste, move (drag and drop, cut and paste) — goes through ONE function, `applyMembershipWhereLanded` (blockSync.js), via `settleBlockStructure` after the insert. `insertBlockInContainer` only inserts; never stamp membership in a second place.
 - A block from another template lands as one with no template; the add rules for where it landed decide. A slot is invented only when no slot faces the gap.
 - Its descendants take its membership AND its `slotId`, except a nested template instance (a snippet), which keeps its own.
