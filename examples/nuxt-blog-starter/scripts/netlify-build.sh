@@ -80,18 +80,32 @@ rm -f /tmp/badpages
 
 mv .output .output-prod
 
-# Clean Nuxt build cache to avoid SSG state leaking into SPA build, and any
-# earlier canvas build's own folders
-rm -rf .nuxt .nuxt-canvas .output-canvas
-
 # The canvas: the editing build the admin frames. One static file, with the
 # page in the hash (/canvas/#/<page>), so the host serves every page with no
 # routing rules (`pnpm run canvas`). Point the admin at <site>/canvas/#/.
-echo "=== Building the canvas (editing SPA) ==="
-pnpm run canvas
+#
+# It holds no content, so every build of one deploy makes the same files. A
+# builder that builds it once (in its image, say) names the result in
+# PREBUILT_CANVAS_DIR (`pnpm run canvas`'s .output-canvas/public), and it is
+# used as it is.
+if [ -n "${PREBUILT_CANVAS_DIR:-}" ]; then
+  if [ ! -f "${PREBUILT_CANVAS_DIR}/index.html" ]; then
+    echo "ERROR: PREBUILT_CANVAS_DIR=${PREBUILT_CANVAS_DIR} has no index.html (build it with \`pnpm run canvas\`)" >&2
+    exit 1
+  fi
+  echo "=== The canvas (editing SPA): prebuilt, from ${PREBUILT_CANVAS_DIR} ==="
+  cp -R "${PREBUILT_CANVAS_DIR}" .output-prod/public/canvas
+else
+  # Clean Nuxt build cache to avoid SSG state leaking into SPA build, and any
+  # earlier canvas build's own folders
+  rm -rf .nuxt .nuxt-canvas .output-canvas
 
-# Move the canvas (built into .output-canvas) into prod's /canvas/ subdirectory
-mv .output-canvas/public .output-prod/public/canvas
+  echo "=== Building the canvas (editing SPA) ==="
+  pnpm run canvas
+
+  # Move the canvas (built into .output-canvas) into prod's /canvas/ subdirectory
+  mv .output-canvas/public .output-prod/public/canvas
+fi
 
 # Use combined output
 rm -rf .output
