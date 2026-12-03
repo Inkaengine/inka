@@ -1,3 +1,4 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
 import { instanceOf, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import { mergeTemplatesIntoPage, mergeInstanceIntoTemplate } from '@volto-hydra/helpers/mergeTemplates.js';
@@ -44,7 +45,7 @@ test('reverse merge captures a template-block edit using the default pageBlocksF
 
   // 2. Edit the header (template edit mode)
   const headerId = Object.entries(formData.blocks)
-    .find(([, b]) => slotOf(b) === 'header' && b.fixed)?.[0];
+    .find(([, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed)?.[0];
   const prevInstanceId = instanceOf(formData.blocks[headerId]);
   formData.blocks[headerId] = {
     ...formData.blocks[headerId],
@@ -54,7 +55,7 @@ test('reverse merge captures a template-block edit using the default pageBlocksF
   // 3. Reverse merge (save) — note: NO pageBlocksFields, so the default is used
   const { merged: updatedTemplate } = await mergeInstanceIntoTemplate(template, formData, prevInstanceId, { idFieldMap: ID_FIELDS, uuidGenerator });
 
-  const hdr = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && b.fixed);
+  const hdr = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
   expect(hdr).toBeDefined();
   expect(hdr.value[0].children[0].text).toContain('edited');
 });
@@ -104,7 +105,7 @@ test('reverse merge captures an edit to a DEEPLY-nested template block (columns 
           },
         },
         blocks_layout: { columns: ['footer-col-1'] },
-        '@template': { ...(tplCols)?.['@template'], instance: instanceId },
+        '@template': { ...tplCols['@template'], instance: instanceId },
       },
     },
     blocks_layout: { items: ['footer-cols'] },
@@ -147,7 +148,7 @@ test('reverse merge captures a nested edit when the forced footer is in the FOOT
   const formData = {
     blocks: {
       'main-1': { '@type': 'slate', value: [{ type: 'p', children: [{ text: 'main' }] }] },
-      branding: { ...tplBranding, '@template': { ...(tplBranding)?.['@template'], instance: instanceId } },
+      branding: { ...tplBranding, '@template': { ...tplBranding['@template'], instance: instanceId } },
       fcols: {
         ...tplCols,
         blocks: {
@@ -164,7 +165,7 @@ test('reverse merge captures a nested edit when the forced footer is in the FOOT
           },
         },
         blocks_layout: { columns: ['fc1'] },
-        '@template': { ...(tplCols)?.['@template'], instance: instanceId },
+        '@template': { ...tplCols['@template'], instance: instanceId },
       },
     },
     blocks_layout: { items: ['main-1'], footer: ['branding', 'fcols'] },

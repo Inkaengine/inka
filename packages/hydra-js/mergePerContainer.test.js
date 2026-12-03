@@ -8,7 +8,7 @@ import { assertAllExpanded, expandTemplatesSync } from '@volto-hydra/helpers';
  * field of an object_list. The public merge has no schema and no map.
  */
 const own = { '@template': { '@id': '/t/form', slot: 's' } };
-const fixed = { ...own, fixed: true, readOnly: true };
+const fixed = { '@template': { ...own['@template'], fixed: true, readOnly: true } };
 
 // A form whose fields are fixed but for one slot, keyed on field_id; and a column
 // holding one fixed block and one slot.
@@ -19,20 +19,20 @@ const template = {
       ...fixed,
       '@type': 'form',
       subblocks: [
-        { ...fixed, '@type': 'text', field_id: 'tpl-name', label: 'CURRENT', '@template': { ...(fixed)?.['@template'], slot: 'name' } },
-        { ...own, '@type': 'text', field_id: 'tpl-extra', '@template': { ...(own)?.['@template'], slot: 'extra' } },
+        { ...fixed, '@type': 'text', field_id: 'tpl-name', label: 'CURRENT', '@template': { ...fixed['@template'], slot: 'name' } },
+        { ...own, '@type': 'text', field_id: 'tpl-extra', '@template': { ...own['@template'], slot: 'extra' } },
       ],
-      '@template': { ...(fixed)?.['@template'], slot: 'form' },
+      '@template': { ...fixed['@template'], slot: 'form' },
     },
     col: {
       ...fixed,
       '@type': 'column',
       blocks: {
-        head: { ...fixed, '@type': 'slate', value: 'CURRENT', '@template': { ...(fixed)?.['@template'], slot: 'head' } },
-        main: { ...own, '@type': 'slate', '@template': { ...(own)?.['@template'], slot: 'main' } },
+        head: { ...fixed, '@type': 'slate', value: 'CURRENT', '@template': { ...fixed['@template'], slot: 'head' } },
+        main: { ...own, '@type': 'slate', '@template': { ...own['@template'], slot: 'main' } },
       },
       blocks_layout: { items: ['head', 'main'] },
-      '@template': { ...(fixed)?.['@template'], slot: 'col' },
+      '@template': { ...fixed['@template'], slot: 'col' },
     },
   },
   blocks_layout: { items: ['form', 'col'] },
@@ -48,21 +48,21 @@ const page = (instanceId, n) => ({
     ...instance(instanceId),
     '@type': 'form',
     subblocks: [
-      { ...fixed, ...instance(instanceId), '@type': 'text', field_id: `stored-${n}`, label: 'STALE', '@template': { ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'name' } },
-      { ...own, ...instance(instanceId), '@type': 'text', field_id: `mine-${n}`, label: 'PAGE', '@template': { ...(own)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'extra' } },
+      { ...fixed, ...instance(instanceId), '@type': 'text', field_id: `stored-${n}`, label: 'STALE', '@template': { ...fixed['@template'], ...(instance(instanceId))?.['@template'], slot: 'name' } },
+      { ...own, ...instance(instanceId), '@type': 'text', field_id: `mine-${n}`, label: 'PAGE', '@template': { ...own['@template'], ...(instance(instanceId))?.['@template'], slot: 'extra' } },
     ],
-    '@template': { ...(instance(instanceId))?.['@template'], ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'form' },
+    '@template': { ...(instance(instanceId))?.['@template'], ...fixed['@template'], ...(instance(instanceId))?.['@template'], slot: 'form' },
   },
   [`col${n}`]: {
     ...fixed,
     ...instance(instanceId),
     '@type': 'column',
     blocks: {
-      [`h${n}`]: { ...fixed, ...instance(instanceId), '@type': 'slate', value: 'STALE', '@template': { ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'head' } },
-      [`m${n}`]: { ...own, ...instance(instanceId), '@type': 'slate', value: 'PAGE', '@template': { ...(own)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'main' } },
+      [`h${n}`]: { ...fixed, ...instance(instanceId), '@type': 'slate', value: 'STALE', '@template': { ...fixed['@template'], ...(instance(instanceId))?.['@template'], slot: 'head' } },
+      [`m${n}`]: { ...own, ...instance(instanceId), '@type': 'slate', value: 'PAGE', '@template': { ...own['@template'], ...(instance(instanceId))?.['@template'], slot: 'main' } },
     },
     blocks_layout: { items: [`h${n}`, `m${n}`] },
-    '@template': { ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'col' },
+    '@template': { ...fixed['@template'], ...(instance(instanceId))?.['@template'], slot: 'col' },
   },
 });
 
@@ -101,7 +101,7 @@ describe('the merge expands one list per call', () => {
   });
 
   test('blocks new to the page get their own stable id, in the list\'s own id field', () => {
-    const blocks = { a: { ...instance('i1'), ...fixed, ...instance('i1'), '@type': 'form', subblocks: [], '@template': { ...(instance('i1'))?.['@template'], ...(fixed)?.['@template'], ...(instance('i1'))?.['@template'], slot: 'form' } } };
+    const blocks = { a: { ...instance('i1'), ...fixed, ...instance('i1'), '@type': 'form', subblocks: [], '@template': { ...(instance('i1'))?.['@template'], ...fixed['@template'], ...(instance('i1'))?.['@template'], slot: 'form' } } };
     const first = () => {
       const state = {};
       const [form] = render(blocks, ['a'], state);
@@ -118,8 +118,8 @@ describe('the merge expands one list per call', () => {
   test('two instances of a template on one page do not share ids', () => {
     const state = {};
     const blocks = {
-      a: { ...fixed, ...instance('i1'), '@type': 'form', subblocks: [], '@template': { ...(fixed)?.['@template'], ...(instance('i1'))?.['@template'], slot: 'form' } },
-      b: { ...fixed, ...instance('i2'), '@type': 'form', subblocks: [], '@template': { ...(fixed)?.['@template'], ...(instance('i2'))?.['@template'], slot: 'form' } },
+      a: { ...fixed, ...instance('i1'), '@type': 'form', subblocks: [], '@template': { ...fixed['@template'], ...(instance('i1'))?.['@template'], slot: 'form' } },
+      b: { ...fixed, ...instance('i2'), '@type': 'form', subblocks: [], '@template': { ...fixed['@template'], ...(instance('i2'))?.['@template'], slot: 'form' } },
     };
     const [one, , two] = render(blocks, ['a', 'b'], state);
     const ids = [...fields(one, state), ...fields(two, state)].map((f) => f.field_id);
@@ -149,7 +149,7 @@ describe('what is left to expand is in the state, not on the blocks', () => {
     const state = {};
     const [form, col] = render(page('i1', 1), ['form1', 'col1'], state);
     expect(Object.keys(form.subblocks[0]).sort()).toEqual(
-      ['@type', 'field_id', 'fixed', 'label', 'readOnly', 'slotId', 'templateId', 'templateInstanceId'],
+      ['@template', '@type', 'field_id', 'label'],
     );
     expect(instanceOf(col.blocks.head)).toBe('i1');
   });

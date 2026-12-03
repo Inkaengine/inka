@@ -1,3 +1,4 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
 import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
@@ -222,7 +223,7 @@ describe('applyLayoutTemplate', () => {
 
       // Should have exactly one header block
       const headerBlocks = Object.entries(result.blocks).filter(
-        ([_, b]) => slotOf(b) === 'header' && b.fixed
+        ([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed
       );
       expect(headerBlocks.length).toBe(1);
     });
@@ -570,11 +571,11 @@ describe('reverse merge - page to template (for saving)', () => {
     });
 
     // Template should now have user's edits in the fixed blocks
-    const headerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'header' && b.fixed);
+    const headerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlock).toBeDefined();
     expect(headerBlock.value[0].text).toBe('User Edited Header');
 
-    const footerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'footer' && b.fixed);
+    const footerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'footer' && templateOf(b)?.fixed);
     expect(footerBlock).toBeDefined();
     expect(footerBlock.value[0].text).toBe('User Edited Footer');
   });
@@ -607,7 +608,7 @@ describe('reverse merge - page to template (for saving)', () => {
     const { merged: updatedTemplate } = await mergeInstanceIntoTemplate(template, pageWithEdits, 'inst-1', {
       uuidGenerator: uuidGen,
     });
-    const header = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && b.fixed);
+    const header = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(header?.value?.[0]?.text).toBe('Edited Header'); // captured into the template
 
     // 2. VIEW another page: a DIFFERENT page (its own instanceId) forward-merges the
@@ -624,7 +625,7 @@ describe('reverse merge - page to template (for saving)', () => {
       loadTemplate: async () => updatedTemplate,
       uuidGenerator: uuidGen,
     });
-    const p2Header = Object.values(page2Merged.blocks).find((b) => slotOf(b) === 'header' && b.fixed);
+    const p2Header = Object.values(page2Merged.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(p2Header?.value?.[0]?.text).toBe('Edited Header'); // propagated to page 2
   });
 
@@ -673,12 +674,12 @@ describe('reverse merge - page to template (for saving)', () => {
     });
 
     // Fixed+readOnly header should have the edited content (transfers to template)
-    const headerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'header' && b.fixed && b.readOnly);
+    const headerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'header' && templateOf(b)?.fixed && templateOf(b)?.readOnly);
     expect(headerBlock).toBeDefined();
     expect(headerBlock.value[0].text).toBe('Edited ReadOnly Header');
 
     // Fixed+editable banner should keep ORIGINAL template content (page edits don't transfer)
-    const bannerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'banner' && b.fixed && !b.readOnly);
+    const bannerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'banner' && templateOf(b)?.fixed && !templateOf(b)?.readOnly);
     expect(bannerBlock).toBeDefined();
     expect(bannerBlock.value[0].text).toBe('Original Editable Banner');
   });
@@ -768,7 +769,7 @@ describe('sequential layout switching', () => {
     const result = await applyLayoutTemplate(pageData, newTemplateData, uuidGenerator);
 
     // Header should have NEW template's content (readOnly = don't preserve)
-    const headerBlocks = Object.entries(result.blocks).filter(([_, b]) => slotOf(b) === 'header' && b.fixed);
+    const headerBlocks = Object.entries(result.blocks).filter(([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlocks.length).toBe(1);
     expect(headerBlocks[0][1].value[0].text).toBe('New ReadOnly Header');
   });
@@ -797,7 +798,7 @@ describe('sequential layout switching', () => {
 
     // Verify first layout applied
     expect(afterFirst.blocks['user-block']).toBeDefined();
-    const headerBlocksAfterFirst = Object.entries(afterFirst.blocks).filter(([_, b]) => slotOf(b) === 'header' && b.fixed);
+    const headerBlocksAfterFirst = Object.entries(afterFirst.blocks).filter(([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlocksAfterFirst.length).toBe(1);
     expect(headerBlocksAfterFirst[0][1].value[0].text).toBe('Layout Header');
 
@@ -817,7 +818,7 @@ describe('sequential layout switching', () => {
     expect(afterSecond.blocks['user-block']).toBeDefined();
 
     // Header should preserve content from source (fixed + editable = preserve user's potential edits)
-    const headerBlocksAfterSecond = Object.entries(afterSecond.blocks).filter(([_, b]) => slotOf(b) === 'header' && b.fixed);
+    const headerBlocksAfterSecond = Object.entries(afterSecond.blocks).filter(([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlocksAfterSecond.length).toBe(1);
     expect(headerBlocksAfterSecond[0][1].value[0].text).toBe('Layout Header');
 
@@ -1112,13 +1113,13 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
 
     // Header should have nextSlotId: 'default' (the slot after it)
     const headerBlock = blocks[layout[0]];
-    expect(headerBlock.fixed).toBe(true);
+    expect(templateOf(headerBlock)?.fixed).toBe(true);
     expect(slotOf(headerBlock)).toBe('header');
     expect(headerBlock.nextSlotId).toBe('default');
 
     // Footer should NOT have nextSlotId (nothing follows it)
     const footerBlock = blocks[layout[layout.length - 1]];
-    expect(footerBlock.fixed).toBe(true);
+    expect(templateOf(footerBlock)?.fixed).toBe(true);
     expect(slotOf(footerBlock)).toBe('footer');
     expect(footerBlock.nextSlotId).toBeUndefined();
   });
@@ -1287,7 +1288,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
 
     // Container block should have childSlotIds with the first non-fixed slot
     const containerBlock = blocks[layout[0]];
-    expect(containerBlock.fixed).toBe(true);
+    expect(templateOf(containerBlock)?.fixed).toBe(true);
     expect(containerBlock.childSlotIds).toEqual({ blocks: 'sidebar' });
     // Container should also have nextSlotId for the top-level slot
     expect(containerBlock.nextSlotId).toBe('default');
@@ -1318,7 +1319,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
 
     const result = await applyLayoutTemplate(pageData, templateData, uuidGenerator);
     const containerBlock = result.blocks[result.blocks_layout.items[0]];
-    expect(containerBlock.fixed).toBe(true);
+    expect(templateOf(containerBlock)?.fixed).toBe(true);
     // The first non-fixed slot inside the object_list `slides` is captured, keyed by field name.
     expect(containerBlock.childSlotIds).toEqual({ slides: 'caption' });
   });

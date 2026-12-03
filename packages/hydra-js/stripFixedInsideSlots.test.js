@@ -1,3 +1,4 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { stripFixedInsideSlots } from '@volto-hydra/helpers';
 
@@ -31,14 +32,14 @@ describe('stripFixedInsideSlots — enforce fixed-XOR-inside-slot', () => {
     };
     const out = stripFixedInsideSlots(form);
     // inside a slot → stripped to a plain slot
-    expect(out.blocks.slot1.blocks.child.fixed).toBe(false);
-    expect(out.blocks.slot1.blocks.child.readOnly).toBe(false);
+    expect(templateOf(out.blocks.slot1.blocks.child)?.fixed).toBe(false);
+    expect(templateOf(out.blocks.slot1.blocks.child)?.readOnly).toBe(false);
     // inside a fixed container → NOT stripped
-    expect(out.blocks.fixedbox.blocks.fchild.fixed).toBe(true);
-    expect(out.blocks.fixedbox.blocks.fchild.readOnly).toBe(true);
+    expect(templateOf(out.blocks.fixedbox.blocks.fchild)?.fixed).toBe(true);
+    expect(templateOf(out.blocks.fixedbox.blocks.fchild)?.readOnly).toBe(true);
     // the containers themselves are unchanged
-    expect(out.blocks.slot1.fixed).toBeFalsy();
-    expect(out.blocks.fixedbox.fixed).toBe(true);
+    expect(templateOf(out.blocks.slot1)?.fixed).toBeFalsy();
+    expect(templateOf(out.blocks.fixedbox)?.fixed).toBe(true);
   });
 
   test('nested: a slot inside a fixed container strips its own descendants', () => {
@@ -59,9 +60,9 @@ describe('stripFixedInsideSlots — enforce fixed-XOR-inside-slot', () => {
       blocks_layout: { items: ['fixedbox'] },
     };
     const out = stripFixedInsideSlots(form);
-    expect(out.blocks.fixedbox.blocks.slot.blocks.deep.fixed).toBe(false); // inside the slot
-    expect(out.blocks.fixedbox.fixed).toBe(true); // fixed container stays fixed
-    expect(out.blocks.fixedbox.blocks.slot.fixed).toBeFalsy(); // the slot stays a slot
+    expect(templateOf(out.blocks.fixedbox.blocks.slot.blocks.deep)?.fixed).toBe(false); // inside the slot
+    expect(templateOf(out.blocks.fixedbox)?.fixed).toBe(true); // fixed container stays fixed
+    expect(templateOf(out.blocks.fixedbox.blocks.slot)?.fixed).toBeFalsy(); // the slot stays a slot
   });
 
   test('no-op (same reference) when nothing is inside a slot', () => {

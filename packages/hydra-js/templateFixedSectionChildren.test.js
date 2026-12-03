@@ -61,7 +61,7 @@ describe('a template made from a section keeps its button on published pages (#2
   test('the saved template keeps the button', async () => {
     const template = await makeFixCommit();
     const sec = Object.values(template.blocks)[0];
-    expect(sec).toMatchObject({ fixed: true, readOnly: true });
+    expect(sec).toMatchObject({ '@template': { fixed: true, readOnly: true } });
     expect(Object.values(sec.blocks).map((b) => b.title)).toEqual(['Contact us']);
   });
 
@@ -89,7 +89,7 @@ describe('an open block sharing the slot of a fixed block it is in', () => {
       '@template': { '@id': T, instance: T, slot: 'primary' },
     }, {});
     const template = { '@id': T, blocks: { 'sec-1': section }, blocks_layout: { items: ['sec-1'] } };
-    const page = { blocks: { 'sec-1': { ...section, fixed: true, readOnly: true } }, blocks_layout: { items: ['sec-1'] } };
+    const page = { blocks: { 'sec-1': { ...section, '@template': { ...section['@template'], fixed: true, readOnly: true } } }, blocks_layout: { items: ['sec-1'] } };
     let n = 0;
     await expect(
       mergeInstanceIntoTemplate(template, page, T, { idFieldMap: {}, uuidGenerator: () => `u${++n}` }),

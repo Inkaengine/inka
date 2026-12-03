@@ -1,3 +1,4 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
 import { instanceOf, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
@@ -38,7 +39,7 @@ test('template edit propagates to another page — real fixtures (integration :8
     pageBlocksFields: { items: {} },
     uuidGenerator,
   });
-  const header1 = Object.values(applied1.blocks).find((b) => slotOf(b) === 'header' && b.fixed);
+  const header1 = Object.values(applied1.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
   expect(header1).toBeDefined();
   expect(textOf(header1)).toContain('Template Header');
   const instanceId = instanceOf(header1);
@@ -49,7 +50,7 @@ test('template edit propagates to another page — real fixtures (integration :8
 
   // 3. SAVE: reverse-merge the edited instance back into the template (View.jsx path).
   const { merged: updatedTemplate } = await mergeInstanceIntoTemplate(template, applied1, instanceId, { idFieldMap: ID_FIELDS, uuidGenerator });
-  const tplHeader = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && b.fixed);
+  const tplHeader = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
   expect(textOf(tplHeader)).toContain('EDITED'); // captured into the template
 
   // 4. VIEW page 2: forward-merge the UPDATED template — the edit must propagate.
@@ -59,7 +60,7 @@ test('template edit propagates to another page — real fixtures (integration :8
     pageBlocksFields: { items: {} },
     uuidGenerator,
   });
-  const header2Entry = Object.entries(applied2.blocks).find(([, b]) => slotOf(b) === 'header' && b.fixed);
+  const header2Entry = Object.entries(applied2.blocks).find(([, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
   expect(header2Entry).toBeDefined();
   const [header2Id, header2] = header2Entry;
   expect(textOf(header2)).toContain('EDITED'); // propagated to page 2
@@ -75,7 +76,7 @@ test('template edit propagates to another page — real fixtures (integration :8
     pageBlocksFields: { items: {} },
     uuidGenerator,
   });
-  const h1Entry = Object.entries(rerendered1.blocks).find(([, b]) => slotOf(b) === 'header' && b.fixed);
+  const h1Entry = Object.entries(rerendered1.blocks).find(([, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
   expect(h1Entry).toBeDefined();
   const [h1Id, h1] = h1Entry;
   expect(rerendered1.blocks_layout.items).toContain(h1Id); // in the rendered layout
@@ -119,7 +120,7 @@ test('a form added inside a NEW column propagates to another page (footer column
     ...firstCol,
     blocks: { 'add-form': { '@type': 'form', '@template': { fixed: true, '@id': template['@id'], instance: iid, slot: 'add-form' } } },
     blocks_layout: { items: ['add-form'] },
-    '@template': { ...(firstCol)?.['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
+    '@template': { ...firstCol['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
   };
   cols.blocks_layout.columns = [...cols.blocks_layout.columns, 'add-col'];
 
@@ -153,7 +154,7 @@ test('an empty slot added inside a NEW column propagates as a slot definition', 
   const findCols = (fd) => Object.values(fd.blocks).find((b) => b['@type'] === 'columns');
   const hasSlot = (cols) =>
     Object.values(cols.blocks || {}).some(
-      (col) => col.blocks && Object.values(col.blocks).some((b) => slotOf(b) === 'add-slot' && !b.fixed),
+      (col) => col.blocks && Object.values(col.blocks).some((b) => slotOf(b) === 'add-slot' && !templateOf(b)?.fixed),
     );
 
   const { merged: home } = await mergeTemplatesIntoPage(freshPage(), {
@@ -170,7 +171,7 @@ test('an empty slot added inside a NEW column propagates as a slot definition', 
     ...firstCol,
     blocks: { 'add-slot': { '@type': 'slate', '@template': { slot: 'add-slot', '@id': template['@id'], instance: iid } } },
     blocks_layout: { items: ['add-slot'] },
-    '@template': { ...(firstCol)?.['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
+    '@template': { ...firstCol['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
   };
   cols.blocks_layout.columns = [...cols.blocks_layout.columns, 'add-col'];
 
@@ -217,7 +218,7 @@ test('a fixed block wrongly placed inside a slot does not propagate (definition 
     ...firstCol,
     blocks: { 'bad-fixed': { '@type': 'form', '@template': { fixed: true, '@id': template['@id'], instance: iid, slot: 'bad-fixed' } } },
     blocks_layout: { items: ['bad-fixed'] },
-    '@template': { ...(firstCol)?.['@template'], fixed: false, slot: 'bad-slot', '@id': template['@id'], instance: iid },
+    '@template': { ...firstCol['@template'], fixed: false, slot: 'bad-slot', '@id': template['@id'], instance: iid },
   };
   cols.blocks_layout.columns = [...cols.blocks_layout.columns, 'bad-slot'];
 

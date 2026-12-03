@@ -1,3 +1,4 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
 import { instanceOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
@@ -100,10 +101,10 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
     expect(slideItems[1].title).toBe('Slide 2');
 
     // Fixed and readOnly flags should be preserved from template
-    expect(slideItems[0].fixed).toBe(true);
-    expect(slideItems[0].readOnly).toBe(true);
-    expect(slideItems[1].fixed).toBe(true);
-    expect(slideItems[1].readOnly).toBe(true);
+    expect(templateOf(slideItems[0])?.fixed).toBe(true);
+    expect(templateOf(slideItems[0])?.readOnly).toBe(true);
+    expect(templateOf(slideItems[1])?.fixed).toBe(true);
+    expect(templateOf(slideItems[1])?.readOnly).toBe(true);
   });
 
   // object_list re-entry must NOT re-apply the template on a recognition miss

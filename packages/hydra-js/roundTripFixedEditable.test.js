@@ -1,3 +1,4 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
 import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import fs from 'fs';
@@ -46,7 +47,7 @@ test('round-trip: an edited fixed-but-editable block survives a re-merge (save â
 
   // The applied page has a fixed-but-editable header (fixed:true, no readOnly).
   const headerEntry = Object.entries(loaded.blocks).find(
-    ([, b]) => slotOf(b) === 'header' && b.fixed && !b.readOnly,
+    ([, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed && !templateOf(b)?.readOnly,
   );
   expect(headerEntry).toBeTruthy();
   const [headerId, headerBlock] = headerEntry;
@@ -87,6 +88,6 @@ test('round-trip: an edited fixed-but-editable block survives a re-merge (save â
   // The template keeps identity and ownership: the block stays matchable by the
   // same slot, and a lock added to the template later still takes hold.
   expect(slotOf(header)).toBe('header');
-  expect(header.fixed).toBe(true);
-  expect(header.readOnly).toBeFalsy();
+  expect(templateOf(header)?.fixed).toBe(true);
+  expect(templateOf(header)?.readOnly).toBeFalsy();
 });
