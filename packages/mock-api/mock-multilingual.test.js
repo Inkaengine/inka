@@ -325,6 +325,46 @@ describe('a language is a tree of its own', () => {
     );
   });
 
+  it('starts the breadcrumbs at the language folder, as Plone does', async () => {
+    // plone.restapi's breadcrumbs run from the navigation root: inside a
+    // language folder `root` is the folder, and the trail starts below it.
+    // Checked on a Plone 6 site with /en and /fr: /fr/our-reports/x gave
+    // root …/fr and items [/fr/our-reports, /fr/our-reports/x].
+    const { data } = await json('/en/about?expand=breadcrumbs');
+    const crumbs = data['@components'].breadcrumbs;
+    assert.equal(new URL(crumbs.root).pathname, '/en');
+    assert.deepEqual(
+      crumbs.items.map((i) => new URL(i['@id']).pathname),
+      ['/en/about'],
+    );
+  });
+
+  it('gives the language folder itself no trail, as the site root has none', async () => {
+    const { data } = await json('/en?expand=breadcrumbs');
+    const crumbs = data['@components'].breadcrumbs;
+    assert.equal(new URL(crumbs.root).pathname, '/en');
+    assert.deepEqual(crumbs.items, []);
+  });
+
+  it('answers @breadcrumbs the same as the expanded component', async () => {
+    const { data } = await json('/en/about/@breadcrumbs');
+    assert.equal(new URL(data.root).pathname, '/en');
+    assert.deepEqual(
+      data.items.map((i) => new URL(i['@id']).pathname),
+      ['/en/about'],
+    );
+  });
+
+  it('leaves the breadcrumbs outside the language folders rooted at the site', async () => {
+    const { data } = await json('/_test_data/test-page?expand=breadcrumbs');
+    const crumbs = data['@components'].breadcrumbs;
+    assert.equal(new URL(crumbs.root).pathname, '/');
+    assert.deepEqual(
+      crumbs.items.map((i) => new URL(i['@id']).pathname),
+      ['/_test_data', '/_test_data/test-page'],
+    );
+  });
+
   it('leaves a single-language site rooted where it always was', async () => {
     // The rest of the suite shares this server: outside a language folder
     // nothing changes.
