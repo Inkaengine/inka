@@ -115,6 +115,29 @@ const SITE_TYPES = process.env.CONTENT_PROFILE
   ? new Set([...PLONE_TYPES, ...typesOfProfile(process.env.CONTENT_PROFILE)])
   : null;
 
+// The types the site keeps out of its search (`plone.types_not_searched`), as
+// its profile's registry.xml adds them. plone.restapi applies them to an
+// `@search` that asks with `use_site_search_settings`, and to no other.
+const TYPES_NOT_SEARCHED = process.env.CONTENT_PROFILE
+  ? typesNotSearchedOfProfile(process.env.CONTENT_PROFILE)
+  : new Set();
+
+function typesNotSearchedOfProfile(profileDir) {
+  let xml;
+  try {
+    xml = fs.readFileSync(path.join(profileDir, 'registry.xml'), 'utf8');
+  } catch {
+    return new Set();
+  }
+  const record = xml.match(
+    /<record\b[^>]*\bname="plone\.types_not_searched"[^>]*>([\s\S]*?)<\/record>/,
+  );
+  if (!record) return new Set();
+  return new Set(
+    [...record[1].matchAll(/<element>\s*([^<]*?)\s*<\/element>/g)].map((m) => m[1]),
+  );
+}
+
 /** The prefix of the non-root mount a path is under (`/_test_data` for `/_test_data/x`), or null. */
 function prefixMountOf(urlPath) {
   const mount = CONTENT_MOUNTS.find(
@@ -1864,10 +1887,16 @@ function getRootNavigationItems(sessionId) {
 // frontend that wants a Home crumb adds it from `root` (as Volto's Breadcrumbs
 // does). The mock used to put {title: 'Home'} first, so a frontend rendering
 // `items` as given looked right here and lost its Home crumb against Plone.
-function buildBreadcrumbsComponent(cleanPath, baseUrl) {
-  const pathParts = cleanPath.split('/').filter(Boolean);
+function buildBreadcrumbsComponent(cleanPath, baseUrl, sessionId) {
+  // plone.restapi's breadcrumbs run from the navigation root, which inside a
+  // language folder is the folder (plone.app.multilingual makes each one a
+  // navroot): `root` is the folder, and the trail starts below it, so the
+  // folder itself has none, as the site root has none.
+  const languageRoot = languageRootFor(cleanPath, sessionId);
+  const rootPath = languageRoot || '';
+  const pathParts = cleanPath.slice(rootPath.length).split('/').filter(Boolean);
   const items = [];
-  let currentPath = '';
+  let currentPath = rootPath;
   for (const part of pathParts) {
     currentPath += '/' + part;
     const partContent = loadRawContentFromDisk(currentPath);
@@ -1880,7 +1909,7 @@ function buildBreadcrumbsComponent(cleanPath, baseUrl) {
   return {
     '@id': `${fullUrl}/@breadcrumbs`,
     items,
-    root: baseUrl,
+    root: baseUrl + rootPath,
   };
 }
 
@@ -2368,7 +2397,7 @@ function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
     // directly, and that route IS session-aware, so a working copy still
     // reports iterate_checkin.
     actions: buildActionsComponent(cleanPath, baseUrl),
-    breadcrumbs: buildBreadcrumbsComponent(cleanPath, baseUrl),
+    breadcrumbs: buildBreadcrumbsComponent(cleanPath, baseUrl, sessionId),
     // navigation DOES need it. A frontend reads the menu from `?expand=
     // navigation` on the page it is rendering, not from the /@navigation
     // route — so leaving the session out here means the menu is the one on
@@ -6039,7 +6068,7 @@ app.get('{/*path}/@types/:typeName', (req, res) => {
  */
 app.get('{/*path}/@breadcrumbs', (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@breadcrumbs$/, '') || '/').replace(/\/+$/, '') || '/';
-  res.json(buildBreadcrumbsComponent(cleanPath, `http://localhost:${PORT}`));
+  res.json(buildBreadcrumbsComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)));
 });
 
 /**
@@ -6767,6 +6796,13 @@ app.get('{/*path}/@search', (req, res) => {
   }
 
   items = items.filter((item) => mayView(item, getSessionId(req)));
+
+  // use_site_search_settings: plone.restapi narrows portal_type to the site's
+  // user-friendly types (getUserFriendlyTypes), with or without a portal_type
+  // in the query, so a type in types_not_searched is never a result.
+  if (['1', 'true', 'True'].includes(String(req.query.use_site_search_settings))) {
+    items = items.filter((item) => !TYPES_NOT_SEARCHED.has(item['@type']));
+  }
 
   const languageQuery = req.query.Language;
   if (languageQuery !== undefined) {
