@@ -145,6 +145,15 @@ describe('querystring.getIndexes', () => {
       {},
     );
     for (const [name, index] of Object.entries<any>(res.indexes)) {
+      // An index can say it is not queryable, and six of Plone's do:
+      // effectiveRange ("Querying this is undefined"), getObjPositionInParent,
+      // getRawRelatedItems, isDefaultPage, isFolderish and sortable_title all
+      // ship `enabled: false`. The query builder reads `enabled` and leaves
+      // them out, so what they say about operations never reaches an editor:
+      // effectiveRange carries none and the other five carry some, and neither
+      // is a defect. Requiring operations of EVERY index asserted something
+      // Plone contradicts.
+      if (index.enabled === false) continue;
       expect(
         (index.operations ?? []).length,
         `${name} says what can be done with it`,
