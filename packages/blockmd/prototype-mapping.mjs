@@ -1227,9 +1227,9 @@ function emitFields(proto, obj, depth) {
   for (const [field, v] of Object.entries(proto.fields)) {
     const ref = parseRef(v);
     if (!ref) continue;
-    const slot = `${ref.label ?? ''}|${ref.node}[${ref.index ?? 1}]`;
-    let entry = nodes.find((e) => e.slot === slot);
-    if (!entry) { entry = { slot, node: ref.node, label: ref.label, parts: {} }; nodes.push(entry); }
+    const nodeKey = `${ref.label ?? ''}|${ref.node}[${ref.index ?? 1}]`;
+    let entry = nodes.find((e) => e.nodeKey === nodeKey);
+    if (!entry) { entry = { nodeKey, node: ref.node, label: ref.label, parts: {} }; nodes.push(entry); }
     if (ref.part !== null) entry.parts[ref.part] = field;
   }
   // An optional field that's absent (a grid with no headline) emits nothing; a
@@ -1239,8 +1239,8 @@ function emitFields(proto, obj, depth) {
   // first entry is: `Term\n: definition` per position (`Term\n:` when empty).
   const defs = nodes.filter((e) => DEF_PARTS.has(e.node) && !e.label);
   const defList = () => {
-    const at = (node, i) => defs.find((e) => e.node === node && (Number(/\[(\d+)\]$/.exec(e.slot)?.[1]) || 1) === i);
-    const count = Math.max(...defs.map((e) => Number(/\[(\d+)\]$/.exec(e.slot)?.[1]) || 1));
+    const at = (node, i) => defs.find((e) => e.node === node && (Number(/\[(\d+)\]$/.exec(e.nodeKey)?.[1]) || 1) === i);
+    const count = Math.max(...defs.map((e) => Number(/\[(\d+)\]$/.exec(e.nodeKey)?.[1]) || 1));
     const textOf = (e) => (e ? obj[e.parts.text ?? e.parts.textarea] : null);
     const entries = [];
     for (let i = 1; i <= count; i += 1) {
