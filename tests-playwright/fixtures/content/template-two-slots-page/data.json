@@ -3,75 +3,159 @@
   "@type": "Document",
   "id": "template-two-slots-page",
   "title": "Template Two Slots Page",
-  "description": "A template with TWO user slots ('primary' and 'secondary') separated by a fixed block. Used to prove that, while editing the template, dragging a block from one slot region into the other KEEPS its authored slotId (renaming — not dragging — changes a slot).",
+  "description": "A template with TWO user slots ('primary' and 'secondary') separated by a fixed block. Used to prove that, while editing the template, dragging a block from one slot region into the other KEEPS its authored slot (renaming — not dragging — changes a slot).",
   "blocks": {
     "ts-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "value": [{ "type": "h1", "children": [{ "text": "Template Header - From Template" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-two",
-      "slotId": "header"
+      "value": [
+        {
+          "type": "h1",
+          "children": [
+            {
+              "text": "Template Header - From Template"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-two",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "ts-p1": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "Primary content one" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-two",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Primary content one"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-two",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "ts-p2": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "Primary content two" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-two",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Primary content two"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-two",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "ts-mid": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "value": [{ "type": "p", "children": [{ "text": "Fixed divider between the slots" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-two",
-      "slotId": "mid"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Fixed divider between the slots"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-two",
+        "slot": "mid",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "ts-s1": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "Secondary content one" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-two",
-      "slotId": "secondary"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Secondary content one"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-two",
+        "slot": "secondary",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "ts-footer": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "value": [{ "type": "p", "children": [{ "text": "Template Footer - From Template" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-two",
-      "slotId": "footer"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Template Footer - From Template"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-two",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {
-    "items": ["ts-header", "ts-p1", "ts-p2", "ts-mid", "ts-s1", "ts-footer"]
+    "items": [
+      "ts-header",
+      "ts-p1",
+      "ts-p2",
+      "ts-mid",
+      "ts-s1",
+      "ts-footer"
+    ]
   },
   "@components": {
     "actions": {
       "@id": "/template-two-slots-page/@actions",
-      "object": [{ "@id": "/template-two-slots-page/edit", "id": "edit", "title": "Edit" }],
+      "object": [
+        {
+          "@id": "/template-two-slots-page/edit",
+          "id": "edit",
+          "title": "Edit"
+        }
+      ],
       "object_buttons": []
     },
     "breadcrumbs": {
       "@id": "/template-two-slots-page/@breadcrumbs",
-      "items": [{ "@id": "/template-two-slots-page", "title": "Template Two Slots Page" }]
+      "items": [
+        {
+          "@id": "/template-two-slots-page",
+          "title": "Template Two Slots Page"
+        }
+      ]
     }
   }
 }

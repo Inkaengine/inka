@@ -1,3 +1,4 @@
+import { instanceOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
 
@@ -13,24 +14,24 @@ import { expandTemplatesSync } from '@volto-hydra/helpers';
 
 const page = (templateId) => ({
   blocks: {
-    fill: { '@type': 'slate', templateId, slotId: 'main', fixed: false, readOnly: false, value: [{ text: 'Page' }] },
+    fill: { '@type': 'slate', '@template': { '@id': templateId, slot: 'main', fixed: false, readOnly: false }, value: [{ text: 'Page' }] },
   },
   layout: ['fill'],
 });
 
 const definition = (label) => {
-  const withLabel = (block) => (label === undefined ? block : { ...block, templateId: label });
+  const withLabel = (block) => (label === undefined ? block : { ...block, '@template': { ...(block)?.['@template'], '@id': label } });
   return {
     '@id': '/t/layout',
     blocks: {
       cols: withLabel({
-        '@type': 'columns', fixed: true, readOnly: true, slotId: 'cols',
+        '@type': 'columns', '@template': { fixed: true, readOnly: true, slot: 'cols' },
         blocks: {
-          cell: withLabel({ '@type': 'slate', fixed: true, readOnly: true, slotId: 'cell', value: [{ text: 'Cell' }] }),
+          cell: withLabel({ '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'cell' }, value: [{ text: 'Cell' }] }),
         },
         blocks_layout: { items: ['cell'] },
       }),
-      main: withLabel({ '@type': 'slate', fixed: false, readOnly: false, slotId: 'main' }),
+      main: withLabel({ '@type': 'slate', '@template': { fixed: false, readOnly: false, slot: 'main' } }),
     },
     blocks_layout: { items: ['cols', 'main'] },
   };
@@ -50,10 +51,10 @@ function shape(items) {
   // nested template content is stamped like the top level.
   return items.map((b) => ({
     type: b['@type'],
-    templateId: b.templateId,
-    instanced: Boolean(b.templateInstanceId),
+    '@template': { '@id': templateIdOf(b) },
+    instanced: Boolean(instanceOf(b)),
     nested: Object.values(b.blocks || {}).map((c) => ({
-      type: c['@type'], templateId: c.templateId, instanced: Boolean(c.templateInstanceId),
+      type: c['@type'], '@template': { '@id': templateIdOf(c) }, instanced: Boolean(instanceOf(c)),
     })),
   }));
 }
@@ -63,7 +64,7 @@ describe('a template is the id it was referenced by', () => {
 
   test('the baseline: a definition labelled with the referenced id', () => {
     expect(labelled.map((b) => b.type)).toEqual(['columns', 'slate']);
-    expect(labelled[0].nested).toEqual([{ type: 'slate', templateId: '/t/layout', instanced: true }]);
+    expect(labelled[0].nested).toEqual([{ type: 'slate', '@template': { '@id': '/t/layout' }, instanced: true }]);
   });
 
   test('an unlabelled definition applies exactly like a labelled one', () => {

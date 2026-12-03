@@ -22,6 +22,7 @@ import { getAtPath, ensureMutablePath } from '@volto-hydra/helpers';
 import { joined } from '@volto-hydra/helpers/blockText.js';
 import { tagOf, mdParser, mdSerializer, blockToSlate, slateToMd, fmtTagAttrs, cleanAttrStr, normaliseTables, tableToMd, gridTableToMd, NoCellForm, NoFit, slateBlockToMdast, isBrTag,
          mdastToHtml, htmlToMd, htmlRichtext, isFlatDict, boundAttr, attrName, withoutLinkSnapshots, withListsOfItems } from './slate-md.mjs';
+import { migrateTemplateMembership, withFlatMembership } from '@volto-hydra/helpers/templateMembership.js';
 
 // ${node[n]/part} -- node kind, optional match-index, optional accessor part.
 // No `/part` means match-only: consume the node, capture nothing (separator,
@@ -1146,8 +1147,12 @@ export function decodePage(md, { ignoreAssignments = false } = {}) {
   const assignments = ignoreAssignments ? [] : (ba ?? oldA ?? []);
   const protos = [...parsePrototypes(bm ?? oldP ?? ''), ...parsePrototypes(bt ?? '', { explicit: true })];
   const keyed = keyBlocks(matchBlocks(protos, md.slice(m[0].length)), assignments, protos);
+  // Markdown spells a block's template membership as plain attributes;
+  // stored, it is the block's @template.
+  migrateTemplateMembership(keyed);
   return { ...metadata, ...keyed };
 }
+
 
 // ------------------------------------------------------------------ emit -----
 
@@ -1821,7 +1826,7 @@ function withoutPlaintext(value) {
 
 /** Emit a block list as one markdown string (per-block segments, joined). */
 export function emitBlocks(prototypes, blocks, depth = 2) {
-  return emitSegments(prototypes, withoutDerivedFields(blocks), depth).join('\n\n');
+  return emitSegments(prototypes, withoutDerivedFields(withFlatMembership(blocks)), depth).join('\n\n');
 }
 
 /**
@@ -2121,7 +2126,7 @@ function hoistShallow(protos, blocks, depth, notHoisted) {
 const rawTags = (md) => (md.match(/<block [^>]*data-json=/g) || []).length;
 
 export function emitPage(prototypes, keyed) {
-  const { blocks, assignments } = unkeyBlocks(withoutDerivedFields(keyed), prototypes);
+  const { blocks, assignments } = unkeyBlocks(withoutDerivedFields(withFlatMembership(keyed)), prototypes);
   let markdown = emitBlocks(prototypes, blocks);
   // Prefer the hoisted form, but only if it still round-trips to the same blocks
   // (page-level verify-on-emit) AND is no less readable. Stripping a hoisted

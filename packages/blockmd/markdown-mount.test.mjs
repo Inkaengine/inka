@@ -359,8 +359,8 @@ describe('resolveCodeExampleSources: a codeExample shows a block from the same p
   const page = () => ({
     blocks: {
       'accordion-4': { '@type': 'accordion', panels: [{ '@id': 'p1', title: 'FAQ' }], right_arrows: true },
-      'ce-json': { '@type': 'codeExample', slotId: 'json-data', source: 'accordion', format: 'json' },
-      'ce-schema': { '@type': 'codeExample', slotId: 'schema', source: 'accordion', format: 'schema' },
+      'ce-json': { '@type': 'codeExample', '@template': { slot: 'json-data' }, source: 'accordion', format: 'json' },
+      'ce-schema': { '@type': 'codeExample', '@template': { slot: 'schema' }, source: 'accordion', format: 'schema' },
     },
     blocks_layout: { items: ['accordion-4', 'ce-json', 'ce-schema'] },
   });

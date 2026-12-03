@@ -12,20 +12,17 @@ describe('stripFixedInsideSlots — enforce fixed-XOR-inside-slot', () => {
       blocks: {
         // a SLOT: a template block that is neither fixed nor readOnly
         slot1: {
-          templateInstanceId: 'i',
-          slotId: 'slot1',
+          '@template': { instance: 'i', slot: 'slot1' },
           blocks: {
-            child: { '@type': 'slate', fixed: true, readOnly: true, templateInstanceId: 'i', slotId: 'child' },
+            child: { '@type': 'slate', '@template': { fixed: true, readOnly: true, instance: 'i', slot: 'child' } },
           },
           blocks_layout: { items: ['child'] },
         },
         // a FIXED container: its children may legitimately stay fixed
         fixedbox: {
-          fixed: true,
-          templateInstanceId: 'i',
-          slotId: 'fixedbox',
+          '@template': { fixed: true, instance: 'i', slot: 'fixedbox' },
           blocks: {
-            fchild: { '@type': 'slate', fixed: true, readOnly: true, templateInstanceId: 'i', slotId: 'fchild' },
+            fchild: { '@type': 'slate', '@template': { fixed: true, readOnly: true, instance: 'i', slot: 'fchild' } },
           },
           blocks_layout: { items: ['fchild'] },
         },
@@ -48,14 +45,11 @@ describe('stripFixedInsideSlots — enforce fixed-XOR-inside-slot', () => {
     const form = {
       blocks: {
         fixedbox: {
-          fixed: true,
-          templateInstanceId: 'i',
-          slotId: 'fixedbox',
+          '@template': { fixed: true, instance: 'i', slot: 'fixedbox' },
           blocks: {
             slot: {
-              templateInstanceId: 'i',
-              slotId: 'slot',
-              blocks: { deep: { '@type': 'slate', fixed: true, templateInstanceId: 'i', slotId: 'deep' } },
+              '@template': { instance: 'i', slot: 'slot' },
+              blocks: { deep: { '@type': 'slate', '@template': { fixed: true, instance: 'i', slot: 'deep' } } },
               blocks_layout: { items: ['deep'] },
             },
           },
@@ -72,7 +66,7 @@ describe('stripFixedInsideSlots — enforce fixed-XOR-inside-slot', () => {
 
   test('no-op (same reference) when nothing is inside a slot', () => {
     const form = {
-      blocks: { a: { fixed: true, templateInstanceId: 'i', slotId: 'a' } },
+      blocks: { a: { '@template': { fixed: true, instance: 'i', slot: 'a' } } },
       blocks_layout: { items: ['a'] },
     };
     expect(stripFixedInsideSlots(form)).toBe(form);

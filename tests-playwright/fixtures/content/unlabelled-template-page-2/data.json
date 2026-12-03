@@ -20,8 +20,6 @@
     },
     "page2-template-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
       "value": [
         {
           "type": "h1",
@@ -32,14 +30,16 @@
           ]
         }
       ],
-      "templateId": "/_test_data/templates/unlabelled-layout",
-      "templateInstanceId": "tpl-instance-2",
-      "slotId": "header"
+      "@template": {
+        "@id": "/_test_data/templates/unlabelled-layout",
+        "instance": "tpl-instance-2",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "page2-user-content": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
       "value": [
         {
           "type": "p",
@@ -50,14 +50,16 @@
           ]
         }
       ],
-      "templateId": "/_test_data/templates/unlabelled-layout",
-      "templateInstanceId": "tpl-instance-2",
-      "slotId": "default"
+      "@template": {
+        "@id": "/_test_data/templates/unlabelled-layout",
+        "instance": "tpl-instance-2",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "page2-template-footer": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
       "value": [
         {
           "type": "p",
@@ -68,9 +70,13 @@
           ]
         }
       ],
-      "templateId": "/_test_data/templates/unlabelled-layout",
-      "templateInstanceId": "tpl-instance-2",
-      "slotId": "footer"
+      "@template": {
+        "@id": "/_test_data/templates/unlabelled-layout",
+        "instance": "tpl-instance-2",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {

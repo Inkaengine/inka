@@ -1,3 +1,4 @@
+import { instanceOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
 
@@ -13,29 +14,25 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
     '@id': '/templates/with-slider',
     blocks: {
       'header': {
-        '@type': 'slate', fixed: true, placeholder: 'header',
-        templateId: '/templates/with-slider', templateInstanceId: 'def-instance',
+        '@type': 'slate', '@template': { fixed: true, '@id': '/templates/with-slider', instance: 'def-instance' }, placeholder: 'header',
         value: [{ text: 'Header' }],
       },
       'slider-block': {
-        '@type': 'slider', fixed: true, readOnly: true, placeholder: 'slider',
-        templateId: '/templates/with-slider', templateInstanceId: 'def-instance',
+        '@type': 'slider', '@template': { fixed: true, readOnly: true, '@id': '/templates/with-slider', instance: 'def-instance' }, placeholder: 'slider',
         slides: [
           {
-            '@id': 'tpl-slide-1', '@type': 'slide', fixed: true, readOnly: true,
-            templateId: '/templates/with-slider', templateInstanceId: 'def-instance',
+            '@id': 'tpl-slide-1', '@type': 'slide', '@template': { fixed: true, readOnly: true, '@id': '/templates/with-slider', instance: 'def-instance' },
             title: 'Slide 1',
           },
           {
-            '@id': 'tpl-slide-2', '@type': 'slide', fixed: true, readOnly: true,
-            templateId: '/templates/with-slider', templateInstanceId: 'def-instance',
+            '@id': 'tpl-slide-2', '@type': 'slide', '@template': { fixed: true, readOnly: true, '@id': '/templates/with-slider', instance: 'def-instance' },
             title: 'Slide 2',
           },
         ],
       },
       'default-slot': {
         '@type': 'slate', placeholder: 'default',
-        templateId: '/templates/with-slider', templateInstanceId: 'def-instance',
+        '@template': { '@id': '/templates/with-slider', instance: 'def-instance' },
         value: [],
       },
     },
@@ -45,23 +42,21 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
   test('object_list arrays are fully expanded + instanced at apply time (data-derived re-entry)', () => {
     const pageBlocks = {
       'my-header': {
-        '@type': 'slate', fixed: true,
-        templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1',
+        '@type': 'slate', '@template': { fixed: true, '@id': '/templates/with-slider', instance: 'page-inst-1' },
         value: [{ text: 'Header' }],
       },
       'my-slider': {
-        '@type': 'slider', fixed: true, readOnly: true,
-        templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1',
+        '@type': 'slider', '@template': { fixed: true, readOnly: true, '@id': '/templates/with-slider', instance: 'page-inst-1' },
         slides: [
           { '@id': 's1', '@type': 'slide', title: 'Page Slide 1',
-            templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1' },
+            '@template': { '@id': '/templates/with-slider', instance: 'page-inst-1' } },
           { '@id': 's2', '@type': 'slide', title: 'Page Slide 2',
-            templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1' },
+            '@template': { '@id': '/templates/with-slider', instance: 'page-inst-1' } },
         ],
       },
       'user-block': {
         '@type': 'slate',
-        templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1',
+        '@template': { '@id': '/templates/with-slider', instance: 'page-inst-1' },
         placeholder: 'default',
         value: [{ text: 'User content' }],
       },
@@ -87,7 +82,7 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
     // Data-derived model: the slides are fully expanded + instanced at apply time —
     // each item carries the minted templateInstanceId, which is how re-entry (Step 2)
     // recognizes them. No object-identity nestedContainers registration.
-    expect(sliderItem.slides[0].templateInstanceId).toBe('page-inst-1');
+    expect(instanceOf(sliderItem.slides[0])).toBe('page-inst-1');
 
     // Step 2: Expand the slides (like a child BlocksRenderer for the object_list)
     const slideItems = expandTemplatesSync(sliderItem.slides, {
@@ -99,8 +94,8 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
 
     // Slides should come through with correct templateId and templateInstanceId
     expect(slideItems.length).toBe(2);
-    expect(slideItems[0].templateId).toBe('/templates/with-slider');
-    expect(slideItems[0].templateInstanceId).toBe('page-inst-1');
+    expect(templateIdOf(slideItems[0])).toBe('/templates/with-slider');
+    expect(instanceOf(slideItems[0])).toBe('page-inst-1');
     expect(slideItems[0].title).toBe('Slide 1'); // template content wins (fixed)
     expect(slideItems[1].title).toBe('Slide 2');
 
@@ -119,13 +114,12 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
   test('object_list re-entry with a CLONED array (recognition miss) renders the items, not the whole template', () => {
     const pageBlocks = {
       'my-slider': {
-        '@type': 'slider', fixed: true, readOnly: true,
-        templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1',
+        '@type': 'slider', '@template': { fixed: true, readOnly: true, '@id': '/templates/with-slider', instance: 'page-inst-1' },
         slides: [
           { '@id': 's1', '@type': 'slide', title: 'Page Slide 1',
-            templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1' },
+            '@template': { '@id': '/templates/with-slider', instance: 'page-inst-1' } },
           { '@id': 's2', '@type': 'slide', title: 'Page Slide 2',
-            templateId: '/templates/with-slider', templateInstanceId: 'page-inst-1' },
+            '@template': { '@id': '/templates/with-slider', instance: 'page-inst-1' } },
         ],
       },
     };
@@ -160,8 +154,8 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
   // recognition blocks_layout uses. It passes through as content, without re-applying.
   test('object_list re-entry passes through when its instance is live in templateState (no re-apply)', () => {
     const slides = [
-      { '@id': 's1', '@type': 'slide', templateId: '/t/slider', templateInstanceId: 'inst-1', title: 'Slide 1' },
-      { '@id': 's2', '@type': 'slide', templateId: '/t/slider', templateInstanceId: 'inst-1', title: 'Slide 2' },
+      { '@id': 's1', '@type': 'slide', '@template': { '@id': '/t/slider', instance: 'inst-1' }, title: 'Slide 1' },
+      { '@id': 's2', '@type': 'slide', '@template': { '@id': '/t/slider', instance: 'inst-1' }, title: 'Slide 2' },
     ];
     // Instance minted this pass and the shared state was NOT wiped. NO templates: a
     // re-apply would throw "not found" — so passing through is what's asserted.
@@ -171,7 +165,7 @@ describe('expandTemplatesSync: object_list arrays in template blocks', () => {
     });
     expect(result.length).toBe(2);
     expect(result.every((s) => s['@type'] === 'slide')).toBe(true);
-    expect(result[0].templateInstanceId).toBe('inst-1');
+    expect(instanceOf(result[0])).toBe('inst-1');
   });
 });
 

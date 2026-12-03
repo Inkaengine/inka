@@ -14,34 +14,29 @@ import { expandTemplatesSync } from '@volto-hydra/helpers';
  * own items in the slot is drawn with those.
  */
 const TPL = '/templates/with-aside';
-const tpl = (block) => ({ ...block, templateId: TPL });
+const tpl = (block) => ({ ...block, '@template': { ...(block)?.['@template'], '@id': TPL } });
 const template = {
   '@id': TPL,
   blocks: {
     layout0: tpl({
       '@type': 'sidebarLayout',
-      fixed: true,
-      readOnly: true,
-      slotId: 'layout0',
+      '@template': { fixed: true, readOnly: true, slot: 'layout0' },
       blocks: {
         nav0: tpl({
           '@type': 'nav',
           title: 'In this section',
-          fixed: true,
-          readOnly: false,
-          slotId: 'aside',
+          '@template': { fixed: true, readOnly: false, slot: 'aside' },
           blocks: {
             l0: tpl({
               '@type': 'listing',
               variation: 'links',
               querystring: { query: [{ i: 'path', o: 'plone.app.querystring.operation.string.relativePath', v: '..' }] },
-              fixed: false,
-              slotId: 'list',
+              '@template': { fixed: false, slot: 'list' },
             }),
           },
           blocks_layout: { items: ['l0'] },
         }),
-        m0: tpl({ '@type': 'slate', fixed: false, slotId: 'default', value: [{ type: 'p', children: [{ text: '' }] }] }),
+        m0: tpl({ '@type': 'slate', '@template': { fixed: false, slot: 'default' }, value: [{ type: 'p', children: [{ text: '' }] }] }),
       },
       blocks_layout: { aside: ['nav0'], main: ['m0'] },
     }),
@@ -49,19 +44,17 @@ const template = {
   blocks_layout: { items: ['layout0'] },
 };
 
-const inst = (block) => ({ ...block, templateId: TPL, templateInstanceId: 'i1' });
+const inst = (block) => ({ ...block, '@template': { ...(block)?.['@template'], '@id': TPL, instance: 'i1' } });
 
 // The page as it stores its instance: the layout, and inside it whatever the
 // page has of its own — here a body paragraph, and optionally its nav.
 const page = (nav) => ({
   layout: inst({
     '@type': 'sidebarLayout',
-    fixed: true,
-    readOnly: true,
-    slotId: 'layout0',
+    '@template': { fixed: true, readOnly: true, slot: 'layout0' },
     blocks: {
       ...(nav ? { nav } : {}),
-      body: inst({ '@type': 'slate', slotId: 'default', value: [{ type: 'p', children: [{ text: 'Body' }] }] }),
+      body: inst({ '@type': 'slate', '@template': { slot: 'default' }, value: [{ type: 'p', children: [{ text: 'Body' }] }] }),
     },
     blocks_layout: { aside: nav ? ['nav'] : [], main: ['body'] },
   }),
@@ -97,13 +90,11 @@ test('a page that renames the nav and fills its list slot gets its own', () => {
     page(
       inst({
         '@type': 'nav',
-        slotId: 'aside',
-        fixed: true,
-        readOnly: false,
+        '@template': { slot: 'aside', fixed: true, readOnly: false },
         title: 'Our Reports',
         blocks: {
-          g1: inst({ '@type': 'linkGroup', title: '2025-26', slotId: 'list' }),
-          g2: inst({ '@type': 'linkGroup', title: '2024-25', slotId: 'list' }),
+          g1: inst({ '@type': 'linkGroup', title: '2025-26', '@template': { slot: 'list' } }),
+          g2: inst({ '@type': 'linkGroup', title: '2024-25', '@template': { slot: 'list' } }),
         },
         blocks_layout: { items: ['g1', 'g2'] },
       }),

@@ -1,3 +1,4 @@
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * A slot id is the author's name for a place content goes. The mock serves a
  * Markdown page's template blocks with the slots the Markdown gives them, and
@@ -69,8 +70,8 @@ describe("a Markdown page's template slots are the Markdown's", () => {
   it('the slots the Markdown gives are served as they are, side by side included', () => {
     const page = served({ CONTENT_MOUNTS: `/:${mount({ secondSlot: 'body' })}`, CONTENT_SCHEMAS: schemas() });
     const group = Object.values(page.blocks).find((b) => b['@type'] === 'group');
-    assert.equal(group.slotId, 'example');
-    assert.deepEqual(group.blocks_layout.items.map((id) => group.blocks[id].slotId), ['body', 'body']);
+    assert.equal(slotOf(group), 'example');
+    assert.deepEqual(group.blocks_layout.items.map((id) => slotOf(group.blocks[id])), ['body', 'body']);
   });
 
   it('a template block the Markdown gives no slot is refused, not given one', () => {

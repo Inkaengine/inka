@@ -9,14 +9,14 @@ import { describe, it } from 'node:test';
 import { withoutTemplateOwnedBlocks } from './template-owned.js';
 
 const slate = (text, extra) => ({ '@type': 'slate', value: [{ type: 'p', children: [{ text }] }], ...extra });
-const locked = (slotId) => ({ templateId: '/templates/doc', templateInstanceId: 'i', slotId, fixed: true, readOnly: true });
-const open = (slotId) => ({ templateId: '/templates/doc', templateInstanceId: 'i', slotId, fixed: false, readOnly: false });
+const locked = (slotId) => ({ '@template': { '@id': '/templates/doc', instance: 'i', slot: slotId, fixed: true, readOnly: true } });
+const open = (slotId) => ({ '@template': { '@id': '/templates/doc', instance: 'i', slot: slotId, fixed: false, readOnly: false } });
 
 const template = {
   '@id': '/templates/doc',
   blocks: {
-    h: slate('What it is', { templateId: '/templates/doc', slotId: 'h-intro', fixed: true, readOnly: true }),
-    s: slate('', { templateId: '/templates/doc', slotId: 'intro', fixed: false, readOnly: false }),
+    h: slate('What it is', { '@template': { '@id': '/templates/doc', slot: 'h-intro', fixed: true, readOnly: true } }),
+    s: slate('', { '@template': { '@id': '/templates/doc', slot: 'intro', fixed: false, readOnly: false } }),
   },
   blocks_layout: { items: ['h', 's'] },
 };
@@ -56,7 +56,7 @@ describe('a markdown export leaves out the blocks a page\'s template owns', () =
   });
 
   it('knows a template referenced by uid', () => {
-    const page = { '@id': '/page', blocks: { a: slate('What it is', { ...locked('h-intro'), templateId: 'resolveuid/doc-uid' }) }, blocks_layout: { items: ['a'] } };
+    const page = { '@id': '/page', blocks: { a: slate('What it is', { ...locked('h-intro'), '@template': { ...(locked('h-intro'))?.['@template'], '@id': 'resolveuid/doc-uid' } }) }, blocks_layout: { items: ['a'] } };
     const byUid = { pathOf: (id) => (id === 'resolveuid/doc-uid' ? '/templates/doc' : id), load: (path) => templates[path] };
     assert.deepEqual(withoutTemplateOwnedBlocks(page, byUid).blocks_layout.items, []);
   });
@@ -66,7 +66,7 @@ describe('a markdown export leaves out the blocks a page\'s template owns', () =
   });
 
   it('fails loud on a template that isn\'t there', () => {
-    const page = { '@id': '/page', blocks: { a: slate('x', { ...locked('h'), templateId: '/templates/missing' }) }, blocks_layout: { items: ['a'] } };
+    const page = { '@id': '/page', blocks: { a: slate('x', { ...locked('h'), '@template': { ...(locked('h'))?.['@template'], '@id': '/templates/missing' } }) }, blocks_layout: { items: ['a'] } };
     assert.throws(() => withoutTemplateOwnedBlocks(page, templateFor), /\/templates\/missing/);
   });
 });

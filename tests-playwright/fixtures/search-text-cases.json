@@ -201,9 +201,11 @@
       "t": {
         "@type": "card",
         "title": "Sharedword",
-        "templateId": "/t",
-        "fixed": true,
-        "readOnly": true
+        "@template": {
+          "@id": "/t",
+          "fixed": true,
+          "readOnly": true
+        }
       }
     },
     "blocks_layout": {

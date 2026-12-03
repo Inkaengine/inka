@@ -1,3 +1,4 @@
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -31,7 +32,7 @@ test('round-trip: an edited fixed-but-editable block survives a re-merge (save â
     blocks: {
       'ref-1': {
         '@type': 'slate',
-        templateId: 'resolveuid/editable-fixed-layout-uid',
+        '@template': { '@id': 'resolveuid/editable-fixed-layout-uid' },
       },
     },
     blocks_layout: { items: ['ref-1'] },
@@ -45,7 +46,7 @@ test('round-trip: an edited fixed-but-editable block survives a re-merge (save â
 
   // The applied page has a fixed-but-editable header (fixed:true, no readOnly).
   const headerEntry = Object.entries(loaded.blocks).find(
-    ([, b]) => b.slotId === 'header' && b.fixed && !b.readOnly,
+    ([, b]) => slotOf(b) === 'header' && b.fixed && !b.readOnly,
   );
   expect(headerEntry).toBeTruthy();
   const [headerId, headerBlock] = headerEntry;
@@ -77,7 +78,7 @@ test('round-trip: an edited fixed-but-editable block survives a re-merge (save â
   // from the template, so the page rendered the author's words while `plaintext`
   // (what Plone indexes into SearchableText) still held the template's, and any
   // other field the author had changed was silently reverted.
-  const header = Object.values(reloaded.blocks).find((b) => b.slotId === 'header');
+  const header = Object.values(reloaded.blocks).find((b) => slotOf(b) === 'header');
   expect(header).toBeTruthy();
   expect(header.value?.[0]?.children?.[0]?.text).toBe('Editable Header EDITED');
   expect(header.styles).toEqual({ backgroundColor: 'grey' });
@@ -85,7 +86,7 @@ test('round-trip: an edited fixed-but-editable block survives a re-merge (save â
 
   // The template keeps identity and ownership: the block stays matchable by the
   // same slot, and a lock added to the template later still takes hold.
-  expect(header.slotId).toBe('header');
+  expect(slotOf(header)).toBe('header');
   expect(header.fixed).toBe(true);
   expect(header.readOnly).toBeFalsy();
 });

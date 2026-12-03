@@ -8,10 +8,6 @@
   "blocks": {
     "fixed-branding": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/footer-layout-uid",
-      "slotId": "branding",
       "value": [
         {
           "type": "p",
@@ -21,28 +17,22 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "branding",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "footer-cols": {
       "@type": "columns",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/footer-layout-uid",
-      "slotId": "footer-cols",
       "blocks": {
         "footer-col-1": {
           "@type": "column",
-          "fixed": true,
-          "readOnly": true,
-          "templateId": "resolveuid/footer-layout-uid",
-          "slotId": "footer-col-1",
           "blocks": {
             "footer-col-cell": {
               "@type": "slate",
-              "fixed": true,
-              "readOnly": true,
-              "templateId": "resolveuid/footer-layout-uid",
-              "slotId": "footer-col-cell",
               "value": [
                 {
                   "type": "p",
@@ -52,13 +42,25 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "@template": {
+                "@id": "resolveuid/footer-layout-uid",
+                "slot": "footer-col-cell",
+                "fixed": true,
+                "readOnly": true
+              }
             }
           },
           "blocks_layout": {
             "items": [
               "footer-col-cell"
             ]
+          },
+          "@template": {
+            "@id": "resolveuid/footer-layout-uid",
+            "slot": "footer-col-1",
+            "fixed": true,
+            "readOnly": true
           }
         }
       },
@@ -66,6 +68,12 @@
         "columns": [
           "footer-col-1"
         ]
+      },
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "footer-cols",
+        "fixed": true,
+        "readOnly": true
       }
     }
   },

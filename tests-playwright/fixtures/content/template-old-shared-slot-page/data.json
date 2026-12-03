@@ -20,8 +20,6 @@
     },
     "template-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
       "value": [
         {
           "type": "h1",
@@ -32,14 +30,16 @@
           ]
         }
       ],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-1",
-      "slotId": "header"
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-1",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "user-content-1": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
       "value": [
         {
           "type": "p",
@@ -50,46 +50,54 @@
           ]
         }
       ],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-1",
-      "slotId": "default"
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-1",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "template-slider": {
       "@type": "slider",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-1",
-      "slotId": "slider",
       "slides": [
         {
           "@id": "tpl-slide-1",
           "@type": "slide",
-          "slotId": "slide",
-          "fixed": true,
-          "readOnly": true,
-          "templateId": "resolveuid/test-layout-template-uid",
-          "templateInstanceId": "tpl-instance-1",
           "title": "Template Slide 1",
-          "description": "First template slide"
+          "description": "First template slide",
+          "@template": {
+            "@id": "resolveuid/test-layout-template-uid",
+            "instance": "tpl-instance-1",
+            "slot": "slide",
+            "fixed": true,
+            "readOnly": true
+          }
         },
         {
           "@id": "tpl-slide-2",
           "@type": "slide",
-          "slotId": "slide",
-          "fixed": true,
-          "readOnly": true,
-          "templateId": "resolveuid/test-layout-template-uid",
-          "templateInstanceId": "tpl-instance-1",
           "title": "Template Slide 2",
-          "description": "Second template slide"
+          "description": "Second template slide",
+          "@template": {
+            "@id": "resolveuid/test-layout-template-uid",
+            "instance": "tpl-instance-1",
+            "slot": "slide",
+            "fixed": true,
+            "readOnly": true
+          }
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-1",
+        "slot": "slider",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "template-footer": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
       "value": [
         {
           "type": "p",
@@ -100,9 +108,13 @@
           ]
         }
       ],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-1",
-      "slotId": "footer"
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-1",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "standalone-block-2": {
       "@type": "slate",
@@ -119,16 +131,9 @@
     },
     "old-grp": {
       "@type": "gridBlock",
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-1",
-      "slotId": "default",
-      "fixed": false,
       "blocks": {
         "old-grp-child": {
           "@type": "slate",
-          "templateId": "resolveuid/test-layout-template-uid",
-          "templateInstanceId": "tpl-instance-1",
-          "slotId": "default",
           "value": [
             {
               "type": "p",
@@ -138,13 +143,24 @@
                 }
               ]
             }
-          ]
+          ],
+          "@template": {
+            "@id": "resolveuid/test-layout-template-uid",
+            "instance": "tpl-instance-1",
+            "slot": "default"
+          }
         }
       },
       "blocks_layout": {
         "items": [
           "old-grp-child"
         ]
+      },
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-1",
+        "slot": "default",
+        "fixed": false
       }
     }
   },

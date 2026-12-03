@@ -40,9 +40,15 @@ const stored = (block) => {
   return value && typeof value === 'object' ? value : undefined;
 };
 
-/** The template's path (as stored, or the URL the API serves), or undefined. */
+/**
+ * The template's path, or undefined. plone.restapi serves @id as a URL (it
+ * stores resolveuid): its path is the template's, as a path is what template
+ * ids are compared with and loaded by.
+ */
 export function templateIdOf(block) {
-  return stored(block)?.[KEYS.id];
+  const id = stored(block)?.[KEYS.id];
+  if (typeof id !== 'string' || !/^https?:\/\//.test(id)) return id;
+  return new URL(id).pathname;
 }
 
 /** The template instance the block belongs to, or undefined. */
@@ -170,15 +176,48 @@ export function migrateTemplateMembership(value) {
       const membership = {};
       for (const [name, key] of Object.entries(OLD)) {
         if (node[key] !== undefined && node[key] !== null) membership[name] = node[key];
-        delete node[key];
       }
-      assignTemplate(node, membership);
+      // @template takes the place of the first of them, so a format that
+      // writes keys in order (Markdown attributes) writes them back there.
+      const oldKeys = new Set(Object.values(OLD));
+      const entries = Object.entries(node);
+      for (const key of Object.keys(node)) delete node[key];
+      let placed = false;
+      for (const [key, child] of entries) {
+        if (!oldKeys.has(key)) node[key] = child;
+        else if (!placed) {
+          assignTemplate(node, membership);
+          placed = true;
+        }
+      }
       moved += 1;
     }
     Object.values(node).forEach(visit);
   };
   visit(value);
   return moved;
+}
+
+/**
+ * A copy of `value` with each @template spelled as the five fields old content
+ * kept it in (`templateId`, `templateInstanceId`, `slotId`, `fixed`,
+ * `readOnly`): what a format that writes membership as plain attributes (a
+ * Markdown tag's) reads and writes. The reverse of migrateTemplateMembership.
+ */
+export function withFlatMembership(value) {
+  if (Array.isArray(value)) return value.map(withFlatMembership);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (key !== TEMPLATE_KEY) out[key] = withFlatMembership(child);
+    else if (stored(value)) {
+      // Where @template sits, so they are written back in their place.
+      for (const [name, field] of Object.entries(KEYS)) {
+        if (child[field] !== undefined) out[OLD[name]] = child[field];
+      }
+    }
+  }
+  return out;
 }
 
 /**

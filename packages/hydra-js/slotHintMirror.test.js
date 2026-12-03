@@ -1,3 +1,4 @@
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * `prevSlotId` is the mirror of `nextSlotId`: the merge stamps it on a fixed
  * block when the template has a slot region BEFORE it (a bottom-anchored
@@ -37,19 +38,12 @@ describe('an empty LEADING slot can be added to, as a trailing one can', () => {
     blocks: {
       frame: {
         '@type': 'frame',
-        templateId: '/t',
-        templateInstanceId: 'i',
-        slotId: 'frame',
-        fixed: true,
-        readOnly: true,
+        '@template': { '@id': '/t', instance: 'i', slot: 'frame', fixed: true, readOnly: true },
         blocks: {
           f: {
             '@type': 'title',
-            templateId: '/t',
-            templateInstanceId: 'i',
-            slotId: 'footer',
-            fixed: true,
             ...footerHints,
+            '@template': { '@id': '/t', instance: 'i', slot: 'footer', fixed: true, ...(footerHints)?.['@template'] },
           },
         },
         blocks_layout: { main: ['f'] },
@@ -105,20 +99,19 @@ describe('the slot hints are recomputed on every apply, not inherited', () => {
   const anchored = (anchorHints) => ({
     '@id': '/templates/bottom',
     blocks: {
-      slot: { '@type': 'slate', slotId: 'primary', value: [] },
+      slot: { '@type': 'slate', '@template': { slot: 'primary' }, value: [] },
       footer: {
         '@type': 'slate',
-        fixed: true,
-        slotId: 'footer',
         heading: 'Get in touch',
         ...anchorHints,
+        '@template': { fixed: true, slot: 'footer', ...(anchorHints)?.['@template'] },
       },
     },
     blocks_layout: { items: ['slot', 'footer'] },
   });
 
   const anchorOf = (merged) =>
-    Object.values(merged.blocks).find((b) => b.slotId === 'footer');
+    Object.values(merged.blocks).find((b) => slotOf(b) === 'footer');
 
   test('the leading hint is stamped from the layout as it is now', async () => {
     const anchor = anchorOf(await applied(anchored({})));
@@ -140,16 +133,15 @@ describe('the slot hints are recomputed on every apply, not inherited', () => {
       blocks: {
         header: {
           '@type': 'slate',
-          fixed: true,
-          slotId: 'header',
+          '@template': { fixed: true, slot: 'header' },
           prevSlotId: 'gone',
         },
-        slot: { '@type': 'slate', slotId: 'primary', value: [] },
+        slot: { '@type': 'slate', '@template': { slot: 'primary' }, value: [] },
       },
       blocks_layout: { items: ['header', 'slot'] },
     };
     const header = Object.values((await applied(topAnchored)).blocks).find(
-      (b) => b.slotId === 'header',
+      (b) => slotOf(b) === 'header',
     );
     expect(header).not.toHaveProperty('prevSlotId');
     expect(header.nextSlotId).toBe('primary');
@@ -163,8 +155,7 @@ describe('the slot hints are recomputed on every apply, not inherited', () => {
       blocks: {
         frame: {
           '@type': 'frame',
-          fixed: true,
-          slotId: 'frame',
+          '@template': { fixed: true, slot: 'frame' },
           childSlotIds: { blocks: 'gone' },
           blocks: {},
           blocks_layout: { main: [] },
@@ -173,7 +164,7 @@ describe('the slot hints are recomputed on every apply, not inherited', () => {
       blocks_layout: { items: ['frame'] },
     };
     const frame = Object.values((await applied(withContainer)).blocks).find(
-      (b) => b.slotId === 'frame',
+      (b) => slotOf(b) === 'frame',
     );
     expect(frame).not.toHaveProperty('childSlotIds');
   });

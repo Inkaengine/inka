@@ -2428,30 +2428,23 @@ function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
  * Like Plone's serializer, converts resolveuid/UID strings to addressable
  * locations.
  *
- * Most fields get a full URL (matches Plone's serializer behaviour for
- * link/href fields). templateId / templateInstanceId / slotId resolve to
- * paths only — these are template-system identifiers compared against the
- * admin's currentPath (also a path), so an origin prefix would defeat
- * equality checks like the save-flow's `id !== currentPath` filter and
- * the load-flow's "don't recursively expand a template into its own page"
- * guard.
+ * Every one gets a full URL, as Plone's serializer gives a link, a block's
+ * template (`@template`'s `@id`) included: the editor and frontends take its
+ * path (templateIdOf).
  */
-function resolveUidUrls(obj, parentKey = null) {
+function resolveUidUrls(obj) {
   if (typeof obj === 'string') {
-    const resolveAsPath = parentKey === 'templateId'
-      || parentKey === 'templateInstanceId'
-      || parentKey === 'slotId';
     return obj.replace(/(?:\.\.\/)*resolveuid\/([a-z0-9][-a-z0-9]*)/g, (match, uid) => {
       const resolvedPath = uidToPathMap[uid];
       if (!resolvedPath) return match;
-      return resolveAsPath ? resolvedPath : `http://localhost:${PORT}${resolvedPath}`;
+      return `http://localhost:${PORT}${resolvedPath}`;
     });
   }
-  if (Array.isArray(obj)) return obj.map(item => resolveUidUrls(item, parentKey));
+  if (Array.isArray(obj)) return obj.map(item => resolveUidUrls(item));
   if (obj && typeof obj === 'object') {
     const result = {};
     for (const [key, value] of Object.entries(obj)) {
-      result[key] = resolveUidUrls(value, key);
+      result[key] = resolveUidUrls(value);
     }
     return result;
   }

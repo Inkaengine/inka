@@ -28,9 +28,7 @@ describe('a template made from a section keeps its button on published pages (#2
       '@type': 'section',
       blocks: { b1: { '@type': 'button', title: 'Contact us', href: '/contact' } },
       blocks_layout: { items: ['b1'] },
-      templateId: T,
-      templateInstanceId: T,
-      slotId: 'primary',
+      '@template': { '@id': T, instance: T, slot: 'primary' },
     }, {});
     const template = { '@id': T, blocks: { 'sec-1': section }, blocks_layout: { items: ['sec-1'] } };
     // Set "Fixed, read-only", name the button's slot, then "Change on all pages".
@@ -38,7 +36,7 @@ describe('a template made from a section keeps its button on published pages (#2
       ...section,
       fixed: true,
       readOnly: true,
-      blocks: { b1: { ...section.blocks.b1, slotId: 'button' } },
+      blocks: { b1: { ...section.blocks.b1, '@template': { ...(section.blocks.b1)?.['@template'], slot: 'button' } } },
     };
     const page = { blocks: { 'sec-1': fixedSection }, blocks_layout: { items: ['sec-1'] } };
     let n = 0;
@@ -50,7 +48,7 @@ describe('a template made from a section keeps its button on published pages (#2
   function renderPublished(template) {
     const [secId] = template.blocks_layout.items;
     const page = {
-      blocks: { s: { ...template.blocks[secId], templateInstanceId: 'other-page' } },
+      blocks: { s: { ...template.blocks[secId], '@template': { ...(template.blocks[secId])?.['@template'], instance: 'other-page' } } },
       blocks_layout: { items: ['s'] },
     };
     const templateState = {};
@@ -88,9 +86,7 @@ describe('an open block sharing the slot of a fixed block it is in', () => {
       '@type': 'section',
       blocks: { b1: { '@type': 'button', title: 'Contact us', href: '/contact' } },
       blocks_layout: { items: ['b1'] },
-      templateId: T,
-      templateInstanceId: T,
-      slotId: 'primary',
+      '@template': { '@id': T, instance: T, slot: 'primary' },
     }, {});
     const template = { '@id': T, blocks: { 'sec-1': section }, blocks_layout: { items: ['sec-1'] } };
     const page = { blocks: { 'sec-1': { ...section, fixed: true, readOnly: true } }, blocks_layout: { items: ['sec-1'] } };

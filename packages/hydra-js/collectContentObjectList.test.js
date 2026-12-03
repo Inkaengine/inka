@@ -18,16 +18,12 @@ test('collectContentFromTree captures user slot content inside an object_list re
     blocks: {
       'sl-1': {
         '@type': 'slider',
-        templateId: '/tpl',
-        templateInstanceId: instanceId,
+        '@template': { '@id': '/tpl', instance: instanceId },
         slides: [
           {
             '@id': 'cap-1',
             '@type': 'slate',
-            templateId: '/tpl',
-            templateInstanceId: instanceId,
-            slotId: 'caption',
-            fixed: false,
+            '@template': { '@id': '/tpl', instance: instanceId, slot: 'caption', fixed: false },
             value: [{ type: 'p', children: [{ text: 'user caption' }] }],
           },
         ],
@@ -64,15 +60,11 @@ test('collectContentFromTree still captures a fixed slot in a blocks_layout cont
     blocks: {
       'sec-1': {
         '@type': 'section',
-        templateId: '/tpl',
-        templateInstanceId: instanceId,
+        '@template': { '@id': '/tpl', instance: instanceId },
         blocks: {
           'h-1': {
             '@type': 'slate',
-            templateId: '/tpl',
-            templateInstanceId: instanceId,
-            slotId: 'heading',
-            fixed: true,
+            '@template': { '@id': '/tpl', instance: instanceId, slot: 'heading', fixed: true },
             value: [{ type: 'h1', children: [{ text: 'branded heading' }] }],
           },
         },
@@ -110,12 +102,12 @@ test('cloneBlockFilteringNested re-ids + filters children in an object_list regi
   const uuidGenerator = () => `new-${++n}`;
   const block = {
     '@type': 'slider',
-    templateId: '/tpl',
+    '@template': { '@id': '/tpl' },
     slides: [
       {
         '@id': 'keep-1',
         '@type': 'slate',
-        templateId: '/tpl',
+        '@template': { '@id': '/tpl' },
         value: 'templated',
       },
       { '@id': 'drop-1', '@type': 'slate', value: 'user-added' }, // no template marker → dropped
@@ -139,9 +131,9 @@ test('cloneBlockFilteringNested still filters + re-ids a blocks_layout region', 
   const uuidGenerator = () => `new-${++n}`;
   const block = {
     '@type': 'section',
-    templateId: '/tpl',
+    '@template': { '@id': '/tpl' },
     blocks: {
-      'keep-1': { '@type': 'slate', templateId: '/tpl', value: 'templated' },
+      'keep-1': { '@type': 'slate', '@template': { '@id': '/tpl' }, value: 'templated' },
       'drop-1': { '@type': 'slate', value: 'user-added' },
     },
     blocks_layout: { items: ['keep-1', 'drop-1'] },
@@ -164,18 +156,14 @@ test('collectContentFromTree captures slot content in a SECOND region of a neste
   const instanceId = 'inst-3';
   const slot = (id, sid, txt) => ({
     '@type': 'slate',
-    templateId: '/tpl',
-    templateInstanceId: instanceId,
-    slotId: sid,
-    fixed: false,
+    '@template': { '@id': '/tpl', instance: instanceId, slot: sid, fixed: false },
     value: [{ type: 'p', children: [{ text: txt }] }],
   });
   const tree = {
     blocks: {
       'cols-1': {
         '@type': 'columns',
-        templateId: '/tpl',
-        templateInstanceId: instanceId,
+        '@template': { '@id': '/tpl', instance: instanceId },
         blocks: {
           'main-slot': slot('main-slot', 'main', 'main'),
           'foot-slot': slot('foot-slot', 'foot', 'footer content'),

@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -32,19 +33,20 @@ describe('REPRO: converted field nested in a NEW column survives the reverse mer
       loadTemplate: async () => template, pageBlocksFields: pbf, uuidGenerator, idFieldMap,
     });
     const cols = findCols(home);
-    const iid = cols.templateInstanceId;
+    const iid = instanceOf(cols);
 
     // 2. Add a NEW column with a form whose seeded field was converted (empty → from).
     const firstCol = cols.blocks[cols.blocks_layout.columns[0]];
     cols.blocks['add-col'] = {
-      ...firstCol, slotId: 'add-col', templateId: template['@id'], templateInstanceId: iid,
+      ...firstCol,
       blocks: {
         'add-form': {
-          '@type': 'form', fixed: true, templateId: template['@id'], templateInstanceId: iid, slotId: 'add-form',
-          subblocks: [{ field_id: 'nf-1', field_type: 'from', fixed: true, templateId: template['@id'], templateInstanceId: iid }],
+          '@type': 'form', '@template': { fixed: true, '@id': template['@id'], instance: iid, slot: 'add-form' },
+          subblocks: [{ field_id: 'nf-1', field_type: 'from', '@template': { fixed: true, '@id': template['@id'], instance: iid } }],
         },
       },
       blocks_layout: { items: ['add-form'] },
+      '@template': { ...(firstCol)?.['@template'], slot: 'add-col', '@id': template['@id'], instance: iid },
     };
     cols.blocks_layout.columns = [...cols.blocks_layout.columns, 'add-col'];
 

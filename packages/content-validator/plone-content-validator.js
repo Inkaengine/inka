@@ -1590,7 +1590,7 @@ function checkBlockSchemas(source, fieldMap, { idFieldMap = null } = {}) {
     // identity (identityKey) one is stray on any block or list item, whoever holds its
     // schema and whatever field names its type.
     for (const field of Object.keys(block)) {
-      if (field.startsWith('@') && !identityKey(field, idField)) strayKey(typeof type === 'string' ? type : `${list} item`, field);
+      if (field.startsWith('@') && !identityKey(field, idField) && !UNDECLARED_EXEMPT.has(field)) strayKey(typeof type === 'string' ? type : `${list} item`, field);
     }
     if (typeof type === 'string') {
       stats.blocks += 1;

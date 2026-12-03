@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { assertAllExpanded, expandTemplatesSync } from '@volto-hydra/helpers';
 
@@ -6,7 +7,7 @@ import { assertAllExpanded, expandTemplatesSync } from '@volto-hydra/helpers';
  * expands ONE list, and each container passes its children through it, naming the id
  * field of an object_list. The public merge has no schema and no map.
  */
-const own = { templateId: '/t/form', slotId: 's' };
+const own = { '@template': { '@id': '/t/form', slot: 's' } };
 const fixed = { ...own, fixed: true, readOnly: true };
 
 // A form whose fields are fixed but for one slot, keyed on field_id; and a column
@@ -16,28 +17,28 @@ const template = {
   blocks: {
     form: {
       ...fixed,
-      slotId: 'form',
       '@type': 'form',
       subblocks: [
-        { ...fixed, slotId: 'name', '@type': 'text', field_id: 'tpl-name', label: 'CURRENT' },
-        { ...own, slotId: 'extra', '@type': 'text', field_id: 'tpl-extra' },
+        { ...fixed, '@type': 'text', field_id: 'tpl-name', label: 'CURRENT', '@template': { ...(fixed)?.['@template'], slot: 'name' } },
+        { ...own, '@type': 'text', field_id: 'tpl-extra', '@template': { ...(own)?.['@template'], slot: 'extra' } },
       ],
+      '@template': { ...(fixed)?.['@template'], slot: 'form' },
     },
     col: {
       ...fixed,
-      slotId: 'col',
       '@type': 'column',
       blocks: {
-        head: { ...fixed, slotId: 'head', '@type': 'slate', value: 'CURRENT' },
-        main: { ...own, slotId: 'main', '@type': 'slate' },
+        head: { ...fixed, '@type': 'slate', value: 'CURRENT', '@template': { ...(fixed)?.['@template'], slot: 'head' } },
+        main: { ...own, '@type': 'slate', '@template': { ...(own)?.['@template'], slot: 'main' } },
       },
       blocks_layout: { items: ['head', 'main'] },
+      '@template': { ...(fixed)?.['@template'], slot: 'col' },
     },
   },
   blocks_layout: { items: ['form', 'col'] },
 };
 
-const instance = (id) => ({ templateId: '/t/form', templateInstanceId: id });
+const instance = (id) => ({ '@template': { '@id': '/t/form', instance: id } });
 const options = (templateState) => ({ templateState, templates: { '/t/form': template }, editMode: false });
 
 const page = (instanceId, n) => ({
@@ -45,23 +46,23 @@ const page = (instanceId, n) => ({
     ...instance(instanceId),
     ...fixed,
     ...instance(instanceId),
-    slotId: 'form',
     '@type': 'form',
     subblocks: [
-      { ...fixed, ...instance(instanceId), slotId: 'name', '@type': 'text', field_id: `stored-${n}`, label: 'STALE' },
-      { ...own, ...instance(instanceId), slotId: 'extra', '@type': 'text', field_id: `mine-${n}`, label: 'PAGE' },
+      { ...fixed, ...instance(instanceId), '@type': 'text', field_id: `stored-${n}`, label: 'STALE', '@template': { ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'name' } },
+      { ...own, ...instance(instanceId), '@type': 'text', field_id: `mine-${n}`, label: 'PAGE', '@template': { ...(own)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'extra' } },
     ],
+    '@template': { ...(instance(instanceId))?.['@template'], ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'form' },
   },
   [`col${n}`]: {
     ...fixed,
     ...instance(instanceId),
-    slotId: 'col',
     '@type': 'column',
     blocks: {
-      [`h${n}`]: { ...fixed, ...instance(instanceId), slotId: 'head', '@type': 'slate', value: 'STALE' },
-      [`m${n}`]: { ...own, ...instance(instanceId), slotId: 'main', '@type': 'slate', value: 'PAGE' },
+      [`h${n}`]: { ...fixed, ...instance(instanceId), '@type': 'slate', value: 'STALE', '@template': { ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'head' } },
+      [`m${n}`]: { ...own, ...instance(instanceId), '@type': 'slate', value: 'PAGE', '@template': { ...(own)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'main' } },
     },
     blocks_layout: { items: [`h${n}`, `m${n}`] },
+    '@template': { ...(fixed)?.['@template'], ...(instance(instanceId))?.['@template'], slot: 'col' },
   },
 });
 
@@ -100,7 +101,7 @@ describe('the merge expands one list per call', () => {
   });
 
   test('blocks new to the page get their own stable id, in the list\'s own id field', () => {
-    const blocks = { a: { ...instance('i1'), ...fixed, ...instance('i1'), slotId: 'form', '@type': 'form', subblocks: [] } };
+    const blocks = { a: { ...instance('i1'), ...fixed, ...instance('i1'), '@type': 'form', subblocks: [], '@template': { ...(instance('i1'))?.['@template'], ...(fixed)?.['@template'], ...(instance('i1'))?.['@template'], slot: 'form' } } };
     const first = () => {
       const state = {};
       const [form] = render(blocks, ['a'], state);
@@ -117,8 +118,8 @@ describe('the merge expands one list per call', () => {
   test('two instances of a template on one page do not share ids', () => {
     const state = {};
     const blocks = {
-      a: { ...fixed, ...instance('i1'), slotId: 'form', '@type': 'form', subblocks: [] },
-      b: { ...fixed, ...instance('i2'), slotId: 'form', '@type': 'form', subblocks: [] },
+      a: { ...fixed, ...instance('i1'), '@type': 'form', subblocks: [], '@template': { ...(fixed)?.['@template'], ...(instance('i1'))?.['@template'], slot: 'form' } },
+      b: { ...fixed, ...instance('i2'), '@type': 'form', subblocks: [], '@template': { ...(fixed)?.['@template'], ...(instance('i2'))?.['@template'], slot: 'form' } },
     };
     const [one, , two] = render(blocks, ['a', 'b'], state);
     const ids = [...fields(one, state), ...fields(two, state)].map((f) => f.field_id);
@@ -150,7 +151,7 @@ describe('what is left to expand is in the state, not on the blocks', () => {
     expect(Object.keys(form.subblocks[0]).sort()).toEqual(
       ['@type', 'field_id', 'fixed', 'label', 'readOnly', 'slotId', 'templateId', 'templateInstanceId'],
     );
-    expect(col.blocks.head.templateInstanceId).toBe('i1');
+    expect(instanceOf(col.blocks.head)).toBe('i1');
   });
 
   test('a clone of a waiting list is still recognised, as a frontend\'s state may hand back', () => {

@@ -1,3 +1,4 @@
+import { slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
@@ -14,16 +15,14 @@ describe('expandTemplatesSync — a template sub-block without templateId is dro
     '@id': '/t/drop',
     blocks: {
       cols: {
-        '@type': 'columns', fixed: true, readOnly: true, templateId: '/t/drop', slotId: 'cols',
+        '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/t/drop', slot: 'cols' },
         blocks: {
           good: {
-            '@type': 'slate', fixed: true, readOnly: true,
-            templateId: '/t/drop', slotId: 'good', value: [{ text: 'G' }],
+            '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/drop', slot: 'good' }, value: [{ text: 'G' }],
           },
           orphan: {
             // NO templateId — malformed, must be dropped
-            '@type': 'slate', fixed: true, readOnly: true,
-            slotId: 'orphan', value: [{ text: 'O' }],
+            '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'orphan' }, value: [{ text: 'O' }],
           },
         },
         blocks_layout: { items: ['good', 'orphan'] },
@@ -45,8 +44,8 @@ describe('expandTemplatesSync — a template sub-block without templateId is dro
     // exactly one child survives, it's the good one (kept, not invented), orphan gone.
     expect(cols.blocks_layout.items).toHaveLength(1);
     const kept = cols.blocks[cols.blocks_layout.items[0]];
-    expect(kept.slotId).toBe('good');
-    expect(kept.templateId).toBe('/t/drop'); // kept, not invented
-    expect(Object.values(cols.blocks).some((b) => b.slotId === 'orphan')).toBe(false); // dropped
+    expect(slotOf(kept)).toBe('good');
+    expect(templateIdOf(kept)).toBe('/t/drop'); // kept, not invented
+    expect(Object.values(cols.blocks).some((b) => slotOf(b) === 'orphan')).toBe(false); // dropped
   });
 });

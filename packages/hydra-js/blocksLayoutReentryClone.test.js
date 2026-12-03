@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
 
@@ -19,12 +20,10 @@ describe('blocks_layout re-entry with a CLONED dict (recognition miss) passes th
     '@id': '/t/cols',
     blocks: {
       cols: {
-        '@type': 'columns', fixed: true, readOnly: true,
-        templateId: '/t/cols', slotId: 'cols',
+        '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/t/cols', slot: 'cols' },
         blocks: {
           cell: {
-            '@type': 'slate', fixed: true, readOnly: true,
-            templateId: '/t/cols', slotId: 'cell', value: [{ text: 'Cell' }],
+            '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/cols', slot: 'cell' }, value: [{ text: 'Cell' }],
           },
         },
         blocks_layout: { items: ['cell'] },
@@ -44,7 +43,7 @@ describe('blocks_layout re-entry with a CLONED dict (recognition miss) passes th
     const cols = items.find((b) => b['@type'] === 'columns');
     expect(cols).toBeDefined();
     expect(cols.blocks).toBeDefined();
-    const instanceId = cols.templateInstanceId;
+    const instanceId = instanceOf(cols);
     expect(instanceId).toBeTruthy();
 
     // The renderer re-enters the container's children — but the dict arrives as a
@@ -61,6 +60,6 @@ describe('blocks_layout re-entry with a CLONED dict (recognition miss) passes th
     expect(childItems.length).toBe(1);
     expect(childItems[0]['@type']).toBe('slate');
     expect(childItems[0]['@type']).not.toBe('columns');
-    expect(childItems[0].templateInstanceId).toBe(instanceId);
+    expect(instanceOf(childItems[0])).toBe(instanceId);
   });
 });
