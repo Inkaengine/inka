@@ -20,69 +20,67 @@ before(async () => {
 
 const isFolderish = (type) => !['Image', 'File', 'Link', 'Collection'].includes(type);
 
-describe('link summaries: a bare link to a local page gets its summary', () => {
-  // The markdown stores a link to a local object as `[{'@id'}]`. Volto snapshots a
-  // link's summary when it is edited and never re-resolves it, so the distribution
-  // must already carry it, or a deployed teaser has no title or description. Which
-  // field is a link is the WIDGET's (object_browser), not the field name's: `href`
-  // is a link on a teaser but a url string on a card.
+describe('link summaries: a bare link gets what a pick stores', () => {
+  // Markdown stores a link field as the bare reference `{'@id'}`. Volto keeps,
+  // for a picked item, the catalog entry the object browser's search returned
+  // (objectBrowserSnapshot), and Plone never fills it in later. So loading puts
+  // back exactly that snapshot, from the same function, or a deployed teaser has
+  // no title and a PDF link no size. Which field is a link is the WIDGET's
+  // (object_browser), not the field name's: `href` is a link on a teaser but a
+  // url string on a card.
   const schemaFor = (t) => (t === 'teaser'
     ? { properties: { href: { widget: 'object_browser', mode: 'link' }, title: { type: 'string' } } }
-    : t === 'card' ? { properties: { href: { widget: 'url' } } }
-      : null);
+    : t === 'button' ? { properties: { href: { widget: 'object_browser', mode: 'link', selectedItemAttrs: ['description'] } } }
+      : t === 'card' ? { properties: { href: { widget: 'url' } } }
+        : null);
+  // A catalog entry, as the object browser's '_all' search gives it.
+  const catalogEntry = (target) => ({
+    '@id': `http://site${target['@id']}`, '@type': target['@type'], title: target.title,
+    description: target.description ?? '', getObjSize: '1.2 MB',
+  });
 
-  const tree = (files) => {
+  const tree = (files, opts = { schemaFor, catalogEntry }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'from-schemas-'));
     for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
     const { items } = readTree(root, { isFolderish });
     fs.rmSync(root, { recursive: true, force: true });
-    return resolveLinkSummaries(items, { schemaFor });
+    return resolveLinkSummaries(items, opts);
   };
   const source = (tag) => ['---', '"@type": Document', 'UID: srcuid1234567', 'id: source', '---', '', tag, ''].join('\n');
+  const target = '---\n"@type": Document\nUID: tgtuid1234567\nid: target\ntitle: Target Page\ndescription: A described target\n---\n';
+  const picked = { '@id': '/target', '@type': 'Document', title: 'Target Page', description: 'A described target', getObjSize: '1.2 MB' };
 
-  it('fills @type, Title and Description onto a bare object_browser link', () => {
-    const items = tree({
-      'target.md': '---\n"@type": Document\nUID: tgtuid1234567\nid: target\ntitle: Target Page\ndescription: A described target\n---\n',
-      'source.md': source(`<block is="teaser" data-json='{"href":[{"@id":"/target"}],"title":"See"}' />`),
-    });
+  it('gives a bare link the catalog entry a pick stores, under its own @id', () => {
+    const items = tree({ 'target.md': target, 'source.md': source(`<block is="teaser" data-json='{"href":[{"@id":"/target"}],"title":"See"}' />`) });
     const [teaser] = Object.values(items.get('/source').blocks);
-    assert.equal(teaser.href[0]['@id'], '/target');
-    assert.equal(teaser.href[0].Title, 'Target Page');
-    assert.equal(teaser.href[0].Description, 'A described target');
-    assert.equal(teaser.href[0]['@type'], 'Document');
-  });
-
-  it('reproduces the exact Volto snapshot shape for a target with a preview', () => {
-    // The same object Volto snapshots when it is edited, so a source stripped to
-    // the bare `@id` deploys byte-identical to the form it replaces.
-    const items = tree({
-      'page.md': '---\n"@type": Document\nUID: pageuid12345678\nid: page\ntitle: Page\ndescription: The Page content type.\npreview_image:\n  blob_path: page/preview.png\n---\n',
-      'source.md': source(`<block is="teaser" data-json='{"href":[{"@id":"/page"}]}' />`),
-    });
-    const [teaser] = Object.values(items.get('/source').blocks);
-    assert.deepEqual(teaser.href[0], {
-      '@id': '/page', '@type': 'Document', Title: 'Page', Description: 'The Page content type.',
-      title: 'Page', head_title: null, getRemoteUrl: null, hasPreviewImage: true, image_field: 'preview_image',
-    });
+    assert.deepEqual(teaser.href, [picked]);
   });
 
   // A single picker (mode link or image) holds ONE reference, not a list of
-  // one: it gets the same summary, or a PDF block's link shows no title.
-  it('fills the summary onto a single reference too', () => {
-    const items = tree({
-      'target.md': '---\n"@type": Document\nUID: tgtuid1234567\nid: target\ntitle: Target Page\ndescription: A described target\n---\n',
-      'source.md': source(`<block is="teaser" data-json='{"href":{"@id":"/target"},"title":"See"}' />`),
-    });
+  // one: it gets the same snapshot, or a PDF block's link shows no title.
+  it('gives a single reference the same', () => {
+    const items = tree({ 'target.md': target, 'source.md': source(`<block is="teaser" data-json='{"href":{"@id":"/target"}}' />`) });
     const [teaser] = Object.values(items.get('/source').blocks);
-    assert.equal(teaser.href['@id'], '/target');
-    assert.equal(teaser.href.Title, 'Target Page');
-    assert.equal(teaser.href.title, 'Target Page');
+    assert.deepEqual(teaser.href, picked);
+  });
+
+  it("keeps only a field's selectedItemAttrs, with @id and title, as the widget does", () => {
+    const items = tree({ 'target.md': target, 'source.md': source(`<block is="button" data-json='{"href":{"@id":"/target"}}' />`) });
+    const [button] = Object.values(items.get('/source').blocks);
+    assert.deepEqual(button.href, { '@id': '/target', title: 'Target Page', description: 'A described target' });
   });
 
   it('leaves a url-widget field (an external string) untouched', () => {
     const items = tree({ 'source.md': source(`<block is="card" data-json='{"href":"https://example.com"}' />`) });
     const [card] = Object.values(items.get('/source').blocks);
     assert.equal(card.href, 'https://example.com');
+  });
+
+  it('a link to fill with no catalog to fill it from is refused', () => {
+    assert.throws(
+      () => tree({ 'target.md': target, 'source.md': source(`<block is="teaser" data-json='{"href":{"@id":"/target"}}' />`) }, { schemaFor }),
+      /catalogEntry/,
+    );
   });
 });
 
@@ -383,40 +381,41 @@ describe('a markdown export leaves out a value its schema declares as the defaul
 });
 
 describe('a markdown export writes a link field as the link alone', () => {
-  // Loading a Markdown tree gives each link field its target's summary, as
-  // Volto snapshots it when the link is picked (resolveLinkSummaries). The
+  // Loading a Markdown tree gives each link field what a pick stores of its
+  // target (resolveLinkSummaries, objectBrowserSnapshot). The
   // export leaves that summary out again, where loading would put back the
   // same one; it wrote the summary out on every card loaded from Markdown.
   const schemaFor = (type) => (type === 'card'
     ? { properties: { title: { type: 'string' }, url: { widget: 'object_browser' } } } : null);
   const target = { '@id': '/about', '@type': 'Document', title: 'About us', description: 'Who we are' };
   const page = (url) => ({ blocks: { c: { '@type': 'card', title: 'Card', url } }, blocks_layout: { items: ['c'] } });
+  const catalogEntry = (item) => ({ '@id': `http://site${item['@id']}`, '@type': item['@type'], title: item.title, description: item.description });
 
   it('leaves out the summary loading puts back', async () => {
     const { resolveLinkSummaries, withoutLinkSummaries } = await import('./from-schemas.js');
     const items = new Map([['/about', target], ['/', page([{ '@id': '/about' }])]]);
-    resolveLinkSummaries(items, { schemaFor });
+    resolveLinkSummaries(items, { schemaFor, catalogEntry });
     const loaded = items.get('/');
-    assert.equal(loaded.blocks.c.url[0].Title, 'About us', 'loading gave the link its summary');
-    const out = withoutLinkSummaries(loaded, { schemaFor, targetOf: (id) => items.get(id) ?? null });
+    assert.equal(loaded.blocks.c.url[0].title, 'About us', 'loading gave the link its summary');
+    const out = withoutLinkSummaries(loaded, { schemaFor, catalogEntry, targetOf: (id) => items.get(id) ?? null });
     assert.deepEqual(out.blocks.c.url, [{ '@id': '/about' }]);
-    assert.equal(loaded.blocks.c.url[0].Title, 'About us', 'the loaded page is not changed');
+    assert.equal(loaded.blocks.c.url[0].title, 'About us', 'the loaded page is not changed');
   });
 
   it('leaves out the summary on a single reference too', async () => {
     const { resolveLinkSummaries, withoutLinkSummaries } = await import('./from-schemas.js');
     const items = new Map([['/about', target], ['/', page({ '@id': '/about' })]]);
-    resolveLinkSummaries(items, { schemaFor });
+    resolveLinkSummaries(items, { schemaFor, catalogEntry });
     const loaded = items.get('/');
-    assert.equal(loaded.blocks.c.url.Title, 'About us', 'loading gave the link its summary');
-    const out = withoutLinkSummaries(loaded, { schemaFor, targetOf: (id) => items.get(id) ?? null });
+    assert.equal(loaded.blocks.c.url.title, 'About us', 'loading gave the link its summary');
+    const out = withoutLinkSummaries(loaded, { schemaFor, catalogEntry, targetOf: (id) => items.get(id) ?? null });
     assert.deepEqual(out.blocks.c.url, { '@id': '/about' });
   });
 
   it("keeps a summary that isn't its target's: the content's own snapshot", async () => {
     const { withoutLinkSummaries } = await import('./from-schemas.js');
     const stale = [{ '@id': '/about', '@type': 'Document', Title: 'About', Description: '', title: 'About', head_title: null, getRemoteUrl: null, hasPreviewImage: false, image_field: '' }];
-    const out = withoutLinkSummaries(page(stale), { schemaFor, targetOf: () => target });
+    const out = withoutLinkSummaries(page(stale), { schemaFor, catalogEntry, targetOf: () => target });
     assert.deepEqual(out.blocks.c.url, stale);
   });
 });

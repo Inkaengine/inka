@@ -1168,6 +1168,15 @@ function applyMetadataFields(item, req) {
 }
 
 /**
+ * An item as the object browser's search returns it (metadata_fields: '_all'):
+ * every catalog column. What a pick stores of it, in a link field or beside a
+ * text link, comes from this; so does what loading Markdown puts back.
+ */
+function objectBrowserEntry(content) {
+  return applyMetadataFields(formatSearchItem(content, ''), { query: { metadata_fields: '_all' } });
+}
+
+/**
  * Format a content item for search results
  * Includes image_field and image_scales matching real Plone API structure
  * Includes is_folderish for folder navigation in object browser
@@ -3055,7 +3064,7 @@ function loadMarkdownMount(mount) {
   // A text link's item snapshot (data.item) is put back from the item it points
   // at, as a search returns it: the link editor's snapshot, which Markdown omits.
   // After the pages are registered: a search gives each its place in its folder.
-  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: (item) => formatSearchItem(item, '') });
+  resolveLinkSummaries(items, { schemaFor: mdRuntime.schemaFor, prefix, catalogEntry: objectBrowserEntry });
   // A folder another layer serves keeps that layer's order, and its blobs.
   if (order) for (const [p, list] of order) if (serves(p)) markdownOrder.set(urlFor(p), list);
   for (const [p, file] of blobFiles) if (serves(p)) markdownBlobs.set(urlFor(p), file);
@@ -3809,7 +3818,7 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
     ? mdRuntime.fromSchemas.withoutLinkSummaries(data, {
       schemaFor: mdRuntime.schemaFor,
       targetOf: (id) => loadRawContentFromDisk(id),
-      catalogEntry: (item) => formatSearchItem(item, ''),
+      catalogEntry: objectBrowserEntry,
     })
     : data);
   const items = [];
@@ -4113,7 +4122,7 @@ async function exportContent(req, res) {
         const own = contentSchemas
           ? withoutLinkSummaries(
             withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas, { format: SEARCHABLE_TEXT_FORMAT }), contentSchemas, { keep: statedDefaults(protos) }),
-            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id) })
+            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id), catalogEntry: objectBrowserEntry })
           : ownBlocks;
         const blocks = structuredClone(own.blocks);
         unresolveBlocks(blocks, baseSegs, m);
