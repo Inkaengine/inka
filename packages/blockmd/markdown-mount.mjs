@@ -26,6 +26,12 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'fs';
 import { join, dirname, relative, extname, basename } from 'path';
 import ignore from 'ignore';
 import { decodePage } from './prototype-mapping.mjs';
+import {
+  assignTemplate,
+  slotOf,
+  templateIdOf,
+  templateOf,
+} from '@volto-hydra/helpers/templateMembership.js';
 
 /**
  * Decode one page to a content object. The one markdown source format is the
@@ -631,7 +637,7 @@ function normalizeInstanceTemplateFields(items) {
     const blocks = page.blocks || {};
     const top = (page.blocks_layout || {}).items || [];
     const own = new Set([page.UID && `resolveuid/${page.UID}`, page['@id']].filter(Boolean));
-    const isTemplate = top.some((bid) => blocks[bid] && own.has(blocks[bid].templateId));
+    const isTemplate = top.some((bid) => blocks[bid] && own.has(templateIdOf(blocks[bid])));
     if (isTemplate) continue;
     const walk = (container) => {
       for (const block of Object.values(container.blocks || {})) {
@@ -639,9 +645,12 @@ function normalizeInstanceTemplateFields(items) {
         // Only a block that actually fills a slot (templateId + slotId). A
         // templateId block with NO slotId is the render bug — leave it bare so
         // the validator flags it rather than papering it over with defaults.
-        if (block.templateId && block.slotId) {
-          if (typeof block.fixed !== 'boolean') block.fixed = false;
-          if (typeof block.readOnly !== 'boolean') block.readOnly = false;
+        if (templateIdOf(block) && slotOf(block)) {
+          const { fixed, readOnly } = templateOf(block);
+          assignTemplate(block, {
+            fixed: typeof fixed === 'boolean' ? fixed : false,
+            readOnly: typeof readOnly === 'boolean' ? readOnly : false,
+          });
         }
         walk(block);
       }

@@ -21,6 +21,7 @@ import { settledCount } from './settled-count';
 import { wordsWithNowhereToGo } from '../elementless';
 import { hiddenRegionOf, type RegionFacts } from '../hidden-regions';
 import { isEmptySlate } from '@volto-hydra/helpers';
+import { MEMBERSHIP_KEYS, instanceOf, isFixed, isReadOnly } from '@volto-hydra/helpers/templateMembership.js';
 
 export interface SubBlock {
   id: string;
@@ -349,7 +350,7 @@ export async function makeEditable(
   // 3. A LOCKED TEMPLATE MEMBER: not editable in place until the template is
   //    unlocked, which is a gesture the editor offers rather than a missing
   //    feature.
-  if (blockData?.templateInstanceId && (blockData.fixed || blockData.readOnly)) {
+  if (instanceOf(blockData) && (isFixed(blockData) || isReadOnly(blockData))) {
     try {
       await new AdminUIHelper(block.page()).unlockTemplate(uid);
       acted = true;
@@ -1669,14 +1670,7 @@ export async function verifyBlockRendering(
   // a block whose only keys are @type plus template-system fields has no
   // own content, so its render depends entirely on page-level data and
   // "absent on empty data" is a correct outcome, not a renderer bug.
-  const TEMPLATE_SYSTEM_KEYS = new Set([
-    '@type',
-    'fixed',
-    'readOnly',
-    'templateId',
-    'templateInstanceId',
-    'slotId',
-  ]);
+  const TEMPLATE_SYSTEM_KEYS = new Set(['@type', ...MEMBERSHIP_KEYS]);
   const isFieldlessBlock = blockData
     && Object.keys(blockData).every((k) => TEMPLATE_SYSTEM_KEYS.has(k));
 
