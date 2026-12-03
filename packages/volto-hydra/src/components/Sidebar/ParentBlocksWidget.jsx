@@ -48,6 +48,14 @@ import LayoutSelector from './LayoutSelector';
 import { flattenToAppURL } from '@plone/volto/helpers';
 import { LinkedText } from '../../utils/linkedText';
 import { withImageMetadata } from '../../utils/imageMetadata';
+import {
+  assignTemplate,
+  instanceOf,
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+} from '@volto-hydra/helpers/templateMembership.js';
 
 /**
  * Get the display title for a block type
@@ -354,7 +362,7 @@ const ParentBlockSection = ({
   // block id IS its templateInstanceId (see the toggle handler in View.jsx).
   const isEditingThisTemplate = (templateEditMode || []).includes(blockId);
   const canEditTemplate =
-    templatePermissions?.[pathInfo?.templateId]?.can_edit ?? true;
+    templatePermissions?.[templateIdOf(pathInfo)]?.can_edit ?? true;
   const canToggleTemplateEdit =
     isThisTemplateInstance && !!onToggleTemplateEditMode && canEditTemplate;
   // The handler decides unlock (warning modal) vs lock (decision modal) from the
@@ -698,7 +706,7 @@ const ParentBlockSection = ({
         // right after "Make Template". The doc is fetched + cached during the merge and
         // passed here as templatePermissions; onChangeTemplateSettings writes edits back
         // into it, so it stays the live source of truth. Editable only while editing.
-        const tplDoc = templatePermissions?.[pathInfo?.templateId];
+        const tplDoc = templatePermissions?.[templateIdOf(pathInfo)];
         const tplDocId = tplDoc?.['@id'];
         const tplLocation =
           tplDocId && tplDocId.lastIndexOf('/') > 0
@@ -741,7 +749,7 @@ const ParentBlockSection = ({
               ).find((f) => f.region === pathInfo.region)?.allowedLayouts
             : null;
         const isLayout = (regionLayouts || []).some(
-          (l) => l && templateIdToPath(l) === templateIdToPath(pathInfo.templateId),
+          (l) => l && templateIdToPath(l) === templateIdToPath(templateIdOf(pathInfo)),
         );
         const layoutChoice =
           isLayout && regionLayouts.length > 1 ? (
@@ -789,8 +797,8 @@ const ParentBlockSection = ({
         const isBlockInEditedTemplate =
           !pathInfo?.isTemplateInstance &&
           blockData &&
-          blockData.templateId &&
-          (templateEditMode || []).includes(blockData.templateInstanceId);
+          templateIdOf(blockData) &&
+          (templateEditMode || []).includes(instanceOf(blockData));
 
         if (!isBlockInEditedTemplate) return null;
 
@@ -802,7 +810,7 @@ const ParentBlockSection = ({
           while (pid) {
             const anc = getBlockById(formData, blockPathMap, pid);
             if (!anc) break;
-            if (anc.templateInstanceId && !anc.fixed && !anc.readOnly) return true;
+            if (instanceOf(anc) && !isFixed(anc) && !isReadOnly(anc)) return true;
             pid = blockPathMap[pid]?.parentId;
           }
           return false;
@@ -811,8 +819,8 @@ const ParentBlockSection = ({
         // Build form data with current template block settings — `kind` is derived from the
         // block's fixed/readOnly flags (the single dropdown replaces the two checkboxes).
         const templateBlockFormData = {
-          slotId: blockData.slotId || '',
-          kind: blockKindFromFlags(blockData.fixed, blockData.readOnly),
+          slotId: slotOf(blockData) || '',
+          kind: blockKindFromFlags(isFixed(blockData), isReadOnly(blockData)),
         };
         const templateBlockSchema = getTemplateBlockSettingsSchema({ insideSlot });
         const formContent = (
@@ -831,8 +839,9 @@ const ParentBlockSection = ({
                 if (fieldId === 'kind') {
                   // Map the chosen kind back to its fixed/readOnly flags.
                   const { fixed, readOnly } = blockKindFlags(value);
-                  newBlockData.fixed = fixed;
-                  newBlockData.readOnly = readOnly;
+                  assignTemplate(newBlockData, { fixed, readOnly });
+                } else if (fieldId === 'slotId') {
+                  assignTemplate(newBlockData, { slot: value });
                 } else {
                   newBlockData[fieldId] = value;
                 }

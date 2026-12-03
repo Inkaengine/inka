@@ -51,6 +51,7 @@ import {
   getSourceField,
   targetDestinations,
 } from '../../utils/copyFromTargetMapping';
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 
 // The schema facts an agent needs, as plain data (see plain()). A list's
 // `idField` says which field its items' ids are kept in, and `subBlocks: false`
@@ -386,7 +387,7 @@ export function registerAgentApi(live) {
      */
     async unlockTemplateOf(id) {
       requireBlock('unlockTemplateOf', id);
-      const instanceId = blockData(id)?.templateInstanceId;
+      const instanceId = instanceOf(blockData(id));
       if (!instanceId) return null;
       if (!live.current.templateEditMode.includes(instanceId)) {
         await live.current.enterTemplateEdit(instanceId);
