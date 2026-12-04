@@ -9,7 +9,8 @@ import {
  * save, in the frontend's format (`searchableTextFormat`). A translated
  * block's fingerprint is taken from this text (sourceFingerprint), so the
  * copy, the status markers and the save all compare the same thing, whether
- * or not the page was ever saved here.
+ * or not the page was ever saved here. A block type with no schema has no
+ * text.
  *
  * @param {Object} page - a page, with `blocks` and `blocks_layout`
  * @param {Object} intl - { formatMessage }
@@ -17,10 +18,15 @@ import {
  */
 export function withPageSearchText(page, intl) {
   if (!page?.blocks) return page;
-  return withSearchableText(
-    page,
-    searchTextOptions(config.blocks.blocksConfig, intl, page, {
-      format: config.settings.searchableTextFormat,
-    }),
-  );
+  const options = searchTextOptions(config.blocks.blocksConfig, intl, page, {
+    format: config.settings.searchableTextFormat,
+  });
+  return withSearchableText(page, {
+    ...options,
+    // A block type this frontend has no schema for: its words can't be told
+    // from its other fields, so it has no text here, and so no fingerprint,
+    // which the translation markers report as unknown. The save refuses such
+    // a block; a page translated or compared is only read.
+    schemaFor: (block, id) => options.schemaFor(block, id) ?? {},
+  });
 }
