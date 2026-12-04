@@ -87,7 +87,7 @@ function pickSnapshot(id, target, def, catalogEntry) {
   return objectBrowserSnapshot({ ...catalogEntry(target), '@id': id }, def);
 }
 
-// An image field under a name the server resolves holds a plain string
+// An image field declaring `return: 'string'` holds a plain string
 // (storedImageShape), which carries nothing to fill or leave out.
 const holdsReference = (def, name) => def.widget !== 'image' || storedImageShape(name, def) !== 'string';
 

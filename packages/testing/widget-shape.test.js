@@ -195,9 +195,9 @@ describe('urlInShape', () => {
 // -----------------------------------------------------------------------------
 // `widget: 'image'` used to accept a string, one object AND an array, with a
 // comment calling all three legitimate -- so it passed the shape that 500s
-// every save of a page, and three of this repo's own fixtures held a bare
-// string in a field that declares one reference. The field's NAME decides,
-// through the same `storedImageShape` the widget writes with.
+// every save of a page. The field's WIDGET decides, through the same
+// `storedImageShape` the widget writes with: one reference unless `return`
+// says otherwise, whatever the field is called.
 // -----------------------------------------------------------------------------
 
 const imageIssues = (field, value, def = { widget: 'image' }) => {
@@ -209,13 +209,18 @@ const imageIssues = (field, value, def = { widget: 'image' }) => {
   return out.flatMap((r) => r.issues);
 };
 
-describe("an image field's shape follows its name", () => {
-  test('a name the server resolves holds the bare string', () => {
-    expect(imageIssues('url', '/img.png')).toEqual([]);
+describe("an image field's shape follows its widget", () => {
+  test('a field returning a string holds the bare string', () => {
+    expect(imageIssues('url', '/img.png', { widget: 'image', return: 'string' })).toEqual([]);
   });
 
-  test('and refuses the object that makes every save of the page 500', () => {
-    expect(imageIssues('url', { '@id': '/img.png' })[0]).toMatch(/bare url string/);
+  test('and refuses an object', () => {
+    expect(imageIssues('url', { '@id': '/img.png' }, { widget: 'image', return: 'string' })[0]).toMatch(/bare url string/);
+  });
+
+  test('a field named url holds ONE reference like any other', () => {
+    expect(imageIssues('url', { '@id': '/img.png' })).toEqual([]);
+    expect(imageIssues('url', '/img.png')[0]).toMatch(/ONE reference/);
   });
 
   test('any other name holds ONE reference', () => {
@@ -238,5 +243,32 @@ describe("an image field's shape follows its name", () => {
 
   test('`return` in the schema overrides the name', () => {
     expect(imageIssues('image', '/img.png', { widget: 'image', return: 'string' })).toEqual([]);
+  });
+});
+
+describe("Volto's Image block keeps a string in `url`", () => {
+  // plone.restapi runs an extra save step on every block of type `image`
+  // (ImageBlockDeserializer) that calls path2uid(block["url"]) and fails on
+  // anything but a string, so every save of the page returns 500. An image
+  // field stores one object unless its `return` says otherwise, so an `image`
+  // block whose `url` doesn't say so would write exactly that.
+  const issuesOn = (type, def, value) => {
+    const out = [];
+    collectWidgetShapeIssues({ '@type': type, url: value }, { properties: { url: def } }, '/page', 'b1', out, type);
+    return out.flatMap((r) => r.issues);
+  };
+
+  test('an `image` block whose url stores an object is reported, naming the fix', () => {
+    expect(issuesOn('image', { widget: 'image' }, { '@id': '/images/a' })).toEqual([
+      expect.stringMatching(/return: "string".*or.*not called "image"/s),
+    ]);
+  });
+
+  test("an `image` block declaring return: 'string' is fine", () => {
+    expect(issuesOn('image', { widget: 'image', return: 'string' }, '/images/a')).toEqual([]);
+  });
+
+  test('any other block may hold its image as an object in url', () => {
+    expect(issuesOn('picture', { widget: 'image' }, { '@id': '/images/a' })).toEqual([]);
   });
 });
