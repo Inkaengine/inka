@@ -10043,7 +10043,13 @@ export class Bridge {
           // Now send BLOCK_SELECTED with selection - both arrive atomically
           // This prevents race conditions where toolbar gets new block but old selection
           if (this._pendingBlockSelected) {
-            const serializedSelection = this.serializeSelection();
+            // Two frames after the click, keys may already have asked the
+            // admin for a transform (End, Enter). Its answer places the caret,
+            // as for a selectionchange (see selectionChangeListener): a caret
+            // sent now is older, and arriving after the transform put the
+            // admin's caret back — Enter then left it in the old list item.
+            // Report the block without a caret; the admin keeps its own.
+            const serializedSelection = this.pendingTransform ? undefined : this.serializeSelection();
             const pendingBlockUid = this._pendingBlockSelected.blockUid;
             const pendingFocusedFieldName = this._pendingBlockSelected.focusedFieldName;
             const pendingFocusedLinkableField = this._pendingBlockSelected.focusedLinkableField;
