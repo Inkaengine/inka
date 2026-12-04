@@ -5459,7 +5459,7 @@ const Iframe = (props) => {
     if (!containerConfig?.region) {
       throw new Error('[HYDRA] handleSidebarAdd: containerConfig with a fieldName is required.');
     }
-    const { fieldName, region = 'items', isObjectList = false, allowedBlocks: containerAllowed = null } = containerConfig;
+    const { region = 'items', fieldName = region, isObjectList = false, allowedBlocks: containerAllowed = null } = containerConfig;
 
     // Auto-insert if single-schema object_list (no allowedBlocks) or single allowedBlock
     if ((isObjectList && (!containerAllowed || containerAllowed.length <= 1)) || (!isObjectList && containerAllowed?.length === 1)) {
