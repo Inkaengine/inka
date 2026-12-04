@@ -5326,11 +5326,29 @@ app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
 
 /**
  * GET /@linkintegrity?uids=… — what deleting each item would break, as
- * plone.restapi answers it: per item, the pages outside it that link to it or
- * to anything inside it ("breaches", each with its @id, title and uid), and
- * how many items it holds ("items_total"). A link is a string naming one of
- * those items: by path, by this site's URL, or by UID (resolveuid). Plone
- * keeps links by UID, so a move or rename breaks none; only a delete does.
+ * plone.restapi answers it.
+ *
+ * One entry per item, carrying the pages that link to THAT item ("breaches",
+ * each with its @id, title and uid) and how many items it holds
+ * ("items_total"). A link is a string naming the item: by path, by this site's
+ * URL, or by UID (resolveuid). Plone keeps links by UID, so a move or rename
+ * breaks none; only a delete does.
+ *
+ * Deleting a folder deletes what is in it, so a page pointing at a CHILD loses
+ * its link too — and Plone reports that as the CHILD's breach, not the
+ * folder's. DeleteConfirmationInfo.get_breaches walks `catalog(path=folder)`
+ * and checks every item in the subtree, each breach carrying its own `target`;
+ * LinkIntegrityGet then finds a target it was not asked about, appends it to
+ * the uids it is iterating, and gives it its own entry. So asking about a
+ * folder answers for the folder AND for each thing inside it that something
+ * points at.
+ *
+ * Attributing those sources to the folder instead — which this did — tells the
+ * delete dialog that pages link to the folder when none does, and hides which
+ * of the things inside it is actually the one being pointed at.
+ *
+ * A source inside the subtree is not a breach: it is being deleted as well, so
+ * nothing is left pointing anywhere.
  */
 app.get(/.*\/@linkintegrity$/, (req, res) => {
   const sessionId = getSessionId(req);
@@ -5341,40 +5359,67 @@ app.get(/.*\/@linkintegrity$/, (req, res) => {
   // As @search and the content GET name an item that has no UID of its own.
   const uidOf = (p) => raw(p) && (raw(p).UID || `${raw(p).id || p.split('/').pop()}-uid`);
   const byUid = new Map(paths.map((p) => [uidOf(p), p]).filter(([uid]) => uid));
-  const results = uids.map((uid) => {
-    const path = byUid.get(uid);
-    if (!path) return null;
-    const inside = paths.filter((p) => p === path || p.startsWith(`${path}/`));
-    const doomedPaths = new Set(inside);
-    const doomedUids = new Set(inside.map(uidOf).filter(Boolean));
-    const names = (value) => {
+  /** Does `value`, anywhere inside it, name this one path or uid? */
+  const linksTo = (value, targetPath, targetUid, key) => {
+    if (key === 'parent' || key === '@components') return false;
+    if (typeof value === 'string') {
       const resolved = value.match(/resolveuid\/([^/?#"]+)/);
-      if (resolved) return doomedUids.has(resolved[1]);
+      if (resolved) return resolved[1] === targetUid;
       const local = value.replace(/^https?:\/\/[^/]+/, '').replace('/++api++', '').replace(/\/+$/, '');
-      return local.startsWith('/') && doomedPaths.has(local);
-    };
-    const linksIn = (value, key) => {
-      if (key === 'parent' || key === '@components') return false;
-      if (typeof value === 'string') return names(value);
-      if (Array.isArray(value)) return value.some((v) => linksIn(v));
-      if (value && typeof value === 'object') return Object.entries(value).some(([k, v]) => linksIn(v, k));
-      return false;
-    };
-    const breaches = paths
-      .filter((p) => !doomedPaths.has(p))
+      return local === targetPath;
+    }
+    if (Array.isArray(value)) return value.some((v) => linksTo(v, targetPath, targetUid));
+    if (value && typeof value === 'object') {
+      return Object.entries(value).some(([k, v]) => linksTo(v, targetPath, targetUid, k));
+    }
+    return false;
+  };
+
+  /** The pages OUTSIDE `doomed` that point at exactly `targetPath`. */
+  const sourcesFor = (targetPath, doomed) =>
+    paths
+      .filter((p) => !doomed.has(p))
       .filter((p) => {
         const content = raw(p);
-        return content && Object.entries(content).some(([k, v]) => k !== '@id' && k !== 'UID' && linksIn(v, k));
+        return (
+          content &&
+          Object.entries(content).some(
+            ([k, v]) => k !== '@id' && k !== 'UID' && linksTo(v, targetPath, uidOf(targetPath), k),
+          )
+        );
       })
       .map((p) => ({ '@id': `${baseUrl}${p}`, title: raw(p).title, uid: uidOf(p) }));
-    return {
+
+  // The uid list GROWS while it is walked, exactly as LinkIntegrityGet's does:
+  // a breach found on something inside an item is answered for that thing,
+  // under its own uid, after the items that were asked for.
+  const queue = [...uids];
+  const seen = new Set();
+  const results = [];
+  for (let i = 0; i < queue.length; i += 1) {
+    const uid = queue[i];
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    const path = byUid.get(uid);
+    if (!path) continue;
+    const inside = paths.filter((p) => p === path || p.startsWith(`${path}/`));
+    const doomed = new Set(inside);
+    // Everything in the subtree is checked, but each target answers for itself.
+    for (const target of inside) {
+      if (target === path) continue;
+      const targetUid = uidOf(target);
+      if (targetUid && !seen.has(targetUid) && sourcesFor(target, doomed).length) {
+        queue.push(targetUid);
+      }
+    }
+    results.push({
       '@id': `${baseUrl}${path}`,
       title: raw(path).title,
       items_total: inside.length - 1,
-      breaches,
-    };
-  });
-  res.json(results.filter(Boolean));
+      breaches: sourcesFor(path, doomed),
+    });
+  }
+  res.json(results);
 });
 
 /**
