@@ -32,7 +32,7 @@ blocks-matched: |
 blocks-tagged: |
   <block is="gridBlock" headline="${h/text}">
     <region name="items" widget="blocks_layout">
-      <block is="teaser" title="${h/text}" head_title="${strong?/text}" href="${h/link}" description="${p?/textarea}" />
+      <block is="teaser" title="${h/text}" head_title="${strong?/text}" href="${h/links}" description="${p?/textarea}" />
     </region>
   </block>
 ---

@@ -1191,10 +1191,16 @@ function emitNode(block, entry, depth) {
   // An optional link that's absent (a button with text but no target yet)
   // leaves the node as its text.
   // A link node (`a`) keeps its link form with an empty target, `[text]()`.
-  const linkField = p.link ?? p.href;
+  // `links` is a list: one markdown link is a list of exactly one (a teaser's
+  // href, which plone.restapi reads as href[0]); more can't be one link.
+  if (p.links && Array.isArray(block[p.links]) && block[p.links].length !== 1) {
+    throw new NoFit(`${p.links} holds ${block[p.links].length} links, not one`);
+  }
+  const linkField = p.link ?? p.links ?? p.href;
   if (linkField && (block[linkField] != null || entry.node === 'a')) {
-    // `href` is a plain-string url field; `link` is the `[{'@id'}]` widget.
-    const url = block[linkField] == null ? '' : p.link ? linkUrl(block[p.link]) : block[p.href];
+    // `href` is a plain-string url field; `link`/`links` are the `{'@id'}` widget.
+    const ref = p.link ?? p.links;
+    const url = block[linkField] == null ? '' : ref ? linkUrl(block[ref]) : block[p.href];
     if (entry.node === 'img') return mdOf(para(image(url)));
     const link = { type: 'link', url, title, children: text(txt) };
     return mdOf(/^h/.test(entry.node) ? heading([link]) : para(link));
