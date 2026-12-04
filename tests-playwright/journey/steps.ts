@@ -397,7 +397,10 @@ export async function addImageBlock(
 
   await helper.clickBlockInIframe(before[before.length - 1]);
   await helper.clickAddBlockButton();
-  await helper.selectBlockType('image');
+  // `picture`: the block that holds an image in `url` cannot be called
+  // `image` (inka e708f350 — Plone runs an extra save step on that type which
+  // fails on anything but a string there). Its sidebar title is still Image.
+  await helper.selectBlockType('picture');
   await helper.waitForBlockCountToBe(before.length + 1);
 
   const after = await helper.getBlockOrder();

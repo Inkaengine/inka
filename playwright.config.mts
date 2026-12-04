@@ -720,7 +720,7 @@ export default defineConfig({
     // Mock Drupal JSON:API — only for journey-drupal.
     ...(needsDrupal ? [{
       name: 'Mock Drupal',
-      command: `node tests-adapters/fixtures/mock-drupal-api.cjs`,
+      command: `node tests-adapters/fixtures/mock-drupal-api.mjs`,
       url: `http://127.0.0.1:${PORTS.mockDrupal}/health`,
       timeout: 30 * 1000,
       reuseExistingServer: true,
@@ -734,8 +734,8 @@ export default defineConfig({
     ...(projectArg?.includes('journey-plone-seeded')
       ? [{
           name: 'Seeded Plone API',
-          command: `PORT=${PORTS.plonSeeded} CONTENT_MOUNTS='/:tests-adapters/fixtures/content' node ${path.join(__dirname, 'tests-playwright/fixtures/mock-api-server.cjs')}`,
-          url: `${URLS.plonSeeded}/health`,
+          command: `PORT=${PORTS.ploneSeeded} CONTENT_MOUNTS='/:tests-adapters/fixtures/content' node ${path.join(__dirname, 'packages/mock-api/mock-api-server.js')}`,
+          url: `${URLS.ploneSeeded}/health`,
           timeout: 30 * 1000,
           reuseExistingServer: true,
           cwd: process.cwd(),

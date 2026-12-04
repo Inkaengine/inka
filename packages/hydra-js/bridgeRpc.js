@@ -138,8 +138,30 @@ export class BridgeRPC {
 
     for (const [requestId, entry] of orphaned) {
       clearTimeout(entry.timer);
-      if (entry.retryable && this.canSend()) {
-        entry.redispatch();
+      if (entry.retryable) {
+        // Back through the gate the request came in by: sent if a window is
+        // serving, HELD if one is merely on its way. A replacement takes the
+        // old contentWindow away before the new one announces its adapter, so
+        // at this instant there is usually nothing to send to — and rejecting
+        // then lost reads that the window arriving a moment later would have
+        // answered. `failQueued` is still the backstop, so held never becomes
+        // silent.
+        if (this.dispatchable) {
+          entry.redispatch();
+        } else {
+          this.queue.push({
+            dispatch: entry.redispatch,
+            reject: entry.reject,
+            intent: entry.intent,
+            args: entry.args,
+          });
+          if (!this.adapterTimer) {
+            this.adapterTimer = setTimeout(
+              () => this.failQueued(),
+              this.adapterTimeoutMs,
+            );
+          }
+        }
         continue;
       }
       const err = new Error(
@@ -253,6 +275,8 @@ export class BridgeRPC {
           // Only reads may be re-sent; see peerReplaced().
           retryable: isRetryableIntent(intent, args),
           redispatch: dispatch,
+          // Kept for a re-queue: a discard tells a read from a write by them.
+          args,
         });
         this.send({
           type: 'BACKEND_REQUEST',

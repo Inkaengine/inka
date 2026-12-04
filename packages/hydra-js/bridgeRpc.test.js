@@ -410,15 +410,71 @@ describe('a replaced peer', () => {
     await expect(inFlight).resolves.toMatchObject({ path: '/news' });
   });
 
-  it('rejects a read when there is nowhere to re-send it', async () => {
+  it('holds a read until the next window, rather than losing it', async () => {
+    // The gap is the normal case, not the exception: a replacement takes the
+    // old contentWindow away BEFORE the new one announces an adapter, so at
+    // the instant peerReplaced runs there is nothing to send to. Rejecting
+    // then threw away reads that a window arriving 200ms later would have
+    // answered — six MCP specs failed exactly that way, every one of them a
+    // GET ("Bridge request 'http' was lost: the preview window was replaced").
+    //
+    // So an orphaned read goes back through the same gate the original request
+    // used: sent if we can, queued if we cannot, with the adapter timeout as
+    // the backstop. Never silence — just not an answer of "lost" while the
+    // answer is still coming.
     let alive = true;
-    const { rpc } = clientFor(() => alive);
+    const sent = [];
+    const rpc = new BridgeRPC({
+      send: (m) => sent.push(m),
+      gated: true,
+      canSend: () => alive,
+    });
+    rpc.markReady();
     const inFlight = rpc.request('content.get', { path: '/news' });
+    const settled = inFlight.then(
+      () => 'resolved',
+      (err) => err.code,
+    );
+    expect(sent).toHaveLength(1);
 
     alive = false;
     rpc.peerReplaced();
 
-    await expect(inFlight).rejects.toMatchObject({ code: 'PEER_GONE' });
+    // Held, not rejected: nothing more went out, and the caller is still
+    // waiting on the window that is on its way.
+    expect(sent).toHaveLength(1);
+    expect(rpc.queue.length).toBe(1);
+    await expect(
+      Promise.race([settled, Promise.resolve('pending')]),
+    ).resolves.toBe('pending');
+
+    // The new window announces, and the read goes to it.
+    alive = true;
+    rpc.markReady();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].intent).toBe('content.get');
+    rpc.handleMessage({
+      type: 'BACKEND_RESPONSE',
+      requestId: sent[1].requestId,
+      ok: true,
+      result: { path: '/news' },
+    });
+    await expect(inFlight).resolves.toMatchObject({ path: '/news' });
+  });
+
+  it('gives up on a held read when no window ever arrives', async () => {
+    // The backstop, so "held" can never mean "silent": failQueued's own
+    // message, after adapterTimeoutMs.
+    const rpc = new BridgeRPC({
+      send: () => {},
+      gated: true,
+      canSend: () => false,
+      adapterTimeoutMs: 10,
+    });
+    rpc.markReady();
+    const inFlight = rpc.request('content.get', { path: '/news' });
+    rpc.peerReplaced();
+    await expect(inFlight).rejects.toMatchObject({ code: 'NO_ADAPTER' });
   });
 });
 
