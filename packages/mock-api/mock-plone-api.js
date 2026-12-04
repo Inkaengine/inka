@@ -921,6 +921,75 @@ function matchTextIndex(query, title) {
  */
 const OKAPI_K1 = 1.2;
 const OKAPI_B = 0.75;
+/**
+ * Put a container's items in the order THIS session wrote for it, if it wrote
+ * one: a drag (`ordering`) or a Rearrange (`sort`), both of which land in
+ * sessionOrder as a list of child ids.
+ *
+ * Items the order does not name keep their natural position after the ones it
+ * does, as the contents view treats them. Every listing of a container has to
+ * ask — the folder's own `items`, the contents search, the navigation — or the
+ * order sticks in one view and not the others, which is how a reorder came to
+ * show in the contents table and not in the folder it had reordered.
+ */
+function applySessionOrder(items, order) {
+  if (!order) return items;
+  const rank = (item) => {
+    const id = String(item['@id'] || '')
+      .split('?')[0]
+      .split('/')
+      .filter(Boolean)
+      .pop();
+    const at = order.indexOf(id);
+    return at === -1 ? order.length : at;
+  };
+  return items.sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * The catalog's sort, for one index: a comparator over serialised items, or
+ * null when nothing was asked for.
+ *
+ * `sort_order: descending` REVERSES the sorted sequence in Plone, ties
+ * included (Catalog.sortResults, and OrderingMixin.resortAllItemsInContext's
+ * `[*reversed(brains)]`). Negating a comparator is not the same thing: a
+ * stable sort leaves tied items in input order, so descending would not be
+ * ascending backwards wherever a key does not discriminate. Callers sort
+ * ascending with this and reverse the array.
+ *
+ * ZCatalog raises CatalogError for a name it has no index for rather than
+ * answering unsorted (Catalog._getSortIndex), which is why an unknown key is a
+ * refusal at the call sites rather than a silent pass through here.
+ */
+function catalogComparator(sortOn) {
+  if (!sortOn) return null;
+  if (sortOn === 'getObjPositionInParent') {
+    // Folder order: use __metadata__.json ordering (UID→position),
+    // falling back to contentDirMap key order (filesystem alphabetical).
+    const allPaths = Object.keys(contentDirMap);
+    return (a, b) => {
+      const aPos = a.UID ? uidPositionMap[a.UID] : undefined;
+      const bPos = b.UID ? uidPositionMap[b.UID] : undefined;
+      if (aPos !== undefined && bPos !== undefined) return aPos - bPos;
+      if (aPos !== undefined) return -1; // items with ordering come first
+      if (bPos !== undefined) return 1;
+      // Fallback to contentDirMap key order
+      const aPath = new URL(a['@id']).pathname;
+      const bPath = new URL(b['@id']).pathname;
+      return allPaths.indexOf(aPath) - allPaths.indexOf(bPath);
+    };
+  }
+  // sortable_title is an index Plone makes from the title (case folded);
+  // no item carries a field of that name.
+  const sortValue = (item) =>
+    sortOn === 'sortable_title' ? String(item.title ?? '').toLowerCase() : item[sortOn] || '';
+  return (a, b) => {
+    const aVal = sortValue(a);
+    const bVal = sortValue(b);
+    return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+  };
+}
+
 function rankByRelevance(searchTerm, items, textOf) {
   const words = String(searchTerm || '')
     .replace(/["*]/g, ' ')
@@ -1841,15 +1910,7 @@ function getNavigationItems(basePath = '/', depth = 1, baseUrlIn, sessionId) {
   // Items the ordering does not name keep their natural position after the ones
   // it does, exactly as the contents view treats them.
   const explicit = sessionId && sessionOrder[sessionId]?.[normalizedBase];
-  if (explicit) {
-    const rank = (item) => {
-      const id = String(item['@id'] || '').split('/').filter(Boolean).pop();
-      const at = explicit.indexOf(id);
-      return at === -1 ? explicit.length : at;
-    };
-    items.sort((a, b) => rank(a) - rank(b));
-    return items;
-  }
+  if (explicit) return applySessionOrder(items, explicit);
 
   // Sort by __metadata__.json ordering (UID→position), preserving
   // contentDirMap key order (filesystem alphabetical) as fallback.
@@ -2702,7 +2763,11 @@ function getFolderChildItems(folderPath, baseUrl, sessionId) {
     return 0;
   });
 
-  return items;
+  // Then whatever this session wrote over it. Without this the folder's own
+  // `items` answered from disk however often it had been reordered: a drag
+  // moved the row in the contents table (which lists through @search) and the
+  // folder it belonged to never changed.
+  return applySessionOrder(items, sessionId && sessionOrder[sessionId]?.[normalizedFolder]);
 }
 
 /**
@@ -4876,6 +4941,15 @@ const QUERYSTRING = JSON.parse(
 );
 
 /**
+ * The indexes a folder can be SORTED by, which is not every index it can be
+ * queried by: ZCatalog needs one with a documentToKeyMap (a field or date
+ * index, not a keyword one), and plone.app.querystring marks those with
+ * `sortable` and advertises them as `sortable_indexes`. Asked for anything
+ * else, the catalog raises instead of answering unsorted.
+ */
+const SORTABLE_INDEXES = new Set(Object.keys(QUERYSTRING.sortable_indexes));
+
+/**
  * This mock's own vocabulary for the indexes that have one: Plone's stock
  * types, and the three states of simple_publication_workflow.
  */
@@ -6441,36 +6515,8 @@ app.post('{/*path}/@querystring-search', (req, res) => {
   }
 
   // Sort items. Plone's `sort_order: descending` reverses the whole result
-  // sequence — tied items included — so sort ascending and reverse the
-  // array. Negating the comparator instead leaves ties in input order
-  // (a stable sort treats -0 as 0), so descending != reverse(ascending).
-  let comparator = null;
-  if (sort_on === 'getObjPositionInParent') {
-    // Folder order: use __metadata__.json ordering (UID→position),
-    // falling back to contentDirMap key order (filesystem alphabetical).
-    const allPaths = Object.keys(contentDirMap);
-    comparator = (a, b) => {
-      const aPos = a.UID ? uidPositionMap[a.UID] : undefined;
-      const bPos = b.UID ? uidPositionMap[b.UID] : undefined;
-      if (aPos !== undefined && bPos !== undefined) return aPos - bPos;
-      if (aPos !== undefined) return -1; // items with ordering come first
-      if (bPos !== undefined) return 1;
-      // Fallback to contentDirMap key order
-      const aPath = new URL(a['@id']).pathname;
-      const bPath = new URL(b['@id']).pathname;
-      return allPaths.indexOf(aPath) - allPaths.indexOf(bPath);
-    };
-  } else if (sort_on) {
-    // sortable_title is an index Plone makes from the title (case folded);
-    // no item carries a field of that name.
-    const sortValue = (item) =>
-      sort_on === 'sortable_title' ? String(item.title ?? '').toLowerCase() : item[sort_on] || '';
-    comparator = (a, b) => {
-      const aVal = sortValue(a);
-      const bVal = sortValue(b);
-      return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
-    };
-  }
+  // sequence — tied items included — see catalogComparator.
+  const comparator = catalogComparator(sort_on);
   if (comparator) {
     allItems.sort(comparator);
     if (sort_order === 'descending') allItems.reverse();
@@ -6658,15 +6704,7 @@ app.get('{/*path}/@search', (req, res) => {
 
     // Honour an explicit ordering set via @order for this container. Items not
     // named in it keep their natural position after the ones that are.
-    const explicit = sessionOrder[getSessionId(req)]?.[normalizedSearch];
-    if (explicit) {
-      const rank = (item) => {
-        const id = new URL(item['@id']).pathname.split('/').filter(Boolean).pop();
-        const at = explicit.indexOf(id);
-        return at === -1 ? explicit.length : at;
-      };
-      items.sort((a, b) => rank(a) - rank(b));
-    }
+    applySessionOrder(items, sessionOrder[getSessionId(req)]?.[normalizedSearch]);
 
     // For root searches, also include non-root mount points as virtual folders
     // so the object browser can navigate into them (e.g., _test_data)
@@ -7813,6 +7851,34 @@ app.patch('/{*path}', (req, res) => {
       if (!sessionOrder[sessionId]) sessionOrder[sessionId] = {};
       sessionOrder[sessionId][cleanPath] = next;
     }
+  }
+
+  // The OTHER key OrderingMixin reads: `sort` re-sorts every child, where
+  // `ordering` moves one. That is the contents view's Rearrange menu (Volto's
+  // sortContent sends `{sort: {on, order}}`), and resortAllItemsInContext is
+  // what Plone does with it — catalog the children at depth 1 by `on`, reverse
+  // the whole sequence for descending, then write each one's position. It was
+  // missing here, and a missing branch in a PATCH is silent: the folder
+  // answered 200 and came back in its old order, so Rearrange appeared to work
+  // and changed nothing.
+  if (content && body.sort?.on) {
+    const { on: sortOn, order: sortOrder } = body.sort;
+    if (!SORTABLE_INDEXES.has(sortOn)) {
+      // ZCatalog raises rather than sorting by nothing; see catalogComparator.
+      return res.status(500).json({
+        error: {
+          type: 'CatalogError',
+          message: `Unknown sort_on index: '${sortOn}'`,
+        },
+      });
+    }
+    const children = getFolderChildItems(cleanPath, `http://localhost:${PORT}`, sessionId);
+    const sorted = [...children].sort(catalogComparator(sortOn));
+    if (sortOrder === 'descending' || sortOrder === 'reverse') sorted.reverse();
+    if (!sessionOrder[sessionId]) sessionOrder[sessionId] = {};
+    sessionOrder[sessionId][cleanPath] = sorted
+      .map((item) => String(item['@id'] || '').split('/').filter(Boolean).pop())
+      .filter(Boolean);
   }
 
   if (content) {
