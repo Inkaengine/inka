@@ -1656,9 +1656,15 @@ function siteFeaturesFor(sessionId) {
   );
 }
 
-/** Whether this session's site has plone.app.multilingual installed. */
+/**
+ * Whether this session's site has plone.app.multilingual installed: the whole
+ * site (MOCK_SITE_MULTILINGUAL=1), or this session's (/@mock-site-features).
+ * Listing several languages (MOCK_SITE_LANGUAGES) doesn't make a site
+ * multilingual, in Plone or here: a single-language site lists them for a
+ * translation widget.
+ */
 function isMultilingual(sessionId) {
-  return !!siteFeaturesFor(sessionId).multilingual;
+  return process.env.MOCK_SITE_MULTILINGUAL === '1' || !!siteFeaturesFor(sessionId).multilingual;
 }
 
 function translationGroupOf(urlPath, sessionId) {
@@ -5322,10 +5328,10 @@ app.get('/@site', (req, res) => {
     // `config.settings.defaultLanguage` instead — the source moved from
     // frontend config to backend response, so the mock has to provide it.
     'plone.default_language': process.env.MOCK_SITE_DEFAULT_LANGUAGE || 'en',
-    // Defaults to a single-language site (['en']); set MOCK_SITE_LANGUAGES
-    // (comma-separated, e.g. "en,ar,vi,it") to report a multilingual site — the
-    // Google Translate selector only renders when the site advertises 2+
-    // languages. Env-driven so this stays configurable WITHOUT editing this
+    // Defaults to ['en']; set MOCK_SITE_LANGUAGES (comma-separated, e.g.
+    // "en,ar,vi,it") to list more — the Google Translate selector only renders
+    // when the site advertises 2+ languages. Listing them doesn't make the site
+    // multilingual: MOCK_SITE_MULTILINGUAL does (isMultilingual). Env-driven so this stays configurable WITHOUT editing this
     // (submodule) file per run; guarded by our repo's translate specs so a
     // submodule resync that drops it is caught.
     'plone.available_languages': availableLanguages(getSessionId(req)),
@@ -5342,18 +5348,13 @@ app.get('/@site', (req, res) => {
     'plone.robots_txt': 'User-agent: *\nDisallow: /\n',
     // What Volto gates every multilingual behaviour on: its `/` redirect, the
     // `translations` expander it adds to content GETs, and the toolbar's
-    // Manage Translations entry. Per SESSION, so a multilingual spec gets a
-    // multilingual site while the rest of the suite — which shares this
-    // server, in parallel — goes on seeing the single-language one it was
-    // written against.
+    // Manage Translations entry. True when plone.app.multilingual is
+    // installed: for the whole site, or for one session, so a multilingual
+    // spec gets a multilingual site while the rest of the suite — which
+    // shares this server, in parallel — goes on seeing the single-language
+    // one it was written against (isMultilingual).
     features: {
-      // A site configured with more than one language IS multilingual — that
-      // is what MOCK_SITE_LANGUAGES says. The per-session opt-in exists for
-      // the shared test server, where the default site has one language and
-      // every other spec expects it to stay that way.
-      multilingual:
-        siteFeaturesFor(getSessionId(req)).multilingual ||
-        availableLanguages().length > 1,
+      multilingual: isMultilingual(getSessionId(req)),
     },
   });
 });
