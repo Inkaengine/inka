@@ -6392,13 +6392,14 @@ app.get(/.*\/@navigation$/, (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@navigation$/, '') || '/').replace(/\/+$/, '') || '/';
   const baseUrl = `http://localhost:${PORT}`;
   // Real Plone honors `?expand.navigation.depth=N` and
-  // `?expand.navigation.root_path=/some/path`. Default: rooted at site
-  // root, depth 1 (matches the existing buildNavigationComponent behavior).
+  // `?expand.navigation.root_path=/some/path`. Default: rooted at the path's
+  // navigation root (the site, or the language folder for a path inside one),
+  // depth 1, as buildNavigationComponent is.
   const depthParam = req.query['expand.navigation.depth'];
   const rootPathParam = req.query['expand.navigation.root_path'];
   if (depthParam !== undefined || rootPathParam !== undefined) {
     const depth = depthParam !== undefined ? parseInt(depthParam, 10) : 1;
-    const rootPath = rootPathParam || '/';
+    const rootPath = rootPathParam || languageRootFor(cleanPath, getSessionId(req)) || '/';
     res.json({
       '@id': `${baseUrl}${cleanPath}/@navigation`,
       items: getNavigationItems(rootPath, depth, baseUrl, getSessionId(req)),
