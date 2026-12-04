@@ -1187,6 +1187,54 @@ test.describe('Multilingual editing', () => {
     ).toBe(untouchedFingerprint);
   });
 
+  test('a block a person wrote can be handed back to machine translation', async ({
+    page, urls,
+  }) => {
+    // Inka's Translate copies blocks as a person's (`by: "manual"`), which a
+    // machine translator never writes over. Handing one back makes it the
+    // machine's, with no fingerprint, so the machine translates it afresh.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.enableMultilingual();
+
+    await page.goto(`${helper.adminUrl}/en/services`);
+    await fromMoreMenu(page, /manage translations/i);
+    await page
+      .locator('#page-manage-translations tbody tr', { hasText: /deutsch/i })
+      .locator('a[href$="/create-translation"]')
+      .click();
+    await page.locator('#page-add #field-title').fill('Dienstleistungen');
+    await page.locator('#toolbar-save').click();
+    await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
+    await keepTheCopy(page, helper);
+
+    const auth = { Authorization: `Bearer ${helper.authToken}`, Accept: 'application/json' };
+    const read = async (path: string) =>
+      (await page.request.get(`${urls.mockApi}${path}`, { headers: auth })).json();
+    const slateOf = (doc: any) =>
+      Object.keys(doc.blocks).find(
+        (key) =>
+          doc.blocks[key]['@type'] === 'slate' &&
+          JSON.stringify(doc.blocks[key].value ?? '').includes('What we do'),
+      )!;
+
+    const before = await read('/de/dienstleistungen');
+    const slateUid = slateOf(before);
+    expect(before.blocks[slateUid]['@translation'].by, 'a copy is a person\'s').toBe('manual');
+
+    await page.goto(`${helper.adminUrl}/de/dienstleistungen/edit`);
+    await helper.waitForIframeReady();
+    await helper.clickBlockInIframe(slateUid);
+    await page.locator('.sidebar-section-header[data-is-current="true"] .menu-trigger').click();
+    await page.locator('[data-action="hand-back"]').click();
+    await page.locator('#toolbar-save').click();
+    await expect(page).toHaveURL(/\/de\/dienstleistungen$/, { timeout: 20000 });
+
+    const after = await read('/de/dienstleistungen');
+    expect(after.blocks[slateUid]['@translation']).toEqual({ by: 'machine' });
+    expect(after.blocks[slateUid]['@canonical']).toBe(before.blocks[slateUid]['@canonical']);
+  });
+
   test('the markers do not wait for a comparison to be switched on', async ({
     page,
   }) => {

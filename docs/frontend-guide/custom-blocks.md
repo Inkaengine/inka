@@ -1215,7 +1215,7 @@ Each block of a translation records where it came from, beside its own fields:
 - **`@canonical`** is the id of the block it was translated from, on the page in the language it was translated from.
 - **`@translation`** is `{ fingerprint, by }`:
   - **`fingerprint`** is the fingerprint of that block's search text when the translation was written (`sourceFingerprint` in `@volto-hydra/helpers`). When the original block's text changes, the fingerprints differ, and the editor marks the translated block as needing another look.
-  - **`by`** says who wrote the words: `"manual"` for a person, `"machine"` for a machine translator. Inka's Translate copies blocks as `manual`, and an editor who changes a block's words makes it `manual`. A block with no words to translate has no `@translation`.
+  - **`by`** says who wrote the words: `"manual"` for a person, `"machine"` for a machine translator. Inka's Translate copies blocks as `manual`, and an editor who changes a block's words makes it `manual`. An editor can hand a `manual` block back to the machine from its menu (**Hand back to machine translation**), which makes it `{ by: "machine" }` with no fingerprint, so the machine translator translates it afresh. A block with no words to translate has no `@translation`.
 
 A frontend can read these from the page it is drawing. For example, to tell visitors a page is machine translated, it can check whether any block has `@translation.by` set to `"machine"`.
 
