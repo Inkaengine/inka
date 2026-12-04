@@ -75,31 +75,23 @@ describe('widgetToTargetType', () => {
     ['link', 'link'],
     ['url', 'link'],
     ['imageLink', 'image_link'],
-    ['image', 'image'],
+    ['image', 'image_link'],
     ['slate', 'slate'],
     ['textarea', 'textarea'],
     ['text', null],
     ['date', null],
-  ])('%s → %s', (field, type) => expect(widgetToTargetType(f[field].widget, f[field], 'image')).toBe(type === 'image' ? 'image_link' : type));
+  ])('%s → %s', (field, type) => expect(widgetToTargetType(f[field].widget, f[field], field)).toBe(type));
 
-  // An image widget's value follows storedImageShape (#880), as the editor
-  // writes it: a plain string under a name the server resolves, else ONE
-  // image reference. A conversion has to build the same, or converting a card
-  // to a Feature stores a string its own data-shape check refuses.
-  test.each([
-    ['url', 'image'],
-    ['href', 'image'],
-    ['preview_image', 'image'],
-    ['image', 'image_link'],
-    ['coBrandImage', 'image_link'],
-  ])('an image widget named %s → %s', (name, type) =>
-    expect(widgetToTargetType('image', f.image, name)).toBe(type));
+  // An image widget's value follows storedImageShape, as the editor writes
+  // it: ONE image reference whatever the field is called, a plain url only
+  // where `return: 'string'` asks. A conversion has to build the same, or
+  // converting a card to a Feature stores a shape its own check refuses.
+  test.each(['url', 'href', 'preview_image', 'image', 'coBrandImage'])(
+    'an image widget named %s → image_link', (name) =>
+      expect(widgetToTargetType('image', f.image, name)).toBe('image_link'));
 
   test('return: "string" says so outright, whatever the name', () =>
     expect(widgetToTargetType('image', { widget: 'image', return: 'string' }, 'image')).toBe('image'));
-
-  test('an image widget with no field name is refused: its shape depends on it', () =>
-    expect(() => widgetToTargetType('image', f.image)).toThrow(/name/));
 });
 
 // Every stored entry carries its conversion: the listing renderer has no

@@ -6,41 +6,29 @@ import {
 } from '@volto-hydra/helpers/mappingConversions.js';
 
 // -----------------------------------------------------------------------------
-// What shape a widget:image field STORES.
+// What shape a widget:image field STORES: what its widget arguments say, and
+// nothing else. One image is one reference, `{ '@id', image_field,
+// image_scales }`, wherever it sits; `return` asks for another shape outright.
 //
-// Not a style question. plone.restapi resolves a plain string value, and gives
-// it `image_scales`, only for the three field names in
-// ResolveUIDSerializerBase.fields. A custom-named field gets scales only
-// through an object's `@id`, so there the object shape is the ONLY form that
-// survives a round trip: `image_scales` is stripped on save and re-attached on
-// read, and for a custom name the string form is never re-attached.
-//
-// On top of that, Volto's own image block REQUIRES the string: restapi's
-// ImageBlockDeserializer calls path2uid(block["url"]) with no type check, so an
-// object there makes every save of the page 500.
+// Plone resolves an object's `@id` in any field of any block and puts the
+// image's scales inside it on read, so the object needs no special name. The
+// field's NAME used to decide (`url`, `href` and `preview_image` stored a bare
+// string); that made the same widget store two shapes, and it is gone.
 // -----------------------------------------------------------------------------
 
 describe('storedImageShape', () => {
-  test('a field the server resolves as a string stores a string', () => {
-    for (const name of ['url', 'href', 'preview_image']) {
-      expect(storedImageShape(name, { widget: 'image' })).toBe('string');
-    }
-  });
-
-  test('a custom-named field stores ONE object, not a list of one', () => {
-    // hero_block.image, summary.image, process.image: `image` is not in
-    // ResolveUIDSerializerBase.fields, so only `@id` gets it scales. And one
-    // image is one reference -- a list of one was the picker's own value shape
-    // leaking into storage. `multiple` stays available for a field that really
-    // holds several; across that site's content, 134 of 134 held exactly one.
-    for (const name of ['image', 'picture', 'logo', 'background']) {
+  test('every image field stores ONE object, whatever it is called', () => {
+    // One image is one reference -- a list of one was the picker's own value
+    // shape leaking into storage. `multiple` stays available for a field that
+    // really holds several.
+    for (const name of ['url', 'href', 'preview_image', 'image', 'picture', 'logo']) {
       expect(storedImageShape(name, { widget: 'image' })).toBe('single');
     }
   });
 
-  test('an explicit `return` beats the name rule, in both directions', () => {
+  test('`return` asks for another shape outright', () => {
+    expect(storedImageShape('url', { widget: 'image', return: 'string' })).toBe('string');
     expect(storedImageShape('image', { widget: 'image', return: 'string' })).toBe('string');
-    expect(storedImageShape('url', { widget: 'image', return: 'single' })).toBe('single');
     expect(storedImageShape('url', { widget: 'image', return: 'multiple' })).toBe('multiple');
   });
 
@@ -48,9 +36,9 @@ describe('storedImageShape', () => {
     expect(
       storedImageShape('url', {
         widget: 'copyFromTargetField',
-        baseWidget: { widget: 'image', return: 'single' },
+        baseWidget: { widget: 'image', return: 'string' },
       }),
-    ).toBe('single');
+    ).toBe('string');
   });
 
   test('a `return` nobody implements fails loudly rather than guessing', () => {
@@ -79,13 +67,11 @@ describe('imageValueInShape', () => {
     expect(imageValueInShape('multiple', url)).toEqual([{ '@id': url }]);
   });
 
-  test('round trips with storedImageShape for the field names in play', () => {
-    // image.url -> a bare string, which is what ImageBlockDeserializer needs.
-    expect(imageValueInShape(storedImageShape('url', { widget: 'image' }), url)).toBe(url);
-    // hero_block.image -> one object, the only form that gets scales there.
-    expect(imageValueInShape(storedImageShape('image', { widget: 'image' }), url)).toEqual({
+  test('round trips with storedImageShape', () => {
+    expect(imageValueInShape(storedImageShape('url', { widget: 'image' }), url)).toEqual({
       '@id': url,
     });
+    expect(imageValueInShape(storedImageShape('url', { widget: 'image', return: 'string' }), url)).toBe(url);
   });
 });
 
@@ -93,9 +79,8 @@ describe('imageValueInShape', () => {
 // The full onChange call, not just the value: a string field keeps its
 // metadata as onChange's third argument (imageMetadata.js puts it beside the
 // field, as core's Blocks/Image/Edit.jsx does), while an object field carries
-// it INSIDE the object, because block-level siblings only mean anything where
-// the server resolves the block-level value — the three names in
-// SERVER_RESOLVED_STRING_FIELDS.
+// it INSIDE the object, which is where Plone's serializer puts the scales of
+// an object's `@id` on the way back.
 // -----------------------------------------------------------------------------
 
 describe('imageOnChangeArgs', () => {

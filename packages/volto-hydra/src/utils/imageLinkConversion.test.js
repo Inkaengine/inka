@@ -149,8 +149,20 @@ describe('converting a block: an image field takes its own shape', async () => {
     expect(feature.image).toEqual({ '@id': '/images/park.jpg' });
   });
 
-  test('into a field the server resolves (url): the plain url', () => {
+  test('into a field named url: still one reference, its name says nothing', () => {
     const picture = convertBlockType({ '@type': 'card', title: 'T', image: { '@id': '/images/park.jpg' } }, 'picture', blocks);
-    expect(picture.url).toBe('/images/park.jpg');
+    expect(picture.url).toEqual({ '@id': '/images/park.jpg' });
+  });
+
+  test("into a field returning a string (Volto's image.url): the plain url", () => {
+    const image = convertBlockType({ '@type': 'card', title: 'T', image: { '@id': '/images/park.jpg' } }, 'image', {
+      ...blocks,
+      image: {
+        id: 'image',
+        fieldMappings: { '@default': { title: 'title', image: 'url' } },
+        ...schema({ title: { title: 'Title', type: 'string' }, url: { title: 'Image', widget: 'image', return: 'string' } }),
+      },
+    });
+    expect(image.url).toBe('/images/park.jpg');
   });
 });
