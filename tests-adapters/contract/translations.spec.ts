@@ -20,6 +20,31 @@ const advertises = (capability: string) =>
   target.adapter.capabilities.includes(capability as never);
 
 /**
+ * Whether the SITE has languages, as opposed to whether the adapter can serve
+ * translations. Two different questions, and the admin asks both: it will not
+ * ask an adapter that cannot serve these calls, and it will not offer
+ * translations on a site with one language (site.spec: "`features.multilingual`
+ * decides whether Manage Translations exists at all").
+ *
+ * A group needs the second. Reading one back goes through plone.restapi's
+ * Translations adapter, which bails off — no `items` key at all — when the
+ * navigation root is the site root rather than a Language Root Folder
+ * (services/multilingual/pam.py, quoted in full in targets/plone-real.ts). So
+ * on a single-language site there is no group to report and nothing to assert:
+ * the premise of the spec, one document in several languages, does not hold.
+ *
+ * This is the gate, not a skip of something inconvenient: a target whose site
+ * HAS languages still runs every case below. The question of whether site.get
+ * should report `multilingual` only for a site that can report a group is a
+ * contract decision, written up where it was found (targets/plone-real.ts) and
+ * deliberately left open.
+ */
+const siteHasLanguages = async () => {
+  const site: any = await target.adapter.dispatch('site.get', {});
+  return Boolean(site?.features?.multilingual);
+};
+
+/**
  * One document in several languages, linked as a group.
  *
  * Not a language field and not a translated interface: a set of documents that
@@ -84,6 +109,7 @@ describe('translations', () => {
 
   it('creates a translation that is in the group, and keeps its body', async (ctx) => {
     if (!advertises('multilingual')) ctx.skip();
+    if (!(await siteHasLanguages())) ctx.skip();
 
     // Where the CMS says it belongs, not where the caller guessed.
     const place: any = await target.adapter.dispatch('translations.locate', {

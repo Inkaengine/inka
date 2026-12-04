@@ -213,6 +213,13 @@ describe('querystring.getIndexes', () => {
 
     const refused: string[] = [];
     for (const [name, index] of Object.entries<any>(res.indexes)) {
+      // The same gate as the test above, for the same reason: an index that
+      // says it is not queryable is left out of the query builder, so the
+      // operations it lists never reach an editor and promise nothing. Five of
+      // Plone's six disabled indexes DO list operations — `sortable_title`
+      // lists the three string ones — and holding a target to them asks it to
+      // apply a criterion no sidebar can produce.
+      if (index.enabled === false) continue;
       for (const op of index.operations ?? []) {
         const widget = index.operators[op].widget;
         let value: unknown = 'a';
