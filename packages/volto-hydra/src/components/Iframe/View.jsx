@@ -6967,15 +6967,15 @@ const Iframe = (props) => {
                   const containerConfig = getContainerFieldConfig(
                     selectedBlock, bpm, fd, config.blocks.blocksConfig, intl,
                   );
-                  // A pasted element (an `@img`), or a block the region doesn't
-                  // allow, converts to the one block it can become here, as a
-                  // pasted block does. One that has no such block, or several,
-                  // is left out rather than guessed at.
+                  // A pasted element (an `@img`) converts to the one block it
+                  // can become here, as a pasted block does. One with no such
+                  // block, or several, is left out rather than guessed at.
+                  // Anything else the emitters made (a table) goes in as it is.
                   const allowed = containerConfig?.allowedBlocks;
                   const placed = [];
                   for (const [newId, blockData] of extraBlocks) {
                     const bType = blockData['@type'];
-                    if (!isHtmlElementSource(bType) && (!allowed || allowed.includes(bType))) {
+                    if (!isHtmlElementSource(bType)) {
                       placed.push([newId, blockData]);
                       continue;
                     }
@@ -7042,7 +7042,15 @@ const Iframe = (props) => {
               };
 
               if (selectedBlock === PAGE_BLOCK_UID) {
-                // Page-level field - update directly on properties
+                // Page-level field - update directly on properties.
+                // A picked image arrives as one reference, its metadata inside
+                // (imageOnChangeArgs), or as an address with the metadata beside
+                // it; a page's image FILE field is built from either.
+                if (url && typeof url === 'object' && !Array.isArray(url)) {
+                  const { '@id': address, ...inside } = url;
+                  metadata = metadata || inside;
+                  url = address;
+                }
                 // For image fields with metadata, construct NamedBlobImage format
                 if (metadata?.image_scales) {
                   const imageField = metadata.image_field || 'image';
