@@ -47,7 +47,7 @@ const uid = block?.['@uid'];
 
 // Types we know about — single source of truth for the "implemented?" check.
 const KNOWN = new Set<string>([
-  'slate', 'introduction', 'image', 'hero', 'teaser', 'slateTable',
+  'slate', 'introduction', 'picture', 'hero', 'teaser', 'slateTable',
   'columns', 'gridBlock', 'accordion', 'slider', 'listing', 'search',
   'form', 'heading', 'separator', 'button', 'highlight', 'video',
   'maps', 'toc', 'codeExample', 'cookieConsent', 'summary', 'default',
@@ -57,7 +57,7 @@ const KNOWN = new Set<string>([
 <div data-block-uid={uid}>
   {type === 'slate' && <SlateBlock block={block} />}
   {type === 'introduction' && <IntroductionBlock block={block} content={content} />}
-  {type === 'image' && <ImageBlock block={block} />}
+  {type === 'picture' && <ImageBlock block={block} />}
   {type === 'hero' && <HeroBlock block={block} />}
   {type === 'teaser' && <TeaserBlock block={block} />}
   {type === 'slateTable' && <TableBlock block={block} />}

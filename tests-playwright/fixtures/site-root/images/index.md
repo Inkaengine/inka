@@ -46,6 +46,6 @@ blobs:
 
 # Images
 
-<block is="listing" data-json='{"headlineTag":"h2","variation":"image","fieldMapping":{"getURL":{"field":"href","type":"link"},"title":{"field":"alt","type":"string"},"image":{"field":"url","type":"image_link"}}}' />
+<block is="listing" data-json='{"headlineTag":"h2","variation":"picture","fieldMapping":{"getURL":{"field":"href","type":"link"},"title":{"field":"alt","type":"string"},"image":{"field":"url","type":"image_link"}}}' />
 
 <block is="slate" data-json='{"value":[{"children":[{"text":""}],"type":"p"}]}' />

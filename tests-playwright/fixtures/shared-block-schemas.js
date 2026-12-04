@@ -262,7 +262,7 @@ export const sharedBlocksConfig = {
                     // `columns` is allowed here so the columns ancestor's
                     // disallowDescendantBlocks has something to strip (proves the
                     // restriction, not a plain absence, blocks columns-in-columns).
-                    allowedBlocks: ['slate', 'image', 'form', 'columns'],
+                    allowedBlocks: ['slate', 'picture', 'form', 'columns'],
                     defaultBlockType: 'slate',
                 },
             },
@@ -413,7 +413,7 @@ export const sharedBlocksConfig = {
                     widget: 'object_list',
                     idField: '@id',
                     itemTypeField: 'variation',  // sync trigger — names the sibling field
-                    allowedBlocks: ['slide', 'image', 'listing', 'teaser'],
+                    allowedBlocks: ['slide', 'picture', 'listing', 'teaser'],
                     typeField: '@type',
                     defaultBlockType: 'slide',
                 },
@@ -451,7 +451,7 @@ export const sharedBlocksConfig = {
         restricted: true, // Only used inside slider's typed object_list
         fieldMappings: {
             '@default': { getURL: 'href', 'title': 'title', 'description': 'description', 'image': 'preview_image' },
-            image: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
+            picture: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
         },
         // No childBlockConfig needed — installChildBlockEnhancers auto-applies
         // hideParentOwnedFields. Parent (slider) has no mappingField and no
@@ -550,7 +550,7 @@ export const sharedBlocksConfig = {
                                 // (the demo panels hold separator/teaser/listing/slateTable, not
                                 // just slate/image), and accordion itself: panels can nest.
                                 allowedBlocks: [
-                                    'slate', 'image', 'separator', 'teaser', 'listing', 'slateTable',
+                                    'slate', 'picture', 'separator', 'teaser', 'listing', 'slateTable',
                                     'hero', 'columns', 'slider', 'gridBlock', 'section',
                                     'contextNavigation', 'codeExample', 'toc', 'highlight', 'introduction',
                                     // `button`'s id is also a class of every chooser button, so
@@ -596,7 +596,7 @@ export const sharedBlocksConfig = {
                             body: {
                                 title: 'Body',
                                 widget: 'blocks_layout',
-                                allowedBlocks: ['slate', 'image'],
+                                allowedBlocks: ['slate', 'picture'],
                                 defaultBlockType: 'slate',
                             },
                         },
@@ -672,7 +672,7 @@ export const sharedBlocksConfig = {
                   title: 'Results Listing',
                   widget: 'blocks_layout',
                   description: 'Listing block to render search results',
-                  allowedBlocks: ['listing', 'default', 'summary', 'teaser', 'image'],
+                  allowedBlocks: ['listing', 'default', 'summary', 'teaser', 'picture'],
                   maxLength: 1,
                   defaultBlockType: 'listing',
                 },
@@ -1161,7 +1161,7 @@ export const sharedBlocksConfig = {
         // "Why Hydra" cards); the old ['teaser','image'] wrongly rejected those, which
         // made the chevron move (and drop) walk children OUT of the grid to a parent
         // that accepts the type. Keep gridBlock (no nesting) and hero out of it.
-        allowedBlocks: ['slate', 'image', 'listing', 'teaser'],
+        allowedBlocks: ['slate', 'picture', 'listing', 'teaser'],
         blockSchema: {
             fieldsets: [{ id: 'default', title: 'Default', fields: ['items', 'variation', 'headline', 'headlineTag'] }],
             properties: {
@@ -1170,7 +1170,7 @@ export const sharedBlocksConfig = {
                 items: {
                     widget: 'blocks_layout',
                     itemTypeField: 'variation',  // sync trigger
-                    allowedBlocks: ['slate', 'image', 'listing', 'teaser'],
+                    allowedBlocks: ['slate', 'picture', 'listing', 'teaser'],
                     // A grid row holds at most four, as Volto's grid does.
                     maxLength: 4,
                 },
@@ -1205,7 +1205,7 @@ export const sharedBlocksConfig = {
         // so the admin's conversion from an image is listed here too.
         fieldMappings: {
             '@default': { getURL: 'href', 'title': 'title', 'description': 'description', 'image': 'preview_image' },
-            image: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
+            picture: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
         },
         title: 'Teaser',
         icon: teaserIcon,
@@ -1269,9 +1269,12 @@ export const sharedBlocksConfig = {
             },
         },
     },
-    // Image block: parents declare claims via inheritSchemaFrom.parentControlled.image.
-    image: {
-        id: 'image',
+    // Picture block: one image, held as one reference in `url`. Not called
+    // `image`: Plone runs an extra save step on blocks of that type that fails
+    // on anything in `url` but a string. Parents declare claims via
+    // inheritSchemaFrom.parentControlled.picture.
+    picture: {
+        id: 'picture',
         mostUsed: true,
         // The chooser group, stated: a block's group is never made up.
         group: 'common',
@@ -1346,6 +1349,8 @@ export const sharedBlocksConfig = {
         fieldMappings: {
             '@default': { getURL: 'href', 'title': 'alt', 'image': 'url' },
             teaser: { 'href': 'href', 'title': 'alt', 'preview_image': 'url' },
+            // A pasted <img> becomes a picture: its src the image, its alt the alt.
+            '@img': { src: 'url', alt: 'alt' },
         },
     },
     // Form block: uses typed object_list for field types (like search block facets)

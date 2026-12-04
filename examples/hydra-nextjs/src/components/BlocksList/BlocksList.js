@@ -116,21 +116,6 @@ function imageProps(block, backendBaseUrl) {
     return { url: image_url };
   } else if (block?.download) {
     image_url = block.download;
-  } else if (block?.url && block["@type"] === "image") {
-    // Image block with url field
-    const urlValue = block.url;
-    if (typeof urlValue === "string") {
-      image_url = urlValue;
-    } else if (urlValue?.image_scales && urlValue?.image_field) {
-      // Catalog brain format from listing expansion
-      const field = urlValue.image_field;
-      const scales = urlValue.image_scales[field];
-      if (scales?.[0]?.download) {
-        image_url = `${urlValue["@id"] || ""}/${scales[0].download}`;
-      }
-    } else if (urlValue?.["@id"]) {
-      image_url = urlValue["@id"];
-    }
   } else {
     return { url: null };
   }
@@ -145,8 +130,11 @@ function imageProps(block, backendBaseUrl) {
   const width = block?.width;
 
   // Use image_scales download path if available
-  if (block?.image_scales && block?.image_field) {
-    const field = block.image_field;
+  // A brain names its image field; an image reference as Plone serves it in a
+  // block carries only `image_scales`, keyed by that field.
+  const scaleField = block?.image_scales && (block.image_field || Object.keys(block.image_scales)[0]);
+  if (scaleField && block.image_scales[scaleField]?.[0]) {
+    const field = scaleField;
     srcset = Object.keys(block.image_scales[field][0].scales).map((name) => {
       const scale = block.image_scales[field][0].scales[name];
       return `${image_url}/${scale.download} ${scale.width}w`;
@@ -165,15 +153,13 @@ function imageProps(block, backendBaseUrl) {
   } else if (block?.url && block?.image_field) {
     image_url = `${image_url}/@@images/${block.image_field}`;
   } else if (
-    (block["@type"] === "image" || block["@type"] === "Image") &&
+    block["@type"] === "Image" &&
     !image_url.includes("@@images") &&
     !image_url.includes("@@download") &&
     !image_url.includes("@@display-file") &&
     !image_url.startsWith("data:")
   ) {
-    // Image block / Plone Image reference without scale info — add the default
-    // image scale. Accept both the block @type "image" and the content @type
-    // "Image" (capital), as nuxt's imageProps does.
+    // A Plone Image without scale info: add the default image scale.
     image_url = `${image_url}/@@images/image`;
   }
 
@@ -1029,7 +1015,7 @@ function SearchBlock({ id, block, data, apiUrl, contextPath }) {
   };
 
   const renderFacet = (facet, i) => {
-    if (facet.type === "slate" || facet.type === "image") {
+    if (facet.type === "slate" || facet.type === "picture") {
       return (
         <div key={facet["@uid"] || i} data-block-uid={facet["@uid"]} data-block-add="bottom"
           style={{ padding: "0.75rem", border: "1px solid #e5e7eb", borderRadius: "4px", minWidth: "12rem" }}>
@@ -1239,9 +1225,9 @@ function Block({ block, id, data, apiUrl, contextPath, inListing = false }) {
         </div>
       );
 
-    // ── Image ──
-    case "image": {
-      const imgProps = imageProps(block, apiUrl);
+    // ── Picture: one image, held as one reference in `url` ──
+    case "picture": {
+      const imgProps = imageProps(block.url, apiUrl);
       // No image ⇒ no element (#296). `url` is required, so while editing the
       // bridge hands an empty one a stand-in image to click (as the reveal
       // toggle does for an optional field); a visitor sees nothing. A LISTING

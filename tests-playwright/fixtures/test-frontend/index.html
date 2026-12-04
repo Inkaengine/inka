@@ -637,7 +637,7 @@
                                         // — and the mock parent, which now merges templates the same
                                         // way — resolve blocks in a non-default region.
                                         widget: 'blocks_layout',
-                                        allowedBlocks: ['slate', 'image', 'separator', 'hero', 'columns', 'slider', 'accordion', 'teaser', 'gridBlock', 'listing', 'search', 'title', 'description', 'section', 'contextNavigation', 'codeExample', 'objectBlocks', 'convSource', 'relatedItemsListing', 'searchShortcuts', 'rssFeed'],
+                                        allowedBlocks: ['slate', 'picture', 'separator', 'hero', 'columns', 'slider', 'accordion', 'teaser', 'gridBlock', 'listing', 'search', 'title', 'description', 'section', 'contextNavigation', 'codeExample', 'objectBlocks', 'convSource', 'relatedItemsListing', 'searchShortcuts', 'rssFeed'],
                                         allowedTemplates: ['/_test_data/templates/test-layout'],
                                         allowedLayouts: contextNavLayoutForced
                                             || [null, '/_test_data/templates/test-layout', '/_test_data/templates/header-footer-layout', '/_test_data/templates/header-only-layout', '/_test_data/templates/editable-fixed-layout', '/_test_data/templates/aside-layout'],
@@ -646,7 +646,7 @@
                                     footer: {
                                         title: 'Footer',
                                         widget: 'blocks_layout',
-                                        allowedBlocks: ['slate', 'image'],
+                                        allowedBlocks: ['slate', 'picture'],
                                         ...(forcedFooter ? { allowedLayouts: [forcedFooter] } : {}),
                                     },
                                     // The page's OWN fields, not regions: this

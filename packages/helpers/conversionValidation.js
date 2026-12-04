@@ -170,7 +170,7 @@ export function validateConversionRegistry(blocksConfig) {
     const mappings = blocksConfig[type]?.fieldMappings;
     if (!mappings) continue;
     for (const target of Object.keys(mappings)) {
-      if (target === '@default') continue;
+      if (target === '@default' || isHtmlElementSource(target)) continue;
       if (!blocksConfig[target]) {
         problems.push({
           rule: 'unknown-target',
@@ -280,12 +280,23 @@ export function validateConversionRegistry(blocksConfig) {
  * @param {Object} blocksConfig - Block configuration registry
  * @returns {Array} - Array of { type, title } objects for convertible types
  */
+/**
+ * A `fieldMappings` key naming a pasted HTML element (`@img`, `@table`): a
+ * conversion SOURCE, like a block of another type, whose fields are the
+ * element's attributes. `@default` and `@target` are Inka's own keys, never an
+ * element.
+ */
+export function isHtmlElementSource(key) {
+  return typeof key === 'string' && /^@[a-z][a-z0-9]*$/.test(key) && key !== '@default' && key !== '@target';
+}
+
 export function getConvertibleTypes(sourceType, blocksConfig, allowedTypes = null) {
   if (!sourceType || !blocksConfig) return [];
 
-  // Source block must have fieldMappings defined to be convertible
+  // Source block must have fieldMappings defined to be convertible. A pasted
+  // HTML element is no block, so has none: what maps FROM it is all there is.
   const sourceConfig = blocksConfig[sourceType];
-  if (!sourceConfig?.fieldMappings) return [];
+  if (!sourceConfig?.fieldMappings && !isHtmlElementSource(sourceType)) return [];
 
   const catalogKinds = catalogSourceKinds(blocksConfig);
   // BFS to find all reachable types through the conversion graph
@@ -524,8 +535,11 @@ export function fieldMappingProblems(blocksConfig) {
 
     for (const [from, mapping] of Object.entries(mappings)) {
       const isCatalog = from === '@default' || from === '@target';
+      // A pasted element's attributes are whatever it carries: only the field
+      // each one fills is this block's to check.
+      const isElement = isHtmlElementSource(from);
       const where = `${type}.fieldMappings['${from}']`;
-      if (!isCatalog && !blocksConfig[from]) continue; // validateConversionRegistry's unknown-target
+      if (!isCatalog && !isElement && !blocksConfig[from]) continue; // validateConversionRegistry's unknown-target
       for (const [source, value] of Object.entries(mapping || {})) {
         if (from === '@target' && source === '@source') continue; // names the link, not a field
         const field = typeof value === 'string' ? value : value?.field;
@@ -539,6 +553,7 @@ export function fieldMappingProblems(blocksConfig) {
         const segments = field.split('/');
         if (
           !isCatalog &&
+          !isElement &&
           segments.length === 3 &&
           !isRegionDef(propertiesOf(config)[segments[0]]) &&
           isRegionDef(propertiesOf(blocksConfig[from], from)[segments[0]])
@@ -556,7 +571,7 @@ export function fieldMappingProblems(blocksConfig) {
         } else if (from === '@default' && !(source in catalogKinds)) {
           report('unknown-source', type, `${where}['${source}']: "${source}" is not a catalog field. A ${from} source is a linked item's field (${Object.keys(catalogKinds).join(', ')}); a site's own catalog field is declared in a mapping widget's sourceFields.`);
         }
-        if (!isCatalog && !(source in catalogKinds) && !fieldAt(from, source, blocksConfig)) {
+        if (!isCatalog && !isElement && !(source in catalogKinds) && !fieldAt(from, source, blocksConfig)) {
           report('unknown-source', type, `${where}['${source}']: block type "${from}" has no field "${source}".`);
         }
         // A region path names the block's own region first (a table cell's

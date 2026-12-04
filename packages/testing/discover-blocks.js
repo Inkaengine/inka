@@ -1030,19 +1030,28 @@ function collectWidgetShapeIssues(
       }
     } else if (widget === 'image') {
       // ONE shape, and the field's schema says which: `storedImageShape` is the
-      // same function the widget writes with, and it keys on the NAME because
-      // that is what the server's own rule keys on. `url`, `href` and
-      // `preview_image` are resolved from a bare string (and get
-      // `image_scales`); under any other name only an object's `@id` is
-      // resolved, so a string there is an image nothing can scale.
+      // same function the widget writes with. One reference unless the
+      // field's `return` says otherwise, whatever the field is called.
       //
       // This branch USED to accept a string, one object AND an array, with a
       // comment calling all three legitimate. That made it vacuous: the shape
       // that 500s every save of a page (an object in an image block's `url`,
-      // which path2uid() calls with no type check) passed it, and so did three
-      // of this repo's own fixtures holding a bare string in a `single` field.
-      // A check that accepts every shape is not a check.
+      // which path2uid() calls with no type check) passed it. A check that
+      // accepts every shape is not a check.
       const shape = storedImageShape(field, def);
+      // Volto's Image block: plone.restapi runs an extra save step on every
+      // block of type `image` (ImageBlockDeserializer) that calls
+      // path2uid(block["url"]) and fails on anything but a string, so every
+      // save of the page returns 500. The schema is what's wrong here, whatever
+      // this one value holds: the editor writes what the schema says.
+      if (blockType === 'image' && field === 'url' && shape !== 'string') {
+        issues.push(
+          `field "url": a block of type "image" must declare its url \`return: "string"\` — ` +
+            `Plone's Image block save step (ImageBlockDeserializer) fails on anything else, so every ` +
+            `save of the page returns 500 — or hold its image as an object in a block not called "image".`,
+        );
+        continue;
+      }
       const empty = value === '' || (Array.isArray(value) && value.length === 0);
       const ok =
         empty || // cleared: the editor writes '' for "no image", which is unset, not a shape
@@ -1053,12 +1062,12 @@ function collectWidgetShapeIssues(
             : Array.isArray(value) && value.every((v) => v && typeof v['@id'] === 'string'));
       if (!ok) {
         const want = {
-          string: 'a bare url string (the server resolves this name and attaches image_scales)',
-          single: 'ONE reference, {"@id": url} (a string under this name is resolved by nobody)',
+          string: 'a bare url string (its schema declares return: "string")',
+          single: 'ONE reference, {"@id": url} (an image field stores one unless its return says otherwise)',
           multiple: 'a list of references, each with "@id"',
         }[shape];
         issues.push(
-          `field "${field}": an image field named "${field}" holds ${want} — got ` +
+          `field "${field}": this image field holds ${want} — got ` +
             `${Array.isArray(value) ? `array(${value.length})` : typeof value}.`,
         );
       }

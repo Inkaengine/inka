@@ -94,6 +94,7 @@ export {
   hasValidDefault,
   shapeSignature,
   getConvertibleTypes,
+  isHtmlElementSource,
   validateConversionRegistry,
   widgetToTargetType,
   fieldMappingProblems,
@@ -105,6 +106,7 @@ import {
   catalogSourceKinds,
   getConvertibleTypes,
   hasValidDefault,
+  isHtmlElementSource,
 } from './conversionValidation.js';
 import {
   instanceOf,
@@ -2477,6 +2479,11 @@ export function convertBlockType(blockData, newType, blocksConfig, typeFieldName
   // expanded a scalar into a region); drop the consumed source fields so
   // nothing stale gets preserved back on top of the converted result.
   for (const field of consumedSourceFields) delete originalFields[field];
+  // A pasted element's attributes are not block fields: only what its mapping
+  // put into the block is the block's.
+  if (isHtmlElementSource(_originalType)) {
+    for (const field of Object.keys(originalFields)) delete originalFields[field];
+  }
 
   // Coerce preserved fields to match target schema widget types
   // e.g., description (string from summary) → Slate array for hero

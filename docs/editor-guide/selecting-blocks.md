@@ -23,7 +23,7 @@ title: Selecting blocks
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -74,7 +74,7 @@ Press `Escape` to leave text editing. The block stays selected, but you're no lo
 
 Press `Escape` again to **deselect** (or go up to the parent container if this block is inside one). Each `Escape` walks one step up the hierarchy.
 
-<block is="image">
+<block is="picture">
 
 ![Same paragraph in block mode — full blue border, no cursor.](../images/block-mode.png)
 
@@ -132,7 +132,7 @@ When a block is selected, the sidebar shows the **chain of parent containers** f
 
 Click any `‹` arrow to **navigate up** to that level. This does the same thing as pressing `Escape` repeatedly, but visibly — you can see what each parent is named, jump several levels in one click, and edit the parent's own settings (alignment, padding, …) inline without leaving the current selection.
 
-<block is="image">
+<block is="picture">
 
 ![Sidebar showing parent chain for a slate inside a column inside columns. Three sections each with a \`‹\` arrow: Columns ("My Columns Section"), Column ("Left Column"), Text (current, body field shown).](../images/parent-chain.png)
 
@@ -159,7 +159,7 @@ Slides                    [+]
 
 If the container has multiple blocks fields (e.g. a header field and a body field), each appears as a separate section with its own children list and add button.
 
-<block is="image">
+<block is="picture">
 
 ![Sidebar with a search container selected, showing two children-list sections — Facets (with three facet rows) and Results Listing (with one Listing row). Each row has a \`⋮⋮\` drag handle and a \`>\` drill-in arrow; each section has a \`+\` add button.](../images/children-list.png)
 

@@ -25,7 +25,7 @@ export const VOLUNTEER = {
     blocks: {
       title: { '@type': 'title' },
       intro: p('Riverside Community Garden runs on volunteers. Whether you have an hour a month or a morning every week, there is a job for you.'),
-      photo: { '@type': 'image', url: photo('Volunteers planting seedlings', '#4f7a3a'), alt: 'Volunteers planting seedlings in a raised bed', size: 'l', align: 'center' },
+      photo: { '@type': 'picture', url: { '@id': photo('Volunteers planting seedlings', '#4f7a3a') }, alt: 'Volunteers planting seedlings in a raised bed', size: 'l', align: 'center' },
       'when-heading': h2('When we meet'),
       when: p('Working bees are on Saturdays from 9am to 12pm, rain or shine. Tools, gloves and morning tea are provided.'),
       'help-heading': h2('What you can help with'),

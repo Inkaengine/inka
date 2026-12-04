@@ -32,7 +32,7 @@ blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
   <block is="separator" _="${hr}" :styles='{"align":"full"}' />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -46,7 +46,7 @@ blocks-tagged: |
 
 Renders a table of contents generated from heading blocks on the current page. It scans sibling blocks for headings and builds a navigation list.
 
-<block is="image">
+<block is="picture">
 
 ![The toc example block being edited in Inka](../images/toc-edit.png)
 
@@ -56,11 +56,11 @@ Renders a table of contents generated from heading blocks on the current page. I
 
 ---
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt.
 
-![](./content-types/image-dark "Title Image")
+![](./content-types/image-dark.md "Title Image")
 
 <fields align="wide" copyright_and_sources="Copyright: unsplash.com" :styles='{"size:noprefix":"large"}' />
 

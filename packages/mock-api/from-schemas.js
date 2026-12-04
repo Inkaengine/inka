@@ -6,7 +6,8 @@
  * what a block's search text is.
  */
 import { htmlText, searchTextOptions, withSearchableText } from '@volto-hydra/helpers/searchableText.js';
-import { linkItemSnapshot, objectBrowserSnapshot } from '@volto-hydra/helpers/linkItem.js';
+import { imagePickMeta, linkItemSnapshot, objectBrowserSnapshot } from '@volto-hydra/helpers/linkItem.js';
+import { imageOnChangeArgs, storedImageShape } from '@volto-hydra/helpers/mappingConversions.js';
 import { buildBlockPathMap } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import { getBlockByPath, updateBlockById } from '@volto-hydra/helpers/blockPath.js';
 import { buildIdFieldMap } from '@volto-hydra/helpers/buildBlockPathMap.js';
@@ -80,10 +81,17 @@ function pickSnapshot(id, target, def, catalogEntry) {
   if (!catalogEntry) {
     throw new Error(`a link field to ${id} needs catalogEntry: the item as the object browser's search returns it`);
   }
+  // An image widget keeps the image's title and scales inside the reference
+  // (imagePickMeta), a link field the whole entry (objectBrowserSnapshot).
+  if (def.widget === 'image') return imageOnChangeArgs('single', id, imagePickMeta(catalogEntry(target)))[0];
   return objectBrowserSnapshot({ ...catalogEntry(target), '@id': id }, def);
 }
 
-// Every object_browser value of a block, at any depth, replaced with fn(value, def):
+// An image field declaring `return: 'string'` holds a plain string
+// (storedImageShape), which carries nothing to fill or leave out.
+const holdsReference = (def, name) => def.widget !== 'image' || storedImageShape(name, def) !== 'string';
+
+// Every object_browser or image value of a block, at any depth, replaced with fn(value, def, name):
 // its own fields, the fields of its object_list items, and the blocks either
 // holds. `visit(block)` is called on each block reached.
 function mapLinkFields(block, schemaFor, fn, visit = () => {}) {
@@ -94,8 +102,8 @@ function mapLinkFields(block, schemaFor, fn, visit = () => {}) {
     for (const [field, def] of Object.entries(schema.properties)) {
       const v = block[field];
       if (v == null) continue;
-      if (def.widget === 'object_browser') {
-        block[field] = fn(v, def);
+      if (def.widget === 'object_browser' || def.widget === 'image') {
+        block[field] = fn(v, def, field);
       } else if (def.widget === 'object_list' && Array.isArray(v) && def.schema && def.schema.properties) {
         // Items are block instances; their object_browser fields, and any
         // content blocks they hold (a teaser inside a panel).
@@ -103,7 +111,7 @@ function mapLinkFields(block, schemaFor, fn, visit = () => {}) {
         for (const item of v) {
           if (!item || typeof item !== 'object') continue;
           for (const [f, d] of Object.entries(itemProps)) {
-            if (d.widget === 'object_browser' && item[f] != null) item[f] = fn(item[f], d);
+            if ((d.widget === 'object_browser' || d.widget === 'image') && item[f] != null) item[f] = fn(item[f], d, f);
           }
           if (item.blocks && typeof item.blocks === 'object') {
             for (const child of Object.values(item.blocks)) mapLinkFields(child, schemaFor, fn, visit);
@@ -134,7 +142,10 @@ export function resolveLinkSummaries(items, { schemaFor, prefix = '', catalogEnt
     if (!target) return el; // unresolvable -> keep bare
     return pickSnapshot(el['@id'], target, def, catalogEntry);
   };
-  const fillField = (value, def) => (Array.isArray(value) ? value.map((el) => fillOne(el, def)) : fillOne(value, def));
+  const fillField = (value, def, name) => {
+    if (!holdsReference(def, name)) return value;
+    return Array.isArray(value) ? value.map((el) => fillOne(el, def)) : fillOne(value, def);
+  };
 
   // Every text link in a value: a slate node `{ type: 'link', data: { url } }`.
   const fillTextLinks = (value) => {
@@ -179,7 +190,10 @@ export function withoutLinkSummaries(page, { schemaFor, targetOf, catalogEntry =
     return target && JSON.stringify(el) === JSON.stringify(pickSnapshot(el['@id'], target, def, catalogEntry))
       ? { '@id': el['@id'] } : el;
   };
-  const strip = (value, def) => (Array.isArray(value) ? value.map((el) => stripOne(el, def)) : stripOne(value, def));
+  const strip = (value, def, name) => {
+    if (!holdsReference(def, name)) return value;
+    return Array.isArray(value) ? value.map((el) => stripOne(el, def)) : stripOne(value, def);
+  };
   const stripTextLinks = (value) => {
     if (!value || typeof value !== 'object') return;
     if (Array.isArray(value)) { value.forEach(stripTextLinks); return; }

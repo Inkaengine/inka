@@ -24,7 +24,7 @@ title: Editing text
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
 blocks-tagged: |
   <block is="callout">
     <region name="items" widget="blocks_layout">
@@ -105,7 +105,7 @@ Press `Backspace` at the very start of a heading, list item, or blockquote and i
 
 Type `/` at the start of an empty text block to open a menu of block types you can convert to (heading, image, list, your custom blocks, …). Keep typing to filter (`/he` filters to heading); `Enter` picks the highlighted result; `Escape` dismisses without changing anything.
 
-<block is="image">
+<block is="picture">
 
 ![Empty paragraph showing the slash menu listing block types — Accordion, Columns, Description, etc.](../images/slash-menu.png)
 

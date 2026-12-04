@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { objectBrowserSnapshot } from './linkItem.js';
+import { imagePickMeta, objectBrowserSnapshot } from './linkItem.js';
 
 // A catalog entry as the object browser's search (metadata_fields: '_all') gives it.
 const item = {
@@ -34,5 +34,19 @@ describe('objectBrowserSnapshot', () => {
 
   test('a catalog entry with no @id is refused: a snapshot names what it links to', () => {
     expect(() => objectBrowserSnapshot({ title: 'x' }, {})).toThrow(/@id/);
+  });
+});
+
+describe('imagePickMeta', () => {
+  // What the image widget keeps of a picked image beside its address: its
+  // title and where its scales are. Loading Markdown puts back the same.
+  test('the title, the image field and its scales', () => {
+    const scales = { image: [{ width: 400, download: '@@images/image-400-abc.png', scales: {} }] };
+    expect(imagePickMeta({ '@id': 'http://site/a.png', title: 'A', image_field: 'image', image_scales: scales, getObjSize: '1 KB' }))
+      .toEqual({ title: 'A', image_field: 'image', image_scales: scales });
+  });
+
+  test('an item that names no image field has its scales under `image`, as the widget stores it', () => {
+    expect(imagePickMeta({ title: 'A' })).toEqual({ title: 'A', image_field: 'image', image_scales: undefined });
   });
 });

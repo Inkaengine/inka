@@ -31,7 +31,7 @@ title: Image
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -43,7 +43,7 @@ blocks-matched: |
 
 Displays an image with optional alt text and link. Supports the image picker widget for selecting images from the Plone content tree or uploading new ones.
 
-<block is="image">
+<block is="picture">
 
 ![The image-block example block being edited in Inka](../images/image-block-edit.png)
 
@@ -51,11 +51,11 @@ Displays an image with optional alt text and link. Supports the image picker wid
 
 ## Bild-block (Standard Size)
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum.
 
-![](./content-types/image-dark "Headline H2")
+![](./content-types/image-dark.md "Headline H2")
 
 <fields align="wide" />
 
@@ -65,11 +65,11 @@ Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod 
 
 Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet.
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum.
 
-![](./content-types/image-dark "Headline H2")
+![](./content-types/image-dark.md "Headline H2")
 
 <fields align="full" />
 
@@ -81,17 +81,17 @@ Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod 
 
 Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit ata sanctus est Lorem ipsum dolor sit amet.
 
-![](./content-types/image-dark "Headline H2")
+![](./content-types/image-dark.md "Headline H2")
 
 ## Bild-Block (Align: Left)
 
 The Bild-Block can be aligned to the left with text floating around it on the right side.
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet.
 
-![](./content-types/image-dark "Headline H2")
+![](./content-types/image-dark.md "Headline H2")
 
 <fields align="left" />
 
@@ -103,11 +103,11 @@ Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod 
 
 The Bild-Block can be aligned to the right with text floating around it on the left side.
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum.
 
-![](./content-types/image-dark "Headline H2")
+![](./content-types/image-dark.md "Headline H2")
 
 <fields align="right" />
 
@@ -122,7 +122,7 @@ Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod 
 ### Schema
 
 ```{literalinclude} ../../tests-playwright/fixtures/shared-block-schemas.js
-:jsobject: image
+:jsobject: picture
 ```
 
 </block>
@@ -132,7 +132,7 @@ Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod 
 ### JSON
 
 ```{literalinclude} ./image-block.md
-:block: image
+:block: picture
 :as: json
 ```
 

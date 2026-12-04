@@ -265,14 +265,20 @@ describe('resolveMediaUrl', () => {
     for (const u of ['https://x.io/a.png', 'data:image/svg+xml,<svg/>', '/architecture.svg', '/docs/static/demo.mp4'])
       expect(resolveMediaUrl(u, 'examples', '/docs')).toBe(u);
   });
-  it('rewrites image block urls when walking blocks', () => {
+  it('rewrites a plain address under a name Plone resolves, on any block', () => {
+    // url, href and preview_image: the names Plone resolves a string under, on
+    // any block, so the block's type plays no part.
     const blocks = {
-      'i-1': { '@type': 'image', url: '/architecture.svg' },
-      'i-2': { '@type': 'image', url: 'shot.png' },
+      'i-1': { '@type': 'anyBlock', url: '/architecture.svg' },
+      'i-2': { '@type': 'anyBlock', url: 'shot.png' },
+      'i-3': { '@type': 'other', href: '../page.md', preview_image: './p.jpg', caption: 'shot.png' },
     };
-    resolveMarkdownLinksInBlocks(blocks, '');
+    resolveMarkdownLinksInBlocks(blocks, 'docs');
     expect(blocks['i-1'].url).toBe('/architecture.svg'); // absolute untouched
-    expect(blocks['i-2'].url).toBe('/shot.png');
+    expect(blocks['i-2'].url).toBe('/docs/shot.png');
+    expect(blocks['i-3'].href).toBe('/page');
+    expect(blocks['i-3'].preview_image).toBe('/docs/p.jpg');
+    expect(blocks['i-3'].caption).toBe('shot.png'); // not an address field
   });
   it('rewrites a relative link in any link list, whatever block or field holds it', () => {
     // A link field holds [{'@id'}]; the reader goes by that shape, not by the

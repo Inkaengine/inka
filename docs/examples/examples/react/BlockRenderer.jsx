@@ -7,7 +7,7 @@ function BlockRenderer({ block, content }) {
     case 'title':         return <TitleBlock block={block} content={content} />;
     case 'description':   return <DescriptionBlock block={block} content={content} />;
     case 'introduction':  return <IntroductionBlock block={block} content={content} />;
-    case 'image':         return <ImageBlock block={block} />;
+    case 'picture':       return <ImageBlock block={block} />;
     case 'leadimage':     return <LeadImageBlock block={block} content={content} />;
     case 'dateField':     return <DateFieldBlock block={block} content={content} />;
     case 'hero':          return <HeroBlock block={block} />;

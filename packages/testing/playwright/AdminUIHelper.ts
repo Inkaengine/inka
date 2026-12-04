@@ -3973,7 +3973,7 @@ export class AdminUIHelper {
     // Different block types have different display names
     const blockNames: Record<string, string[]> = {
       slate: ['Text', 'Slate', 'text'],
-      image: ['Image', 'image'],
+      picture: ['Image', 'picture'],
       video: ['Video', 'video'],
       listing: ['Listing', 'listing'],
       columns: ['Columns', 'columns'],

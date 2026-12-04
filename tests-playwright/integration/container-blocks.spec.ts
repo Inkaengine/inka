@@ -208,7 +208,7 @@ test.describe('Adding Blocks to Containers', () => {
 
     // Column's allowedBlocks is ['slate', 'image'] - these should be visible
     expect(await helper.isBlockTypeVisible('slate')).toBe(true);
-    expect(await helper.isBlockTypeVisible('image')).toBe(true);
+    expect(await helper.isBlockTypeVisible('picture')).toBe(true);
 
     // Page-level blocks like 'hero' and 'columns' should NOT be visible
     // because we're adding inside a column container
@@ -4572,7 +4572,7 @@ test.describe('Multi-Container Field Operations', () => {
     await helper.clickBlockInIframe('title-block');
     await helper.waitForBlockSelectedInAdmin('title-block');
     await helper.clickAddBlockButton();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
 
     await helper.waitForSidebarOpen();
     await helper.waitForSidebarCurrentBlock('Image', 10_000);
@@ -4617,7 +4617,7 @@ test.describe('Multi-Container Field Operations', () => {
 
     // gridBlock allowedBlocks: ['image', 'listing', 'slate', 'teaser']
     // Image should be visible as an allowed type
-    expect(await helper.isBlockTypeVisible('image')).toBe(true);
+    expect(await helper.isBlockTypeVisible('picture')).toBe(true);
 
     // BUG: Grid and Hero should NOT be available inside a grid
     // They are not in gridBlock's allowedBlocks but currently appear

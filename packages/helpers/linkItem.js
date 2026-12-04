@@ -48,3 +48,19 @@ export function objectBrowserSnapshot(item, { selectedItemAttrs } = {}) {
   const keep = new Set([...selectedItemAttrs, '@id', 'title']);
   return Object.fromEntries(Object.entries(item).filter(([key]) => keep.has(key)));
 }
+
+/**
+ * What the image widget keeps of a picked image beside its address: its title,
+ * the field its scales are under and the scales themselves, from the catalog
+ * entry the object browser's search returned. imageOnChangeArgs puts it inside
+ * the reference (or beside a plain string). Loading Markdown puts back the same,
+ * from this function, so a frontend knows which scales exist rather than
+ * guessing.
+ */
+export function imagePickMeta(item) {
+  return {
+    title: item?.title,
+    image_field: item?.image_field || 'image',
+    image_scales: item?.image_scales,
+  };
+}

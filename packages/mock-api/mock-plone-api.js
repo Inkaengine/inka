@@ -2541,21 +2541,6 @@ function summarizeRelations(content, baseUrl) {
 }
 
 /**
- * An image block's `url` is either a bare string or Volto's object-browser
- * form `[{'@id': ...}]`. Both appear in real content. Returns a string or null.
- */
-function imageBlockUrl(url) {
-  if (typeof url === 'string') return url;
-  if (Array.isArray(url)) {
-    const first = url[0];
-    if (typeof first === 'string') return first;
-    if (first && typeof first['@id'] === 'string') return first['@id'];
-  }
-  if (url && typeof url['@id'] === 'string') return url['@id'];
-  return null;
-}
-
-/**
  * The image_scales of a referenced object, derived from the content ON DISK.
  *
  * Deliberately does NOT call enrichContent: a reference can point at the very
@@ -2598,53 +2583,37 @@ function referencedImageScales(rawContent, imageField) {
   return null;
 }
 
-function enrichImageBrains(obj, baseUrl) {
+function enrichImageBrains(obj, baseUrl, isRoot = true) {
   if (!obj || typeof obj !== 'object') return obj;
-  if (Array.isArray(obj)) return obj.map(item => enrichImageBrains(item, baseUrl));
+  if (Array.isArray(obj)) return obj.map(item => enrichImageBrains(item, baseUrl, false));
 
-  // Check if this object is a catalog brain reference missing image_scales
-  if (obj.image_field && !obj.image_scales && obj['@id']) {
-    // Extract path from @id URL
-    const idUrl = obj['@id'];
-    const contentPath = idUrl.startsWith('http') ? new URL(idUrl).pathname : idUrl;
-    const rawContent = loadRawContentFromDisk(contentPath);
-    if (rawContent) {
-      const scales = referencedImageScales(rawContent, obj.image_field);
-      if (scales) {
-        obj = { ...obj, image_scales: scales };
-      }
-    }
-  }
-
-  // An image block references an Image object through `url` and carries no
-  // `image_field`. Real Plone's serializer attaches image_scales to it at
-  // request time; the content export on disk holds only the (resolveuid) url.
-  // Without this, anything reading `block.image_scales` — og:image resolution,
-  // responsive srcset — silently sees nothing against the mock, and fixtures
-  // are forced to hand-embed a shape the real API would have produced.
-  if (obj['@type'] === 'image' && obj.url && !obj.image_scales) {
-    // `url` comes in two shapes: a bare string, or Volto's object-browser form
-    // `[{'@id': ...}]`. Assuming a string throws `url.startsWith is not a
-    // function` and 500s the whole content response.
-    const url = imageBlockUrl(obj.url);
-    // resolveUidUrls has already run, so an internal reference is a real path.
-    const isExternal = typeof url === 'string' && url.startsWith('http') && !url.startsWith(baseUrl);
-    if (url && !isExternal) {
-      const contentPath = url.startsWith('http') ? new URL(url).pathname : url;
+  // plone.restapi's ResolveUIDSerializerBase, on every object inside the
+  // content (not the content itself): the first of `@id`, `url`, `href` and
+  // `preview_image` that names an item on the site gives the object that
+  // item's image_scales. Keyed on those keys alone -- never on a block type, a
+  // field's name elsewhere, or `image_field` -- because that is all Plone keys
+  // on. An object that already carries scales keeps them: a fixture may state
+  // the ones a real catalog entry would have.
+  if (!isRoot && !obj.image_scales) {
+    for (const key of ['@id', 'url', 'href', 'preview_image']) {
+      const ref = obj[key];
+      if (typeof ref !== 'string' || !ref) continue;
+      // resolveUidUrls has already run, so an internal reference is a real path.
+      if (ref.startsWith('http') && !ref.startsWith(baseUrl)) continue;
+      const contentPath = ref.startsWith('http') ? new URL(ref).pathname : ref;
+      if (!contentPath.startsWith('/')) continue;
       const rawContent = loadRawContentFromDisk(contentPath);
-      if (rawContent) {
-        const scales = referencedImageScales(rawContent, obj.image_field);
-        if (scales) {
-          obj = { ...obj, image_scales: scales };
-        }
-      }
+      if (!rawContent) continue;
+      const scales = referencedImageScales(rawContent, obj.image_field);
+      if (scales) obj = { ...obj, image_scales: scales };
+      break;
     }
   }
 
   // Recurse into nested objects
   const result = {};
   for (const [key, value] of Object.entries(obj)) {
-    result[key] = enrichImageBrains(value, baseUrl);
+    result[key] = enrichImageBrains(value, baseUrl, false);
   }
   return result;
 }
@@ -3945,7 +3914,7 @@ async function exportContent(req, res) {
     const { emitPage, parsePrototypes, withoutDefaultSearchText, withoutSchemaDefaults, statedDefaults, withoutLinkSummaries } = await getEngine();
     const YAML = (await import('yaml')).default;
     const { SERVER_STATE } = await import('./server-state.js');
-    const { BLOB_FIELD, blobDefaults } = await import('@inka/blockmd/markdown-mount.mjs');
+    const { BLOB_FIELD, blobDefaults, PLONE_ADDRESS_FIELDS } = await import('@inka/blockmd/markdown-mount.mjs');
 
     // The CALLER supplies the readability rules; this endpoint writes each page
     // as a WHOLE, self-contained file — frontmatter (page meta + assignments +
@@ -4101,7 +4070,12 @@ async function exportContent(req, res) {
       if (Array.isArray(node)) { node.forEach((n) => unresolveBlocks(n, baseSegs, m)); return; }
       if (!node || typeof node !== 'object') return;
       if (node.type === 'link' && node.data && typeof node.data.url === 'string') node.data.url = unresolve(node.data.url, baseSegs, m, false);
-      if (node['@type'] === 'image' && typeof node.url === 'string') node.url = unresolve(node.url, baseSegs, m, true);
+      // A plain address under a name Plone resolves, on any block (the same
+      // names, and the same rule, the Markdown load resolves it by).
+      const isFile = (id) => /\.[\w]+$/.test(id.split(/[#?]/)[0].split('/').pop());
+      for (const key of PLONE_ADDRESS_FIELDS) {
+        if (typeof node[key] === 'string') node[key] = unresolve(node[key], baseSegs, m, isFile(node[key]));
+      }
       // A reference's @id, in either shape a field holds it: ONE object where
       // the field's picker selects one thing, a list where it selects several
       // (storedLinkShape). A page is written as its .md, a file (a name with

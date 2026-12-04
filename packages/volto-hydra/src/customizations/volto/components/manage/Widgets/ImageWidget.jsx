@@ -61,6 +61,7 @@ import {
   imageOnChangeArgs,
   urlInShape,
 } from '@volto-hydra/helpers/mappingConversions.js';
+import { imagePickMeta } from '@volto-hydra/helpers/linkItem.js';
 import {
   checkAllowed,
   holdImage,
@@ -399,11 +400,7 @@ export const UnconnectedImageInput = (props) => {
               onChange(
                 ...[
                   id,
-                  ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, {
-                    title: item.title,
-                    image_field: item.image_field || 'image',
-                    image_scales: item.image_scales,
-                  }),
+                  ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, imagePickMeta(item)),
                 ],
               );
               onClose?.();
@@ -466,11 +463,7 @@ export const UnconnectedImageInput = (props) => {
       onChange(
         ...[
           id,
-          ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, {
-            title: item?.title,
-            image_field: item?.image_field || 'image',
-            image_scales: item?.image_scales,
-          }),
+          ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, imagePickMeta(item)),
         ],
       );
       onClose?.();

@@ -21,8 +21,7 @@ title: Inka
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="separator" _="${hr}" :styles='{"align":"full"}' />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
-  <block is="image" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -72,7 +71,11 @@ Strike the right balance for your site. Make it easy for editors to create engag
 
 Compliance or engagement is a false choice. You decide where the dial sits for each site.
 
-<block is="image" align="center" size="l" url="/images/quadrant.svg/@@download/image/quadrant.svg" />
+<block is="picture">
+
+![](./images/quadrant.svg/@@download/image/quadrant.svg)
+
+</block>
 
 <block is="gridBlock">
 

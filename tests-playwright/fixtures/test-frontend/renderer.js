@@ -155,14 +155,23 @@ function stripApiOrigin(url) {
  * @param {Array|Object|string} value - Image value in various formats
  * @returns {string} Image URL ready for src attribute
  */
+/**
+ * Which field of the image a value's `image_scales` describe. A catalog brain
+ * names it (`image_field`); an image reference as Plone serves it in a block
+ * carries only `image_scales`, keyed by that field, so its own key says.
+ */
+function imageFieldOf(value) {
+    return value.image_field || Object.keys(value.image_scales || {})[0];
+}
+
 function getImageUrl(value) {
     if (!value) return '';
     const apiOrigin = window._apiOrigin || '';
 
     // Handle catalog brain format from expandListingBlocks
     // { '@id': '/content-path', image_field: 'image', image_scales: { image: [{ download: '@@images/...' }] } }
-    if (value.image_scales && value.image_field) {
-        const field = value.image_field;
+    if (value.image_scales && imageFieldOf(value)) {
+        const field = imageFieldOf(value);
         const scales = value.image_scales[field];
         if (scales?.[0]?.download) {
             // A brain's @id comes back absolute from the API, so use it as the
@@ -224,13 +233,13 @@ function getImageSrcset(value, block) {
     //   NESTED   value = { '@id', image_field, image_scales }   (teaser refs)
     //   SIBLING  value = '/path/to.jpg'                         (image blocks)
     //            block = { image_field, image_scales, ... }
-    const src = (value && typeof value === 'object' && value.image_scales && value.image_field)
+    const src = (value && typeof value === 'object' && value.image_scales && imageFieldOf(value))
         ? value
-        : (block && block.image_scales && block.image_field)
+        : (block && block.image_scales && imageFieldOf(block))
             ? block
             : null;
     if (!src) return '';
-    const meta = src.image_scales[src.image_field]?.[0];
+    const meta = src.image_scales[imageFieldOf(src)]?.[0];
     if (!meta) return '';
 
     const apiOrigin = window._apiOrigin || '';
@@ -383,7 +392,7 @@ async function renderBlock(blockId, block, { inListing = false } = {}) {
         case 'textarea':
             wrapper.innerHTML = renderTextareaBlock(block);
             break;
-        case 'image':
+        case 'picture':
             wrapper.innerHTML = renderImageBlock(block, { inListing });
             break;
         case 'video':
@@ -1665,7 +1674,7 @@ async function renderObjectBlocksBlock(block) {
             case 'slate':
                 html += renderSlateBlock(child);
                 break;
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(child);
                 break;
             default:
@@ -1750,7 +1759,7 @@ async function renderColumnContent(column, columnId) {
             case 'slate':
                 html += renderSlateBlock(block);
                 break;
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(block);
                 break;
             case 'teaser':
@@ -2257,7 +2266,7 @@ async function renderGridBlock(block, blockId) {
             case 'slate':
                 html += renderSlateBlock(childBlock);
                 break;
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(childBlock);
                 break;
             case 'summary':
@@ -2409,7 +2418,7 @@ async function renderSliderBlock(block, blockId) {
 
         // Render based on item type
         switch (item['@type']) {
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(item);
                 break;
             case 'teaser':
@@ -2706,7 +2715,7 @@ async function renderAccordionPanelBlock(block, blockId) {
             case 'slate':
                 inner = renderNestedSlateBlock(childBlock);
                 break;
-            case 'image':
+            case 'picture':
                 inner = renderImageBlock(childBlock);
                 break;
             case 'teaser':
@@ -2924,8 +2933,8 @@ async function renderSearchBlock(block, blockId) {
         for (const facet of facets) {
             const facetId = facet['@id'] || facet.id || '';
             const facetType = facet.type || '';
-            // For typed object_list: non-facet items (slate, image) get rendered differently
-            if (facetType === 'slate' || facetType === 'image') {
+            // For typed object_list: non-facet items (slate, picture) get rendered differently
+            if (facetType === 'slate' || facetType === 'picture') {
                 // Render as generic block inside facets container
                 html += `<div data-block-uid="${facetId}" data-block-add="bottom" style="margin-bottom: 8px; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">`;
                 html += renderBlock(facet, facetId);

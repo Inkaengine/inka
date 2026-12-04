@@ -31,7 +31,7 @@ blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
   <block is="separator" _="${hr}" :styles='{"align":"full"}' />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -45,7 +45,7 @@ blocks-tagged: |
 
 Displays the page's title and description as a styled header. The introduction block has no content of its own — it reads title and description from the page metadata.
 
-<block is="image">
+<block is="picture">
 
 ![The introduction example block being edited in Inka](../images/introduction-edit.png)
 

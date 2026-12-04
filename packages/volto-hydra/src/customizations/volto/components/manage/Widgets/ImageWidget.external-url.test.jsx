@@ -75,36 +75,31 @@ const pick = (props) => act('pick an image', props);
 
 // -----------------------------------------------------------------------------
 // An external URL has no uid and no scales, so the only question is what shape
-// the FIELD stores — and on Volto's image block that is not a free choice:
-// restapi's ImageBlockDeserializer calls path2uid() on `url` with no type
-// check, so an object there makes every later save of the page 500.
+// the FIELD stores: one reference, whatever the field is called, unless its
+// `return` says otherwise. Volto's own Image block declares `return: 'string'`
+// on `url`: restapi's ImageBlockDeserializer runs on every block of type
+// `image` and calls path2uid() on `url` with no type check, so an object there
+// makes every later save of the page 500.
 // -----------------------------------------------------------------------------
 
 describe('pasting an external URL', () => {
-  test('stores a bare string on a field the server resolves (image.url)', () => {
+  test('stores a bare string where the field returns one (Volto\'s image.url)', () => {
     // The title travels as onChange's third argument rather than being stored:
     // it is what core's Edit.jsx seeds `alt` from, and imageMetadata.js keeps
     // only image_field/image_scales, so nothing writes it into the content.
-    const onChange = paste({ id: 'url' });
+    const onChange = paste({ id: 'url', return: 'string' });
     expect(onChange).toHaveBeenCalledWith('url', EXTERNAL_URL, {
       title: 'example.com/photo.jpg',
     });
   });
 
-  test('stores ONE object on a custom-named field (hero_block.image)', () => {
-    const onChange = paste({ id: 'image' });
+  test.each(['image', 'url'])('stores ONE object, whatever the field is called (%s)', (id) => {
+    const onChange = paste({ id });
     expect(onChange).toHaveBeenCalledWith(
-      'image',
+      id,
       { '@id': EXTERNAL_URL, title: 'example.com/photo.jpg' },
       undefined,
     );
-  });
-
-  test('an explicit `return` on the schema wins over the name', () => {
-    const onChange = paste({ id: 'image', return: 'string' });
-    expect(onChange).toHaveBeenCalledWith('image', EXTERNAL_URL, {
-      title: 'example.com/photo.jpg',
-    });
   });
 
   test('`return: multiple` still gives a list, for a field that holds several', () => {
@@ -118,15 +113,14 @@ describe('pasting an external URL', () => {
 });
 
 // -----------------------------------------------------------------------------
-// Picking an existing image: the same question, and until now every field got
-// a bare string. On a CUSTOM-named field that loses the scales outright --
-// they are stripped on save and only ever re-attached for a name the server
-// resolves -- so the front end falls back to one URL with no srcset.
+// Picking an existing image: the same question. A bare string loses the
+// scales -- Plone strips them on save and puts them back inside an object's
+// `@id` on read -- so the front end would fall back to one URL with no srcset.
 // -----------------------------------------------------------------------------
 
 describe('picking an existing image', () => {
-  test('image.url keeps the string, with the metadata beside it', () => {
-    const onChange = pick({ id: 'url' });
+  test('a field returning a string keeps it, with the metadata beside it', () => {
+    const onChange = pick({ id: 'url', return: 'string' });
     expect(onChange).toHaveBeenCalledWith('url', '/images/a-photo', {
       title: 'A photo',
       image_field: 'image',
@@ -134,7 +128,7 @@ describe('picking an existing image', () => {
     });
   });
 
-  test('a custom-named field gets ONE object carrying its own metadata', () => {
+  test('any other field gets ONE object carrying its own metadata', () => {
     const onChange = pick({ id: 'image' });
     expect(onChange).toHaveBeenCalledWith(
       'image',
@@ -152,32 +146,24 @@ describe('picking an existing image', () => {
 // -----------------------------------------------------------------------------
 // On the canvas this widget is rendered with a synthetic id,
 // `inline-image-<field>` (SyncedSlateToolbar), because it is not a sidebar
-// field there. storedImageShape reads the NAME, so the synthetic one answered
-// "an object" for `image.url` -- a string field -- and the held image never
-// drew on the canvas. The field name comes as its own prop.
+// field there. The shape comes from the field's definition, so the id makes no
+// difference to what is stored.
 // -----------------------------------------------------------------------------
 
 describe('rendered inline, with a synthetic id', () => {
-  test('takes the shape of the FIELD, not of the id', () => {
-    const onChange = paste({ id: 'inline-image-url', fieldName: 'url' });
+  test('takes the shape of the FIELD\'s definition', () => {
+    const onChange = paste({ id: 'inline-image-url', fieldName: 'url', return: 'string' });
     expect(onChange).toHaveBeenCalledWith('inline-image-url', EXTERNAL_URL, {
       title: 'example.com/photo.jpg',
     });
   });
 
-  test('and a custom-named field still gets one reference', () => {
-    const onChange = paste({ id: 'inline-image-image', fieldName: 'image' });
+  test('and any other field still gets one reference', () => {
+    const onChange = paste({ id: 'inline-image-url', fieldName: 'url' });
     expect(onChange).toHaveBeenCalledWith(
-      'inline-image-image',
+      'inline-image-url',
       { '@id': EXTERNAL_URL, title: 'example.com/photo.jpg' },
       undefined,
     );
-  });
-
-  test('without the prop it falls back to the id, as the sidebar passes it', () => {
-    const onChange = paste({ id: 'url' });
-    expect(onChange).toHaveBeenCalledWith('url', EXTERNAL_URL, {
-      title: 'example.com/photo.jpg',
-    });
   });
 });

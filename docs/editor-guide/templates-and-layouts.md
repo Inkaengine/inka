@@ -25,7 +25,7 @@ title: Templates and layouts
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
 blocks-tagged: |
   <block is="callout">
     <region name="items" widget="blocks_layout">
@@ -85,7 +85,7 @@ Typical use: a "callout" block in the middle of a layout — every page has one,
 
 Regular blocks where you can do anything — add, edit, move, delete. The template marks regions as slots (with a `slotId`) and your existing content is placed into the matching slots when the template merges.
 
-<block is="image">
+<block is="picture">
 
 ![A snippet template applied to a page. The "Snippet Header" block is selected, rendered muted as a locked block. Its sidebar shows its content read-only — a "Text" field with the value "Snippet Header - From Template" — under the template it belongs to.](../images/template-locked.png)
 
@@ -157,7 +157,7 @@ Unlocking one template unlocks only *that* template. The rest of the page stays 
 
 Templates are saved when you **save the page**, and only the ones you changed. A page can't be saved with a template still unlocked: you're prompted to lock it first. While you have a template unlocked, and until you save the page, nobody else can unlock it.
 
-<block is="image">
+<block is="picture">
 
 ![A template's section in the sidebar, locked (🔒): it says the template is locked and that changes apply to every page using it, and has the Unlock template button.](../images/template-edit-locked.png)
 

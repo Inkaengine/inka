@@ -9,33 +9,35 @@
   "blocks": {
     "title-block": { "@type": "title" },
     "image-block-1": {
-      "@type": "image",
-      "url": "/image-scales-test/test-image.png",
-      "alt": "scaled image",
-      "image_field": "image",
-      "image_scales": {
-        "image": [
-          {
-            "content-type": "image/png",
-            "download": "@@images/image",
-            "filename": "test-image.png",
-            "width": 1200,
-            "height": 800,
-            "scales": {
-              "preview": {
-                "download": "@@images/image/preview",
-                "width": 400,
-                "height": 267
-              },
-              "large": {
-                "download": "@@images/image/large",
-                "width": 800,
-                "height": 533
+      "@type": "picture",
+      "url": {
+        "@id": "/image-scales-test/test-image.png",
+        "image_field": "image",
+        "image_scales": {
+          "image": [
+            {
+              "content-type": "image/png",
+              "download": "@@images/image",
+              "filename": "test-image.png",
+              "width": 1200,
+              "height": 800,
+              "scales": {
+                "preview": {
+                  "download": "@@images/image/preview",
+                  "width": 400,
+                  "height": 267
+                },
+                "large": {
+                  "download": "@@images/image/large",
+                  "width": 800,
+                  "height": 533
+                }
               }
             }
-          }
-        ]
-      }
+          ]
+        }
+      },
+      "alt": "scaled image"
     }
   },
   "blocks_layout": { "items": ["title-block", "image-block-1"] }

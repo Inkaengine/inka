@@ -1363,7 +1363,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
 
     await helper.openConvertChooser();
     const types = await helper.getBlockChooserTypes();
-    expect(types, 'Image should be available as a Convert target for teaser').toContain('image');
+    expect(types, 'Image should be available as a Convert target for teaser').toContain('picture');
     await helper.cancelBlockChooser();
   });
 
@@ -1386,7 +1386,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
     await expect(breadcrumb).toContainText('Teaser', { timeout: 5000 });
 
     await helper.openConvertChooser();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
 
     // Wait for conversion to complete - breadcrumb should change to Image
     await expect(breadcrumb).toContainText('Image', { timeout: 5000 });
@@ -1407,7 +1407,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
 
     // Convert to Image first
     await helper.openConvertChooser();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
 
     const breadcrumb = page.locator('.parent-block-section .parent-nav').last();
     await expect(breadcrumb).toContainText('Image', { timeout: 5000 });
@@ -1442,7 +1442,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
 
     // Teaser → Image
     await helper.openConvertChooser();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
     await expect(breadcrumb).toContainText('Image', { timeout: 5000 });
 
     // Image → Teaser (roundtrip)
@@ -1493,7 +1493,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
 
     // Convert Hero → Image (transitive via teaser)
     await helper.openConvertChooser();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
     await expect(breadcrumb).toContainText('Image', { timeout: 5000 });
 
     // Verify iframe renders as image block with a working image
@@ -1553,7 +1553,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
     await expect(breadcrumb).toContainText('Hero', { timeout: 5000 });
 
     await helper.openConvertChooser();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
     await expect(breadcrumb).toContainText('Image', { timeout: 5000 });
 
     await helper.saveContent();
@@ -1563,7 +1563,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
     })).json();
     const image = stored.blocks['block-4-hero'];
-    expect(image['@type']).toBe('image');
+    expect(image['@type']).toBe('picture');
     expect(image, 'a hero-only field is not stored on the image').not.toHaveProperty('buttonText');
     expect(image, 'nor the subheading').not.toHaveProperty('subheading');
   });
@@ -1657,7 +1657,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
     const types = await helper.getBlockChooserTypes();
 
     // At page level, only content-item types allowed by the page should appear
-    expect(types, 'Expected "image" in Convert chooser').toContain('image');
+    expect(types, 'Expected "picture" in Convert chooser').toContain('picture');
     expect(types, 'Expected "hero" in Convert chooser').toContain('hero');
 
     // Types that should NOT appear:
@@ -1693,7 +1693,7 @@ test.describe('Block Type Conversion via fieldMappings', () => {
 
     // Grid allows only ['teaser', 'image'] — Convert should only show 'image'
     // (teaser is the current type, so it's excluded).
-    expect(types).toContain('image');
+    expect(types).toContain('picture');
 
     // Types reachable via fieldMappings but NOT in grid's allowedBlocks
     expect(types, 'hero not allowed by grid container').not.toContain('hero');

@@ -368,7 +368,7 @@ test.describe("a commit is checked as a page save is", () => {
     await expect(page.locator('.Toastify'), 'the author is told why').toContainText(/image|required/i);
     await expect(page.locator('.quanta-toolbar .template-lock-toggle'), 'it stays unlocked to fix').toHaveAttribute('aria-pressed', 'true');
     expect(templateWrites(writes), 'the template is not written').toEqual([]);
-    expect(JSON.stringify((await stored(template, helper.authToken)).blocks)).not.toContain('"@type":"image"');
+    expect(JSON.stringify((await stored(template, helper.authToken)).blocks)).not.toContain('"@type":"picture"');
   });
 });
 

@@ -71,7 +71,7 @@ Each child has its own `@type` and schema (from `blocks`). The blocks live in th
 slides: {
     title: 'Slides',
     widget: 'blocks_layout',
-    allowedBlocks: ['slide', 'image'],
+    allowedBlocks: ['slide', 'picture'],
     defaultBlockType: 'slide',
     maxLength: 10,
 }
@@ -81,7 +81,7 @@ slides: {
   "@type": "slider",
   "blocks": {
     "slide-1": { "@type": "slide", "title": "First" },
-    "slide-2": { "@type": "image", "url": "..." }
+    "slide-2": { "@type": "picture", "url": { "@id": "..." } }
   },
   "blocks_layout": { "slides": ["slide-1", "slide-2"] }
 }
@@ -104,7 +104,7 @@ Storage is a property of **each region, not the container**: every region indepe
 ```javascript
 // Schema definition — a page with a header, main content, and a footer
 properties: {
-    header: { widget: 'blocks_layout', title: 'Header', allowedBlocks: ['slate', 'image'], maxLength: 3 },
+    header: { widget: 'blocks_layout', title: 'Header', allowedBlocks: ['slate', 'picture'], maxLength: 3 },
     items:  { widget: 'blocks_layout', allowedBlocks: ['slate', 'image'] },
     footer: { widget: 'blocks_layout', title: 'Footer', allowedBlocks: ['slate', 'link'] },
 }
@@ -112,7 +112,7 @@ properties: {
 // Resulting data — ONE shared blocks dict, one list per blocks field
 {
   "blocks": {
-    "header-1": { "@type": "image" },
+    "header-1": { "@type": "picture" },
     "hero-1":   { "@type": "slate" },
     "footer-1": { "@type": "slate" }
   },
@@ -144,7 +144,7 @@ A region can also declare which **slate styles** its text may carry — the same
 properties: {
     items: {
         widget: 'blocks_layout',
-        allowedBlocks: ['slate', 'image'],
+        allowedBlocks: ['slate', 'picture'],
         allowedStyles: ['p', 'h2', 'h3', 'ul', 'ol', 'li', 'strong', 'em', 'a'],
         disallowedStyles: ['blockquote'],
         // Leaf marks, for plugins that use Editor.addMark. Rarely needed.
@@ -584,7 +584,7 @@ blocks: {
                 slides: {
                     widget: 'blocks_layout',
                     itemTypeField: 'variation',         // sync trigger
-                    allowedBlocks: ['teaser', 'image'],
+                    allowedBlocks: ['teaser', 'picture'],
                 },
                 variation: {
                     widget: 'blockTypeSelect',          // dropdown
@@ -597,7 +597,7 @@ blocks: {
             '@default': { getURL: 'href', 'title': 'title', 'image': 'preview_image' },
         },
     },
-    image: {
+    picture: {
         fieldMappings: {
             '@default': { getURL: 'href', 'title': 'alt', 'image': 'url' },
         },

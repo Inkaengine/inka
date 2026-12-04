@@ -28,7 +28,7 @@ title: Table
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -51,7 +51,7 @@ blocks-tagged: |
 
 A table with rich text (Slate) content in each cell. Supports adding/removing rows and columns via toolbar actions.
 
-<block is="image">
+<block is="picture">
 
 ![The table example block being edited in Inka](../images/table-edit.png)
 

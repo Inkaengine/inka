@@ -23,7 +23,7 @@ title: Containers
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
 blocks-tagged: |
   <block is="callout">
     <region name="items" widget="blocks_layout">
@@ -55,7 +55,7 @@ Pick one. The selected blocks are pulled out of their original positions and pla
 
 Some containers hold their content one level down: a columns block only takes columns, and each column holds the content. The column is the container's **default child**, the block it adds when it is filled (its region's `defaultBlockType`, or its only allowed type; see [Empty Blocks](../frontend-guide/container-blocks.md#empty-blocks)). Such a container is offered when its default child takes the selection, and wrapping adds one default child around the blocks: two paragraphs wrapped in columns sit in one new column. Only one level is followed.
 
-<block is="image">
+<block is="picture">
 
 ![Two adjacent paragraphs multi-selected, "Wrap in..." chooser open showing container types in Most Used / Common groups.](../images/wrap-chooser.png)
 
