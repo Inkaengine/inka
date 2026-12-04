@@ -1,0 +1,1 @@
+On the lines after a line break (Shift+Enter) in a text block, a format lands on the letters that were selected and the caret comes back where it was. A line break is one character of the stored text and a `<br>` on the page; the bridge counted the page's text, where a `<br>` is nothing, so everything after a break was one place early for each break before it. @MAX-786
