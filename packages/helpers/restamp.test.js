@@ -143,3 +143,32 @@ describe('restampTranslatedBlocks', () => {
     expect(saved.own['@translation'], 'the input is not mutated').toBeUndefined();
   });
 });
+
+describe('restampTranslatedBlocks — who wrote the words', () => {
+  // `@translation.by` says whether a block's words are a machine's or a
+  // person's. A frontend reads it to tell visitors a page is machine
+  // translated; a machine translator never writes over a person's block.
+  const machine = {
+    '@type': 'teaser',
+    '@canonical': 's1',
+    '@translation': { fingerprint: 'made-from-the-old-english', by: 'machine' },
+    title: 'Gestaltung',
+  };
+
+  it('makes a block a person rewrote theirs', () => {
+    const out = restampTranslatedBlocks(
+      { t1: { ...machine, title: 'Gestaltung, von Hand' } },
+      { t1: machine },
+      source,
+      { fingerprintOf },
+    );
+    expect(out.t1['@translation']).toEqual({ fingerprint: fingerprintOf(source.s1), by: 'manual' });
+  });
+
+  it('leaves a machine block nobody touched the machine\'s', () => {
+    const out = restampTranslatedBlocks({ t1: { ...machine } }, { t1: machine }, source, {
+      fingerprintOf,
+    });
+    expect(out.t1['@translation']).toEqual(machine['@translation']);
+  });
+});

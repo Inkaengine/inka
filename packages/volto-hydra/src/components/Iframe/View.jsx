@@ -347,6 +347,7 @@ import slateTransforms from '../../utils/slateTransforms';
 import OpenObjectBrowser from './OpenObjectBrowser';
 import SyncedSlateToolbar from '../Toolbar/SyncedSlateToolbar';
 import { getBlockTypeSchema } from '../../utils/blockPath';
+import { withPageSearchText } from '../../utils/pageSearchText';
 import { copyTranslationBlocks } from '../../utils/copyTranslationBlocks';
 import { removeReplacedPlaceholder, buildBlockPathMap, buildIdFieldMap, stripBlockPathMapForPostMessage, getBlockByPath, getBlockById, updateBlockById, getChildBlockIds, getContainerFieldConfig, getSelectAfterDelete, insertBlockInContainer, deleteBlockFromContainer, mutateBlockInContainer, ensureEmptyBlockIfEmpty, ensureAllContainersHaveBlocks, initializeContainerBlock, moveBlockBetweenContainers, reorderBlocksInContainer, getAllContainerFields, insertTableColumn, deleteTableColumn, removeTemplateInstance, getContainerItems, getResolvedSchema, getCommonAncestor, wrapBlocksInContainer, unwrapContainer, wrapRoute, unwrapRoute, getEmptyBlockType, getContainerRegionDescriptors, inheritTemplateMembershipDeep, freshNestedInstances } from '../../utils/blockPath';
 import { mergeAnchorsIntoContent } from '../../utils/linkableAnchors';
@@ -1222,14 +1223,15 @@ const Iframe = (props) => {
       // from. Markers used to wait for a comparison to be switched on, which is
       // not when a translator wants them.
       translationSource
-        ? translationStatus(properties?.blocks, translationSource?.blocks, {
-            idFieldMap: buildIdFieldMap(config.blocks.blocksConfig, intl),
-            fingerprintOf: (sourceBlock, id, type) =>
-              sourceFingerprint(
-                sourceBlock,
-                getBlockTypeSchema(type, intl, config.blocks.blocksConfig),
-              ),
-          })
+        ? translationStatus(
+            properties?.blocks,
+            // Fingerprinted by its search text as this editor writes it.
+            withPageSearchText(translationSource, intl)?.blocks,
+            {
+              idFieldMap: buildIdFieldMap(config.blocks.blocksConfig, intl),
+              fingerprintOf: (sourceBlock) => sourceFingerprint(sourceBlock),
+            },
+          )
         : { statuses: {}, missing: [], unknown: [] },
     [translationSource, properties?.blocks, intl],
   );

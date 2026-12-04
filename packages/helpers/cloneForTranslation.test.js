@@ -161,9 +161,9 @@ describe('what a copy records about its source', () => {
     );
 
     const grid = blocks[layout[0]];
-    expect(grid['@translation']).toEqual({ fingerprint: 'fp-grid' });
+    expect(grid['@translation']).toEqual({ fingerprint: 'fp-grid', by: 'manual' });
     const childId = grid.blocks_layout.items[0];
-    expect(grid.blocks[childId]['@translation']).toEqual({ fingerprint: 'fp-t1' });
+    expect(grid.blocks[childId]['@translation']).toEqual({ fingerprint: 'fp-t1', by: 'manual' });
   });
 
   it('records nothing when it cannot fingerprint, rather than a wrong one', () => {

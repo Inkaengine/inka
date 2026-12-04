@@ -1185,3 +1185,16 @@ Each field is an element holding its text, with the field's place in the block i
 - **`data-format="reference"`** is a picked item's title. It is found, but it is the item's own, so it is marked `translate="no"`.
 
 A block element or a line break parts words; any other element runs on with the text around it, so a bold syllable or a link stays inside its word. `htmlText` in `@volto-hydra/helpers/searchableText.js` gives the words.
+
+### A translated block's record
+
+Each block of a translation records where it came from, beside its own fields:
+
+- **`@canonical`** is the id of the block it was translated from, on the page in the language it was translated from.
+- **`@translation`** is `{ fingerprint, by }`:
+  - **`fingerprint`** is the fingerprint of that block's search text when the translation was written (`sourceFingerprint` in `@volto-hydra/helpers`). When the original block's text changes, the fingerprints differ, and the editor marks the translated block as needing another look.
+  - **`by`** says who wrote the words: `"manual"` for a person, `"machine"` for a machine translator. Inka's Translate copies blocks as `manual`, and an editor who changes a block's words makes it `manual`. A block with no words to translate has no `@translation`.
+
+A frontend can read these from the page it is drawing. For example, to tell visitors a page is machine translated, it can check whether any block has `@translation.by` set to `"machine"`.
+
+A machine translator that writes translations into the backend, such as [collective.blockpagetranslator](https://github.com/collective/collective.blockpagetranslator), writes the same record. It computes the fingerprint from the block's stored `searchableText` with the same hash, and never writes over a block that is `manual`.
