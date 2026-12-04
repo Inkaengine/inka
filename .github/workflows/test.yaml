@@ -737,6 +737,15 @@ jobs:
         run: pnpm exec playwright test --project=${{ matrix.project }} --reporter=github,list,html
         env:
           CI: true
+          # The DEV admin, which is what this job has always run and why it
+          # builds no admin above. The playwright config's default became the
+          # BUILT one (`pnpm build:test`, checked by a build stamp), so without
+          # this the admin webServer refuses to start — "There is no admin build
+          # in ..." — and every journey fails before its first test. Asking for
+          # the built one instead would mean building Volto in each of the four
+          # legs AND reproducing the build job's inlined RAZZLE_ vars, since
+          # those reach the client bundle at build time and not from here.
+          ADMIN_DEV: '1'
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4

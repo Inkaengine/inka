@@ -1,11 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CONTRACT_SCOPE, DISCOVERY_DIR } from './tests-playwright/frontends';
 import { PORTS, URLS } from './tests-playwright/ports';
 
 // An ES module has no `require`; the mock API's server is found through one.
 const require = createRequire(import.meta.url);
+// Nor a `__dirname`. Two webServer entries name a path relative to this file —
+// the seeded mock's server script, and Strapi's app directory — and in a .mts
+// config the bare global is a load-time ReferenceError that takes down every
+// project, not just theirs.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Check which extra servers we need based on --project arg
 // EVERY --project on the command line, not just the first. Playwright accepts
