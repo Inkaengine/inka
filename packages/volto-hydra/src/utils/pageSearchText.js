@@ -1,4 +1,5 @@
 import config from '@plone/volto/registry';
+import { getBlockTypeSchema } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import {
   searchTextOptions,
   withSearchableText,
@@ -23,10 +24,16 @@ export function withPageSearchText(page, intl) {
   });
   return withSearchableText(page, {
     ...options,
-    // A block type this frontend has no schema for: its words can't be told
-    // from its other fields, so it has no text here, and so no fingerprint,
-    // which the translation markers report as unknown. The save refuses such
-    // a block; a page translated or compared is only read.
-    schemaFor: (block, id) => options.schemaFor(block, id) ?? {},
+    // A type the registry doesn't hold right now (Translate runs as the
+    // frontend's definitions arrive) takes the schema last registered for it,
+    // as the fingerprint always has (getBlockTypeSchema keeps it). A type
+    // with no schema at all has no words that can be told from its other
+    // fields: no text here, so no fingerprint, which the translation markers
+    // report as unknown. The save refuses such a block; a page translated or
+    // compared is only read.
+    schemaFor: (block, id) =>
+      options.schemaFor(block, id) ??
+      getBlockTypeSchema(block['@type'], intl, config.blocks.blocksConfig) ??
+      {},
   });
 }
