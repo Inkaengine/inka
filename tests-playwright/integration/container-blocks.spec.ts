@@ -2822,6 +2822,74 @@ test.describe('Sidebar Child Blocks Reordering', () => {
     }).toPass({ timeout: 5000 });
   });
 
+  test('a child block dragged in the sidebar follows the pointer, and the drop ends', async ({ page }) => {
+    // The drag library moves a row through the `style` it hands the row: it
+    // pins the lifted row under the pointer, shifts the others to make room,
+    // and waits for that style's transition to end the drop. The row is drawn
+    // on <body> while it is dragged (the library's clone). With that style
+    // replaced, the row was an ordinary child of <body>: it left the list for
+    // a corner of the screen, took width from the page beside it, and stayed
+    // there after the drop.
+    const helper = new AdminUIHelper(page);
+
+    await helper.login();
+    await helper.navigateToEdit('/container-test-page');
+
+    await helper.clickContainerBlockInIframe('col-1', { waitForToolbar: false });
+    await helper.waitForSidebarCurrentBlock('Column');
+    await helper.openSidebarTab('Order');
+
+    const rows = page.locator('.child-blocks-widget .child-block-item');
+    await expect(rows).toHaveCount(3);
+
+    const handleBox = await rows.first().locator('.drag-handle').boundingBox();
+    const firstBox = await rows.first().boundingBox();
+    const secondBox = await rows.nth(1).boundingBox();
+    const frameBox = await page.locator('#previewIframe').boundingBox();
+    expect(handleBox).not.toBeNull();
+    expect(firstBox).not.toBeNull();
+    expect(secondBox).not.toBeNull();
+    expect(frameBox).not.toBeNull();
+
+    // Lift the first row by its handle and carry it down onto the second.
+    const pointerX = handleBox!.x + handleBox!.width / 2;
+    const startY = handleBox!.y + handleBox!.height / 2;
+    const pointerY = secondBox!.y + secondBox!.height * 0.75;
+    await page.mouse.move(pointerX, startY);
+    await page.mouse.down();
+    await page.mouse.move(pointerX, pointerY, { steps: 10 });
+
+    // The lifted row is under the pointer, as wide as it was in the list.
+    const lifted = page.locator('body > .child-block-item');
+    await expect(lifted).toHaveCount(1);
+    await expect(async () => {
+      const liftedBox = await lifted.boundingBox();
+      expect(liftedBox).not.toBeNull();
+      expect(pointerY).toBeGreaterThanOrEqual(liftedBox!.y);
+      expect(pointerY).toBeLessThanOrEqual(liftedBox!.y + liftedBox!.height);
+      expect(pointerX).toBeGreaterThanOrEqual(liftedBox!.x);
+      expect(pointerX).toBeLessThanOrEqual(liftedBox!.x + liftedBox!.width);
+      expect(Math.abs(liftedBox!.width - firstBox!.width)).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 5000 });
+
+    // ...and it is out of the page's flow: the canvas beside the sidebar keeps its width.
+    const frameBoxWhileDragging = await page.locator('#previewIframe').boundingBox();
+    expect(frameBoxWhileDragging!.width).toBe(frameBox!.width);
+
+    await page.mouse.up();
+
+    // The drop ends: the row is back in the list, in its new place.
+    await expect(lifted).toHaveCount(0);
+    await expect(rows).toHaveCount(3);
+    const col1 = helper.getIframe().locator('[data-block-uid="col-1"]');
+    await expect(async () => {
+      const order = await col1
+        .locator(':scope > [data-block-uid]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-block-uid')));
+      expect(order).toEqual(['text-1b', 'text-1a', 'col1-img-1']);
+    }).toPass({ timeout: 5000 });
+  });
+
   test('implicit container (gridBlock) shows child blocks in Order tab', async ({
     page,
   }) => {

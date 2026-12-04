@@ -233,11 +233,16 @@ const ContainerFieldSection = ({
                 ref={draginfo.innerRef}
                 {...draginfo.draggableProps}
                 className={`child-block-item${multiSelected.includes(child.id) ? ' selected' : ''}`}
-                style={
-                  multiSelected.includes(child.id)
-                    ? { background: '#e8f4fd' }
-                    : undefined
-                }
+                // On top of the drag library's own style, never instead of it:
+                // that style is what moves the row with the pointer, makes room
+                // among the others and ends the drop. A `style` given after the
+                // spread replaces it, even when it is undefined.
+                style={{
+                  ...draginfo.draggableProps.style,
+                  ...(multiSelected.includes(child.id) && {
+                    background: '#e8f4fd',
+                  }),
+                }}
                 onClick={(e) => {
                   // Read the latest multiSelected from the store rather
                   // than the closure — see getCurrentMultiSelected above.
