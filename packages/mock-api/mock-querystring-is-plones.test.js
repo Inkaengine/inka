@@ -204,3 +204,31 @@ describe('what the route answers', () => {
     }
   });
 });
+
+describe("the date operations' queryparsers", () => {
+  // plone.app.querystring's to_15 upgrade step renames _between, _largerThan
+  // and _lessThan to _dateBetween, _dateLargerThan and _dateLessThan for the
+  // DATE operations; profiles/default/registry.xml ships the new names. The
+  // site this fixture was captured from has not run that step, so a recapture
+  // reintroduces the old ones — and an adapter routing on the queryparser
+  // would be written against a stale registry.
+  const DATE_PARSERS = {
+    'plone.app.querystring.operation.date.between': 'plone.app.querystring.queryparser._dateBetween',
+    'plone.app.querystring.operation.date.largerThan': 'plone.app.querystring.queryparser._dateLargerThan',
+    'plone.app.querystring.operation.date.lessThan': 'plone.app.querystring.queryparser._dateLessThan',
+  };
+
+  it('are the names the default profile ships', () => {
+    const wrong = [];
+    for (const group of ['indexes', 'sortable_indexes']) {
+      for (const [name, entry] of Object.entries(fixture[group] ?? {})) {
+        for (const [op, spec] of Object.entries(entry.operators ?? {})) {
+          if (DATE_PARSERS[op] && spec.operation !== DATE_PARSERS[op]) {
+            wrong.push(`${name}/${op} -> ${spec.operation}`);
+          }
+        }
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
+});

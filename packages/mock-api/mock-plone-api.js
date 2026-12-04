@@ -947,6 +947,77 @@ function applySessionOrder(items, order) {
 }
 
 /**
+ * What a date operation asks of a date index: a window, as the queryparser
+ * builds one (plone.app.querystring.queryparser).
+ *
+ * Every date operation ends up in `_between`, `_largerThan` or `_lessThan`,
+ * which are ZCatalog ranges and therefore INCLUSIVE at the bound. The relative
+ * ones take a NUMBER OF DAYS, not a date, and snap to the day's edges —
+ * `lessThanRelativeDate` is "between now and N days from now",
+ * `moreThanRelativeDate` is "between now and N days ago", and `before`/`after`
+ * RelativeDate are open-ended from today's earliest time offset by N.
+ *
+ * A value it cannot read means the criterion contributes nothing, which is
+ * what each of those functions does with an unparseable value (`return {}`) —
+ * it is not an error, and a query carrying one still answers.
+ */
+function dateWindow(operation, value) {
+  const family = operation.replace(/^.*\.operation\.date\./, '');
+  const at = Date.now();
+  const DAY = 24 * 60 * 60 * 1000;
+  const time = (v) => {
+    const t = new Date(v).getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const days = () => {
+    const n = Number.parseInt(value, 10);
+    return Number.isNaN(n) ? 0 : n;
+  };
+  const earliest = (t) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
+  const latest = (t) => new Date(new Date(t).setHours(23, 59, 59, 999)).getTime();
+
+  switch (family) {
+    case 'largerThan': {
+      const t = time(value);
+      return t === null ? null : { min: t };
+    }
+    case 'lessThan': {
+      const t = time(value);
+      return t === null ? null : { max: t };
+    }
+    case 'between': {
+      // `_between` reads an empty end as "no upper bound" and an empty start as
+      // "no lower", and sorts the pair otherwise; `_dateBetween` falls back to
+      // the epoch for an unreadable start and to now for an unreadable end.
+      const pair = [].concat(value ?? []);
+      if (pair.length === 0) return null;
+      const start = pair[0] === '' ? null : (time(pair[0]) ?? 0);
+      const end = pair[1] === '' ? null : (time(pair[1]) ?? at);
+      if (start === null && end === null) return null;
+      if (start === null) return { max: end };
+      if (end === null) return { min: start };
+      return { min: Math.min(start, end), max: Math.max(start, end) };
+    }
+    case 'today':
+      return { min: earliest(at), max: latest(at) };
+    case 'afterToday':
+      return { min: at };
+    case 'beforeToday':
+      return { max: at };
+    case 'lessThanRelativeDate':
+      return { min: earliest(at), max: latest(at + days() * DAY) };
+    case 'largerThanRelativeDate':
+      return { min: earliest(at - days() * DAY), max: latest(at) };
+    case 'beforeRelativeDate':
+      return { max: earliest(at) - days() * DAY };
+    case 'afterRelativeDate':
+      return { min: earliest(at) + days() * DAY };
+    default:
+      return undefined; // not a date operation this knows: let the caller refuse
+  }
+}
+
+/**
  * The catalog's sort, for one index: a comparator over serialised items, or
  * null when nothing was asked for.
  *
@@ -5062,6 +5133,56 @@ function keywordIndexValues(item, index) {
   return (Array.isArray(raw) ? raw : [raw]).filter((v) => typeof v === 'string' && v !== '');
 }
 
+/**
+ * What an index holds FOR this item: one projection, so every operation that
+ * compares an index to a value reads it the same way.
+ *
+ * The catalog's index names are not the content's field names — `getId` is the
+ * id, `sortable_title` is the title case-folded, `Subject` is `subjects`,
+ * `getRawRelatedItems` is the UIDs its relatedItems point at — and a
+ * selection, an equality and a currentUser criterion all have to agree about
+ * that, or the same facet filters differently depending on which operation the
+ * editor picked.
+ *
+ * Always a LIST, because a KeywordIndex holds several values per item and a
+ * FieldIndex holds one; the operations are written against the list.
+ */
+const INDEX_VALUES = {
+  portal_type: (item) => [item['@type']],
+  review_state: (item) => [reviewStateOf(item)],
+  // Items here come from loadRawContentFromDisk — the raw content schema
+  // field is lowercase `subjects`. The catalog index name `Subject` (capital
+  // S) is only added later by formatSearchItem. Read both so this works
+  // whether the filter runs on raw or brain-formatted items.
+  Subject: (item) => item.subjects || item.Subject || [],
+  // A UUIDIndex: `selection.none` on it is how a query leaves out one item.
+  UID: (item) => [item.UID],
+  // Not in @querystring's registry, but the catalog has the index and
+  // @querystring-search applies it (checked on Plone 6.2): how a listing
+  // keeps to its page's language.
+  Language: (item, sessionId) => [catalogLanguageOf(new URL(item['@id']).pathname, sessionId)],
+  getId: (item) => [item.id ?? new URL(item['@id']).pathname.split('/').filter(Boolean).pop()],
+  sortable_title: (item) => [String(item.title ?? '').toLowerCase()],
+  Creator: (item) => [].concat(item.Creator ?? item.creators ?? []),
+  getObjPositionInParent: (item) => [item.getObjPositionInParent ?? uidPositionMap[item.UID]],
+  getRawRelatedItems: (item) =>
+    [].concat(item.relatedItems ?? []).map((related) =>
+      typeof related === 'string' ? related : (related?.UID ?? related?.['@id']),
+    ),
+};
+
+/** Has this mock any projection of `index`? (A criterion naming one it has
+ * not is refused rather than silently matching everything.) */
+function hasIndexProjection(index) {
+  return index in INDEX_VALUES || siteIndexVocabularies().includes(index);
+}
+
+function indexValue(item, index, sessionId) {
+  if (index in INDEX_VALUES) return INDEX_VALUES[index](item, sessionId);
+  if (siteIndexVocabularies().includes(index)) return keywordIndexValues(item, index);
+  return undefined;
+}
+
 /** An index's `uniqueValues()`: every value any item holds, private ones too, sorted. */
 function indexUniqueValues(index) {
   const values = new Set();
@@ -6415,30 +6536,13 @@ app.post('{/*path}/@querystring-search', (req, res) => {
   // plone.app.querystring `selection.*` operations apply by index TYPE,
   // not index name: FieldIndexes (portal_type, review_state — one value
   // per item) and KeywordIndexes (Subject — a list per item) share the
-  // same .any/.all/.none semantics. selectionFields maps each index to
-  // the item value(s) the operation compares against, so the single
-  // handler below covers them all instead of per-index branches that drift.
-  const selectionFields = {
-    portal_type: (item) => [item['@type']],
-    review_state: (item) => [reviewStateOf(item)],
-    // Items here come from loadRawContentFromDisk — the raw content schema
-    // field is lowercase `subjects`. The catalog index name `Subject`
-    // (capital S) is only added later by formatSearchItem. Read both so
-    // this works whether the filter runs on raw or brain-formatted items.
-    Subject: (item) => item.subjects || item.Subject || [],
-    // A UUIDIndex: `selection.none` on it is how a query leaves out one item.
-    UID: (item) => [item.UID],
-    // Not in @querystring's registry, but the catalog has the index and
-    // @querystring-search applies it (checked on Plone 6.2): how a listing
-    // keeps to its page's language.
-    Language: (item) => [catalogLanguageOf(new URL(item['@id']).pathname, getSessionId(req))],
-    // The keyword indexes the site gave vocabularies (siteIndexVocabularies).
-    ...Object.fromEntries(
-      siteIndexVocabularies()
-        .filter((index) => index !== 'Subject')
-        .map((index) => [index, (item) => keywordIndexValues(item, index)]),
-    ),
-  };
+  // same .any/.all/.none semantics. indexValue says what each index holds
+  // for an item, so the single handler below covers them all instead of
+  // per-index branches that drift.
+  const accessorFor = (index) =>
+    hasIndexProjection(index)
+      ? (item) => indexValue(item, index, getSessionId(req)) ?? []
+      : null;
 
   /** Criteria no branch below could apply: a 400 after the loop, never a silent pass. */
   const unapplied = [];
@@ -6461,12 +6565,12 @@ app.post('{/*path}/@querystring-search', (req, res) => {
       //   .none — item has no wanted value (nav listings use this to drop
       //           Image/File from portal_type)
       //   .any  — item has at least one wanted value (default)
-      const accessor = selectionFields[index];
+      const accessor = accessorFor(index);
       const wanted = Array.isArray(value) ? value : [value];
       if (!accessor) {
-        // Same reason as the refusal below: an index with no accessor here
+        // Same reason as the refusal below: an index with no projection here
         // filters nothing, and that reads like a filter everything passed.
-        unapplied.push(`selection on '${index}' (no accessor in selectionFields)`);
+        unapplied.push(`selection on '${index}' (indexValue has no projection)`);
       } else if (operation.endsWith('.all')) {
         allItems = allItems.filter((item) =>
           wanted.every((w) => accessor(item).includes(w)),
@@ -6564,23 +6668,72 @@ app.post('{/*path}/@querystring-search', (req, res) => {
       if (value) {
         allItems = allItems.filter((item) => matchTextIndex(value, item.description));
       }
-    } else if (
-      operation === 'plone.app.querystring.operation.date.largerThan' ||
-      operation === 'plone.app.querystring.operation.date.lessThan'
-    ) {
-      // A date index (effective, created, modified…): after or before the
-      // value, as a date-range filter asks. Like Plone's DateIndex, an item
-      // with no date matches neither.
-      const bound = new Date(value).getTime();
-      if (Number.isNaN(bound)) {
-        throw new Error(`[MOCK-API] @querystring-search: '${value}' is not a date (${index})`);
+    } else if (operation.includes('.operation.date.')) {
+      // A date index (effective, created, modified, start, end, expires) asked
+      // for a window: see dateWindow for how each operation builds one. Like
+      // Plone's DateIndex, an item with no date is not in the index and so
+      // matches no range, and a value the operation cannot read drops the
+      // criterion rather than failing the query.
+      const window = dateWindow(operation, value);
+      if (window === undefined) {
+        unapplied.push(`'${index}' with date operation '${operation}'`);
+      } else if (window !== null) {
+        allItems = allItems.filter((item) => {
+          if (!item[index]) return false;
+          const t = new Date(item[index]).getTime();
+          if (Number.isNaN(t)) return false;
+          if (window.min !== undefined && t < window.min) return false;
+          if (window.max !== undefined && t > window.max) return false;
+          return true;
+        });
       }
-      const after = operation.endsWith('largerThan');
-      allItems = allItems.filter((item) => {
-        if (!item[index]) return false;
-        const t = new Date(item[index]).getTime();
-        return after ? t > bound : t < bound;
+    } else if (operation.includes('.operation.int.')) {
+      // An int index (getObjPositionInParent): _intEqual, _intLargerThan and
+      // _intLessThan, each dropping the criterion for a value that is not an
+      // integer, and the comparisons inclusive because they are catalog ranges.
+      const wanted = Number.parseInt(value, 10);
+      if (!Number.isNaN(wanted)) {
+        const family = operation.replace(/^.*\.operation\.int\./, '');
+        allItems = allItems.filter((item) => {
+          const have = Number(indexValue(item, index, getSessionId(req)));
+          if (Number.isNaN(have)) return false;
+          if (family === 'largerThan') return have >= wanted;
+          if (family === 'lessThan') return have <= wanted;
+          return have === wanted;
+        });
+      }
+    } else if (
+      operation.endsWith('.string.is') ||
+      operation.endsWith('.string.isNot') ||
+      operation.endsWith('.reference.is')
+    ) {
+      // A field index asked for equality: _equal and _excludes. (Plone's
+      // _contains IS _equal — on a field index there is no substring to
+      // contain — so Title and Description, which are text indexes, keep
+      // their own branches above and everything else lands here.)
+      //
+      // _referenceIs takes a UID or a path and compares the index to the UID,
+      // resolving a path to the thing at it first.
+      const wanted = [].concat(value ?? []).map((v) => {
+        if (!operation.endsWith('.reference.is')) return v;
+        const asPath = String(v).split('::')[0];
+        if (!asPath.includes('/')) return asPath;
+        const raw = loadRawContentFromDisk(asPath) || getContent(asPath, getSessionId(req));
+        return raw ? raw.UID || `${raw.id || asPath.split('/').pop()}-uid` : asPath;
       });
+      const isNot = operation.endsWith('.string.isNot');
+      allItems = allItems.filter((item) => {
+        const have = [].concat(indexValue(item, index, getSessionId(req)) ?? []);
+        const hit = wanted.some((w) => have.includes(w));
+        return isNot ? !hit : hit;
+      });
+    } else if (operation.endsWith('.string.currentUser')) {
+      // _currentUser compares the index to the authenticated user's id. Asked
+      // by an anonymous visitor there is no id, and nothing can match it.
+      const me = requestUser(req);
+      allItems = allItems.filter(
+        (item) => me !== null && [].concat(indexValue(item, index, getSessionId(req)) ?? []).includes(me),
+      );
     } else if (operation.includes('showInactive')) {
       // Already applied where the items were gathered (inactiveShown): it is
       // one boolean for the whole query, not a filter on each item.

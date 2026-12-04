@@ -34,6 +34,36 @@ import path from 'node:path';
 // `index.values` therefore worked here and rendered one empty strip in
 // production. Keep them.
 const PER_SITE = ['values'];
+
+/**
+ * The date operations' queryparsers, renamed by plone.app.querystring's to_15
+ * upgrade step. A site whose registry has not run it still advertises the old
+ * names, and ours is such a site — so a capture is normalised to what
+ * profiles/default/registry.xml ships rather than to whichever site answered.
+ * Structure comes from a real Plone; which Plone must not decide this.
+ */
+const RENAMED_QUERYPARSERS = {
+  'plone.app.querystring.queryparser._between': 'plone.app.querystring.queryparser._dateBetween',
+  'plone.app.querystring.queryparser._largerThan': 'plone.app.querystring.queryparser._dateLargerThan',
+  'plone.app.querystring.queryparser._lessThan': 'plone.app.querystring.queryparser._dateLessThan',
+};
+
+/** Only the DATE operations were renamed: a non-date index keeps _equal etc. */
+const canonicalise = (entry) => ({
+  ...entry,
+  ...(entry.operators
+    ? {
+        operators: Object.fromEntries(
+          Object.entries(entry.operators).map(([op, spec]) => [
+            op,
+            op.includes('.operation.date.') && RENAMED_QUERYPARSERS[spec.operation]
+              ? { ...spec, operation: RENAMED_QUERYPARSERS[spec.operation] }
+              : spec,
+          ]),
+        ),
+      }
+    : {}),
+});
 const OUT = path.resolve(
   import.meta.dirname,
   '../packages/mock-api/api/querystring.json',
@@ -56,7 +86,9 @@ if (!live.indexes || !Object.keys(live.indexes).length) {
 }
 
 const strip = (entry) =>
-  Object.fromEntries(Object.entries(entry).filter(([k]) => !PER_SITE.includes(k)));
+  canonicalise(
+    Object.fromEntries(Object.entries(entry).filter(([k]) => !PER_SITE.includes(k))),
+  );
 
 const fixture = {
   _source: `the @querystring of a real Plone, captured from ${new URL(base).host}`,
