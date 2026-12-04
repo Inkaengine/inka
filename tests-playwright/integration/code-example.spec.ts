@@ -220,7 +220,7 @@ test.describe('Code Example Block', () => {
   // going through the canvas. The sidebar describes the list by its `region`;
   // the add read a `fieldName` the description doesn't carry, so the item was
   // written to a hidden `blocks` dict on the block and nothing appeared.
-  test("the sidebar '+' beside a list adds an item to it", async ({ page }) => {
+  test("the sidebar '+' beside a list adds an item, named by its place until it has words", async ({ page }) => {
     const helper = new AdminUIHelper(page);
     const iframe = helper.getIframe();
 
@@ -241,12 +241,13 @@ test.describe('Code Example Block', () => {
 
     await tabsSection.getByRole('button', { name: 'Add block' }).click();
 
-    // A fourth tab, on the page and in the list.
+    // A fourth tab, in the list and on the page. It has no label yet, so it is
+    // known by its place, not by an internal type name.
     await expect(
       iframe.locator('[data-block-uid="multi-tab"] [data-tab-bar] button'),
     ).toHaveCount(4);
     await helper.escapeToParent();
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveText(['JavaScript', 'Python', 'Bash', 'Item 4']);
   });
 
   // End-to-end guard for the object_list field-default seed: the codeExample `tabs` field
