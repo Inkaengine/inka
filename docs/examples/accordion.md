@@ -31,7 +31,7 @@ blocks-matched: |
     </region>
   </block>
 blocks-tagged: |
-  <block is="teaser" title="${h?/text}" head_title="${strong?/text}" href="${h?/link}" description="${p?/textarea}" />
+  <block is="teaser" title="${h?/text}" head_title="${strong?/text}" href="${h?/links}" description="${p?/textarea}" />
   <block is="slateTable">
     <region name="table.rows" idField="key">
       <block is="row" _="${tr}">

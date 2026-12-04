@@ -25,7 +25,7 @@ blocks-matched: |
   <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
 blocks-tagged: |
   <block is="button" title="${a/text}" href="${a/link}" />
-  <block is="teaser" title="${h?/text}" head_title="${strong?/text}" href="${h?/link}" description="${p?/textarea}" />
+  <block is="teaser" title="${h?/text}" head_title="${strong?/text}" href="${h?/links}" description="${p?/textarea}" />
   <block is="introduction" value="${p,h*/slate}" />
   <block is="slateTable">
     <region name="table.rows" idField="key">
@@ -39,7 +39,7 @@ blocks-tagged: |
   </block>
   <block is="gridBlock" headline="${h/text}">
     <region name="items" widget="blocks_layout">
-      <block is="teaser" title="${h/text}" head_title="${strong?/text}" href="${h/link}" description="${p?/textarea}" />
+      <block is="teaser" title="${h/text}" head_title="${strong?/text}" href="${h/links}" description="${p?/textarea}" />
     </region>
   </block>
 ---

@@ -131,9 +131,11 @@ export function targetKind(wrapped) {
   // widget's own default, so an undeclared mode means several. Answering
   // 'link' for every non-image mode offered a multi field the conversion that
   // gives ONE reference, which would quietly reduce it to its first.
+  // A schema's `return` beats the mode (storedLinkShape), as it does in
+  // Volto's widget.
   if (def.widget === 'object_browser') {
     if (def.mode === 'image') return 'image_link';
-    return def.mode === 'link' ? 'link' : 'links';
+    return storedLinkShape(undefined, def) === 'single' ? 'link' : 'links';
   }
   if (def.widget === 'url') return 'link';
   if (def.widget === 'image') return 'image';
@@ -164,9 +166,10 @@ export function widgetToTargetType(widget, fieldDef, fieldName) {
   if (widget === 'object_browser') {
     // `mode` says how many the author can pick, so it says which type: one
     // image reference, one link, or several. 'multiple' is the widget's own
-    // default, so an undeclared mode means several.
+    // default, so an undeclared mode means several. A schema's `return` beats
+    // the mode (storedLinkShape), as it does in Volto's widget.
     if (fieldDef?.mode === 'image') return 'image_link';
-    return fieldDef?.mode === 'link' ? 'link' : 'links';
+    return storedLinkShape(fieldName, fieldDef) === 'single' ? 'link' : 'links';
   }
   // An image widget stores what storedImageShape says, as the editor writes
   // it: ONE image reference (`image_link`, its scales inside) unless the

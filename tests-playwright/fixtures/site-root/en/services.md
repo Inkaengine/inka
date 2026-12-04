@@ -16,7 +16,7 @@ blocks-matched: |
 blocks-tagged: |
   <block is="gridBlock" headline="${h/text}">
     <region name="items" widget="blocks_layout">
-      <block is="teaser" title="${h/text}" href="${h/link}" description="${p/textarea}" overwrite />
+      <block is="teaser" title="${h/text}" href="${h/links}" description="${p/textarea}" overwrite />
     </region>
   </block>
 ---

@@ -1210,6 +1210,21 @@ describe('link widget (/link)', () => {
     expect(md).toContain('[Headline](/page)');
     expect(matchBlocks(teaser, md)).toEqual([block]);
   });
+
+  // A teaser's href is a LIST of one (plone.restapi's teaser serializer reads
+  // href[0]), so its prototype reads `/links`; one link in the heading is the
+  // whole list, both ways.
+  it('writes a /links field holding one reference as the heading link (teaser)', () => {
+    const teaser = parsePrototypes(
+      '<block is="teaser" title="${h/text}" href="${h/links}" description="${p/text}" />');
+    const block = {
+      '@type': 'teaser', title: 'Headline', href: [{ '@id': '/page' }], description: 'Lorem.',
+    };
+    const md = emitBlocks(teaser, [block]);
+    expect(md).toContain('[Headline](/page)');
+    expect(md).not.toContain('href=');
+    expect(matchBlocks(teaser, md)).toEqual([block]);
+  });
 });
 
 
@@ -1679,7 +1694,7 @@ describe('emitPage: hoisting only takes plain attributes', () => {
   // link and description) belongs in each block's body. Hoisting it strips the
   // body and leaves bare attribute tags.
   it('teasers sharing a title, link and description each keep them as markdown', async () => {
-    const t = (align) => ({ '@type': 'teaser', title: 'Same', href: { '@id': '/x' }, description: 'Shared words.', styles: { align } });
+    const t = (align) => ({ '@type': 'teaser', title: 'Same', href: [{ '@id': '/x' }], description: 'Shared words.', styles: { align } });
     const md = await page([t('left'), t('right')]);
     expect(md.match(/## \[Same\]\(\/x\)/g)).toHaveLength(2);
     expect(md).not.toMatch(/data-json/);
@@ -1732,7 +1747,7 @@ describe('teasers emit as markdown', () => {
   // `null` is "no value": an optional field set to null (a teaser with no kicker)
   // emits like an absent one, and compares equal to it.
   it('a teaser whose head_title is null', async () => {
-    const t = { '@type': 'teaser', title: 'T', head_title: null, href: { '@id': '/x' }, description: 'D', styles: { align: 'left' } };
+    const t = { '@type': 'teaser', title: 'T', head_title: null, href: [{ '@id': '/x' }], description: 'D', styles: { align: 'left' } };
     const { md, back } = await roundTrip(t);
     expect(md).not.toMatch(/data-json/);
     expect(md).toMatch(/## \[T\]\(\/x\)/);
