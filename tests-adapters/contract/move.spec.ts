@@ -263,26 +263,25 @@ describe('content.sort', () => {
       });
       const descending = await order();
 
-      // Ties are legitimate — a key every child shares (an unset effective
-      // date) cannot reorder anything — so one key proving it is enough.
-      //
-      // And a tie proves nothing about direction either, which is what this
-      // assertion used to assume. `created` is advertised as sortable and the
-      // fixtures declare none, so both directions write the same order and
-      // `[...ascending].reverse()` was being demanded of a sort with nothing
-      // to sort by. Reversing ties and keeping them are both correct — a
-      // catalog reverses the whole sequence, a stable sort does not — so the
-      // invariant only has meaning where the key discriminates.
-      if (ascending.join() === descending.join()) continue;
-
       // Read back with no sort of its own: what tree.list returns is the order
       // that was WRITTEN, which is the difference between ordering a folder and
       // sorting one listing of it.
+      //
+      // Asserted for EVERY advertised key, ties included, because Plone
+      // reverses the sorted sequence rather than negating its comparison
+      // (OrderingMixin.resortAllItemsInContext: `[*reversed(brains)]`). A
+      // folder whose children share one `created` still comes back the other
+      // way round, so a target that leaves a tie alone is not doing what the
+      // CMS does.
       expect(descending, `descending by ${key} is ascending backwards`).toEqual(
         [...ascending].reverse(),
       );
-      reordered = key;
-      break;
+      // One key actually REORDERING is enough — a key every child shares
+      // cannot, however faithfully it reverses.
+      if (ascending.join() !== descending.join()) {
+        reordered = key;
+        break;
+      }
     }
     expect(
       reordered,
