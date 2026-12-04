@@ -3252,6 +3252,29 @@ export function untranslatedBlockIds(blocks, sourceBlocks, idFieldMap = null) {
 }
 
 /**
+ * A translated block a person wrote (`@translation.by` is "manual"), which a
+ * machine translator never writes over, and which an editor can hand back.
+ *
+ * @param {Object} block
+ * @returns {boolean}
+ */
+export function canHandBack(block) {
+  return !!block?.['@canonical'] && block?.['@translation']?.by === 'manual';
+}
+
+/**
+ * The block handed back to machine translation: the machine's, with no
+ * fingerprint, so the machine translator sees it as changed and translates it
+ * afresh. Until it does, the editor's markers report it as unknown.
+ *
+ * @param {Object} block - a block canHandBack accepts
+ * @returns {Object} a copy
+ */
+export function handedBack(block) {
+  return { ...block, '@translation': { by: 'machine' } };
+}
+
+/**
  * The same blocks, with the fingerprint moved forward for the ones the
  * translator has just brought up to date.
  *

@@ -4,6 +4,8 @@ import { ReadOnlyForm } from '../Sidebar/ReadOnlyForm';
 import {
   counterpartBlockId,
   translationStatus,
+  canHandBack,
+  handedBack,
   sourceFingerprint,
   withAllBlocksReadOnly,
   getChildFields,
@@ -6244,6 +6246,11 @@ const Iframe = (props) => {
           : openTemplate(instanceId))
         : null,
       multiSelectedUids: selection.length > 1 ? selection : null,
+      // A translated block a person wrote, handed back to machine translation.
+      onHandBack:
+        canHandBack(block) && !isBlockReadonly(block, iframeSyncState.templateEditMode)
+          ? () => onChangeBlock(blockId, handedBack(block))
+          : null,
       hasClipboard: !!(blocksClipboard?.cut || blocksClipboard?.copy),
       pasteAllowed: pasteAllowedAfter(blockId),
       // Show/Hide empty fields: what the page reports for the block it has

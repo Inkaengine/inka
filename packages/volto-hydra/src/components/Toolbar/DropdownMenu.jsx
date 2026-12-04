@@ -60,6 +60,7 @@ const DropdownMenu = ({
   revealableFields = [], // Empty fields marked optionalOnCanvas, which "Show empty fields" reveals
   revealed = false, // Whether they are showing
   onToggleReveal, // Show/hide them: () => void
+  onHandBack, // Hand a person's translated block back to machine translation: () => void
 }) => {
   const menuRef = useRef(null);
 
@@ -452,6 +453,24 @@ const DropdownMenu = ({
         >
           <Icon name={revealed ? hideSVG : showSVG} size="18px" />
           {revealFieldsLabel(revealableFields, revealed)}
+        </div>
+      )}
+
+      {/* A translated block a person wrote: hand it back to machine translation,
+          which translates it afresh. */}
+      {onHandBack && (
+        <div
+          className="volto-hydra-dropdown-item"
+          data-action="hand-back"
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', cursor: 'pointer', fontSize: '15px', fontWeight: '500' }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          onClick={() => {
+            onClose();
+            onHandBack();
+          }}
+        >
+          Hand back to machine translation
         </div>
       )}
 
