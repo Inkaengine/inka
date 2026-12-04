@@ -21,9 +21,9 @@
      data-edit-text="/description"
      class="text-lg text-gray-500 mb-6">{{ data.description }}</p>
 
-  <div v-else-if="block['@type'] == 'image'" :data-block-uid="block_uid"
+  <div v-else-if="block['@type'] == 'picture'" :data-block-uid="block_uid"
        :class="!contained && ['image-size-' + (block.size || 'l'), 'image-align-' + (block.align || 'center')]">
-    <template v-for="props in [imageProps(block)]">
+    <template v-for="props in [imageProps(block.url)]">
       <template v-if="props.url">
         <a v-if="block.href" :href="getUrl(block.href)" class="image-link" data-edit-link="href">
           <!-- srcset/sizes, not just src: imageProps already derives Plone's
@@ -287,11 +287,11 @@
             <!-- Clickable overlay for editing the slide's image — only when the slide
                  has one (#296: no data ⇒ no element; the reveal toggle adds it). WHICH field that
                  is depends on the slide: a teaser-ish slide carries
-                 preview_image, but a slide that is an image block carries `url`,
+                 preview_image, but a slide that is a picture block carries `url`,
                  and hardcoding preview_image left image slides with no edit
                  target at all — uneditable wherever a slider held one. -->
-            <div v-if="entry.slide['@type'] === 'image' ? entry.slide.url : entry.slide.preview_image"
-                 :data-edit-media="entry.slide['@type'] === 'image' ? 'url' : 'preview_image'"
+            <div v-if="entry.slide['@type'] === 'picture' ? entry.slide.url : entry.slide.preview_image"
+                 :data-edit-media="entry.slide['@type'] === 'picture' ? 'url' : 'preview_image'"
                  class="absolute inset-0 cursor-pointer" style="z-index: 1;"></div>
             <div
               class="max-w-sm p-6 bg-slate-200/90 border border-gray-200 m-12 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700 absolute"
@@ -438,7 +438,7 @@
       <div v-if="block.facets?.length" class="search-facets mb-4 p-4 bg-gray-50 rounded-lg flex flex-wrap gap-4">
         <template v-for="(facet, idx) in expand(block.facets, null, '@id')" :key="facet['@uid'] || idx">
           <!-- Non-facet types (slate, image) rendered as generic blocks -->
-          <template v-if="facet.type === 'slate' || facet.type === 'image'">
+          <template v-if="facet.type === 'slate' || facet.type === 'picture'">
             <div :data-block-uid="facet['@uid']" data-block-add="bottom" class="p-3 border border-gray-200 rounded min-w-48">
               <Block :block="facet" :block_uid="facet['@uid']" :data="data" :api-url="effectiveApiUrl" />
             </div>
@@ -513,7 +513,7 @@
             <h3 v-if="block.facetsTitle" data-edit-text="facetsTitle" class="font-semibold mb-3 text-gray-700">{{ block.facetsTitle }}</h3>
             <template v-for="(facet, idx) in expand(block.facets, null, '@id')" :key="facet['@uid'] || idx">
               <!-- Non-facet types (slate, image) rendered as generic blocks -->
-              <template v-if="facet.type === 'slate' || facet.type === 'image'">
+              <template v-if="facet.type === 'slate' || facet.type === 'picture'">
                 <div :data-block-uid="facet['@uid']" data-block-add="bottom"
                      class="mb-4 pb-4 border-b border-gray-200 last:border-0 last:mb-0 last:pb-0">
                   <Block :block="facet" :block_uid="facet['@uid']" :data="data" :api-url="effectiveApiUrl" />

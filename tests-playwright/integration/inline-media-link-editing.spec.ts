@@ -1220,7 +1220,7 @@ test.describe('Slider image positioning', () => {
 
     // Add a new image block
     await helper.clickAddBlockButton();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
 
     // Wait for block count to increase (confirms block was added)
     await helper.waitForBlockCountToBe(initialCount + 1);

@@ -12,7 +12,7 @@
  *
  * Transforms:
  *  - `<block is="callout" variation="X">…</block>`  -> ```{X} …``` admonition
- *  - self-closing `<block is="image" url alt>`       -> `![alt](url)`
+ *  - self-closing `<block is="picture" url alt>`     -> `![alt](url)`
  *  - `<block is="separator" .../>`                   -> `---`
  *  - other self-closing `<block …/>` (video, listing…) -> dropped (inert in Sphinx)
  *  - remaining `<block>|</block>|<region>|</region>|<fields>|</fields>` -> stripped,
@@ -87,8 +87,8 @@ function transformBody(body, sourceMap = new Map()) {
     if (!hit) return m; // resolver already threw on a bad selector; leave as-is
     return `### ${hit.label}\n\n\`\`\`json\n${hit.code}\n\`\`\`\n`;
   });
-  // self-closing image blocks -> markdown image
-  out = out.replace(/<block is="image"([^>]*?)\/>/g, (m, rest) => {
+  // self-closing picture blocks -> markdown image
+  out = out.replace(/<block is="picture"([^>]*?)\/>/g, (m, rest) => {
     const a = attrs('x' + rest); // prefix so the leading space parses
     return a.url ? `![${a.alt || a.description || ''}](${a.url})` : '';
   });

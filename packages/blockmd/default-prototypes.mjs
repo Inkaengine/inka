@@ -15,7 +15,8 @@ const MATCHED = [
   '<block is="separator" _="${hr}" :styles=\'{"align":"full"}\' />',
   // One image form: the caption paragraph is an optional NODE (`${p?/textarea}`), so
   // this matches an image with OR without a caption -- no second prototype needed.
-  '<block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />',
+  // Its `url` is one reference (`${img/link}`), as every image field holds one.
+  '<block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />',
   [
     '<block is="codeExample">',
     '  <region name="tabs" widget="object_list" idField="@id" typeField="@type">',

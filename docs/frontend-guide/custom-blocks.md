@@ -242,7 +242,7 @@ const bridge = initBridge({
             properties: {
                 blocks_layout: {
                     title: 'Content',
-                    allowedBlocks: ['slate', 'image', 'video', 'slider'],
+                    allowedBlocks: ['slate', 'picture', 'video', 'slider'],
                 },
             },
         },
@@ -265,7 +265,7 @@ const bridge = initBridge({
                     slides: {
                         title: 'Slides',
                         widget: 'blocks_layout',
-                        allowedBlocks: ['slide', 'image'],
+                        allowedBlocks: ['slide', 'picture'],
                         defaultBlockType: 'slide',
                     }
                 },
@@ -455,6 +455,14 @@ const sameHref = first?.['@id'] ?? null;
 The editor writes the field's own shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. Anything that names no reference is refused by the editor's save and by the content check, so content from somewhere else (an import, a conversion script) has to name references first. A field meant to hold a plain URL string is a plain string field, not a link field.
 
 A block *conversion* follows the same rule, and the TYPE carries the multiplicity so that a renderer with no schema to ask still knows which: `link` gives one reference, `links` gives the list, and `image_link` gives one image reference. Which type a field takes is derived from its picker's `mode` (`widgetToTargetType`), since that is what decides how many the author can pick.
+
+## Image fields: one reference, with its scales inside
+
+An image field is `widget: "image"`. Whatever the field is called, it stores **one** reference to the image, with the image's scales inside it: `{ "@id": "/images/beach", "image_field": "image", "image_scales": { "image": [ … ] } }`.
+
+Plone resolves the `@id` and puts the image's current `image_scales` inside that object each time the page is read, so a frontend builds its `srcset` from the value alone. A field can ask for another shape with `return`: `"multiple"` for a list of them, or `"string"` for a bare address with `image_field` and `image_scales` beside it on the block.
+
+Don't name a block `image` if its `url` holds an image as an object. Plone runs an extra save step on every block of that type which needs `url` to be a plain string, and the save fails on anything else. Inka's own image block is called `picture` for that reason, and block sanity reports an `image` block whose `url` doesn't declare `return: "string"`.
 
 Still a list, and knowingly so: blockmd's `link` PART (`${a/link}` in a prototype) writes `[{ "@id": url }]`. A prototype and a conversion can therefore disagree on the same field until the two are brought together — which waits on the example renderers and the block-sanity shape check, both of which read the list today.
 
@@ -918,10 +926,10 @@ Use these when blocks share fields that aren't part of the `@default` set — fo
 teaser: {
     fieldMappings: {
         '@default': { getURL: 'href', 'title': 'title', 'image': 'preview_image' },
-        image: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
+        picture: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
     },
 },
-image: {
+picture: {
     fieldMappings: {
         '@default': { getURL: 'href', 'title': 'alt', 'image': 'url' },
         teaser: { 'href': 'href', 'title': 'alt', 'preview_image': 'url' },
@@ -1008,7 +1016,7 @@ tableHeaderCell: {                                   // the value form: one slat
 tableCell: {                                         // the container form
     blockSchema: { properties: {
         blocks: { widget: 'object_list', typeField: '@type',
-                  allowedBlocks: ['slate', 'image', 'video'] },
+                  allowedBlocks: ['slate', 'picture', 'video'] },
     } },
 },
 ```

@@ -367,7 +367,7 @@ test.describe('MCP server', () => {
     // A file no one added is refused, and so is one in a new page, for now.
     const unknown = await call('edit_blocks', { path: DEFERRED, expectedVersion: again.version, ops: [{ op: 'update', id: 'image', set: { url: 'media:made-up' } }] });
     expect(unknown.text).toMatch(/add it again/);
-    const newPage = await call('create_page', { parent: '/_test_data', type: 'Document', title: 'With a file', blocks: [{ '@type': 'image', url: added.media }] });
+    const newPage = await call('create_page', { parent: '/_test_data', type: 'Document', title: 'With a file', blocks: [{ '@type': 'picture', url: added.media }] });
     expect(newPage.isError).toBe(true);
     expect(newPage.text).toMatch(/create the page first/);
   });

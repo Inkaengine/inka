@@ -296,7 +296,7 @@ onMounted(() => {
                         properties: {
                                                         items: {
                                 title: 'Blocks',
-                                allowedBlocks: [...new Set(['slate', 'image', 'separator', 'video', 'gridBlock', 'teaser', 'listing', 'summary', 'default', 'section', 'contextNavigation', ...pageLevelBlocks])],
+                                allowedBlocks: [...new Set(['slate', 'picture', 'separator', 'video', 'gridBlock', 'teaser', 'listing', 'summary', 'default', 'section', 'contextNavigation', ...pageLevelBlocks])],
                                 allowedTemplates: ['/_test_data/templates/test-layout'],
                                 allowedLayouts: CONTENT_TYPE_LAYOUTS[pageType]
                                     || contextNavLayoutForced.value
@@ -304,7 +304,7 @@ onMounted(() => {
                             },
                             footer: {
                                 title: 'Footer',
-                                allowedBlocks: ['slate', 'image', 'socialLinks'],
+                                allowedBlocks: ['slate', 'picture', 'socialLinks'],
                                 allowedLayouts: footerAllowedLayouts.value,
                             },
                         },

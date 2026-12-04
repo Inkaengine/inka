@@ -115,7 +115,7 @@ test.describe('Editor Guide screenshots', () => {
     // addBlockOnCanvas already leaves the newly inserted image block selected.
     // Don't click it again: an empty image renders a full-bleed upload-prompt
     // overlay over the block, and a second click races/​is intercepted by it.
-    const uid = await helper.addBlockOnCanvas('empty-slate', 'image');
+    const uid = await helper.addBlockOnCanvas('empty-slate', 'picture');
     await helper.waitForBlockSelectedInAdmin(uid);
 
     await snap(page, 'media-empty-placeholder');

@@ -17,12 +17,12 @@
     },
     "gallery-slider": {
       "@type": "slider",
-      "variation": "image",
+      "variation": "picture",
       "slides": [
         {
           "@id": "gallery-listing",
           "@type": "listing",
-          "variation": "image",
+          "variation": "picture",
           "fieldMapping": {
             "getURL": {
               "field": "href",
@@ -56,8 +56,10 @@
         },
         {
           "@id": "manual-image-1",
-          "@type": "image",
-          "url": "http://localhost:8888/images/penguin1.jpg/@@images/image",
+          "@type": "picture",
+          "url": {
+            "@id": "http://localhost:8888/images/penguin1.jpg/@@images/image"
+          },
           "alt": "Manual penguin image"
         }
       ]

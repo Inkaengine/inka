@@ -24,7 +24,7 @@ blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
   <block is="separator" _="${hr}" :styles='{"align":"full"}' />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -53,7 +53,7 @@ blocks-tagged: |
 
 A collapsible panel group. Each panel is an object_list item with a title and a content area that holds child blocks.
 
-<block is="image">
+<block is="picture">
 
 ![The accordion example block being edited in Inka](../images/accordion-edit.png)
 
@@ -79,15 +79,9 @@ Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod 
 
 ## Accordion with image
 
-<block is="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](./content-types/image-light.jpg "Image - Light")
-
-<fields image_field="image" />
-
-</block>
 
 <block is="separator">
 
@@ -99,13 +93,13 @@ The Image content type can be used to upload an image in various formats (JPG, G
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.
 
-<block is="image">
+<block is="picture">
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](./content-types/image-dark "Image")
+![](./content-types/image-dark.md "Image")
 
-<fields align="left" image_field="image" />
+<fields align="left" />
 
 </block>
 
@@ -125,13 +119,13 @@ Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincid
 
 </block>
 
-<block is="image">
+<block is="picture">
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](./content-types/image-dark "Image")
+![](./content-types/image-dark.md "Image")
 
-<fields align="left" size="m" image_field="image" :styles='{"size:noprefix":"medium"}' />
+<fields align="left" size="m" :styles='{"size:noprefix":"medium"}' />
 
 </block>
 
@@ -143,13 +137,13 @@ The Image content type can be used to upload an image in various formats (JPG, G
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem iusto odio dignissim qui blandit praesent luptatum zzril delenit auguevel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore blandit praesent luptatum zzril qui Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.
 
-<block is="image">
+<block is="picture">
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](./content-types/image-light.jpg "Image - Light")
 
-<fields align="right" size="m" image_field="image" :styles='{"size:noprefix":"medium"}' />
+<fields align="right" size="m" :styles='{"size:noprefix":"medium"}' />
 
 </block>
 
@@ -169,13 +163,13 @@ Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincid
 
 </block>
 
-<block is="image">
+<block is="picture">
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](./content-types/image-dark "Image")
+![](./content-types/image-dark.md "Image")
 
-<fields align="left" size="s" image_field="image" :styles='{"size:noprefix":"small"}' />
+<fields align="left" size="s" :styles='{"size:noprefix":"small"}' />
 
 </block>
 
@@ -187,13 +181,13 @@ The Image content type can be used to upload an image in various formats (JPG, G
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem iusto odio dignissim qui blandit praesent luptatum zzril delenit auguevel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore blandit praesent luptatum zzril qui Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.
 
-<block is="image">
+<block is="picture">
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](./content-types/image-dark "Image")
+![](./content-types/image-dark.md "Image")
 
-<fields align="right" size="s" image_field="image" :styles='{"size:noprefix":"small"}' />
+<fields align="right" size="s" :styles='{"size:noprefix":"small"}' />
 
 </block>
 

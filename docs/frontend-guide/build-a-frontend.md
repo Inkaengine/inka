@@ -114,7 +114,7 @@ Page data ends up shaped like this — one shared `blocks` dict, and a region pe
   ...
   blocks: {
     'text-1': { '@type': 'slate', ... },
-    'header-1': { '@type': 'image', ... },
+    'header-1': { '@type': 'picture', ... },
     'footer-1': { '@type': 'slate', ... }
   },
   blocks_layout: {

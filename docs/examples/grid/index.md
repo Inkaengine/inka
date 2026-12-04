@@ -36,7 +36,7 @@ order:
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />

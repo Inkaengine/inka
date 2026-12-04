@@ -97,7 +97,7 @@ test.describe('previewDraft', () => {
   });
 
   test('a draft naming a file as a data: URL: the front end draws it (an MCP preview of a new file)', async ({ page }) => {
-    const rendered = await preview(page, draftOf({ i: { '@type': 'image', url: RED } }), 'i');
+    const rendered = await preview(page, draftOf({ i: { '@type': 'picture', url: { '@id': RED } } }), 'i');
     const [r, g, b] = await middleOf(page, rendered);
     expect(r).toBeGreaterThan(200);
     expect(g + b).toBeLessThan(60);

@@ -79,26 +79,6 @@ export default function imageProps(block, bgStyles=false, imageField='image') {
         image_url = block['@id'];
     } else if (block?.download) {
         image_url = block.download;
-    }
-    else if (block?.url && block['@type'] == "image") {
-        // image block with url field - handle both string URLs and catalog brain format
-        const urlValue = block.url;
-        if (typeof urlValue === 'string') {
-            image_url = urlValue;
-        } else if (urlValue?.image_scales && urlValue?.image_field) {
-            // Catalog brain format from listing expansion
-            const field = urlValue.image_field;
-            const scales = urlValue.image_scales[field];
-            if (scales?.[0]?.download) {
-                image_url = scaleUrl(urlValue['@id'] || '', scales[0].download);
-            }
-        } else if (!urlValue?.image_scales || !urlValue?.image_field) {
-            // No image data — return null (listing placeholder handled by isInListing in template)
-            return { url: null, class: bg_class };
-        } else if (urlValue?.['@id']) {
-            // Simple object with @id
-            image_url = urlValue['@id'];
-        }
     } else {
         return {
             url:null,
@@ -203,9 +183,8 @@ export default function imageProps(block, bgStyles=false, imageField='image') {
         sizes = DEFAULT_SIZES;
         image_url = `${image_url}/@@images/${block?.image_field}/great`;
     }
-    else if ((block['@type'] == "image" || block['@type'] == "Image") && !image_url.includes('@@images') && !image_url.includes('@@download') && !image_url.includes('@@display-file') && !isWholeImage(image_url)) {
-        // Image block / Plone Image reference with only a base path (no embedded
-        // scales). Construct the scale URLs from PLONE_SCALES rather than requesting
+    else if (block['@type'] == "Image" && !image_url.includes('@@images') && !image_url.includes('@@download') && !image_url.includes('@@display-file') && !isWholeImage(image_url)) {
+        // A Plone Image with only a base path (no embedded scales). Construct the scale URLs from PLONE_SCALES rather than requesting
         // the bare `<base>/@@images/image` original: the original is large + slow (a
         // cold one hangs ~300s under the parallel SSG prerender), and as a file named
         // `image` it collides with the `image/<scale>` directory form on IPX's cache

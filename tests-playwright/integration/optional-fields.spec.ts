@@ -164,7 +164,7 @@ test.describe('Required images — shown while empty, like a revealed field (#29
     const before = await imageBlocks();
     await helper.clickBlockInIframe('anchor-slate');
     await helper.clickAddBlockButton();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
     await expect.poll(imageBlocks).toHaveLength(before.length + 1);
     const added = (await imageBlocks()).find((uid) => !before.includes(uid))!;
 
@@ -184,7 +184,7 @@ test.describe('Required images — shown while empty, like a revealed field (#29
     const filled = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='100%25' height='100%25' fill='%23a05050'/%3E%3C/svg%3E";
     const page_ = {
       ...original,
-      blocks: { ...original.blocks, 'image-empty': { '@type': 'image' }, 'image-full': { '@type': 'image', url: filled } },
+      blocks: { ...original.blocks, 'image-empty': { '@type': 'picture' }, 'image-full': { '@type': 'picture', url: { '@id': filled } } },
       blocks_layout: { items: [...original.blocks_layout.items, 'image-empty', 'image-full'] },
     };
     // Answer the frontend's own fetch of this page (with or without ++api++).

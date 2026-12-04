@@ -32,7 +32,7 @@
   <SlateBlock {block} />
 {:else if block['@type'] === 'introduction'}
   <IntroductionBlock {block} {content} />
-{:else if block['@type'] === 'image'}
+{:else if block['@type'] === 'picture'}
   <ImageBlock {block} />
 {:else if block['@type'] === 'hero'}
   <HeroBlock {block} />

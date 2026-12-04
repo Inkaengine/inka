@@ -3845,7 +3845,7 @@ async function exportContent(req, res) {
     const { emitPage, parsePrototypes, withoutDefaultSearchText, withoutSchemaDefaults, statedDefaults, withoutLinkSummaries } = await getEngine();
     const YAML = (await import('yaml')).default;
     const { SERVER_STATE } = await import('./server-state.js');
-    const { BLOB_FIELD, blobDefaults } = await import('@inka/blockmd/markdown-mount.mjs');
+    const { BLOB_FIELD, blobDefaults, PLONE_ADDRESS_FIELDS } = await import('@inka/blockmd/markdown-mount.mjs');
 
     // The CALLER supplies the readability rules; this endpoint writes each page
     // as a WHOLE, self-contained file — frontmatter (page meta + assignments +
@@ -4001,7 +4001,12 @@ async function exportContent(req, res) {
       if (Array.isArray(node)) { node.forEach((n) => unresolveBlocks(n, baseSegs, m)); return; }
       if (!node || typeof node !== 'object') return;
       if (node.type === 'link' && node.data && typeof node.data.url === 'string') node.data.url = unresolve(node.data.url, baseSegs, m, false);
-      if (node['@type'] === 'image' && typeof node.url === 'string') node.url = unresolve(node.url, baseSegs, m, true);
+      // A plain address under a name Plone resolves, on any block (the same
+      // names, and the same rule, the Markdown load resolves it by).
+      const isFile = (id) => /\.[\w]+$/.test(id.split(/[#?]/)[0].split('/').pop());
+      for (const key of PLONE_ADDRESS_FIELDS) {
+        if (typeof node[key] === 'string') node[key] = unresolve(node[key], baseSegs, m, isFile(node[key]));
+      }
       // A reference's @id, in either shape a field holds it: ONE object where
       // the field's picker selects one thing, a list where it selects several
       // (storedLinkShape). A page is written as its .md, a file (a name with

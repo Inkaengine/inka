@@ -290,7 +290,7 @@
           },
         },
       },
-      image: { id: 'image', blockSchema: { properties: {} } },
+      picture: { id: 'picture', blockSchema: { properties: { url: { title: 'Image', widget: 'image' } } } },
       columns: {
         id: 'columns',
         blockSchema: {
@@ -508,8 +508,8 @@
           value: [{ type: 'p', children: [{ text: 'First line of textarea' }] }],
         },
         'mock-image-block': {
-          '@type': 'image',
-          url: 'https://example.com/test.jpg',
+          '@type': 'picture',
+          url: { '@id': 'https://example.com/test.jpg' },
           alt: 'Test image',
         },
         'mock-hero-block': {

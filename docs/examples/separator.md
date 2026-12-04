@@ -25,7 +25,7 @@ blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
   <block is="separator" _="${hr}" :styles='{"align":"full"}' />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
   <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
       <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
@@ -39,7 +39,7 @@ blocks-tagged: |
 
 A horizontal rule used to visually divide sections of content. Supports an alignment style property.
 
-<block is="image">
+<block is="picture">
 
 ![The separator example block being edited in Inka](../images/separator-edit.png)
 
@@ -69,7 +69,7 @@ Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincid
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt.
 
-![](./content-types/image-dark "Title Image")
+![](./content-types/image-dark.md "Title Image")
 
 <block is="separator">
 
@@ -79,11 +79,11 @@ Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincid
 
 </block>
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt.
 
-![](./content-types/image-dark "Title Image")
+![](./content-types/image-dark.md "Title Image")
 
 <fields align="right" :styles='{"size:noprefix":"large"}' />
 
@@ -101,11 +101,11 @@ Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincid
 
 </block>
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt.
 
-![](./content-types/image-dark "Title Image")
+![](./content-types/image-dark.md "Title Image")
 
 <fields align="left" size="m" :styles='{"size:noprefix":"medium"}' />
 
@@ -123,11 +123,11 @@ Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincid
 
 </block>
 
-<block is="image">
+<block is="picture">
 
 Lorem ipsum dolor sit amet adipiscing elit, sed diam nonummy nibh euismod tincidunt.
 
-![](./content-types/image-dark "Title Image")
+![](./content-types/image-dark.md "Title Image")
 
 <fields align="left" size="s" :styles='{"size:noprefix":"small"}' />
 

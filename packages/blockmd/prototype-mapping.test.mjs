@@ -1611,7 +1611,7 @@ describe('container items keep their nested blocks intact', () => {
 
   it("a nested block's <fields> stay on that block, not the panel", async () => {
     const [p] = await panels(['<block is="accordion">', '', '## Panel A', '',
-      '<block is="image">', '', '![](/x.png)', '', '<fields align="left" />', '', '</block>', '', '</block>'].join('\n'));
+      '<block is="picture">', '', '![](/x.png)', '', '<fields align="left" />', '', '</block>', '', '</block>'].join('\n'));
     expect(p.align).toBeUndefined();
     expect(p.blocks[0].align).toBe('left');
   });
@@ -1626,7 +1626,7 @@ describe('container items keep their nested blocks intact', () => {
   it('an accordion whose panel holds an aligned image, a heading and an aligned separator emits readable, not data-json', async () => {
     const protos = await protosP;
     const acc = { '@type': 'accordion', right_arrows: true, panels: [{ '@type': 'panel', title: 'Panel A', blocks: [
-      { '@type': 'image', url: '/x.png', align: 'left', size: 'l' },
+      { '@type': 'picture', url: { '@id': '/x.png' }, align: 'left', size: 'l' },
       { '@type': 'slate', value: [{ type: 'h2', children: [{ text: 'Sub heading' }] }], plaintext: 'Sub heading' },
       { '@type': 'separator', styles: { align: 'left' } },
     ] }] };
@@ -2043,7 +2043,7 @@ describe('an empty ref\'d field writes nothing', () => {
   // and the image, so a second emit is byte-identical to the first.
   it('an image with description ""', async () => {
     const protos = await protosP;
-    const md = emitBlocks(protos, [{ '@type': 'image', url: '/x.png', description: '', align: 'center', size: 'l' }]);
+    const md = emitBlocks(protos, [{ '@type': 'picture', url: { '@id': '/x.png' }, description: '', align: 'center', size: 'l' }]);
     expect(md).toBe('![](/x.png)');
   });
 });

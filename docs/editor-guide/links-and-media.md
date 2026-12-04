@@ -25,7 +25,7 @@ title: Links and media
 blocks-matched: |
   <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
 blocks-tagged: |
   <block is="callout">
     <region name="items" widget="blocks_layout">
@@ -63,7 +63,7 @@ Sometimes you don't want to link to the top of a page — you want to land the r
 
 The two buttons at the top right switch between **Sub items** (pages inside this one) and **Fragments**, so you can always get back to either.
 
-<block is="image">
+<block is="picture">
 
 ![Object browser opened on Deep Link Page with the top-right switch set to Fragments, listing the page's headings — Intro and Details — as link targets.](../images/link-fragments.png)
 

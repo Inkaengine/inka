@@ -22,7 +22,7 @@ subjects: []
 title: Grid-image block
 blocks-matched: |
   <block is="title" _="${h1}" />
-  <block is="image" description="${p?/textarea}" url="${img/src}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
+  <block is="picture" description="${p?/textarea}" url="${img/link}" alt="${img?/alt}" title="${img?/title}" align="center" size="l" />
 blocks-tagged: |
   <block is="gridBlock" headline="${h/text}">
     <region name="items" widget="blocks_layout">
@@ -37,41 +37,29 @@ blocks-tagged: |
 
 ## Block Title
 
-<block is="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
-
-<fields image_field="image" />
-
-</block>
+![](../content-types/image-dark.md "Image")
 
 </block>
 
 <block is="gridBlock">
 
-<fields image_field="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](../content-types/image-light.jpg "Image - Light")
-
-</fields>
 
 </block>
 
 <block is="gridBlock">
 
-<fields image_field="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
@@ -79,33 +67,27 @@ The Image content type can be used to upload an image in various formats (JPG, G
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
-
-</fields>
+![](../content-types/image-dark.md "Image")
 
 </block>
 
 <block is="gridBlock">
 
-<fields image_field="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](../content-types/image-light.jpg "Image - Light")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](../content-types/image-light.jpg "Image - Light")
-
-</fields>
 
 </block>
 
@@ -115,57 +97,41 @@ The Image content type can be used to upload an image in various formats (JPG, G
 
 ## Block Title
 
-<block is="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
-
-<fields image_field="image" />
-
-</block>
+![](../content-types/image-dark.md "Image")
 
 </block>
 
 <block is="gridBlock">
 
-<fields image_field="image">
-
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](../content-types/image-light.jpg "Image - Light")
 
-</fields>
-
 </block>
 
 <block is="gridBlock">
 
-<fields image_field="image">
+The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
+
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
-
-The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
-
-![](../content-types/image-dark "Image")
-
-</fields>
+![](../content-types/image-dark.md "Image")
 
 </block>
 
 <block is="gridBlock">
-
-<fields image_field="image">
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
@@ -173,17 +139,15 @@ The Image content type can be used to upload an image in various formats (JPG, G
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
-![](../content-types/image-dark "Image")
+![](../content-types/image-dark.md "Image")
 
 The Image content type can be used to upload an image in various formats (JPG, GIF, PNG, SVG). The uploaded image should always have a high resolution so that it can be used flexibly, for example as a banner image. Plone automatically delivers the images in the best scaling, so there is no need to scale images down manually.
 
 ![](../content-types/image-light.jpg "Image - Light")
-
-</fields>
 
 </block>
 
