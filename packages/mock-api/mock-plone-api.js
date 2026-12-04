@@ -921,6 +921,146 @@ function matchTextIndex(query, title) {
  */
 const OKAPI_K1 = 1.2;
 const OKAPI_B = 0.75;
+/**
+ * Put a container's items in the order THIS session wrote for it, if it wrote
+ * one: a drag (`ordering`) or a Rearrange (`sort`), both of which land in
+ * sessionOrder as a list of child ids.
+ *
+ * Items the order does not name keep their natural position after the ones it
+ * does, as the contents view treats them. Every listing of a container has to
+ * ask — the folder's own `items`, the contents search, the navigation — or the
+ * order sticks in one view and not the others, which is how a reorder came to
+ * show in the contents table and not in the folder it had reordered.
+ */
+function applySessionOrder(items, order) {
+  if (!order) return items;
+  const rank = (item) => {
+    const id = String(item['@id'] || '')
+      .split('?')[0]
+      .split('/')
+      .filter(Boolean)
+      .pop();
+    const at = order.indexOf(id);
+    return at === -1 ? order.length : at;
+  };
+  return items.sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * What a date operation asks of a date index: a window, as the queryparser
+ * builds one (plone.app.querystring.queryparser).
+ *
+ * Every date operation ends up in `_between`, `_largerThan` or `_lessThan`,
+ * which are ZCatalog ranges and therefore INCLUSIVE at the bound. The relative
+ * ones take a NUMBER OF DAYS, not a date, and snap to the day's edges —
+ * `lessThanRelativeDate` is "between now and N days from now",
+ * `moreThanRelativeDate` is "between now and N days ago", and `before`/`after`
+ * RelativeDate are open-ended from today's earliest time offset by N.
+ *
+ * A value it cannot read means the criterion contributes nothing, which is
+ * what each of those functions does with an unparseable value (`return {}`) —
+ * it is not an error, and a query carrying one still answers.
+ */
+function dateWindow(operation, value) {
+  const family = operation.replace(/^.*\.operation\.date\./, '');
+  const at = Date.now();
+  const DAY = 24 * 60 * 60 * 1000;
+  const time = (v) => {
+    const t = new Date(v).getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const days = () => {
+    const n = Number.parseInt(value, 10);
+    return Number.isNaN(n) ? 0 : n;
+  };
+  const earliest = (t) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
+  const latest = (t) => new Date(new Date(t).setHours(23, 59, 59, 999)).getTime();
+
+  switch (family) {
+    case 'largerThan': {
+      const t = time(value);
+      return t === null ? null : { min: t };
+    }
+    case 'lessThan': {
+      const t = time(value);
+      return t === null ? null : { max: t };
+    }
+    case 'between': {
+      // `_between` reads an empty end as "no upper bound" and an empty start as
+      // "no lower", and sorts the pair otherwise; `_dateBetween` falls back to
+      // the epoch for an unreadable start and to now for an unreadable end.
+      const pair = [].concat(value ?? []);
+      if (pair.length === 0) return null;
+      const start = pair[0] === '' ? null : (time(pair[0]) ?? 0);
+      const end = pair[1] === '' ? null : (time(pair[1]) ?? at);
+      if (start === null && end === null) return null;
+      if (start === null) return { max: end };
+      if (end === null) return { min: start };
+      return { min: Math.min(start, end), max: Math.max(start, end) };
+    }
+    case 'today':
+      return { min: earliest(at), max: latest(at) };
+    case 'afterToday':
+      return { min: at };
+    case 'beforeToday':
+      return { max: at };
+    case 'lessThanRelativeDate':
+      return { min: earliest(at), max: latest(at + days() * DAY) };
+    case 'largerThanRelativeDate':
+      return { min: earliest(at - days() * DAY), max: latest(at) };
+    case 'beforeRelativeDate':
+      return { max: earliest(at) - days() * DAY };
+    case 'afterRelativeDate':
+      return { min: earliest(at) + days() * DAY };
+    default:
+      return undefined; // not a date operation this knows: let the caller refuse
+  }
+}
+
+/**
+ * The catalog's sort, for one index: a comparator over serialised items, or
+ * null when nothing was asked for.
+ *
+ * `sort_order: descending` REVERSES the sorted sequence in Plone, ties
+ * included (Catalog.sortResults, and OrderingMixin.resortAllItemsInContext's
+ * `[*reversed(brains)]`). Negating a comparator is not the same thing: a
+ * stable sort leaves tied items in input order, so descending would not be
+ * ascending backwards wherever a key does not discriminate. Callers sort
+ * ascending with this and reverse the array.
+ *
+ * ZCatalog raises CatalogError for a name it has no index for rather than
+ * answering unsorted (Catalog._getSortIndex), which is why an unknown key is a
+ * refusal at the call sites rather than a silent pass through here.
+ */
+function catalogComparator(sortOn) {
+  if (!sortOn) return null;
+  if (sortOn === 'getObjPositionInParent') {
+    // Folder order: use __metadata__.json ordering (UID→position),
+    // falling back to contentDirMap key order (filesystem alphabetical).
+    const allPaths = Object.keys(contentDirMap);
+    return (a, b) => {
+      const aPos = a.UID ? uidPositionMap[a.UID] : undefined;
+      const bPos = b.UID ? uidPositionMap[b.UID] : undefined;
+      if (aPos !== undefined && bPos !== undefined) return aPos - bPos;
+      if (aPos !== undefined) return -1; // items with ordering come first
+      if (bPos !== undefined) return 1;
+      // Fallback to contentDirMap key order
+      const aPath = new URL(a['@id']).pathname;
+      const bPath = new URL(b['@id']).pathname;
+      return allPaths.indexOf(aPath) - allPaths.indexOf(bPath);
+    };
+  }
+  // sortable_title is an index Plone makes from the title (case folded);
+  // no item carries a field of that name.
+  const sortValue = (item) =>
+    sortOn === 'sortable_title' ? String(item.title ?? '').toLowerCase() : item[sortOn] || '';
+  return (a, b) => {
+    const aVal = sortValue(a);
+    const bVal = sortValue(b);
+    return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+  };
+}
+
 function rankByRelevance(searchTerm, items, textOf) {
   const words = String(searchTerm || '')
     .replace(/["*]/g, ' ')
@@ -1841,15 +1981,7 @@ function getNavigationItems(basePath = '/', depth = 1, baseUrlIn, sessionId) {
   // Items the ordering does not name keep their natural position after the ones
   // it does, exactly as the contents view treats them.
   const explicit = sessionId && sessionOrder[sessionId]?.[normalizedBase];
-  if (explicit) {
-    const rank = (item) => {
-      const id = String(item['@id'] || '').split('/').filter(Boolean).pop();
-      const at = explicit.indexOf(id);
-      return at === -1 ? explicit.length : at;
-    };
-    items.sort((a, b) => rank(a) - rank(b));
-    return items;
-  }
+  if (explicit) return applySessionOrder(items, explicit);
 
   // Sort by __metadata__.json ordering (UID→position), preserving
   // contentDirMap key order (filesystem alphabetical) as fallback.
@@ -2159,6 +2291,57 @@ function mayView(item, sessionId) {
   }
   if (!ANONYMOUS_HIDDEN_STATES.has(item.review_state)) return true;
   return sessionId !== ANONYMOUS_SESSION;
+}
+
+/**
+ * The roles the reader holds, as portal_membership would report them.
+ *
+ * This mock has one authenticated user and it is a Manager (see @login-renew's
+ * user payload), so a session either holds a token or is anonymous — the same
+ * distinction mayView already makes.
+ */
+function rolesOf(sessionId) {
+  return sessionId === ANONYMOUS_SESSION ? ['Anonymous'] : ['Manager', 'Authenticated'];
+}
+
+/**
+ * Is the item inside its publication dates — what Plone's effectiveRange index
+ * answers, and what keeps a page scheduled for next month out of every listing
+ * until next month.
+ *
+ * An unset date does not bound anything: no `effective` means "as soon as it is
+ * published", no `expires` means "until someone says otherwise", which is how
+ * Plone indexes them (the floor and ceiling of effectiveRange).
+ */
+function isEffective(item, at = Date.now()) {
+  const bound = (value) => {
+    if (!value) return null;
+    const t = new Date(value).getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const effective = bound(item.effective);
+  const expires = bound(item.expires);
+  if (effective !== null && effective > at) return false;
+  if (expires !== null && expires < at) return false;
+  return true;
+}
+
+/**
+ * What `_showInactive` resolves a show_inactive criterion to: true only if the
+ * reader holds one of the roles the criterion names.
+ *
+ * It is not a filter on items and the value is not a date — it is the list of
+ * roles allowed to see inactive content, and the parser turns it into a single
+ * boolean for the whole query. So asking for it grants nothing by itself: an
+ * anonymous visitor naming Manager still gets false.
+ */
+function showsInactive(query, sessionId) {
+  const held = new Set(rolesOf(sessionId));
+  return (query ?? []).some(
+    (cond) =>
+      String(cond.o || '').includes('showInactive') &&
+      [].concat(cond.v ?? []).some((role) => held.has(role)),
+  );
 }
 
 const STATE_TITLES = {
@@ -2671,7 +2854,11 @@ function getFolderChildItems(folderPath, baseUrl, sessionId) {
     return 0;
   });
 
-  return items;
+  // Then whatever this session wrote over it. Without this the folder's own
+  // `items` answered from disk however often it had been reordered: a drag
+  // moved the row in the contents table (which lists through @search) and the
+  // folder it belonged to never changed.
+  return applySessionOrder(items, sessionId && sessionOrder[sessionId]?.[normalizedFolder]);
 }
 
 /**
@@ -4792,7 +4979,10 @@ app.post('/{*path}', (req, res, next) => {
       blocks_layout: body.blocks_layout || { items: [] },
       created: now,
       modified: now,
-      effective: now,
+      // No `effective`: a new item in Plone has none until it is published
+      // (simple_publication_workflow's publish sets it), and stamping `now`
+      // here both invented one and overrode a date the caller had sent — a
+      // page created WITH a publication date came back effective immediately.
       review_state: initialReviewState(body['@type']),
     };
 
@@ -4834,7 +5024,10 @@ app.post('/{*path}', (req, res, next) => {
       description: body.description || '',
       created: now,
       modified: now,
-      effective: now,
+      // No `effective`: a new item in Plone has none until it is published
+      // (simple_publication_workflow's publish sets it), and stamping `now`
+      // here both invented one and overrode a date the caller had sent — a
+      // page created WITH a publication date came back effective immediately.
       review_state: initialReviewState(body['@type']),
     };
 
@@ -4919,6 +5112,15 @@ const QUERYSTRING = JSON.parse(
 );
 
 /**
+ * The indexes a folder can be SORTED by, which is not every index it can be
+ * queried by: ZCatalog needs one with a documentToKeyMap (a field or date
+ * index, not a keyword one), and plone.app.querystring marks those with
+ * `sortable` and advertises them as `sortable_indexes`. Asked for anything
+ * else, the catalog raises instead of answering unsorted.
+ */
+const SORTABLE_INDEXES = new Set(Object.keys(QUERYSTRING.sortable_indexes));
+
+/**
  * This mock's own vocabulary for the indexes that have one: Plone's stock
  * types, and the three states of simple_publication_workflow.
  */
@@ -4972,6 +5174,56 @@ function keywordIndexValues(item, index) {
   const raw = index === 'Subject' ? item.subjects || item.Subject : item[index];
   if (raw === undefined || raw === null) return [];
   return (Array.isArray(raw) ? raw : [raw]).filter((v) => typeof v === 'string' && v !== '');
+}
+
+/**
+ * What an index holds FOR this item: one projection, so every operation that
+ * compares an index to a value reads it the same way.
+ *
+ * The catalog's index names are not the content's field names — `getId` is the
+ * id, `sortable_title` is the title case-folded, `Subject` is `subjects`,
+ * `getRawRelatedItems` is the UIDs its relatedItems point at — and a
+ * selection, an equality and a currentUser criterion all have to agree about
+ * that, or the same facet filters differently depending on which operation the
+ * editor picked.
+ *
+ * Always a LIST, because a KeywordIndex holds several values per item and a
+ * FieldIndex holds one; the operations are written against the list.
+ */
+const INDEX_VALUES = {
+  portal_type: (item) => [item['@type']],
+  review_state: (item) => [reviewStateOf(item)],
+  // Items here come from loadRawContentFromDisk — the raw content schema
+  // field is lowercase `subjects`. The catalog index name `Subject` (capital
+  // S) is only added later by formatSearchItem. Read both so this works
+  // whether the filter runs on raw or brain-formatted items.
+  Subject: (item) => item.subjects || item.Subject || [],
+  // A UUIDIndex: `selection.none` on it is how a query leaves out one item.
+  UID: (item) => [item.UID],
+  // Not in @querystring's registry, but the catalog has the index and
+  // @querystring-search applies it (checked on Plone 6.2): how a listing
+  // keeps to its page's language.
+  Language: (item, sessionId) => [catalogLanguageOf(new URL(item['@id']).pathname, sessionId)],
+  getId: (item) => [item.id ?? new URL(item['@id']).pathname.split('/').filter(Boolean).pop()],
+  sortable_title: (item) => [String(item.title ?? '').toLowerCase()],
+  Creator: (item) => [].concat(item.Creator ?? item.creators ?? []),
+  getObjPositionInParent: (item) => [item.getObjPositionInParent ?? uidPositionMap[item.UID]],
+  getRawRelatedItems: (item) =>
+    [].concat(item.relatedItems ?? []).map((related) =>
+      typeof related === 'string' ? related : (related?.UID ?? related?.['@id']),
+    ),
+};
+
+/** Has this mock any projection of `index`? (A criterion naming one it has
+ * not is refused rather than silently matching everything.) */
+function hasIndexProjection(index) {
+  return index in INDEX_VALUES || siteIndexVocabularies().includes(index);
+}
+
+function indexValue(item, index, sessionId) {
+  if (index in INDEX_VALUES) return INDEX_VALUES[index](item, sessionId);
+  if (siteIndexVocabularies().includes(index)) return keywordIndexValues(item, index);
+  return undefined;
 }
 
 /** An index's `uniqueValues()`: every value any item holds, private ones too, sorted. */
@@ -5295,11 +5547,29 @@ app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
 
 /**
  * GET /@linkintegrity?uids=… — what deleting each item would break, as
- * plone.restapi answers it: per item, the pages outside it that link to it or
- * to anything inside it ("breaches", each with its @id, title and uid), and
- * how many items it holds ("items_total"). A link is a string naming one of
- * those items: by path, by this site's URL, or by UID (resolveuid). Plone
- * keeps links by UID, so a move or rename breaks none; only a delete does.
+ * plone.restapi answers it.
+ *
+ * One entry per item, carrying the pages that link to THAT item ("breaches",
+ * each with its @id, title and uid) and how many items it holds
+ * ("items_total"). A link is a string naming the item: by path, by this site's
+ * URL, or by UID (resolveuid). Plone keeps links by UID, so a move or rename
+ * breaks none; only a delete does.
+ *
+ * Deleting a folder deletes what is in it, so a page pointing at a CHILD loses
+ * its link too — and Plone reports that as the CHILD's breach, not the
+ * folder's. DeleteConfirmationInfo.get_breaches walks `catalog(path=folder)`
+ * and checks every item in the subtree, each breach carrying its own `target`;
+ * LinkIntegrityGet then finds a target it was not asked about, appends it to
+ * the uids it is iterating, and gives it its own entry. So asking about a
+ * folder answers for the folder AND for each thing inside it that something
+ * points at.
+ *
+ * Attributing those sources to the folder instead — which this did — tells the
+ * delete dialog that pages link to the folder when none does, and hides which
+ * of the things inside it is actually the one being pointed at.
+ *
+ * A source inside the subtree is not a breach: it is being deleted as well, so
+ * nothing is left pointing anywhere.
  */
 app.get(/.*\/@linkintegrity$/, (req, res) => {
   const sessionId = getSessionId(req);
@@ -5310,40 +5580,67 @@ app.get(/.*\/@linkintegrity$/, (req, res) => {
   // As @search and the content GET name an item that has no UID of its own.
   const uidOf = (p) => raw(p) && (raw(p).UID || `${raw(p).id || p.split('/').pop()}-uid`);
   const byUid = new Map(paths.map((p) => [uidOf(p), p]).filter(([uid]) => uid));
-  const results = uids.map((uid) => {
-    const path = byUid.get(uid);
-    if (!path) return null;
-    const inside = paths.filter((p) => p === path || p.startsWith(`${path}/`));
-    const doomedPaths = new Set(inside);
-    const doomedUids = new Set(inside.map(uidOf).filter(Boolean));
-    const names = (value) => {
+  /** Does `value`, anywhere inside it, name this one path or uid? */
+  const linksTo = (value, targetPath, targetUid, key) => {
+    if (key === 'parent' || key === '@components') return false;
+    if (typeof value === 'string') {
       const resolved = value.match(/resolveuid\/([^/?#"]+)/);
-      if (resolved) return doomedUids.has(resolved[1]);
+      if (resolved) return resolved[1] === targetUid;
       const local = value.replace(/^https?:\/\/[^/]+/, '').replace('/++api++', '').replace(/\/+$/, '');
-      return local.startsWith('/') && doomedPaths.has(local);
-    };
-    const linksIn = (value, key) => {
-      if (key === 'parent' || key === '@components') return false;
-      if (typeof value === 'string') return names(value);
-      if (Array.isArray(value)) return value.some((v) => linksIn(v));
-      if (value && typeof value === 'object') return Object.entries(value).some(([k, v]) => linksIn(v, k));
-      return false;
-    };
-    const breaches = paths
-      .filter((p) => !doomedPaths.has(p))
+      return local === targetPath;
+    }
+    if (Array.isArray(value)) return value.some((v) => linksTo(v, targetPath, targetUid));
+    if (value && typeof value === 'object') {
+      return Object.entries(value).some(([k, v]) => linksTo(v, targetPath, targetUid, k));
+    }
+    return false;
+  };
+
+  /** The pages OUTSIDE `doomed` that point at exactly `targetPath`. */
+  const sourcesFor = (targetPath, doomed) =>
+    paths
+      .filter((p) => !doomed.has(p))
       .filter((p) => {
         const content = raw(p);
-        return content && Object.entries(content).some(([k, v]) => k !== '@id' && k !== 'UID' && linksIn(v, k));
+        return (
+          content &&
+          Object.entries(content).some(
+            ([k, v]) => k !== '@id' && k !== 'UID' && linksTo(v, targetPath, uidOf(targetPath), k),
+          )
+        );
       })
       .map((p) => ({ '@id': `${baseUrl}${p}`, title: raw(p).title, uid: uidOf(p) }));
-    return {
+
+  // The uid list GROWS while it is walked, exactly as LinkIntegrityGet's does:
+  // a breach found on something inside an item is answered for that thing,
+  // under its own uid, after the items that were asked for.
+  const queue = [...uids];
+  const seen = new Set();
+  const results = [];
+  for (let i = 0; i < queue.length; i += 1) {
+    const uid = queue[i];
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    const path = byUid.get(uid);
+    if (!path) continue;
+    const inside = paths.filter((p) => p === path || p.startsWith(`${path}/`));
+    const doomed = new Set(inside);
+    // Everything in the subtree is checked, but each target answers for itself.
+    for (const target of inside) {
+      if (target === path) continue;
+      const targetUid = uidOf(target);
+      if (targetUid && !seen.has(targetUid) && sourcesFor(target, doomed).length) {
+        queue.push(targetUid);
+      }
+    }
+    results.push({
       '@id': `${baseUrl}${path}`,
       title: raw(path).title,
       items_total: inside.length - 1,
-      breaches,
-    };
-  });
-  res.json(results.filter(Boolean));
+      breaches: sourcesFor(path, doomed),
+    });
+  }
+  res.json(results);
 });
 
 /**
@@ -6226,6 +6523,10 @@ app.post('{/*path}/@querystring-search', (req, res) => {
     return found ?? '/';
   };
 
+  // Resolved before the items are gathered, because it decides WHICH items
+  // there are rather than filtering them afterwards.
+  const inactiveShown = showsInactive(query, getSessionId(req));
+
   let depthRoot = null;
   let pathDepth = null;
   for (const cond of query) {
@@ -6265,6 +6566,9 @@ app.post('{/*path}/@querystring-search', (req, res) => {
     })
     .filter((content) => content !== null)
     .filter((content) => mayView(content, getSessionId(req)))
+    // Outside its publication dates, an item is not in the catalog — unless
+    // the query carried a show_inactive the reader's roles satisfy.
+    .filter((content) => inactiveShown || isEffective(content))
     // plone.restapi leaves out the page the search is asked from, whatever
     // the query, unless it is the site root (querystringsearch/get.py:
     // "Exclude 'self' content item"). A listing that must show its own page
@@ -6275,30 +6579,13 @@ app.post('{/*path}/@querystring-search', (req, res) => {
   // plone.app.querystring `selection.*` operations apply by index TYPE,
   // not index name: FieldIndexes (portal_type, review_state — one value
   // per item) and KeywordIndexes (Subject — a list per item) share the
-  // same .any/.all/.none semantics. selectionFields maps each index to
-  // the item value(s) the operation compares against, so the single
-  // handler below covers them all instead of per-index branches that drift.
-  const selectionFields = {
-    portal_type: (item) => [item['@type']],
-    review_state: (item) => [reviewStateOf(item)],
-    // Items here come from loadRawContentFromDisk — the raw content schema
-    // field is lowercase `subjects`. The catalog index name `Subject`
-    // (capital S) is only added later by formatSearchItem. Read both so
-    // this works whether the filter runs on raw or brain-formatted items.
-    Subject: (item) => item.subjects || item.Subject || [],
-    // A UUIDIndex: `selection.none` on it is how a query leaves out one item.
-    UID: (item) => [item.UID],
-    // Not in @querystring's registry, but the catalog has the index and
-    // @querystring-search applies it (checked on Plone 6.2): how a listing
-    // keeps to its page's language.
-    Language: (item) => [catalogLanguageOf(new URL(item['@id']).pathname, getSessionId(req))],
-    // The keyword indexes the site gave vocabularies (siteIndexVocabularies).
-    ...Object.fromEntries(
-      siteIndexVocabularies()
-        .filter((index) => index !== 'Subject')
-        .map((index) => [index, (item) => keywordIndexValues(item, index)]),
-    ),
-  };
+  // same .any/.all/.none semantics. indexValue says what each index holds
+  // for an item, so the single handler below covers them all instead of
+  // per-index branches that drift.
+  const accessorFor = (index) =>
+    hasIndexProjection(index)
+      ? (item) => indexValue(item, index, getSessionId(req)) ?? []
+      : null;
 
   /** Criteria no branch below could apply: a 400 after the loop, never a silent pass. */
   const unapplied = [];
@@ -6321,12 +6608,12 @@ app.post('{/*path}/@querystring-search', (req, res) => {
       //   .none — item has no wanted value (nav listings use this to drop
       //           Image/File from portal_type)
       //   .any  — item has at least one wanted value (default)
-      const accessor = selectionFields[index];
+      const accessor = accessorFor(index);
       const wanted = Array.isArray(value) ? value : [value];
       if (!accessor) {
-        // Same reason as the refusal below: an index with no accessor here
+        // Same reason as the refusal below: an index with no projection here
         // filters nothing, and that reads like a filter everything passed.
-        unapplied.push(`selection on '${index}' (no accessor in selectionFields)`);
+        unapplied.push(`selection on '${index}' (indexValue has no projection)`);
       } else if (operation.endsWith('.all')) {
         allItems = allItems.filter((item) =>
           wanted.every((w) => accessor(item).includes(w)),
@@ -6424,23 +6711,75 @@ app.post('{/*path}/@querystring-search', (req, res) => {
       if (value) {
         allItems = allItems.filter((item) => matchTextIndex(value, item.description));
       }
-    } else if (
-      operation === 'plone.app.querystring.operation.date.largerThan' ||
-      operation === 'plone.app.querystring.operation.date.lessThan'
-    ) {
-      // A date index (effective, created, modified…): after or before the
-      // value, as a date-range filter asks. Like Plone's DateIndex, an item
-      // with no date matches neither.
-      const bound = new Date(value).getTime();
-      if (Number.isNaN(bound)) {
-        throw new Error(`[MOCK-API] @querystring-search: '${value}' is not a date (${index})`);
+    } else if (operation.includes('.operation.date.')) {
+      // A date index (effective, created, modified, start, end, expires) asked
+      // for a window: see dateWindow for how each operation builds one. Like
+      // Plone's DateIndex, an item with no date is not in the index and so
+      // matches no range, and a value the operation cannot read drops the
+      // criterion rather than failing the query.
+      const window = dateWindow(operation, value);
+      if (window === undefined) {
+        unapplied.push(`'${index}' with date operation '${operation}'`);
+      } else if (window !== null) {
+        allItems = allItems.filter((item) => {
+          if (!item[index]) return false;
+          const t = new Date(item[index]).getTime();
+          if (Number.isNaN(t)) return false;
+          if (window.min !== undefined && t < window.min) return false;
+          if (window.max !== undefined && t > window.max) return false;
+          return true;
+        });
       }
-      const after = operation.endsWith('largerThan');
-      allItems = allItems.filter((item) => {
-        if (!item[index]) return false;
-        const t = new Date(item[index]).getTime();
-        return after ? t > bound : t < bound;
+    } else if (operation.includes('.operation.int.')) {
+      // An int index (getObjPositionInParent): _intEqual, _intLargerThan and
+      // _intLessThan, each dropping the criterion for a value that is not an
+      // integer, and the comparisons inclusive because they are catalog ranges.
+      const wanted = Number.parseInt(value, 10);
+      if (!Number.isNaN(wanted)) {
+        const family = operation.replace(/^.*\.operation\.int\./, '');
+        allItems = allItems.filter((item) => {
+          const have = Number(indexValue(item, index, getSessionId(req)));
+          if (Number.isNaN(have)) return false;
+          if (family === 'largerThan') return have >= wanted;
+          if (family === 'lessThan') return have <= wanted;
+          return have === wanted;
+        });
+      }
+    } else if (
+      operation.endsWith('.string.is') ||
+      operation.endsWith('.string.isNot') ||
+      operation.endsWith('.reference.is')
+    ) {
+      // A field index asked for equality: _equal and _excludes. (Plone's
+      // _contains IS _equal — on a field index there is no substring to
+      // contain — so Title and Description, which are text indexes, keep
+      // their own branches above and everything else lands here.)
+      //
+      // _referenceIs takes a UID or a path and compares the index to the UID,
+      // resolving a path to the thing at it first.
+      const wanted = [].concat(value ?? []).map((v) => {
+        if (!operation.endsWith('.reference.is')) return v;
+        const asPath = String(v).split('::')[0];
+        if (!asPath.includes('/')) return asPath;
+        const raw = loadRawContentFromDisk(asPath) || getContent(asPath, getSessionId(req));
+        return raw ? raw.UID || `${raw.id || asPath.split('/').pop()}-uid` : asPath;
       });
+      const isNot = operation.endsWith('.string.isNot');
+      allItems = allItems.filter((item) => {
+        const have = [].concat(indexValue(item, index, getSessionId(req)) ?? []);
+        const hit = wanted.some((w) => have.includes(w));
+        return isNot ? !hit : hit;
+      });
+    } else if (operation.endsWith('.string.currentUser')) {
+      // _currentUser compares the index to the authenticated user's id. Asked
+      // by an anonymous visitor there is no id, and nothing can match it.
+      const me = requestUser(req);
+      allItems = allItems.filter(
+        (item) => me !== null && [].concat(indexValue(item, index, getSessionId(req)) ?? []).includes(me),
+      );
+    } else if (operation.includes('showInactive')) {
+      // Already applied where the items were gathered (inactiveShown): it is
+      // one boolean for the whole query, not a filter on each item.
     } else if (operation.includes('boolean')) {
       // A boolean index (exclude_from_nav; a site's seo_noindex, kitconcept.seo's
       // "No Index"). Mirrors Plone's plone.app.querystring.operation.boolean.
@@ -6484,36 +6823,8 @@ app.post('{/*path}/@querystring-search', (req, res) => {
   }
 
   // Sort items. Plone's `sort_order: descending` reverses the whole result
-  // sequence — tied items included — so sort ascending and reverse the
-  // array. Negating the comparator instead leaves ties in input order
-  // (a stable sort treats -0 as 0), so descending != reverse(ascending).
-  let comparator = null;
-  if (sort_on === 'getObjPositionInParent') {
-    // Folder order: use __metadata__.json ordering (UID→position),
-    // falling back to contentDirMap key order (filesystem alphabetical).
-    const allPaths = Object.keys(contentDirMap);
-    comparator = (a, b) => {
-      const aPos = a.UID ? uidPositionMap[a.UID] : undefined;
-      const bPos = b.UID ? uidPositionMap[b.UID] : undefined;
-      if (aPos !== undefined && bPos !== undefined) return aPos - bPos;
-      if (aPos !== undefined) return -1; // items with ordering come first
-      if (bPos !== undefined) return 1;
-      // Fallback to contentDirMap key order
-      const aPath = new URL(a['@id']).pathname;
-      const bPath = new URL(b['@id']).pathname;
-      return allPaths.indexOf(aPath) - allPaths.indexOf(bPath);
-    };
-  } else if (sort_on) {
-    // sortable_title is an index Plone makes from the title (case folded);
-    // no item carries a field of that name.
-    const sortValue = (item) =>
-      sort_on === 'sortable_title' ? String(item.title ?? '').toLowerCase() : item[sort_on] || '';
-    comparator = (a, b) => {
-      const aVal = sortValue(a);
-      const bVal = sortValue(b);
-      return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
-    };
-  }
+  // sequence — tied items included — see catalogComparator.
+  const comparator = catalogComparator(sort_on);
   if (comparator) {
     allItems.sort(comparator);
     if (sort_order === 'descending') allItems.reverse();
@@ -6701,15 +7012,7 @@ app.get('{/*path}/@search', (req, res) => {
 
     // Honour an explicit ordering set via @order for this container. Items not
     // named in it keep their natural position after the ones that are.
-    const explicit = sessionOrder[getSessionId(req)]?.[normalizedSearch];
-    if (explicit) {
-      const rank = (item) => {
-        const id = new URL(item['@id']).pathname.split('/').filter(Boolean).pop();
-        const at = explicit.indexOf(id);
-        return at === -1 ? explicit.length : at;
-      };
-      items.sort((a, b) => rank(a) - rank(b));
-    }
+    applySessionOrder(items, sessionOrder[getSessionId(req)]?.[normalizedSearch]);
 
     // For root searches, also include non-root mount points as virtual folders
     // so the object browser can navigate into them (e.g., _test_data)
@@ -7856,6 +8159,34 @@ app.patch('/{*path}', (req, res) => {
       if (!sessionOrder[sessionId]) sessionOrder[sessionId] = {};
       sessionOrder[sessionId][cleanPath] = next;
     }
+  }
+
+  // The OTHER key OrderingMixin reads: `sort` re-sorts every child, where
+  // `ordering` moves one. That is the contents view's Rearrange menu (Volto's
+  // sortContent sends `{sort: {on, order}}`), and resortAllItemsInContext is
+  // what Plone does with it — catalog the children at depth 1 by `on`, reverse
+  // the whole sequence for descending, then write each one's position. It was
+  // missing here, and a missing branch in a PATCH is silent: the folder
+  // answered 200 and came back in its old order, so Rearrange appeared to work
+  // and changed nothing.
+  if (content && body.sort?.on) {
+    const { on: sortOn, order: sortOrder } = body.sort;
+    if (!SORTABLE_INDEXES.has(sortOn)) {
+      // ZCatalog raises rather than sorting by nothing; see catalogComparator.
+      return res.status(500).json({
+        error: {
+          type: 'CatalogError',
+          message: `Unknown sort_on index: '${sortOn}'`,
+        },
+      });
+    }
+    const children = getFolderChildItems(cleanPath, `http://localhost:${PORT}`, sessionId);
+    const sorted = [...children].sort(catalogComparator(sortOn));
+    if (sortOrder === 'descending' || sortOrder === 'reverse') sorted.reverse();
+    if (!sessionOrder[sessionId]) sessionOrder[sessionId] = {};
+    sessionOrder[sessionId][cleanPath] = sorted
+      .map((item) => String(item['@id'] || '').split('/').filter(Boolean).pop())
+      .filter(Boolean);
   }
 
   if (content) {

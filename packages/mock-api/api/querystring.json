@@ -3,9 +3,7 @@
   "_regenerate": "node scripts/capture-querystring.mjs https://<plone>/++api++",
   "_why": "The admin builds its query builder, rearrange menu and contents columns from this. A hand-written copy drifts, and an index or operation it invents is one an adapter can pass its contract against and fail on the CMS.",
   "_per_site_fields_stripped": [
-    "values",
-    "vocabulary",
-    "fetch_vocabulary"
+    "values"
   ],
   "_captured_at": "2026-11-26",
   "indexes": {
@@ -52,13 +50,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -70,7 +68,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -189,13 +187,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -207,7 +205,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -283,13 +281,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -301,7 +299,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -366,13 +364,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -384,7 +382,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -584,13 +582,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -602,7 +600,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -829,13 +827,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -847,7 +845,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -968,13 +966,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -986,7 +984,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -1081,13 +1079,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -1099,7 +1097,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -1162,13 +1160,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -1180,7 +1178,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -1243,13 +1241,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -1261,7 +1259,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -1381,13 +1379,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -1399,7 +1397,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -1519,13 +1517,13 @@
         },
         "plone.app.querystring.operation.date.between": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._between",
+          "operation": "plone.app.querystring.queryparser._dateBetween",
           "title": "Between dates",
           "widget": "DateRangeWidget"
         },
         "plone.app.querystring.operation.date.largerThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._largerThan",
+          "operation": "plone.app.querystring.queryparser._dateLargerThan",
           "title": "After date",
           "widget": "DateWidget"
         },
@@ -1537,7 +1535,7 @@
         },
         "plone.app.querystring.operation.date.lessThan": {
           "description": "Please use YYYY/MM/DD.",
-          "operation": "plone.app.querystring.queryparser._lessThan",
+          "operation": "plone.app.querystring.queryparser._dateLessThan",
           "title": "Before date",
           "widget": "DateWidget"
         },
@@ -1557,5 +1555,6 @@
       "sortable": true,
       "title": "Event start date"
     }
-  }
+  },
+  "_canonical_queryparsers": "the date operations point at _dateBetween/_dateLargerThan/_dateLessThan, which is what plone.app.querystring's own profiles/default/registry.xml ships; the site this was captured from still serves the pre-upgrade _between/_largerThan/_lessThan (its registry has not run the to_15 upgrade step that renames them)"
 }
