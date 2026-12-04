@@ -1845,11 +1845,20 @@ function translationsByLanguage(urlPath, sessionId) {
   return out;
 }
 
-/** The other members of this item's translation group: `@id` and `language`, as pam.py lists them. */
+/**
+ * The other members of this item's translation group that the reader may
+ * view: `@id` and `language`, as pam.py lists them. plone.app.multilingual's
+ * get_restricted_translations leaves out what the reader can't open, so an
+ * anonymous reader isn't told about a private translation.
+ */
 function translationsOf(urlPath, baseUrl, sessionId) {
   const own = contentLanguageOf(urlPath, sessionId);
   return Object.entries(translationsByLanguage(urlPath, sessionId))
     .filter(([language]) => language !== own)
+    .filter(([, p]) => {
+      const item = rawContentForComponents(p, sessionId);
+      return !item || mayView(item, sessionId);
+    })
     .map(([language, p]) => ({ '@id': `${baseUrl}${p}`, language }))
     .sort((a, b) => a.language.localeCompare(b.language));
 }
