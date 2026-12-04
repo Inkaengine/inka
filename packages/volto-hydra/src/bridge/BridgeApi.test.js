@@ -163,6 +163,45 @@ describe('BridgeApi', () => {
       });
     });
 
+    it('carries what the CMS said where Volto reads it', async () => {
+      // Two readers, two keys, and superagent's error has both: userSession's
+      // LOGIN_RENEW_FAIL goes for `response.error`, while Edit and the save
+      // failure wording read `response.body`. Writing only `error` left the
+      // author's apology quoting "server error 500" while the CMS had said
+      // exactly what went wrong.
+      const err = Object.assign(new Error('Plone returned 500 for /news'), {
+        code: 'SERVER_ERROR',
+        status: 500,
+        data: {
+          type: 'AttributeError',
+          message: "'dict' object has no attribute 'startswith'",
+        },
+      });
+      await expect(rejectingApi(err).patch('/news')).rejects.toMatchObject({
+        response: {
+          status: 500,
+          body: {
+            type: 'AttributeError',
+            message: "'dict' object has no attribute 'startswith'",
+          },
+          error: { type: 'AttributeError' },
+        },
+      });
+    });
+
+    it('unwraps the nested shape Plone uses for a handled refusal', async () => {
+      const err = Object.assign(new Error('Resource is locked.'), {
+        code: 'SERVER_ERROR',
+        status: 403,
+        data: { error: { type: 'BadRequest', message: 'Resource is locked.' } },
+      });
+      await expect(rejectingApi(err).patch('/news')).rejects.toMatchObject({
+        response: {
+          body: { type: 'BadRequest', message: 'Resource is locked.' },
+        },
+      });
+    });
+
     it('leaves a response the adapter already gave alone', async () => {
       const err = Object.assign(new Error('nope'), {
         status: 400,

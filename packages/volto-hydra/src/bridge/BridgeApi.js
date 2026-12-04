@@ -338,14 +338,25 @@ export class BridgeApi {
  */
 function asVoltoError(error) {
   if (!error || typeof error !== 'object' || error.response) return error;
+  // What the CMS said, if the adapter passed it up (`data` is the field the
+  // bridge carries). Plone nests a handled refusal and reports an unhandled
+  // exception flat, so both shapes arrive here; `{type, message}` is the one
+  // Volto's readers want.
+  const body = error.data?.error ?? error.data;
+  const said =
+    body && (body.message || body.type)
+      ? body
+      : { type: error.code ?? 'Error', message: error.message };
   error.response = {
     status: error.status ?? 500,
-    // Plone's own error body when the adapter passed one up, else the most
-    // the bridge knows: what went wrong and what it is called.
-    error: error.body?.error ?? {
-      type: error.code ?? 'Error',
-      message: error.message,
-    },
+    // BOTH keys, because superagent's error has both and Volto reads each in
+    // a different place: userSession's LOGIN_RENEW_FAIL takes
+    // `response.error`, while Edit and the save-failure wording take
+    // `response.body`. Writing only one left the other reading undefined —
+    // which is how an author's apology for a failed save came to quote
+    // "server error 500" while the CMS had said exactly what went wrong.
+    body: said,
+    error: said,
   };
   return error;
 }

@@ -80,3 +80,70 @@ describe('PloneAdapter cross-origin requests', () => {
     expect((await captureInit({ token: null })).credentials).toBe('omit');
   });
 });
+
+/**
+ * What the CMS SAID about a refusal, in both the shapes Plone says it in.
+ *
+ * plone.restapi nests a handled refusal — `{"error": {"type", "message"}}` —
+ * and an UNHANDLED exception comes back flat: `{"type": "AttributeError",
+ * "message": "'dict' object has no attribute 'startswith'"}`, which is exactly
+ * the 500 an author hit nine saves running. Reading only the nested shape left
+ * the flat one as "Plone returned 500", and the editor's own apology for a
+ * failed save ("quoting: …") had nothing but the number to quote.
+ *
+ * The parsed body travels on the error as `data`, which is the field the bridge
+ * carries to the admin, so whoever words the failure still has the CMS's own
+ * type and sentence.
+ */
+describe('PloneAdapter error bodies', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const failingWith = async (body, status = 500) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+    const adapter = new PloneAdapter({ cmsBaseUrl: 'http://cms', getAuthToken: () => 't' });
+    await adapter.init({ cmsBaseUrl: 'http://cms', emit: () => {} });
+    return adapter
+      .dispatch('http', { op: 'patch', path: '/news', data: { title: 'x' } })
+      .then(
+        () => null,
+        (err) => err,
+      );
+  };
+
+  test('quotes an unhandled exception, which Plone reports flat', async () => {
+    const err = await failingWith({
+      type: 'AttributeError',
+      message: "'dict' object has no attribute 'startswith'",
+    });
+    expect(err.message).toContain("'dict' object has no attribute 'startswith'");
+    expect(err.data).toMatchObject({
+      type: 'AttributeError',
+      message: "'dict' object has no attribute 'startswith'",
+    });
+  });
+
+  test('quotes a handled refusal, which Plone nests', async () => {
+    const err = await failingWith(
+      { error: { type: 'BadRequest', message: 'Resource is locked.' } },
+      403,
+    );
+    expect(err.message).toContain('Resource is locked.');
+    expect(err.data).toMatchObject({
+      error: { type: 'BadRequest', message: 'Resource is locked.' },
+    });
+  });
+
+  test('still says the status when the body says nothing', async () => {
+    const err = await failingWith({}, 502);
+    expect(err.message).toContain('Plone returned 502');
+  });
+});

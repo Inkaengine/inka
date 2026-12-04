@@ -210,21 +210,32 @@ export class PloneAdapter extends BaseAdapter {
       // Thrown away, every refusal read as "Plone returned 403", which names
       // the status and explains nothing: the MCP tool that promises "a save the
       // CMS refuses says why" had nothing to say.
-      const said = await res
+      //
+      // BOTH shapes Plone says it in. A handled refusal nests —
+      // `{"error": {"type", "message"}}` — and an UNHANDLED exception comes
+      // back flat: `{"type": "AttributeError", "message": "'dict' object has
+      // no attribute 'startswith'"}`. Reading only the nested one left the
+      // flat one as "Plone returned 500", which is the case an author actually
+      // hits: the editor's apology for a failed save quotes what the CMS said,
+      // and had only the number to quote.
+      const body = await res
         .text()
         .then((text) => {
           try {
-            return JSON.parse(text)?.error?.message ?? '';
+            return JSON.parse(text);
           } catch {
-            return '';
+            return null;
           }
         })
-        .catch(() => '');
+        .catch(() => null);
+      const said = body?.error?.message ?? body?.message ?? '';
       throw new AdapterError(
         said
           ? `${said} (Plone returned ${res.status} for ${path})`
           : `Plone returned ${res.status} for ${path}`,
-        { code: 'SERVER_ERROR', status: res.status },
+        // The parsed body travels as `data`, the field the bridge carries to
+        // the admin, so whoever words the failure keeps the CMS's own type.
+        { code: 'SERVER_ERROR', status: res.status, data: body ?? undefined },
       );
     }
     if (res.status === 204) return null;
