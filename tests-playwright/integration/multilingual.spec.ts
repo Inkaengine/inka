@@ -1138,10 +1138,19 @@ test.describe('Multilingual editing', () => {
     expect(slateUid, 'the copied paragraph is there').toBeTruthy();
     const fingerprintBefore = slateBefore['@translation'].fingerprint;
     expect(fingerprintBefore, 'the copy recorded what it was made from').toBeTruthy();
-    const untouched: any = Object.values(germanBefore.blocks).find(
-      (b: any) => b['@type'] === 'gridBlock',
-    );
+    // A block with words nobody touches: a teaser in the grid. (The grid
+    // itself holds no words of its own, so it has nothing to fingerprint.)
+    const teaserOf = (doc: any) => {
+      const grid: any = Object.values(doc.blocks).find(
+        (b: any) => b['@type'] === 'gridBlock',
+      );
+      return Object.values(grid.blocks).find(
+        (b: any) => b['@type'] === 'teaser' && JSON.stringify(b).includes('Design'),
+      ) as any;
+    };
+    const untouched = teaserOf(germanBefore);
     const untouchedFingerprint = untouched['@translation'].fingerprint;
+    expect(untouchedFingerprint, 'the teaser recorded what it was made from').toBeTruthy();
 
     // The English paragraph is rewritten, which is what makes the copy stale.
     const english = await read('/en/services');
@@ -1171,9 +1180,7 @@ test.describe('Multilingual editing', () => {
       'the block that was rewritten records the English it has caught up with',
     ).not.toBe(fingerprintBefore);
 
-    const untouchedAfter: any = Object.values(germanAfter.blocks).find(
-      (b: any) => b['@type'] === 'gridBlock',
-    );
+    const untouchedAfter = teaserOf(germanAfter);
     expect(
       untouchedAfter['@translation'].fingerprint,
       'a block nobody touched keeps the fingerprint it had',
