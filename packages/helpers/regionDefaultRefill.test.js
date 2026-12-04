@@ -5,9 +5,20 @@
  * same default, so a search's results listing comes back with the item type
  * and mapping its region gives it, not as a bare listing nothing can draw.
  */
+import { applyBlockDefaults } from '@plone/volto/helpers';
 import { describe, test, expect } from 'vitest';
 import { buildBlockPathMap } from './blockPath.js';
 import { deleteBlocks } from './blockSync.js';
+import { setInjectedVoltoConfig } from './injectedVoltoConfig.js';
+
+// A refill SEEDS blocks, and seeding runs the block's defaults through the
+// injected `applyBlockDefaults` — the seam that keeps blockPath.js loadable
+// offline (injectedVoltoConfig.js). The addon injects it at init and the jsdom
+// project's setup mirrors that; the node project these pure helpers run in has
+// no setup by design, so the test injects what it exercises. Without it the
+// seam reads undefined and seeding throws rather than skipping, which is the
+// point of a seam you must fill.
+setInjectedVoltoConfig({ applyBlockDefaults });
 
 const intl = { formatMessage: (m) => m?.defaultMessage || m?.id || '' };
 const QUERY = [{ i: 'path', o: 'absolutePath', v: '/' }];
