@@ -1142,6 +1142,40 @@ describe('refusals, as Plone refuses', () => {
     assert.match(body.error.message, /Invalid type/);
   });
 
+  it('creates the Template the admin\'s "Make Template" posts', async () => {
+    // Inka's backend copies Document's type for Template, and the admin posts
+    // one whenever an author turns a page into a template
+    // (RAZZLE_TEMPLATE_TYPE=Template). The create path here has always known
+    // it — `contentType === 'Document' || contentType === 'Template'` — but
+    // the type guard above did not, so every Make Template save was refused
+    // with "Invalid type: Template" and four template specs timed out waiting
+    // for a save that could never land.
+    const res = await fetch(`${baseUrl}/_test_data`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ '@type': 'Template', title: 'A layout' }),
+    });
+    const created = await res.json();
+    assert.equal(res.status, 201, JSON.stringify(created));
+    assert.equal(created['@type'], 'Template');
+  });
+
+  it('does not offer Template in the add menu', async () => {
+    // Known, not addable: a template is made from a page with "Make Template",
+    // never chosen from the list of things an author may add here.
+    // @types verifies a real token, unlike the content routes this suite's
+    // `headers` were written for.
+    const types = await (
+      await fetch(`${baseUrl}/@types`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${mintToken('admin')}` },
+      })
+    ).json();
+    const template = types.find((t) => t.id === 'Template');
+    assert.ok(template, '@types lists Template');
+    assert.equal(template.addable, false);
+    assert.equal(template.immediately_addable, false);
+  });
+
   it('still creates the types it declares, and the File it serves uploads for', async () => {
     // The point is not to refuse everything: what this mock CREATES and what it
     // DECLARES in @types have to be the same set, or the refusal above is just a

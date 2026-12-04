@@ -6568,6 +6568,24 @@ function listAddableTypes() {
       immediately_addable: true,
       title: 'File',
     },
+    {
+      // KNOWN, and deliberately not addable.
+      //
+      // Inka's backend copies Document's type for Template, so a site that
+      // edits templates HAS the type — and the admin posts one whenever an
+      // author turns a page into a template (RAZZLE_TEMPLATE_TYPE=Template).
+      // Leaving it out of the declared types made the create guard refuse
+      // exactly that save ("Invalid type: Template"), and the editor sat on
+      // /edit waiting for a redirect that could never come.
+      //
+      // Not offered in the add menu, because that is not how one is made: an
+      // author makes a template from a page, never by adding a Template here.
+      '@id': `http://localhost:${PORT}/@types/Template`,
+      id: 'Template',
+      addable: false,
+      immediately_addable: false,
+      title: 'Template',
+    },
   ];
 }
 
