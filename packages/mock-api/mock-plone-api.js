@@ -2857,12 +2857,81 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
   // 2. Turn relation fields into summaries of their target (RelationChoiceFieldSerializer)
   // 3. Add image_scales to anything summary-shaped (image_field + @id)
   // 4. Give every form block the validator catalogue its serializer injects
-  return addFormValidationSettings(
-    enrichImageBrains(
-      summarizeRelations(resolveUidUrls(enriched), baseUrl),
-      baseUrl,
+  // 5. Refresh every teaser from its target (TeaserBlockSerializer)
+  return serializeTeasers(
+    addFormValidationSettings(
+      enrichImageBrains(
+        summarizeRelations(resolveUidUrls(enriched), baseUrl),
+        baseUrl,
+      ),
     ),
+    baseUrl,
+    sessionId,
   );
+}
+
+/**
+ * plone.restapi's TeaserBlockSerializer (serializer/blocks.py,
+ * TeaserBlockSerializerBase), the one block serializer that refreshes a link
+ * from its target on every read; every other block's link is served as stored.
+ *
+ * - A teaser with no `overwrite` key is an old one, served as stored with
+ *   overwrite: true.
+ * - `href` is read as a list (a string is wrapped into one) and href[0] is the
+ *   target. ONE reference object fails there in Plone, `value[0]` on a dict
+ *   (KeyError 0, a 503), so it fails here too rather than serving content
+ *   Plone can't.
+ * - The target's summary is merged into href[0], and unless `overwrite` is set
+ *   its title/description/head_title replace the block's own.
+ * - A link to a page this site doesn't have is cleared (href: []), unless it
+ *   is an absolute http(s) URL.
+ */
+function serializeTeasers(node, baseUrl, sessionId) {
+  if (Array.isArray(node)) return node.map((n) => serializeTeasers(n, baseUrl, sessionId));
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  for (const [key, value] of Object.entries(node)) {
+    out[key] = serializeTeasers(value, baseUrl, sessionId);
+  }
+  if (out['@type'] !== 'teaser' || !out.href) return out;
+  if (!('overwrite' in out)) return { ...out, overwrite: true };
+
+  let value = out.href;
+  if (typeof value === 'string') value = [{ '@id': value }];
+  if (!Array.isArray(value)) {
+    throw new Error(
+      `a teaser's href must be a list, as plone.restapi's teaser serializer reads href[0] ` +
+        `(it fails with KeyError 0 on ${JSON.stringify(out.href)})`,
+    );
+  }
+  const url = value[0]?.['@id'] ?? '';
+  const target = teaserTargetOf(url, baseUrl, sessionId);
+  if (target) {
+    const summary = formatSearchItem(target, baseUrl);
+    if (!out.overwrite) {
+      for (const k of ['title', 'description', 'head_title']) {
+        if (k in summary) out[k] = summary[k];
+      }
+    }
+    out.href = [{ ...value[0], ...summary }, ...value.slice(1)];
+  } else if (!url.startsWith('http')) {
+    out.href = [];
+  }
+  return out;
+}
+
+/** The stored item a teaser's link names on this site, or null (url_to_brain). */
+function teaserTargetOf(url, baseUrl, sessionId) {
+  let urlPath = url;
+  if (/^https?:\/\//.test(url)) {
+    const parsed = new URL(url);
+    if (parsed.origin !== new URL(baseUrl).origin) return null;
+    urlPath = parsed.pathname;
+  }
+  urlPath = urlPath.replace(/\/$/, '') || '/';
+  if (!urlPath.startsWith('/')) return null;
+  if (sessionId && sessionDeletions[sessionId]?.has(urlPath)) return null;
+  return rawContentForComponents(urlPath, sessionId) || null;
 }
 
 /**

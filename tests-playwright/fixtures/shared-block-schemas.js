@@ -1222,7 +1222,13 @@ export const sharedBlocksConfig = {
                 { id: 'styling', title: 'Styling', fields: ['styles'] },
             ],
             properties: {
-                href: { title: 'Target', widget: 'object_browser', mode: 'link', allowExternals: true, selectedItemAttrs: ['Title', 'head_title', 'Description', 'hasPreviewImage', 'image_field', 'image_scales', '@type'] },
+                // A LIST of one, unlike other single pickers: plone.restapi's
+                // teaser serializer reads href[0] to refresh the target's
+                // title/description/image, and one reference object fails
+                // there with KeyError 0 (serializer/blocks.py,
+                // TeaserBlockSerializerBase). Volto's own teaser stores the
+                // list for the same reason.
+                href: { title: 'Target', widget: 'object_browser', mode: 'link', return: 'multiple', allowExternals: true, selectedItemAttrs: ['Title', 'head_title', 'Description', 'hasPreviewImage', 'image_field', 'image_scales', '@type'] },
                 overwrite: { title: 'Customize teaser content', type: 'boolean', default: false },
                 title: { title: 'Title' },
                 head_title: { title: 'Kicker' },

@@ -100,6 +100,22 @@ describe('widgetToTargetType', () => {
 
   test('an image widget with no field name is refused: its shape depends on it', () =>
     expect(() => widgetToTargetType('image', f.image)).toThrow(/name/));
+
+  // `return` is what Volto's ObjectBrowserWidget stores by (:214-218), and
+  // storedLinkShape already lets it beat the mode. A teaser's href declares
+  // return: 'multiple' because plone.restapi's teaser serializer reads
+  // href[0]; a conversion giving it ONE reference crashes the page (KeyError 0).
+  test('a link picker with return: "multiple" stores a list', () => {
+    const def = { widget: 'object_browser', mode: 'link', return: 'multiple' };
+    expect(widgetToTargetType(def.widget, def, 'href')).toBe('links');
+    expect(targetKind(def)).toBe('links');
+  });
+
+  test('a multi picker with return: "single" stores one', () => {
+    const def = { widget: 'object_browser', mode: 'multiple', return: 'single' };
+    expect(widgetToTargetType(def.widget, def, 'href')).toBe('link');
+    expect(targetKind(def)).toBe('link');
+  });
 });
 
 // Every stored entry carries its conversion: the listing renderer has no

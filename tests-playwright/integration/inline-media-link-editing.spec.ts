@@ -1326,9 +1326,10 @@ test.describe('Teaser starter UI and overwrite', () => {
     const title = filledTeaser.locator('h3, h5');
     await expect(title).toHaveText('Target Page');
 
-    // Teaser should show description from href[0].description
+    // ...and the target's CURRENT description, as plone.restapi's teaser
+    // serializer refreshes it, not the stale summary stored in href[0]
     const description = filledTeaser.locator('p').first();
-    await expect(description).toHaveText('Target page description');
+    await expect(description).toHaveText('The page other fixtures link to.');
   });
 
   test('teaser title becomes editable after clicking customize checkbox and reverts when unchecked', async ({ page }) => {

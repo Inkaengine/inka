@@ -124,7 +124,7 @@ test.describe('a listing saves its result address as getURL', () => {
     ) as any[];
     expect(added, 'the added listing was saved').toHaveLength(1);
     const mapping = added[0].fieldMapping;
-    expect(mapping?.getURL).toEqual({ field: 'href', type: 'link' });
+    expect(mapping?.getURL).toEqual({ field: 'href', type: 'links' });
     for (const entry of Object.values(mapping)) {
       expect(entry).toEqual({ field: expect.any(String), type: expect.any(String) });
     }
@@ -167,7 +167,7 @@ test.describe('a listing saves its result address as getURL', () => {
     const listing = added[0][1] as any;
     expect(grid.variation).toBe('teaser');
     expect(listing.variation).toBe('teaser');
-    expect(listing.fieldMapping.getURL).toEqual({ field: 'href', type: 'link' });
+    expect(listing.fieldMapping.getURL).toEqual({ field: 'href', type: 'links' });
   });
 });
 
