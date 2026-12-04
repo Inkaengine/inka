@@ -44,7 +44,7 @@ const EXAMPLES: Array<{ slug: string; blockType: string }> = [
   { slug: 'button', blockType: 'button' },
   { slug: 'form', blockType: 'form' },
   { slug: 'highlight', blockType: 'highlight' },
-  { slug: 'image-block', blockType: 'image' },
+  { slug: 'image-block', blockType: 'picture' },
   { slug: 'introduction', blockType: 'introduction' },
   { slug: 'listing', blockType: 'listing' },
   { slug: 'maps', blockType: 'maps' },

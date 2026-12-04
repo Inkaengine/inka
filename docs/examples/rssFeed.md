@@ -20,11 +20,11 @@ subjects:
   - listings
 title: RSS Feed Block
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 ---
@@ -35,11 +35,11 @@ Renders entries from an external RSS feed. Its items are fetched at render time 
 
 ## Live example
 
-<block type="rssFeed" data-json='{"feedUrl":[{"@id":"https://pypi.org/rss/project/plone/releases.xml"}],"variation":"default","fieldMapping":{"getURL":{"field":"href","type":"link"},"title":{"field":"title","type":"string"},"description":{"field":"description","type":"textarea"}}}' />
+<block is="rssFeed" :feedUrl='{"@id":"https://pypi.org/rss/project/plone/releases.xml"}' variation="default" />
 
-<fields templateId="/inka-templates/block-reference-layout" templateInstanceId="tpl-inst-rssFeed" fixed=false readOnly=false>
+<fields templateId="/inka-templates/block-reference-layout" templateInstanceId="tpl-inst-rssFeed" :fixed="false" :readOnly="false">
 
-<block type="codeExample" slotId="schema">
+<block is="codeExample" slotId="schema">
 
 ### Schema
 
@@ -49,7 +49,7 @@ Renders entries from an external RSS feed. Its items are fetched at render time 
 
 </block>
 
-<block type="codeExample" slotId="json-data">
+<block is="codeExample" slotId="json-data">
 
 ### JSON
 
@@ -70,7 +70,9 @@ This block has no bespoke renderer. Add its fetcher to your fetchItems map (keye
 // packages/helpers — client-side, best-effort (CORS-permitting feeds).
 export function rssFetcher() {
   return async function fetchItems(block, { start, size }) {
-    const feedUrl = block.feedUrl[0]['@id'];       // a link field: [{ '@id': url }]
+    // A link field holds one reference, or a list where it holds several.
+    const feedRef = Array.isArray(block.feedUrl) ? block.feedUrl[0] : block.feedUrl;
+    const feedUrl = feedRef?.['@id'];
     let entries = [];
     try {
       const res = await fetch(feedUrl);
@@ -96,7 +98,7 @@ function parseRssEntries(xml) {
 }
 ```
 
-<block type="codeExample">
+<block is="codeExample">
 
 ### Render
 

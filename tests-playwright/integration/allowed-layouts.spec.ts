@@ -1,3 +1,4 @@
+import { slotOf, templateIdOf, templateOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Integration tests for allowedLayouts configuration.
  *
@@ -721,6 +722,54 @@ test.describe('allowedLayouts', () => {
       await expect(userContent).toBeVisible();
     });
 
+    test('a footer that is all the forced layout is not saved with the page', async ({ page }) => {
+      // Every renderer applies a forced layout to its empty region from the
+      // template, so a region holding only the layout's locked blocks is saved
+      // empty: a page opened and saved used to store the whole footer again.
+      const helper = new AdminUIHelper(page);
+      const iframe = helper.getIframe();
+
+      await helper.login();
+      await helper.navigateToEdit('/locked-footer-page');
+      await helper.waitForIframeReady();
+
+      const footerContent = iframe.locator('#footer-content');
+      await expect(
+        footerContent.locator('[data-block-uid]').filter({ hasText: 'Locked footer Branding' }).last(),
+      ).toBeVisible({ timeout: 10000 });
+
+      // An edit of the page's own, so the save sends its blocks.
+      await helper.clickBlockInIframe('lfp-block-1');
+      await helper.waitForBlockSelectedInAdmin('lfp-block-1');
+      const body = helper.getSlateField(iframe.locator('[data-block-uid="lfp-block-1"]'));
+      await body.click();
+      await expect(body).toBeFocused({ timeout: 2000 });
+      await page.keyboard.press('End');
+      await page.keyboard.type(' EDITED');
+      await expect(iframe.locator('[data-block-uid="lfp-block-1"]')).toContainText('EDITED', { timeout: 5000 });
+
+      const saved = page.waitForRequest(
+        (req) => req.method() === 'PATCH' && new URL(req.url()).pathname.endsWith('/locked-footer-page'),
+      );
+      await page.keyboard.press('Control+s');
+      const patch = JSON.parse((await saved).postData() || '{}');
+
+      expect(JSON.stringify(patch.blocks['lfp-block-1'])).toContain('EDITED');
+      const stored = Object.values(patch.blocks as Record<string, { templateId?: string }>);
+      expect(stored.filter((b) => templateIdOf(b)?.includes('locked-footer-layout'))).toEqual([]);
+      // Unchanged (empty before and after), so the save may leave it out.
+      expect(patch.blocks_layout?.footer ?? []).toEqual([]);
+
+      // Rendered from the template, as before.
+      const pencilIcon = page.locator('.toolbar-actions .edit, [aria-label="Edit"]');
+      await expect(pencilIcon).toBeVisible({ timeout: 10000 });
+      await helper.navigateToView('/locked-footer-page');
+      await helper.waitForIframeReady();
+      await expect(
+        iframe.locator('#footer-content [data-block-uid]').filter({ hasText: 'Locked footer Branding' }).last(),
+      ).toBeVisible({ timeout: 15000 });
+    });
+
     test('editing a nested columns cell in a forced footer persists after save', async ({ page }) => {
       const helper = new AdminUIHelper(page);
       const iframe = helper.getIframe();
@@ -964,30 +1013,27 @@ test.describe('allowedLayouts', () => {
       const placed = Object.values<any>(box.blocks).find((b) =>
         Object.values<any>(b.blocks ?? {}).some((c) => c.title === movedText),
       );
-      const footerTemplateId = box.templateId;
+      const footerTemplateId = templateIdOf(box);
       const boxContents = Object.values<any>(box.blocks)
         .map((b) => `${b['@type']}[${Object.values<any>(b.blocks ?? {}).map((c) => c.title).join(', ')}]`)
         .join(' ');
       expect(boxContents, 'the saved footer box holds the placed container').toContain(movedText);
-      expect(placed).toMatchObject({ '@type': 'convGroupDst', fixed: true, slotId: 'convGroupDst-1', templateId: footerTemplateId });
-      // Every block of a template has a slot, nested ones too, but never the
-      // block's own: a slot is one place at every depth (inka#708). The child is
-      // fixed, so its region gives it a slot of its own.
+      expect(placed).toMatchObject({ '@type': 'convGroupDst', '@template': { fixed: true, slot: 'convGroupDst-1', '@id': footerTemplateId } });
+      // Every block of a template has a slot, nested ones too: the child joins the
+      // slot the block landed in.
       const child = Object.values<any>(placed.blocks).find((c) => c.title === movedText);
-      const region = Object.entries<any>(placed.blocks_layout).find(([, ids]) => ids.includes(
-        Object.keys(placed.blocks).find((id) => placed.blocks[id] === child)))![0];
-      expect(child).toMatchObject({ fixed: true, templateId: footerTemplateId, slotId: `${placed.slotId}-${region}-1` });
+      expect(child).toMatchObject({ '@template': { fixed: true, '@id': footerTemplateId, slot: slotOf(placed) } });
       // A template nested inside it — a snippet — is its own: its blocks keep the
       // snippet's template, instance and slots, not the footer's.
       // (Its template is recorded by the path it was loaded from. Instance ids are
       // not compared: a template document's are never read — applying it mints
       // new ones.)
-      const snippet = Object.values<any>(placed.blocks).filter((c) => c.templateId !== footerTemplateId);
-      expect(snippet.map((c) => [c.title, c.slotId, c.fixed])).toEqual([
+      const snippet = Object.values<any>(placed.blocks).filter((c) => templateIdOf(c) !== footerTemplateId);
+      expect(snippet.map((c) => [c.title, slotOf(c), templateOf(c)?.fixed])).toEqual([
         ['Conv snippet heading', 'conv-snippet-heading', true],
         ['Snippet body on the page', 'conv-snippet-body', false],
       ]);
-      for (const block of snippet) expect(block.templateId).toMatch(/\/conv-snippet$/);
+      for (const block of snippet) expect(templateIdOf(block)).toMatch(/\/conv-snippet$/);
 
       // Another page forcing the same footer has the placed container's child.
       await helper.navigateToView('/conv-footer-page-2');

@@ -16,9 +16,9 @@ describe('expandTemplatesSync: object_list item id stamping honours the idField'
       '@type': 'Document',
       blocks: {
         'the-form': {
-          '@type': 'form', fixed: true, slotId: 'the-form', templateId: '/t/form',
+          '@type': 'form', '@template': { fixed: true, slot: 'the-form', '@id': '/t/form' },
           subblocks: [
-            { field_id: 'fld-a', field_type: 'text', fixed: true, slotId: 'fld-a', templateId: '/t/form' },
+            { field_id: 'fld-a', field_type: 'text', '@template': { fixed: true, slot: 'fld-a', '@id': '/t/form' } },
           ],
         },
       },

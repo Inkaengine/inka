@@ -12,6 +12,7 @@
  */
 
 import { fieldMappingErrors } from './fieldMappingErrors.js';
+import { storedLinkShape } from './mappingConversions.js';
 
 /**
  * The field types a fieldRules `error` is surfaced on. Volto picks a
@@ -103,15 +104,47 @@ export function blockFieldErrors({ schema, blockData, validateFieldsPerFieldset,
       errors[fieldName] = [field.hydraRuleError];
     }
   }
-  // A link field (object_browser) holds the list its widget writes, `[{ "@id": … }]`.
-  // One shape, so a reader, a conversion and a markdown rule read one thing.
+  // A link field (object_browser) holds references in the shape its MODE calls
+  // for: one object where the author picks one thing ('link', 'image'), a list
+  // where they pick several ('multiple', the widget's own default).
+  //
+  // This rule used to require the list unconditionally, written when the list
+  // looked like how a reference is encoded. It is not: it is
+  // ObjectBrowserWidget's own selection list, capped by maximumSelectionSize,
+  // and a field holding ONE link was storing a list of one because this rule
+  // demanded it. storedLinkShape says which, and `return` can say so outright.
+  //
+  // A one-item list on a single picker is still accepted, because that is what
+  // every consumer's content holds today and an error on content that was
+  // correct yesterday would stop authors editing pages that are fine. A list
+  // of SEVERAL on a single picker is refused: the widget cannot produce one,
+  // so that is bad data rather than old data.
   for (const [fieldName, field] of Object.entries(schema.properties || {})) {
     const value = blockData[fieldName];
     if (field?.widget !== 'object_browser' || value == null) continue;
-    const isLinkList = Array.isArray(value) && value.every((item) => typeof item?.['@id'] === 'string');
-    if (!isLinkList) {
-      errors[fieldName] = [...(errors[fieldName] || []),
-        `a link is stored as [{"@id": "/path"}], not as ${JSON.stringify(value).slice(0, 60)}`];
+    const shape = storedLinkShape(fieldName, field);
+    const wanted = shape === 'single' ? '{"@id": "/path"}' : '[{"@id": "/path"}]';
+    // The RAW value, not linkRefs(): that reads a bare string as a reference
+    // for readers' sake, and a bare string is never a stored link whatever it
+    // points at — the widget cannot edit one.
+    const isRef = (item) => !!item && typeof item === 'object' && !Array.isArray(item)
+      && typeof item['@id'] === 'string';
+    const refuse = (message) => { errors[fieldName] = [...(errors[fieldName] || []), message]; };
+    if (Array.isArray(value)) {
+      if (value.length === 0) continue; // nothing picked is not an error
+      if (!value.every(isRef)) {
+        refuse(`a link is stored as ${wanted}, not as ${JSON.stringify(value).slice(0, 60)}`);
+      } else if (shape === 'single' && value.length > 1) {
+        // The widget cannot produce this on a single picker, so it is bad data
+        // rather than the old one-item list, which is accepted.
+        refuse(`this field holds one link, so it is stored as {"@id": "/path"}, not ${value.length} of them`);
+      }
+    } else if (isRef(value)) {
+      if (shape === 'multiple') {
+        refuse('this field holds several links, so it is stored as [{"@id": "/path"}], not one on its own');
+      }
+    } else {
+      refuse(`a link is stored as ${wanted}, not as ${JSON.stringify(value).slice(0, 60)}`);
     }
   }
   // A mapping widget's block always has a mapping, and a valid one: what is

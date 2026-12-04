@@ -10,6 +10,7 @@ import { undeclaredFieldsOf } from '@volto-hydra/helpers/storedFields.js';
 import { collectFieldRules, fieldsRulesMayAdd } from '@volto-hydra/helpers/fieldRules.js';
 import { buildBlockPathMap } from './blockPath';
 import { resolveEffectiveBlockSchema } from './blockSync';
+import { isReadOnly } from '@volto-hydra/helpers/templateMembership.js';
 
 /**
  * @param {Object} formData - the page
@@ -30,7 +31,7 @@ export function withoutUndeclaredFields(formData, { blocksConfig, intl }) {
     // The stored object itself, by its path (getBlockById may hand back a copy).
     const block = entry.path.reduce((node, key) => node?.[key], out);
     // A template's locked copy is the template's: the merge takes it from there.
-    if (!block || block.readOnly === true) continue;
+    if (!block || isReadOnly(block)) continue;
     const schema = resolveEffectiveBlockSchema(blockId, formData, pathMap, blocksConfig, intl);
     if (!schema?.properties) continue;
     const def = blocksConfig[entry.blockType];

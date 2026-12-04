@@ -1,3 +1,5 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import { instanceOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * An empty region inside a LOCKED template block is seeded with an `empty` placeholder.
  *
@@ -130,17 +132,11 @@ const footerTemplate = ({ readOnly }) => ({
   blocks: {
     footer0: {
       '@type': 'footer',
-      slotId: 'footer0',
-      templateId: FOOTER_TEMPLATE_PATH,
-      fixed: true,
-      readOnly,
+      '@template': { slot: 'footer0', '@id': FOOTER_TEMPLATE_PATH, fixed: true, readOnly: readOnly },
       blocks: {
         'subfooter-0': {
           '@type': 'link',
-          slotId: 'subfooter-0',
-          templateId: FOOTER_TEMPLATE_PATH,
-          fixed: true,
-          readOnly,
+          '@template': { slot: 'subfooter-0', '@id': FOOTER_TEMPLATE_PATH, fixed: true, readOnly: readOnly },
           text: 'Accessibility',
           url: [{ '@id': '/accessibility' }],
         },
@@ -225,11 +221,11 @@ function savedUpper(formData, footerId, config = blocksConfig) {
 describe('an empty region inside a locked template block, on a page using the template', () => {
   test('is seeded with an empty placeholder in the footer’s template', async () => {
     const { footer, placeholder } = await openPage({ readOnly: true });
-    expect(footer.readOnly, 'precondition: the footer is locked template content').toBe(true);
+    expect(templateOf(footer)?.readOnly, 'precondition: the footer is locked template content').toBe(true);
     expect(placeholder?.['@type']).toBe('empty');
-    expect(placeholder.templateId).toBe(FOOTER_TEMPLATE_PATH);
-    expect(placeholder.templateInstanceId).toBe(footer.templateInstanceId);
-    expect(placeholder.readOnly, 'the placeholder is not locked with the footer').toBe(true);
+    expect(templateIdOf(placeholder)).toBe(FOOTER_TEMPLATE_PATH);
+    expect(instanceOf(placeholder)).toBe(instanceOf(footer));
+    expect(templateOf(placeholder)?.readOnly, 'the placeholder is not locked with the footer').toBe(true);
   });
 
   test('the page still saves', async () => {
@@ -257,7 +253,7 @@ describe('an empty region inside a locked template block, on a page using the te
     const map = buildBlockPathMap(formData, blocksConfig, intl);
     expect(getBlockAddability(placeholderId, map, placeholder, null).canReplace).toBe(false);
     expect(
-      getBlockAddability(placeholderId, map, placeholder, [footer.templateInstanceId]).canReplace,
+      getBlockAddability(placeholderId, map, placeholder, [instanceOf(footer)]).canReplace,
     ).toBe(true);
   });
 });
@@ -268,9 +264,9 @@ describe('an empty region inside a locked template block, on the template’s ow
     expect(placeholder?.['@type']).toBe('empty');
     // In the template, so a footer column added in its place is the template's and is
     // not dropped from the pages that use it.
-    expect(placeholder.templateId).toBe(FOOTER_TEMPLATE_PATH);
-    expect(placeholder.templateInstanceId).toBe(footer.templateInstanceId);
-    expect(placeholder.readOnly).toBe(true);
+    expect(templateIdOf(placeholder)).toBe(FOOTER_TEMPLATE_PATH);
+    expect(instanceOf(placeholder)).toBe(instanceOf(footer));
+    expect(templateOf(placeholder)?.readOnly).toBe(true);
   });
 
   test('the template saves, and gains no footer column', async () => {
@@ -283,8 +279,8 @@ describe('an empty region inside a locked template block, on the template’s ow
 describe('an empty region inside a block being edited directly', () => {
   test('is seeded with its default type, editable, as before', async () => {
     const { footer, placeholder } = await openPage({ readOnly: false });
-    expect(footer.readOnly, 'precondition: the footer is editable').toBe(false);
+    expect(templateOf(footer)?.readOnly, 'precondition: the footer is editable').toBe(false);
     expect(placeholder?.['@type']).toBe('footerColumn');
-    expect(placeholder.readOnly).toBeFalsy();
+    expect(templateOf(placeholder)?.readOnly).toBeFalsy();
   });
 });

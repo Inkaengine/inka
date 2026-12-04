@@ -8,11 +8,6 @@
   "blocks": {
     "aside-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-def-instance",
-      "slotId": "header",
       "value": [
         {
           "type": "h1",
@@ -22,14 +17,17 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-def-instance",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "default-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-def-instance",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
@@ -39,14 +37,16 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-def-instance",
+        "slot": "default",
+        "fixed": false
+      }
     },
     "aside-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-def-instance",
-      "slotId": "aside",
       "value": [
         {
           "type": "p",
@@ -56,15 +56,16 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-def-instance",
+        "slot": "aside",
+        "fixed": false
+      }
     },
     "aside-heading": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-def-instance",
-      "slotId": "aside-heading",
       "value": [
         {
           "type": "h2",
@@ -74,7 +75,14 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-def-instance",
+        "slot": "aside-heading",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {

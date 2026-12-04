@@ -1,0 +1,1 @@
+A container's item defaults are no longer filled in or left out as schema defaults when Markdown is loaded or exported, so cards keep their own colours and styles.

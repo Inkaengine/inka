@@ -74,7 +74,7 @@ const examples = [
     expectedText: 'Welcome',
   },
   {
-    type: 'image',
+    type: 'picture',
     blockId: 'ex-image',
     expectedText: null,
   },

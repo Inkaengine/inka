@@ -50,9 +50,8 @@ describe('the template slot rule reads both storages', () => {
   const template = doc('templates/t', 'TUID', {
     s: {
       '@type': 'slider',
-      slotId: 'slider',
-      fixed: true,
-      slides: [{ '@id': 'tpl-1', '@type': 'slide', slotId: 'slide', fixed: true }],
+      '@template': { slot: 'slider', fixed: true },
+      slides: [{ '@id': 'tpl-1', '@type': 'slide', '@template': { slot: 'slide', fixed: true } }],
     },
   });
 
@@ -60,27 +59,25 @@ describe('the template slot rule reads both storages', () => {
     const inst = doc('page', 'PUID', {
       s: {
         '@type': 'section',
-        templateId: 'resolveuid/TUID',
-        slotId: 'slider',
-        blocks: { k: { '@type': 'slide', templateId: 'resolveuid/TUID' } },
+        '@template': { '@id': 'resolveuid/TUID', slot: 'slider' },
+        blocks: { k: { '@type': 'slide', '@template': { '@id': 'resolveuid/TUID' } } },
         blocks_layout: { items: ['k'] },
       },
     });
     const r = checkIntegrity([template, inst], { idFieldMap, schemasFor: () => SCHEMAS });
-    assert.equal(r.errors.filter((e) => /missing slotId/.test(e)).length, 1, r.errors.join('\n'));
+    assert.equal(r.errors.filter((e) => /missing @template slot/.test(e)).length, 1, r.errors.join('\n'));
   });
 
   it('reports an object_list child of a template slot with no slotId', () => {
     const inst = doc('page', 'PUID', {
       s: {
         '@type': 'slider',
-        templateId: 'resolveuid/TUID',
-        slotId: 'slider',
-        slides: [{ '@id': 'i-1', '@type': 'slide', templateId: 'resolveuid/TUID' }],
+        '@template': { '@id': 'resolveuid/TUID', slot: 'slider' },
+        slides: [{ '@id': 'i-1', '@type': 'slide', '@template': { '@id': 'resolveuid/TUID' } }],
       },
     });
     const r = checkIntegrity([template, inst], { idFieldMap, schemasFor: () => SCHEMAS });
-    assert.equal(r.errors.filter((e) => /missing slotId/.test(e)).length, 1, r.errors.join('\n'));
+    assert.equal(r.errors.filter((e) => /missing @template slot/.test(e)).length, 1, r.errors.join('\n'));
   });
 });
 

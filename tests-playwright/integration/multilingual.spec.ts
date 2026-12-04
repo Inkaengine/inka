@@ -107,7 +107,7 @@ test.describe('Multilingual editing', () => {
     await helper.login();
     await helper.enableMultilingual();
 
-    // /de/dienstleistungen exists already and is nobody's translation: the
+    // /de/angebote exists already and is nobody's translation: the
     // other way a pair comes about, when both pages were written separately.
     await page.goto(`${helper.adminUrl}/en/services`);
     await fromMoreMenu(page, /manage translations/i);
@@ -121,9 +121,9 @@ test.describe('Multilingual editing', () => {
     await helper.objectBrowserNavigateToFolder(browser, /Deutsch/);
     // A Document is folderish, as Plone serves it, so clicking its row browses
     // into it; the select control is what picks it.
-    await helper.objectBrowserSelectItem(browser, /Dienstleistungen/);
+    await helper.objectBrowserSelectItem(browser, /Angebote/);
     // The table shows the link once it is made.
-    await expect(row).toContainText('/de/dienstleistungen');
+    await expect(row).toContainText('/de/angebote');
 
     // Linked, both ways — the point of a translation group.
     const token = helper.authToken;
@@ -134,7 +134,7 @@ test.describe('Multilingual editing', () => {
         })
       ).json();
     expect((await translations('/en/services')).items.map((i: any) => i.language)).toEqual(['de']);
-    expect((await translations('/de/dienstleistungen')).items[0].language).toBe('en');
+    expect((await translations('/de/angebote')).items[0].language).toBe('en');
 
     // And unlinked again, from the same table — re-entered through the
     // toolbar, because a fresh load of this view races Volto's own site
@@ -144,10 +144,10 @@ test.describe('Multilingual editing', () => {
     const linkedRow = page.locator('#page-manage-translations tbody tr', {
       hasText: /deutsch|german/i,
     });
-    await expect(linkedRow).toContainText('/de/dienstleistungen', { timeout: 15000 });
+    await expect(linkedRow).toContainText('/de/angebote', { timeout: 15000 });
     await linkedRow.getByRole('button', { name: /unlink/i }).click();
     // The table shows the link gone once it is.
-    await expect(linkedRow).not.toContainText('/de/dienstleistungen');
+    await expect(linkedRow).not.toContainText('/de/angebote');
     expect((await translations('/en/services')).items).toHaveLength(0);
   });
 
@@ -156,7 +156,8 @@ test.describe('Multilingual editing', () => {
   }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await helper.enableMultilingual();
+    // A stock Plone shares no tag: this site marks them, as a site can.
+    await helper.enableMultilingual(['en', 'de'], { languageIndependent: { Document: ['subjects'] } });
 
     await page.goto(`${helper.adminUrl}/en/services`);
     await fromMoreMenu(page, /manage translations/i);
@@ -751,7 +752,7 @@ test.describe('Multilingual editing', () => {
     expect(
       await menus(),
       'the German pages belong to the German menu',
-    ).not.toContain('Dienstleistungen');
+    ).not.toContain('Angebote');
   });
 
   test('the frontend offers the page in its other language, and following it moves the admin', async ({
@@ -1237,7 +1238,8 @@ test.describe('Multilingual editing', () => {
     // place to type it that quietly disagrees with the first.
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await helper.enableMultilingual();
+    // A stock Plone shares no tag: this site marks them, as a site can.
+    await helper.enableMultilingual(['en', 'de'], { languageIndependent: { Document: ['subjects'] } });
 
     await page.goto(`${helper.adminUrl}/de/ueber-uns/edit`);
     await helper.openSidebarTab('Page');

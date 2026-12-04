@@ -72,6 +72,30 @@ test.describe('Bridge.restoreSlateSelection()', () => {
     expect(result.isCollapsed).toBe(false);
   });
 
+  test("a selection in a styled run lands in the run's text", async () => {
+    // A run with marks (an inline style, `style-<class>`) is drawn as an
+    // element with the run's own id; its text is that run, at path [0, 0], not
+    // a child of it. (A class with no CSS: this page floats .dropcap, and the
+    // space after a float is not in the selection's text.)
+    const body = helper.getIframe().locator('body');
+    const result = await body.evaluate(() => {
+      const bridge = (window as any).bridge;
+      const blockId = 'mock-block-1';
+      bridge.formData.blocks[blockId].value = bridge.addNodeIds([
+        { type: 'p', children: [{ text: 'Drop', 'style-plain': true }, { text: ' cap' }] },
+      ]);
+      const blockEl = document.querySelector(`[data-block-uid="${blockId}"]`);
+      const editField = blockEl?.querySelector('[data-edit-text="value"]') || blockEl;
+      editField!.innerHTML = '<p data-node-id="0"><span class="plain" data-node-id="0.0">Drop</span> cap</p>';
+      bridge.restoreSlateSelection(
+        { anchor: { path: [0, 0], offset: 1 }, focus: { path: [0, 1], offset: 2 } },
+        bridge.formData,
+      );
+      return document.getSelection()?.toString() || '';
+    });
+    expect(result).toBe('rop c');
+  });
+
   test('collapsed selection after inline does not break', async () => {
     // Collapsed cursor right after </strong> — cursor exit SHOULD fire here
     const iframe = helper.getIframe();

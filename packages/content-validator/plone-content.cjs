@@ -7,8 +7,11 @@
  *                                            — every block field no schema declares, and
  *                                              everything the editor would refuse or rewrite
  *   plone-content all      [<content-dir>]   — validate + check (+ schema with --schemas)
- *   plone-content search-text [<content-dir>] --schemas <schemas.json>
+ *   plone-content search-text [<content-dir>] --schemas <schemas.json> [--format text|html]
  *   plone-content field-mappings [<content-dir>] --schemas <schemas.json>
+ *   plone-content migrate-templates [<content-dir>]
+ *                                            — content stored before #895: each block's
+ *                                              template membership moved into @template
  *   plone-content convert-block --schemas <schemas.json> --to <type>
  *                                            — one block (JSON on stdin) converted to
  *                                              <type> as the editor converts it, through
@@ -49,7 +52,7 @@ const { validate, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChoo
 
 function usage() {
   console.error(
-    'Usage: plone-content <validate|check|schema|all|search-text|field-mappings|convert-block> [<content-dir>] ' +
+    'Usage: plone-content <validate|check|schema|all|search-text|field-mappings|convert-block|migrate-templates> [<content-dir>] ' +
       '[--schemas <schemas.json>] [--content-types <types.json>] [--exempt-slot <slot>]... [--json <report.json>] [--allow-missing-blobs]',
   );
   process.exit(2);
@@ -65,6 +68,8 @@ const takeFlag = (name) => {
   return value;
 };
 const schemasPath = takeFlag('--schemas');
+// search-text: what to write, as the frontend's `searchableTextFormat` (plain text unless html).
+const searchTextFormat = takeFlag('--format');
 const noSchemas = argv.includes('--no-schemas') && (argv.splice(argv.indexOf('--no-schemas'), 1), true);
 const fieldsPath = takeFlag('--fields');
 // The report as data — { <check>: { errors, warnings, stats } } for each
@@ -87,7 +92,7 @@ const schemas = schemasPath ? await loadSchemas(schemasPath) : null;
 const [cmd, dirArg] = argv;
 // Anything left over is a flag this CLI does not know: ignoring it would run a
 // different check from the one asked for.
-if (!cmd || !['validate', 'check', 'schema', 'all', 'search-text', 'field-mappings', 'convert-block'].includes(cmd) || argv.length > 2) usage();
+if (!cmd || !['validate', 'check', 'schema', 'all', 'search-text', 'field-mappings', 'convert-block', 'migrate-templates'].includes(cmd) || argv.length > 2) usage();
 // One block converted as the editor converts it (convertBlockType, through the
 // site's field mappings), for content made outside the editor. A type the block
 // does not convert to is an error, never a block of that type with nothing in it.
@@ -180,6 +185,19 @@ if (cmd === 'field-mappings') {
   console.log(`field-mappings: ${pages} page(s) written`);
   return;
 }
+// Content stored before #895: each block's template membership moved from the
+// five fields beside its own into its @template object. Only pages it changes
+// are written; a second run writes none.
+if (cmd === 'migrate-templates') {
+  const { migrateTemplateMembership } = require('@volto-hydra/helpers/templateMembership.js');
+  const pages = rewritePages(path.resolve(dirArg || 'content'), (page) => {
+    const copy = structuredClone(page);
+    migrateTemplateMembership(copy);
+    return copy;
+  });
+  console.log(`migrate-templates: ${pages} page(s) written`);
+  return;
+}
 if (cmd === 'search-text') {
   if (!schemas) {
     console.error('search-text needs --schemas <schemas.json>');
@@ -188,7 +206,7 @@ if (cmd === 'search-text') {
   const { searchTextOptions, withSearchableText } = require('@volto-hydra/helpers/searchableText.js');
   const intl = { formatMessage: (m) => m?.defaultMessage || '' };
   const pages = rewritePages(path.resolve(dirArg || 'content'), (page) =>
-    withSearchableText(page, searchTextOptions(schemas, intl, page)),
+    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined })),
   );
   console.log(`search-text: ${pages} page(s) written`);
   return;

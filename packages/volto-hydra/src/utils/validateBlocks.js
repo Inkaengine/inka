@@ -27,6 +27,7 @@ import {
 
 import { buildBlockPathMap, buildIdFieldMap, getBlockById } from './blockPath';
 import { resolveEffectiveBlockSchema } from './blockSync';
+import { isReadOnly } from '@volto-hydra/helpers/templateMembership.js';
 
 // The page itself is validated against the PAGE schema by the form; it is in the
 // path map as the root, and has no block schema of its own.
@@ -128,7 +129,7 @@ export function validateBlocksAgainstSchemas(
     // `fixed` alone is NOT enough to skip. A fixed-but-editable block is the
     // page's own: the merge keeps all of its fields, so its values are the
     // author's to correct and must still be enforced.
-    if (blockData.readOnly === true) {
+    if (isReadOnly(blockData)) {
       report(linkErrors);
       continue;
     }

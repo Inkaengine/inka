@@ -13,5 +13,5 @@ language: de
 effective: 2025-01-01T00:00:00
 order:
   - ueber-uns
-  - dienstleistungen
+  - angebote
 ---

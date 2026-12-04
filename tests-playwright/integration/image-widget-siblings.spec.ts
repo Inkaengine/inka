@@ -1,16 +1,27 @@
 /**
  * ImageWidget sibling preservation on save — regression guard.
  *
- * When a block schema declares an `image` field with `widget: 'image'`,
- * Hydra's ImageWidget storage convention is:
+ * When a block schema declares an `image` field with `widget: 'image'`, what it
+ * stores follows the field's NAME, because that is what the server's own rule
+ * keys on (storedImageShape / imageOnChangeArgs, which the widget writes with).
+ * `image` is not one of the three names resolved from a bare string, so:
  *
- *   block.image        = "<url string>"
- *   block.image_field  = "image"                 (sibling)
- *   block.image_scales = { image: [...scales] }  (sibling)
+ *   block.image = {
+ *     '@id': '<url>',
+ *     image_field: 'image',
+ *     image_scales: { image: [...scales] },
+ *   }
  *
- * The two sibling fields carry the brain metadata needed for the frontend
- * to build srcset URLs from Plone's standard scale set. Without them, the
- * frontend has only an opaque URL and can't do responsive image loading.
+ * The metadata goes INSIDE the reference. Beside the block it would sit next to
+ * a value the server never resolved, describing nothing -- that placement is
+ * for `url`, `href` and `preview_image` only. This test and its fixture used
+ * the string-plus-block-siblings form, from when every image field was assumed
+ * to store a string.
+ *
+ * Either way the sibling fields are what the test is about: they carry the
+ * brain metadata the frontend needs to build srcset URLs from Plone's standard
+ * scale set. Without them the frontend has only an opaque URL and cannot do
+ * responsive image loading.
  *
  * On pretagovsite-frontend.fly.dev we observed homepage hero saves landing
  * with `block.image` = string URL but BOTH siblings missing. That bug is
@@ -20,7 +31,7 @@
  *
  * Fixture page:
  *   /_test_data/image-widget-siblings-test
- * has a hero block pre-populated with `image` + `image_field` + `image_scales`.
+ * has a hero block whose `image` reference carries `image_field` + `image_scales`.
  * We open it in admin, touch the heading so the hero block lands in the PATCH,
  * save, and assert all three fields are present in the captured PATCH body.
  *
@@ -122,24 +133,30 @@ test.describe('ImageWidget sibling preservation', () => {
     // The heading change is what put the block in the PATCH.
     expect(block.heading).toBe(`${originalHeading} x`);
 
-    // The image URL itself MUST survive (basic sanity).
-    expect(block.image, 'block.image (URL string) must be in PATCH').toBeTruthy();
-    expect(typeof block.image, 'block.image expected to be a string per ImageWidget convention')
-      .toBe('string');
-
-    // The two sibling fields are the question. These are what carry the
-    // brain metadata for responsive image loading. If either is missing,
-    // the saved data is unusable for srcset construction.
+    // The image reference itself MUST survive (basic sanity). `hero.image` is
+    // not one of the three names the server resolves from a bare string, so it
+    // holds ONE reference — and its metadata belongs INSIDE that reference,
+    // because beside the block it would describe a value nothing resolved
+    // (imageOnChangeArgs, which is what the widget writes with).
+    expect(block.image, 'block.image (one reference) must be in PATCH').toBeTruthy();
     expect(
-      block.image_field,
-      `block.image_field sibling must survive save; got ${JSON.stringify(block.image_field)}`,
+      typeof block.image?.['@id'],
+      `block.image expected one reference with "@id"; got ${JSON.stringify(block.image)}`,
+    ).toBe('string');
+
+    // The two sibling fields are the question, wherever they live. These carry
+    // the brain metadata for responsive image loading; without either, the
+    // saved data is unusable for srcset construction.
+    expect(
+      block.image.image_field,
+      `image_field must survive save inside the reference; got ${JSON.stringify(block.image)}`,
     ).toBe('image');
     expect(
-      block.image_scales,
-      `block.image_scales sibling must survive save; got ${JSON.stringify(block.image_scales)}`,
+      block.image.image_scales,
+      `image_scales must survive save inside the reference; got ${JSON.stringify(block.image)}`,
     ).toBeTruthy();
     expect(
-      block.image_scales?.image?.[0]?.scales,
+      block.image.image_scales?.image?.[0]?.scales,
       'image_scales[image][0].scales (the actual scales map) must survive save',
     ).toBeTruthy();
   });

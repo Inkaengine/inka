@@ -1,0 +1,112 @@
+{
+  "@id": "/templates/locked-footer-layout",
+  "@type": "Document",
+  "UID": "locked-footer-layout-uid",
+  "id": "locked-footer-layout",
+  "title": "Locked Footer Layout",
+  "description": "A simple layout template for footer blocks with fixed branding",
+  "blocks": {
+    "fixed-branding": {
+      "@type": "slate",
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Locked footer Branding - Forced Layout"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "branding",
+        "fixed": true,
+        "readOnly": true
+      }
+    },
+    "footer-cols": {
+      "@type": "columns",
+      "blocks": {
+        "footer-col-1": {
+          "@type": "column",
+          "blocks": {
+            "footer-col-cell": {
+              "@type": "slate",
+              "value": [
+                {
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Locked footer Column Cell"
+                    }
+                  ]
+                }
+              ],
+              "@template": {
+                "@id": "resolveuid/footer-layout-uid",
+                "slot": "footer-col-cell",
+                "fixed": true,
+                "readOnly": true
+              }
+            }
+          },
+          "blocks_layout": {
+            "items": [
+              "footer-col-cell"
+            ]
+          },
+          "@template": {
+            "@id": "resolveuid/footer-layout-uid",
+            "slot": "footer-col-1",
+            "fixed": true,
+            "readOnly": true
+          }
+        }
+      },
+      "blocks_layout": {
+        "columns": [
+          "footer-col-1"
+        ]
+      },
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "footer-cols",
+        "fixed": true,
+        "readOnly": true
+      }
+    }
+  },
+  "blocks_layout": {
+    "items": [
+      "fixed-branding",
+      "footer-cols"
+    ]
+  },
+  "@components": {
+    "actions": {
+      "@id": "/templates/footer-layout/@actions",
+      "object": [
+        {
+          "@id": "/templates/footer-layout/edit",
+          "id": "edit",
+          "title": "Edit"
+        }
+      ],
+      "object_buttons": []
+    },
+    "breadcrumbs": {
+      "@id": "/templates/footer-layout/@breadcrumbs",
+      "items": [
+        {
+          "@id": "/templates",
+          "title": "Templates"
+        },
+        {
+          "@id": "/templates/footer-layout",
+          "title": "Footer Layout"
+        }
+      ]
+    }
+  }
+}

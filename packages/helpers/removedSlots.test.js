@@ -14,9 +14,9 @@ import { removedSlots } from './mergeTemplates.js';
 
 const T = '/templates/t';
 const doc = (blocks, items) => ({ '@id': T, blocks, blocks_layout: { items } });
-const slot = (slotId) => ({ '@type': 'slate', templateId: T, slotId, fixed: false });
-const chrome = (slotId) => ({ '@type': 'slate', templateId: T, slotId, fixed: true, readOnly: true });
-const editable = (slotId) => ({ '@type': 'title', templateId: T, slotId, fixed: true, readOnly: false });
+const slot = (slotId) => ({ '@type': 'slate', '@template': { '@id': T, slot: slotId, fixed: false } });
+const chrome = (slotId) => ({ '@type': 'slate', '@template': { '@id': T, slot: slotId, fixed: true, readOnly: true } });
+const editable = (slotId) => ({ '@type': 'title', '@template': { '@id': T, slot: slotId, fixed: true, readOnly: false } });
 
 describe('removedSlots', () => {
   test('a slot the new version no longer has', () => {
@@ -39,14 +39,13 @@ describe('removedSlots', () => {
 
   test('a slot kept as an empty slot is not removed', () => {
     const before = doc({ l: slot('links') }, ['l']);
-    const after = doc({ l: { '@type': 'empty', templateId: T, slotId: 'links', fixed: false } }, ['l']);
+    const after = doc({ l: { '@type': 'empty', '@template': { '@id': T, slot: 'links', fixed: false } } }, ['l']);
     expect(removedSlots(before, after)).toEqual([]);
   });
 
   test('at any depth', () => {
     const container = (children) => ({
-      '@type': 'columns', templateId: T, slotId: 'row', fixed: true, readOnly: true,
-      blocks: children, blocks_layout: { items: Object.keys(children) },
+      '@type': 'columns', '@template': { '@id': T, slot: 'row', fixed: true, readOnly: true }, blocks: children, blocks_layout: { items: Object.keys(children) },
     });
     const before = doc({ r: container({ a: slot('left'), b: chrome('sep'), c: slot('right') }) }, ['r']);
     const after = doc({ r: container({ a: slot('left') }) }, ['r']);

@@ -16,11 +16,6 @@
   "blocks": {
     "alp-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-instance-1",
-      "slotId": "header",
       "value": [
         {
           "type": "h1",
@@ -30,13 +25,17 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-instance-1",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "alp-main": {
       "@type": "slate",
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-instance-1",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
@@ -46,13 +45,15 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-instance-1",
+        "slot": "default"
+      }
     },
     "alp-aside": {
       "@type": "slate",
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-instance-1",
-      "slotId": "aside",
       "value": [
         {
           "type": "p",
@@ -62,15 +63,15 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-instance-1",
+        "slot": "aside"
+      }
     },
     "alp-aside-heading": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/aside-layout-uid",
-      "templateInstanceId": "aside-instance-1",
-      "slotId": "aside-heading",
       "value": [
         {
           "type": "h2",
@@ -80,7 +81,14 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/aside-layout-uid",
+        "instance": "aside-instance-1",
+        "slot": "aside-heading",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {

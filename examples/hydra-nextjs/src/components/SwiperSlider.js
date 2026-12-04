@@ -8,13 +8,13 @@ import "swiper/css/pagination";
 /**
  * Which field a slide keeps its picture in, by slide type.
  *
- * A slide is a block, and blocks disagree: an `image` block's picture is `url`,
+ * A slide is a block, and blocks disagree: a `picture` block's image is `url`,
  * a teaser-shaped slide's is `preview_image`. The annotation has to name the
  * field the data actually uses — `data-edit-media` is a claim about where the
  * edit lands, so naming the wrong one leaves the slide silently uneditable
  * (which is exactly what the gallery's image slides did).
  */
-const SLIDE_MEDIA_FIELD = { image: "url" };
+const SLIDE_MEDIA_FIELD = { picture: "url" };
 const mediaFieldOf = (slide) => SLIDE_MEDIA_FIELD[slide?.["@type"]] || "preview_image";
 
 export default function SwiperSlider({ slides, apiUrl, imageProps, getUrl }) {

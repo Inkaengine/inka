@@ -4,7 +4,7 @@
        :data-block-uid="editing ? id : undefined">
     <!-- The card block is rendered editable; anything else is shown as raw JSON. -->
     <a v-if="page.blocks[id]['@type'] === 'card'"
-       :href="page.blocks[id].link?.[0]?.['@id']"
+       :href="linkHref(page.blocks[id].link)"
        :data-edit-link="editing ? 'link' : undefined">
       <!-- data-edit-media: click to pick/upload image · data-edit-text: edit text in place -->
       <img :src="page.blocks[id].image" :data-edit-media="editing ? 'image' : undefined" />
@@ -18,6 +18,10 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { initBridge } from '@hydra-js/hydra.js'
+
+// A link field holds ONE reference where its picker selects one thing, and a
+// list where it selects several. Read either, rather than indexing blindly.
+const linkHref = (value) => (Array.isArray(value) ? value[0] : value)?.['@id'];
 
 const page = ref(null)
 const editing = ref(false)

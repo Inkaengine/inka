@@ -23,25 +23,25 @@ subjects:
 title: CMS adapter guide
 id: adapters
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 blocks-tagged: |
-  <block type="callout">
+  <block is="callout">
     <region name="items" widget="blocks_layout">
-      <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+      <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
     </region>
   </block>
-  <block type="slateTable">
+  <block is="slateTable">
     <region name="table.rows" idField="key">
-      <block type="row" _="${tr}">
+      <block is="row" _="${tr}">
         <region name="cells" idField="key" typeField="type">
-          <block type="header" value="${th/slate}" />
-          <block type="data" value="${td/slate}" />
+          <block is="header" value="${th/slate}" />
+          <block is="data" value="${td/slate}" />
         </region>
       </block>
     </region>
@@ -56,7 +56,7 @@ An **adapter** is a small class, living in your frontend, that answers the admin
 
 That inversion buys two things. The admin holds no CMS credentials — the session lives in your frontend's origin, where your users already sign in. And support for a new CMS is one class you write, not a fork of the editor.
 
-<block type="callout" variation="note">
+<block is="callout">
 
 Adapters ship for Plone, WordPress and Drupal. The admin is byte-identical across all three: what changes is which adapter your frontend hands the bridge.
 
@@ -74,7 +74,7 @@ Two things follow, and they are easy to get the wrong way round.
 
 **The adapter is not a translation layer.** It does not restate one CMS in another's terms. It answers in its own: WordPress says `parent` where Plone says `path`, and a listing block stores whichever name its adapter advertised. Each CMS then builds its own query from what it stored. The adapters that once carried tables mapping Plone's index names onto their own fields were papering over the admin's guessing, and those tables are gone.
 
-<block type="callout" variation="note">
+<block is="callout">
 
 The frontend and its adapter are built and deployed together, so the frontend may rely on what its adapter stores. That is why a picker's result matters: what the adapter hands back when an editor chooses an image or a link is what ends up in the block, and what the public site later renders from.
 
@@ -107,7 +107,7 @@ return {
 
 Your frontend reads that, because it ships with the adapter. A frontend written for Plone reads Plone's `download` (relative, joined to the content path); one serving WordPress reads `source_url` (absolute, used as it stands). The same file can read both — what it must not do is assume one CMS's convention and apply it to another's data.
 
-<block type="callout" variation="warning">
+<block is="callout" variation="warning">
 
 That assumption is worth naming, because it hides. A resolver that joins a scale's url to the content path is correct for Plone and silently wrong for a CMS whose urls are absolute: it produces `…/logo.png/http://…/logo.png`, which renders as a broken image rather than an error. It stays hidden for as long as the sizes are missing — with no scales there is no url to join, so the picture works — and appears the moment the adapter starts supplying them.
 
@@ -216,7 +216,7 @@ Both answer the same `fetchItems(block, { start, size })` that `expandListingBlo
 
 What a VISITOR asked for goes in as `extraCriteria` — `SearchableText`, `facet.<index>`, `facet.<index>.after|before`, `sort_on` — and the fetcher turns it into its own CMS's parameters.
 
-<block type="callout" variation="note">
+<block is="callout">
 
 `adapterGetContent` and `adapterFetchItems` read through an adapter you already hold and return Plone's REST shape. They are for a build that HAS an adapter — the editor's build, where the admin's view mode shows a draft — not for a visitor's page. A public bundle that carried an adapter would carry the editing bridge and a CMS credential with it.
 
@@ -355,7 +355,7 @@ Plone needs none of this written by hand: `/@querystring` already answers with e
 
 `widget` names an input the admin can draw. This list is the contract:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | widget | the input |
 | --- | --- |
@@ -475,7 +475,7 @@ Containment — "and it holds twelve things" — is not part of either: `tree.li
 
 `batch` takes a list of operations and applies them as one intention:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | You send | What happens |
 | --- | --- |
@@ -493,7 +493,7 @@ This is the same layering as expansion, with one deliberate difference: expansio
 
 ### Intents
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Group | Intents |
 | --- | --- |
@@ -512,7 +512,7 @@ This is the same layering as expansion, with one deliberate difference: expansio
 
 ### Capabilities
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Capability | The admin turns on |
 | --- | --- |

@@ -16,7 +16,7 @@ const footer = {
     '@type': 'Document',
     id: 'site-footer',
     UID: 'footer-uid',
-    blocks: { f: { '@type': 'slate', slotId: 'footer', fixed: true } },
+    blocks: { f: { '@type': 'slate', '@template': { slot: 'footer', fixed: true } } },
     blocks_layout: { items: ['f'] },
   },
 };

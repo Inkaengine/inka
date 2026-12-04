@@ -12,32 +12,36 @@
         "block-hero-with-siblings": {
             "@type": "hero",
             "heading": "Hero with image siblings",
-            "subheading": "image is a URL string plus image_field + image_scales siblings on the block — the ImageWidget storage convention.",
-            "image": "http://localhost:8888/_test_data/images/test-image-1/@@images/image",
-            "image_field": "image",
-            "image_scales": {
-                "image": [
-                    {
-                        "content-type": "image/svg+xml",
-                        "download": "@@images/image",
-                        "filename": "test-image-1.svg",
-                        "width": 200,
-                        "height": 200,
-                        "scales": {
-                            "preview": {
-                                "download": "@@images/image/preview",
-                                "width": 200,
-                                "height": 200
+            "subheading": "image is ONE reference carrying its own image_field + image_scales — where the metadata goes under a name the server does not resolve, since beside the block it would describe a value nothing resolved.",
+            "image": {
+                "@id": "http://localhost:8888/_test_data/images/test-image-1/@@images/image",
+                "image_field": "image",
+                "image_scales": {
+                    "image": [
+                        {
+                            "content-type": "image/svg+xml",
+                            "download": "@@images/image",
+                            "filename": "test-image-1.svg",
+                            "width": 200,
+                            "height": 200,
+                            "scales": {
+                                "preview": {
+                                    "download": "@@images/image/preview",
+                                    "width": 200,
+                                    "height": 200
+                                }
                             }
                         }
-                    }
-                ]
+                    ]
+                }
             },
             "description": [
                 {
                     "type": "p",
                     "children": [
-                        { "text": "Sibling-preservation test fixture." }
+                        {
+                            "text": "Sibling-preservation test fixture."
+                        }
                     ]
                 }
             ]

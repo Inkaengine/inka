@@ -21,17 +21,17 @@
   </div>
 
   <!-- Image -->
-  <f7-block v-else-if="block['@type'] == 'image'" :data-block-uid="block_uid"
+  <f7-block v-else-if="block['@type'] == 'picture'" :data-block-uid="block_uid"
             :class="['image-size-' + (block.size || 'l'), 'image-align-' + (block.align || 'center')]">
     <!-- No image ⇒ no element (#296). `url` is required, so while editing the
          bridge hands an empty one a stand-in image to click; a visitor sees nothing. -->
-    <template v-if="!imageProps(block).url"></template>
+    <template v-if="!imageProps(block.url).url"></template>
     <a v-else-if="block.href" :href="getUrl(block.href)" data-edit-link="href">
-      <img v-for="props in [imageProps(block)]" :key="props.url" data-edit-media="url"
+      <img v-for="props in [imageProps(block.url)]" :key="props.url" data-edit-media="url"
            :src="props.url" :srcset="props.srcset || undefined" :sizes="props.sizes || undefined"
            :alt="block.alt || ''" />
     </a>
-    <img v-else v-for="props in [imageProps(block)]" :key="props.url" data-edit-media="url" data-edit-link="href"
+    <img v-else v-for="props in [imageProps(block.url)]" :key="props.url" data-edit-media="url" data-edit-link="href"
          :src="props.url" :srcset="props.srcset || undefined" :sizes="props.sizes || undefined"
          :alt="block.alt || ''" />
   </f7-block>
@@ -67,15 +67,15 @@
   <f7-card v-else-if="block['@type'] == 'teaser'"
            :data-block-uid="block._blockUid || block_uid"
            :data-block-readonly="block.overwrite ? undefined : ''">
-    <template v-if="block.preview_image || block.href?.[0]?.hasPreviewImage">
+    <template v-if="block.preview_image || refOf(block.href)?.hasPreviewImage">
       <f7-card-header valign="bottom">
         <a :href="getUrl(block.href)" data-edit-link="href">
           <img v-if="block.preview_image" data-edit-media="preview_image"
                v-for="props in [imageProps(block.preview_image)]" :key="props.url"
                :src="props.url" :srcset="props.srcset || undefined" :sizes="props.sizes || undefined"
                alt="" style="width:100%" />
-          <img v-else-if="block.href?.[0]?.hasPreviewImage" data-edit-media="preview_image"
-               v-for="props in [imageProps(block.href[0])]" :key="props.url"
+          <img v-else-if="refOf(block.href)?.hasPreviewImage" data-edit-media="preview_image"
+               v-for="props in [imageProps(refOf(block.href))]" :key="props.url"
                :src="props.url" :srcset="props.srcset || undefined" :sizes="props.sizes || undefined"
                alt="" style="width:100%" />
         </a>
@@ -205,7 +205,7 @@
       <h3 v-if="block.facetsTitle" data-edit-text="facetsTitle" style="font-weight:600; margin-bottom:0.75rem">{{ block.facetsTitle }}</h3>
       <div v-if="block.facets?.length" class="search-facets" style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; padding:1rem; background:#f9fafb; border-radius:0.5rem">
         <template v-for="(facet, idx) in expand(block.facets || [], null, '@id')" :key="facet['@uid'] || idx">
-          <template v-if="facet.type === 'slate' || facet.type === 'image'">
+          <template v-if="facet.type === 'slate' || facet.type === 'picture'">
             <div :data-block-uid="facet['@uid']" data-block-add="bottom" style="padding:0.75rem; border:1px solid #e5e7eb; border-radius:0.25rem; min-width:12rem">
               <Block :block="facet" :block_uid="facet['@uid']" :data="data" />
             </div>
@@ -276,7 +276,7 @@
           <div style="padding:1rem; background:#f9fafb; border-radius:0.5rem; position:sticky; top:1rem">
             <h3 v-if="block.facetsTitle" data-edit-text="facetsTitle" style="font-weight:600; margin-bottom:0.75rem; color:#374151">{{ block.facetsTitle }}</h3>
             <template v-for="(facet, idx) in expand(block.facets || [], null, '@id')" :key="facet['@uid'] || idx">
-              <template v-if="facet.type === 'slate' || facet.type === 'image'">
+              <template v-if="facet.type === 'slate' || facet.type === 'picture'">
                 <div :data-block-uid="facet['@uid']" data-block-add="bottom"
                      style="margin-bottom:1rem; padding-bottom:1rem; border-bottom:1px solid #e5e7eb">
                   <Block :block="facet" :block_uid="facet['@uid']" :data="data" />
@@ -690,6 +690,13 @@
 </template>
 
 <script>
+/**
+ * The reference a link/image field names, or undefined: ONE object where the
+ * field's picker selects one thing, the first of the list where it selects
+ * several. Taking `[0]` alone reads a single reference as absent.
+ */
+const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
+
 import { inject, ref, reactive, computed, watch, unref } from 'vue';
 import RichText from './richtext.vue';
 import ListingBlock from './ListingBlock.vue';
@@ -918,19 +925,6 @@ export default {
         image_url = block['@id'];
       } else if (block?.download) {
         image_url = block.download;
-      } else if (block?.url && block['@type'] === 'image') {
-        const urlValue = block.url;
-        if (typeof urlValue === 'string') {
-          image_url = urlValue;
-        } else if (urlValue?.image_scales && urlValue?.image_field) {
-          const field = urlValue.image_field;
-          const scales = urlValue.image_scales[field];
-          if (scales?.[0]?.download) {
-            image_url = `${urlValue['@id'] || ''}/${scales[0].download}`;
-          }
-        } else if (urlValue?.['@id']) {
-          image_url = urlValue['@id'];
-        }
       } else {
         return { url: null, srcset: '', sizes: '', size: block.size || 'l', align: block.align || 'center' };
       }
@@ -949,8 +943,11 @@ export default {
       var sizes = '';
       var width = block?.width;
 
-      if (block?.image_scales && block?.image_field) {
-        const field = block.image_field;
+      // A brain names its image field; an image reference as Plone serves it
+      // in a block carries only `image_scales`, keyed by that field.
+      const scaleField = block?.image_scales && (block.image_field || Object.keys(block.image_scales)[0]);
+      if (scaleField) {
+        const field = scaleField;
         const scaleData = block.image_scales[field]?.[0];
         if (scaleData?.scales) {
           srcset = Object.keys(scaleData.scales).map((name) => {
@@ -973,7 +970,7 @@ export default {
         image_url = block.download;
       } else if (block?.url && block?.image_field) {
         image_url = `${image_url}/@@images/${block.image_field}`;
-      } else if (block['@type'] === 'image' && !image_url.includes('@@images') && !image_url.includes('@@download') && !image_url.includes('@@display-file') && !image_url.startsWith('data:')) {
+      } else if (typeof block === 'object' && (block['@type'] === 'Image' || ('@id' in block && (!apiUrl || image_url.startsWith(apiUrl)))) && !image_url.includes('@@images') && !image_url.includes('@@download') && !image_url.includes('@@display-file') && !image_url.startsWith('data:')) {
         image_url = `${image_url}/@@images/image`;
       }
 
@@ -992,7 +989,7 @@ export default {
       return props.url || '';
     },
     getTeaserTitle(block) {
-      const hrefObj = block.href?.[0];
+      const hrefObj = refOf(block.href);
       const hrefObjHasContentData = hrefObj?.title !== undefined;
       const useBlockData = block.overwrite || !hrefObjHasContentData;
       if (useBlockData) {
@@ -1001,7 +998,7 @@ export default {
       return hrefObj?.title || '';
     },
     getTeaserDescription(block) {
-      const hrefObj = block.href?.[0];
+      const hrefObj = refOf(block.href);
       const hrefObjHasContentData = hrefObj?.title !== undefined;
       const useBlockData = block.overwrite || !hrefObjHasContentData;
       if (useBlockData) {
@@ -1032,10 +1029,13 @@ export default {
     // on the site and an outside address alike; unset or empty is no link.
     linkUrl(value) {
       if (value == null || (Array.isArray(value) && value.length === 0)) return '';
-      if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-        throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+      // Either shape: ONE reference object where the picker selects one
+      // thing, a list where it selects several.
+      const ref = Array.isArray(value) ? value[0] : value;
+      if (typeof ref?.['@id'] !== 'string') {
+        throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
       }
-      return value[0]['@id'];
+      return ref['@id'];
     },
     getYouTubeId(url) {
       if (!url) return null;

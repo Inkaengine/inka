@@ -556,8 +556,9 @@ test.describe('Image upload and drag-drop', () => {
       buffer: pngData,
     });
 
-    // Wait for upload to complete - image src should update with uploaded image URL
-    await expect(heroImage).toHaveAttribute('src', /uploaded-image/, { timeout: 10000 });
+    // Wait for upload to complete - image src should update with uploaded image
+    // URL, named after its file as Plone names it
+    await expect(heroImage).toHaveAttribute('src', /\/test-upload\.png/, { timeout: 10000 });
 
     // After upload completes, overlay should close
     await expect(emptyOverlay).not.toBeVisible({ timeout: 5000 });
@@ -600,8 +601,9 @@ test.describe('Image upload and drag-drop', () => {
     // Drag-drop an image file onto the dropzone
     await helper.dragDropImageFile(dropzone);
 
-    // Wait for upload to complete - image src should update
-    await expect(heroImage).toHaveAttribute('src', /uploaded-image/, { timeout: 10000 });
+    // Wait for upload to complete - image src should update (the helper's
+    // default file, drag-drop-test.png)
+    await expect(heroImage).toHaveAttribute('src', /\/drag-drop-test\.png/, { timeout: 10000 });
 
     // After upload completes, overlay should close
     await expect(emptyOverlay).not.toBeVisible({ timeout: 5000 });
@@ -880,7 +882,7 @@ test.describe('Image upload and drag-drop', () => {
     releaseUpload();
 
     // Wait for upload to complete - image src should update
-    await expect(heroImage).toHaveAttribute('src', /uploaded-image/, { timeout: 10000 });
+    await expect(heroImage).toHaveAttribute('src', /\/toolbar-upload\.png/, { timeout: 10000 });
 
     // Only AFTER src updates should the overlay close
     await expect(imageOverlay).not.toBeVisible({ timeout: 5000 });
@@ -937,7 +939,7 @@ test.describe('Sidebar image upload and drag-drop', () => {
     });
 
     // Verify the image appears in the iframe with uploaded image URL
-    await expect(heroImage).toHaveAttribute('src', /uploaded-image/, { timeout: 10000 });
+    await expect(heroImage).toHaveAttribute('src', /\/sidebar-upload\.png/, { timeout: 10000 });
   });
 
   test('can enter URL in sidebar and see it in iframe', async ({ page }) => {
@@ -1013,12 +1015,14 @@ test.describe('Sidebar image upload and drag-drop', () => {
     await expect(input).toBeAttached({ timeout: 5000 });
     await input.setInputFiles({ name: 'scaled.png', mimeType: 'image/png', buffer: PNG });
 
-    await expect.poll(() => iframe.locator('body').evaluate(() => (window as any).__sentImage?.url), { timeout: 10000 })
-      .toMatch(/\/uploaded-image-\d+$/);
+    // One image reference, its scales inside it, as an image field stores one.
+    await expect.poll(() => iframe.locator('body').evaluate(() => (window as any).__sentImage?.url?.['@id']), { timeout: 10000 })
+      .toMatch(/\/scaled\.png$/);
     const sent = await iframe.locator('body').evaluate(() => (window as any).__sentImage);
-    const uploaded = sent.url.match(/uploaded-image-\d+/)[0];
-    expect(sent.image_field).toBe('image');
-    expect(sent.image_scales?.image?.[0]?.scales, 'its scales are sent with it').toBeTruthy();
+    // Named after its file, as Plone names an uploaded image.
+    const uploaded = 'scaled.png';
+    expect(sent.url.image_field).toBe('image');
+    expect(sent.url.image_scales?.image?.[0]?.scales, 'its scales are sent with it').toBeTruthy();
 
     // Drawn from those scales: a src, and every URL names the image once — the
     // front end may route it through its own image server (Nuxt's ipx), but a
@@ -1217,7 +1221,7 @@ test.describe('Slider image positioning', () => {
 
     // Add a new image block
     await helper.clickAddBlockButton();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
 
     // Wait for block count to increase (confirms block was added)
     await helper.waitForBlockCountToBe(initialCount + 1);
@@ -1323,9 +1327,10 @@ test.describe('Teaser starter UI and overwrite', () => {
     const title = filledTeaser.locator('h3, h5');
     await expect(title).toHaveText('Target Page');
 
-    // Teaser should show description from href[0].description
+    // ...and the target's CURRENT description, as plone.restapi's teaser
+    // serializer refreshes it, not the stale summary stored in href[0]
     const description = filledTeaser.locator('p').first();
-    await expect(description).toHaveText('Target page description');
+    await expect(description).toHaveText('The page other fixtures link to.');
   });
 
   test('teaser title becomes editable after clicking customize checkbox and reverts when unchecked', async ({ page }) => {

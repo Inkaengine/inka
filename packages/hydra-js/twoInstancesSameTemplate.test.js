@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { test, expect } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
@@ -20,24 +21,15 @@ const template = {
   blocks: {
     cols: {
       '@type': 'columns',
-      fixed: true,
-      readOnly: true,
-      templateId: '/templates/footer-layout',
-      slotId: 'cols',
+      '@template': { fixed: true, readOnly: true, '@id': '/templates/footer-layout', slot: 'cols' },
       blocks: {
         'col-1': {
           '@type': 'column',
-          fixed: true,
-          readOnly: true,
-          templateId: '/templates/footer-layout',
-          slotId: 'col-1',
+          '@template': { fixed: true, readOnly: true, '@id': '/templates/footer-layout', slot: 'col-1' },
           blocks: {
             'txt-1': {
               '@type': 'slate',
-              fixed: true,
-              readOnly: true,
-              templateId: '/templates/footer-layout',
-              slotId: 'txt-1',
+              '@template': { fixed: true, readOnly: true, '@id': '/templates/footer-layout', slot: 'txt-1' },
               value: [{ text: 'Footer' }],
             },
           },
@@ -56,7 +48,7 @@ function collect(items) {
   const rows = [];
   const walk = (b, id) => {
     if (!b) return;
-    if (id !== undefined) rows.push({ id, inst: b.templateInstanceId });
+    if (id !== undefined) rows.push({ id, inst: instanceOf(b) });
     for (const list of Object.values(b.blocks_layout || {})) {
       if (Array.isArray(list)) for (const cid of list) walk(b.blocks?.[cid], cid);
     }

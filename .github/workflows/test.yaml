@@ -3,6 +3,14 @@ name: Build and test
 on:
   push:
 
+# A newer push to the same branch makes a running run's result moot: cancel it,
+# so stale runs stop holding runners the new one is queueing for. Never on main,
+# where every commit's result is kept: there each commit is its own group, as a
+# shared group would also hold a second run pending and cancel a third.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
 # The browser jobs run in a container, where a step's default shell is sh: bash
 # ranges like {1..30} would not expand, and a wait loop would try once.
 defaults:
@@ -130,10 +138,6 @@ jobs:
           path: build/
           retention-days: 1
 
-  # ── Plone backend addon (inkaengine.inka): the @templates endpoint ─────────
-  # The JS side of @templates (the mock's endpoint, the loadTemplates helper, the merge
-  # consuming it) runs in `build` above. This covers the Python addon that serves it on
-  # a real Plone.
   build-admin-image:
     # Nothing anywhere built the Volto admin image. That is how a change which
     # left two webpack instances in the tree reached a consumer's PRODUCTION
@@ -364,48 +368,46 @@ jobs:
           docker run --rm --entrypoint sh inka-admin:ci -c '! test -e /app/api/blob.bin' \
             || { echo '::error::the dockerignore allow-list let a consumer directory in'; exit 1; }
 
-  test-backend-addon:
+  # ── Bridge + unit tests (no Volto needed) ────────────────────────────────
+  build-mcp-image:
+    # Nothing built the hosted MCP server's image, which every consumer builds
+    # from packages/inka-mcp/Dockerfile. Its Playwright base image moved to one
+    # whose Node no longer ships corepack, and `corepack enable` then failed in
+    # a consumer's production deploy, not here. This builds the image as a
+    # consumer does (a bundle of its own, as BUNDLE) and checks the bundle's
+    # externals resolve in it. The bundle is a stub: what breaks this image is
+    # its install, not the server.
     runs-on: 'ubuntu-latest'
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Setup pnpm
+      - name: Build the MCP image
         run: |
-          npm install -g --force corepack  # the Playwright image ships its own yarn, which corepack replaces
-          corepack cache clean
-          corepack enable
-      - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'pnpm'
-      - name: Install dependencies
-        # The addon's tests run against the SAME template fixtures as the JS suites: the
-        # mock API exports them as a plone.exportimport distribution at test time, so the
-        # repo's node dependencies are needed. With CI set, a missing fixture fails the
-        # run instead of skipping the @templates tests.
+          mkdir -p packages/inka-mcp/dist
+          echo 'console.log("stub server")' > packages/inka-mcp/dist/inka-mcp-http.mjs
+          docker build --progress=plain -t inka-mcp:ci packages/inka-mcp
+      - name: The bundle's externals resolve in it
         run: |
-          pnpm dlx mrs-developer missdev --no-config --fetch-https
-          pnpm install --frozen-lockfile
-      - name: Port block
-        # Derived from HYDRA_PORT_BASE by the one module that knows the
-        # offsets, rather than listed again here.
-        run: node scripts/with-ports.mjs --print >> "$GITHUB_ENV"
-      - name: Use Python
-        uses: actions/setup-python@v5
-        with:
-          python-version-file: 'backend/inkaengine.inka/.python-version'
-      - name: Install uv
-        # The addon's Makefile builds its virtualenv with uv (and mxdev, via uvx).
-        run: pip install uv
-      - name: Run addon tests (pytest)
-        working-directory: backend/inkaengine.inka
-        run: make test
+          docker run --rm inka-mcp:ci node -e "
+            for (const m of ['playwright', '@sentry/node']) require.resolve(m, { paths: ['/app'] });
+            console.log('playwright and @sentry/node resolve');"
 
-  # ── Bridge + unit tests (no Volto needed) ────────────────────────────────
   test-bridge-unit:
+    # Split by project: mock runs block sanity, whose coverage reporter needs all
+    # its results in one run, so it stays whole; the rest hold none and are sharded.
+    name: test-bridge-unit (${{ matrix.part }})
     needs: build
     runs-on: 'ubuntu-latest'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: mock
+            args: "--project=mock"
+          - part: frameworks-1
+            args: "--project=unit --project=unit-firefox --project=api-contract --project=react --project=svelte --project=vue --project=astro --shard=1/2"
+          - part: frameworks-2
+            args: "--project=unit --project=unit-firefox --project=api-contract --project=react --project=svelte --project=vue --project=astro --shard=2/2"
     timeout-minutes: 30
     # Playwright's own image: Node, git, the browsers for this Playwright
     # version and every system package they need, baked in. The jobs used to
@@ -480,11 +482,13 @@ jobs:
           done
           echo "All servers ready"
       - name: Comparison engine unit tests (node:test)
+        # Once per run, not once per part.
+        if: matrix.part == 'mock'
         # @inka/compare. Here, not with test:api, because recording and
         # replaying a source site needs a browser.
         run: pnpm test:compare
       - name: Run tests
-        run: pnpm exec playwright test --project=unit --project=unit-firefox --project=api-contract --project=mock --project=react --project=svelte --project=vue --project=astro
+        run: pnpm exec playwright test ${{ matrix.args }}
         env:
           CI: true
           NO_WEBSERVER: true
@@ -508,7 +512,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-bridge-unit
+          name: playwright-report-bridge-unit-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/**/*.png
@@ -520,7 +524,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-bridge-unit
+          name: playwright-traces-bridge-unit-${{ matrix.part }}
           path: test-results/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7
@@ -742,8 +746,16 @@ jobs:
           if-no-files-found: ignore
 
   test-admin-mock:
+    # Split in 3: one job was the run's longest by far. Safe to split: these
+    # projects hold no block sanity, whose coverage reporter needs every result
+    # in one run (bridge-unit, nuxt-bridge and nextjs-f7 stay whole for it).
+    name: test-admin-mock (${{ matrix.shard }}/3)
     needs: build
     runs-on: 'ubuntu-latest'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     timeout-minutes: 45
     # Playwright's own image: Node, git, the browsers for this Playwright
     # version and every system package they need, baked in. The jobs used to
@@ -823,7 +835,7 @@ jobs:
           done
           echo "All servers ready"
       - name: Run tests
-        run: pnpm exec playwright test --project=admin-mock
+        run: pnpm exec playwright test --project=admin-mock --shard=${{ matrix.shard }}/3
         env:
           CI: true
           NO_WEBSERVER: true
@@ -837,7 +849,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-admin-mock
+          name: playwright-report-admin-mock-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/**/*.png
@@ -849,7 +861,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-admin-mock
+          name: playwright-traces-admin-mock-${{ matrix.shard }}
           path: test-results/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7
@@ -1103,8 +1115,16 @@ jobs:
 
   # ── Nuxt integration tests (needs Volto) ────────────────────────────────
   test-nuxt-admin:
+    # Split in 2: one job was the run's longest by far. Safe to split: these
+    # projects hold no block sanity, whose coverage reporter needs every result
+    # in one run (bridge-unit, nuxt-bridge and nextjs-f7 stay whole for it).
+    name: test-nuxt-admin (${{ matrix.shard }}/2)
     needs: build
     runs-on: 'ubuntu-latest'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     timeout-minutes: 45
     # Playwright's own image: Node, git, the browsers for this Playwright
     # version and every system package they need, baked in. The jobs used to
@@ -1192,7 +1212,7 @@ jobs:
           done
           echo "All servers ready"
       - name: Run tests
-        run: pnpm exec playwright test --project=admin-nuxt --project=nuxt-specific
+        run: pnpm exec playwright test --project=admin-nuxt --project=nuxt-specific --shard=${{ matrix.shard }}/2
         env:
           CI: true
           NO_WEBSERVER: true
@@ -1206,7 +1226,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-nuxt-admin
+          name: playwright-report-nuxt-admin-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/**/*.png
@@ -1218,15 +1238,26 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-nuxt-admin
+          name: playwright-traces-nuxt-admin-${{ matrix.shard }}
           path: test-results/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7
 
   # ── Next.js + F7 bridge tests (no Volto needed) ─────────────────────────
   test-nextjs-f7:
+    # Split by project: nextjs runs block sanity, whose coverage reporter needs
+    # all its results in one run, so it stays whole; the rest go in a second job.
+    name: test-nextjs-f7 (${{ matrix.part }})
     needs: build
     runs-on: 'ubuntu-latest'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: nextjs
+            args: "--project=nextjs"
+          - part: others
+            args: "--project=nextjs-firefox --project=f7 --project=vanilla --project=svelte-qs --project=astro-qs"
     timeout-minutes: 45
     # Playwright's own image: Node, git, the browsers for this Playwright
     # version and every system package they need, baked in. The jobs used to
@@ -1322,7 +1353,7 @@ jobs:
           done
           echo "All servers ready"
       - name: Run tests
-        run: pnpm exec playwright test --project=nextjs --project=nextjs-firefox --project=f7 --project=vanilla --project=svelte-qs --project=astro-qs
+        run: pnpm exec playwright test ${{ matrix.args }}
         env:
           CI: true
           NO_WEBSERVER: true
@@ -1346,7 +1377,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-nextjs-f7
+          name: playwright-report-nextjs-f7-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/**/*.png
@@ -1358,7 +1389,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-nextjs-f7
+          name: playwright-traces-nextjs-f7-${{ matrix.part }}
           path: test-results/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7

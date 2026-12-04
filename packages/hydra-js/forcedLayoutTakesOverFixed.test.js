@@ -1,3 +1,4 @@
+import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * A forced layout takes over the page's blocks: one that names a slot goes in
  * that slot, the rest go in `default`.
@@ -22,12 +23,10 @@ const TEMPLATE = {
   blocks: {
     frame: {
       '@type': 'frame',
-      fixed: true,
-      readOnly: true,
-      slotId: 'frame',
+      '@template': { fixed: true, readOnly: true, slot: 'frame' },
       blocks: {
-        h0: { '@type': 'title', fixed: true, slotId: 'heading' },
-        m0: { '@type': 'slate', slotId: 'default', value: [] },
+        h0: { '@type': 'title', '@template': { fixed: true, slot: 'heading' } },
+        m0: { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
       },
       blocks_layout: { heading: ['h0'], main: ['m0'] },
     },
@@ -50,7 +49,7 @@ function expand(blocks, items) {
 const FORM_TEMPLATE = {
   '@id': '/templates/rap',
   blocks: {
-    'rap-form': { '@type': 'form', title: 'Report a problem', fixed: true, readOnly: true, slotId: 'form' },
+    'rap-form': { '@type': 'form', title: 'Report a problem', '@template': { fixed: true, readOnly: true, slot: 'form' } },
   },
   blocks_layout: { items: ['rap-form'] },
 };
@@ -63,9 +62,7 @@ describe('a forced layout takes over the page', () => {
     const blocks = {
       'page-title': {
         '@type': 'title',
-        templateId: LAYOUT,
-        slotId: 'heading',
-        fixed: true,
+        '@template': { '@id': LAYOUT, slot: 'heading', fixed: true },
         heading: 'Its own heading',
       },
       body: { '@type': 'slate', value: [{ type: 'p', children: [{ text: 'Body' }] }] },
@@ -94,8 +91,8 @@ describe('a forced layout takes over the page', () => {
     // These blocks were dropped: the leftover search looked for a default slot
     // at the top level only.
     const blocks = {
-      first: { '@type': 'slate', slotId: 'example', value: [] },
-      second: { '@type': 'slate', slotId: 'example', value: [] },
+      first: { '@type': 'slate', '@template': { slot: 'example' }, value: [] },
+      second: { '@type': 'slate', '@template': { slot: 'example' }, value: [] },
       body: { '@type': 'slate', value: [] },
     };
     const out = expand(blocks, ['first', 'second', 'body']);
@@ -106,7 +103,7 @@ describe('a forced layout takes over the page', () => {
 
   test('the same page expands the same way twice', () => {
     const blocks = {
-      'page-title': { '@type': 'title', templateId: LAYOUT, slotId: 'heading', fixed: true },
+      'page-title': { '@type': 'title', '@template': { '@id': LAYOUT, slot: 'heading', fixed: true } },
       body: { '@type': 'slate', value: [] },
     };
     const ids = (out) => [
@@ -128,20 +125,16 @@ describe("a forced layout keeps a snippet the page inserted", () => {
   // expands as its template.
   test("the snippet's blocks go in default, as its own template", () => {
     const blocks = {
-      'page-title': { '@type': 'title', templateId: LAYOUT, slotId: 'heading', fixed: true },
+      'page-title': { '@type': 'title', '@template': { '@id': LAYOUT, slot: 'heading', fixed: true } },
       'snip-form': {
         '@type': 'form',
-        templateId: '/templates/a-snippet',
-        templateInstanceId: 'snip-1',
-        slotId: 'form',
-        fixed: true,
-        readOnly: true,
+        '@template': { '@id': '/templates/a-snippet', instance: 'snip-1', slot: 'form', fixed: true, readOnly: true },
       },
       body: { '@type': 'slate', value: [] },
     };
     const SNIPPET = {
       '@id': '/templates/a-snippet',
-      blocks: { form: { '@type': 'form', title: 'From the snippet', fixed: true, readOnly: true, slotId: 'form' } },
+      blocks: { form: { '@type': 'form', title: 'From the snippet', '@template': { fixed: true, readOnly: true, slot: 'form' } } },
       blocks_layout: { items: ['form'] },
     };
     const out = expandEveryContainer(['page-title', 'snip-form', 'body'], {
@@ -153,8 +146,8 @@ describe("a forced layout keeps a snippet the page inserted", () => {
     expect(out).toHaveLength(1);
     const main = region(out[0], 'main');
     expect(main.map((b) => b.id)).toEqual(['snip-form', 'body']);
-    expect(main[0].templateId).toBe('/templates/a-snippet');
-    expect(main[0].templateInstanceId).toBe('snip-1');
+    expect(templateIdOf(main[0])).toBe('/templates/a-snippet');
+    expect(instanceOf(main[0])).toBe('snip-1');
     expect(main[0].title).toBe('From the snippet');
     expect(region(out[0], 'heading').map((b) => b.id)).toEqual(['page-title']);
   });
@@ -168,15 +161,11 @@ describe('a nested template in a layout slot survives a save', () => {
     const blocks = {
       'inst::frame': {
         '@type': 'frame',
-        fixed: true,
-        readOnly: true,
-        slotId: 'frame',
-        templateId: LAYOUT,
-        templateInstanceId: 'inst',
+        '@template': { fixed: true, readOnly: true, slot: 'frame', '@id': LAYOUT, instance: 'inst' },
         blocks: {
-          'page-title': { '@type': 'title', templateId: LAYOUT, templateInstanceId: 'inst', slotId: 'heading', fixed: true },
-          rap: { '@type': 'form', templateId: '/templates/rap', templateInstanceId: 'rap-a', slotId: 'form', fixed: true, readOnly: true },
-          body: { '@type': 'slate', templateId: LAYOUT, templateInstanceId: 'inst', slotId: 'default', value: [] },
+          'page-title': { '@type': 'title', '@template': { '@id': LAYOUT, instance: 'inst', slot: 'heading', fixed: true } },
+          rap: { '@type': 'form', '@template': { '@id': '/templates/rap', instance: 'rap-a', slot: 'form', fixed: true, readOnly: true } },
+          body: { '@type': 'slate', '@template': { '@id': LAYOUT, instance: 'inst', slot: 'default' }, value: [] },
         },
         blocks_layout: { heading: ['page-title'], main: ['rap', 'body'] },
       },
@@ -189,8 +178,8 @@ describe('a nested template in a layout slot survives a save', () => {
     });
     const main = region(out[0], 'main');
     expect(main.map((b) => b.id)).toEqual(['rap', 'body']);
-    expect(main[0].templateId).toBe('/templates/rap');
-    expect(main[0].templateInstanceId).toBe('rap-a');
+    expect(templateIdOf(main[0])).toBe('/templates/rap');
+    expect(instanceOf(main[0])).toBe('rap-a');
   });
 });
 
@@ -198,12 +187,12 @@ describe('a nested template in a layout slot is expanded in the same pass', () =
   // The admin merges once and the editor frame does not expand again, so a
   // nested reference left unexpanded showed a form with no questions while
   // editing. Expanded where it is placed, both paths get it.
-  const formRef = { '@type': 'form', templateId: '/templates/rap', templateInstanceId: 'rap-a', slotId: 'form', fixed: true, readOnly: true };
+  const formRef = { '@type': 'form', '@template': { '@id': '/templates/rap', instance: 'rap-a', slot: 'form', fixed: true, readOnly: true } };
 
   test('on first application', () => {
     const out = expandEveryContainer(['page-title', 'rap', 'body'], {
       blocks: {
-        'page-title': { '@type': 'title', templateId: LAYOUT, slotId: 'heading', fixed: true },
+        'page-title': { '@type': 'title', '@template': { '@id': LAYOUT, slot: 'heading', fixed: true } },
         rap: formRef,
         body: { '@type': 'slate', value: [] },
       },
@@ -213,7 +202,7 @@ describe('a nested template in a layout slot is expanded in the same pass', () =
     });
     const [form] = region(out[0], 'main');
     expect(form.title).toBe('Report a problem');
-    expect(form.templateId).toBe('/templates/rap');
+    expect(templateIdOf(form)).toBe('/templates/rap');
     // The layout's own state is untouched by the nested expansion.
     expect(region(out[0], 'heading').map((b) => b.id)).toEqual(['page-title']);
   });
@@ -222,9 +211,9 @@ describe('a nested template in a layout slot is expanded in the same pass', () =
     const out = expandEveryContainer(['inst::frame'], {
       blocks: {
         'inst::frame': {
-          '@type': 'frame', fixed: true, readOnly: true, slotId: 'frame', templateId: LAYOUT, templateInstanceId: 'inst',
+          '@type': 'frame', '@template': { fixed: true, readOnly: true, slot: 'frame', '@id': LAYOUT, instance: 'inst' },
           blocks: {
-            'page-title': { '@type': 'title', templateId: LAYOUT, templateInstanceId: 'inst', slotId: 'heading', fixed: true },
+            'page-title': { '@type': 'title', '@template': { '@id': LAYOUT, instance: 'inst', slot: 'heading', fixed: true } },
             rap: formRef,
           },
           blocks_layout: { heading: ['page-title'], main: ['rap'] },
@@ -247,19 +236,19 @@ describe('a nested template of several blocks is expanded as one', () => {
   const DOC = {
     '@id': '/templates/doc',
     blocks: {
-      'ex-h': { '@type': 'slate', fixed: true, readOnly: true, slotId: 'ex-h', value: [{ type: 'h2', children: [{ text: 'Example' }] }] },
-      ex: { '@type': 'slate', slotId: 'example', value: [] },
-      'rel-h': { '@type': 'slate', fixed: true, readOnly: true, slotId: 'rel-h', value: [{ type: 'h2', children: [{ text: 'Related' }] }] },
-      rel: { '@type': 'slate', slotId: 'related', value: [] },
+      'ex-h': { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'ex-h' }, value: [{ type: 'h2', children: [{ text: 'Example' }] }] },
+      ex: { '@type': 'slate', '@template': { slot: 'example' }, value: [] },
+      'rel-h': { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'rel-h' }, value: [{ type: 'h2', children: [{ text: 'Related' }] }] },
+      rel: { '@type': 'slate', '@template': { slot: 'related' }, value: [] },
     },
     blocks_layout: { items: ['ex-h', 'ex', 'rel-h', 'rel'] },
   };
-  const mark = (slotId, extra = {}) => ({ templateId: '/templates/doc', templateInstanceId: 'doc-1', slotId, ...extra });
+  const mark = (slotId, extra = {}) => ({ ...extra, '@template': { '@id': '/templates/doc', instance: 'doc-1', slot: slotId, ...extra['@template'] } });
 
   test("the template's fixed headings stay between its slots", () => {
     const out = expandEveryContainer(['page-title', 'd-exh', 'd-ex', 'd-relh', 'd-rel'], {
       blocks: {
-        'page-title': { '@type': 'title', templateId: LAYOUT, slotId: 'heading', fixed: true, readOnly: false },
+        'page-title': { '@type': 'title', '@template': { '@id': LAYOUT, slot: 'heading', fixed: true, readOnly: false } },
         'd-exh': { '@type': 'slate', ...mark('ex-h', { fixed: true, readOnly: true }) },
         'd-ex': { '@type': 'slate', value: [{ type: 'p', children: [{ text: 'An example' }] }], ...mark('example') },
         'd-relh': { '@type': 'slate', ...mark('rel-h', { fixed: true, readOnly: true }) },
@@ -270,7 +259,7 @@ describe('a nested template of several blocks is expanded as one', () => {
       allowedLayouts: [LAYOUT],
     });
     const main = region(out[0], 'main');
-    expect(main.map((b) => b.slotId)).toEqual(['ex-h', 'example', 'rel-h', 'related']);
+    expect(main.map((b) => slotOf(b))).toEqual(['ex-h', 'example', 'rel-h', 'related']);
     expect(main[2].value[0].children[0].text).toBe('Related');
   });
 });

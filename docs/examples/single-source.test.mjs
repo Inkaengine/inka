@@ -5,6 +5,7 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { readTree } from '../../packages/blockmd/markdown-mount.mjs';
 import { sharedBlocksConfig } from '../../tests-playwright/fixtures/shared-block-schemas.js';
 
@@ -23,9 +24,9 @@ const DOCS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs');
 const schemaFor = schemaRegistryFromBlockDefinitions(sharedBlocksConfig);
 
 const usesTemplate = (page) =>
-  Object.values(page.blocks || {}).some((b) => b.templateId === TEMPLATE);
+  Object.values(page.blocks || {}).some((b) => templateIdOf(b) === TEMPLATE);
 const codeExamples = (page, slotId) =>
-  Object.values(page.blocks || {}).filter((b) => b['@type'] === 'codeExample' && b.slotId === slotId);
+  Object.values(page.blocks || {}).filter((b) => b['@type'] === 'codeExample' && slotOf(b) === slotId);
 
 let examplePages;
 /**

@@ -82,9 +82,9 @@ describe('checkDraft', () => {
   // it was. Refused, with where a file of its own goes.
   it('refuses a file put where an image goes, saying to stage it', async () => {
     const file = { data: '<svg/>', encoding: 'utf8', filename: 'd.svg', 'content-type': 'image/svg+xml' };
-    const refused = await check(SAVED, withBlock(SAVED, 'i', { '@type': 'image', url: file })).catch((error) => error);
+    const refused = await check(SAVED, withBlock(SAVED, 'i', { '@type': 'picture', url: file })).catch((error) => error);
     expect(refused).toBeInstanceOf(DraftInvalid);
-    expect(refused.message).toMatch(/block i \(image\) field "url" holds no reference/);
+    expect(refused.message).toMatch(/block i \(picture\) field "url" holds no reference/);
     expect(refused.message).toMatch(/stage_media/);
   });
 

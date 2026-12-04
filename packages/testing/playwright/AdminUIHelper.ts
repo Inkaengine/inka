@@ -339,11 +339,17 @@ export class AdminUIHelper {
    * the server — in parallel — with the single-language site it was written
    * against. Call it BEFORE the first page load: the admin reads @site once, at
    * boot.
+   *
+   * `languageIndependent` marks more fields language independent than a stock
+   * site does, as a site can for a type's fields: `{ Document: ['subjects'] }`.
    */
-  async enableMultilingual(languages: string[] = ['en', 'de']): Promise<void> {
+  async enableMultilingual(
+    languages: string[] = ['en', 'de'],
+    { languageIndependent }: { languageIndependent?: Record<string, string[]> } = {},
+  ): Promise<void> {
     const response = await this.page.request.post(`${harnessUrls().mockApi}/@mock-site-features`, {
       headers: { Authorization: `Bearer ${this.authToken}` },
-      data: { multilingual: true, languages },
+      data: { multilingual: true, languages, ...(languageIndependent ? { languageIndependent } : {}) },
     });
     if (!response.ok()) {
       throw new Error(
@@ -4039,7 +4045,7 @@ export class AdminUIHelper {
     // Different block types have different display names
     const blockNames: Record<string, string[]> = {
       slate: ['Text', 'Slate', 'text'],
-      image: ['Image', 'image'],
+      picture: ['Image', 'picture'],
       video: ['Video', 'video'],
       listing: ['Listing', 'listing'],
       columns: ['Columns', 'columns'],

@@ -23,26 +23,26 @@ subjects:
   - templates
 title: Templates & Layouts
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="separator" _="${hr}" styles={"align":"full"} />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="separator" _="${hr}" :styles='{"align":"full"}' />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 blocks-tagged: |
-  <block type="callout">
+  <block is="callout">
     <region name="items" widget="blocks_layout">
-      <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+      <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
     </region>
   </block>
-  <block type="slateTable">
+  <block is="slateTable">
     <region name="table.rows" idField="key">
-      <block type="row" _="${tr}">
+      <block is="row" _="${tr}">
         <region name="cells" idField="key" typeField="type">
-          <block type="header" value="${th/slate}" />
-          <block type="data" value="${td/slate}" />
+          <block is="header" value="${th/slate}" />
+          <block is="data" value="${td/slate}" />
         </region>
       </block>
     </region>
@@ -53,7 +53,7 @@ blocks-tagged: |
 
 Templates allow editors to centrally control content and reuse content. They allow a developer to not have to hard code layout decisions and instead use rules to apply user layouts in template content stored separately from the page, or give the user a choice on which layout they want.
 
-<block type="separator" />
+<block is="separator" />
 
 ## Template Concepts
 
@@ -69,50 +69,67 @@ Templates are analogous to blocks themselves but are made up of blocks with spec
 
 - **Fixed + ReadOnly** — can't be edited or moved (e.g. branded headers/footers). Similar to fixed hard-coded HTML in a block.
 - **Fixed** — can be edited but not moved (e.g. required sections). Similar to a block field.
-- **Slot** (`fixed: false` / unset) — a named region (`slotId`) where editors can add their own blocks. Similar to a block field. The `"default"` slot receives leftover content, so a layout's main content slot must be called `"default"`: it is the one slot every layout shares.
-- **Empty slot** — a slot nobody has filled yet: an `@type: "empty"` block naming it, `{ "@type": "empty", "slotId": "links", "fixed": false }`. A template stores it, so the slot keeps its place (a hero's links before any page has added one); a page never does. The editor shows it as a place to add to. A visitor's page never receives one: the merge a frontend runs leaves it out.
+- **Slot** (`fixed: false` / unset) — a named region (its `slot`) where editors can add their own blocks. Similar to a block field. The `"default"` slot receives leftover content, so a layout's main content slot must be called `"default"`: it is the one slot every layout shares.
+- **Empty slot** — a slot nobody has filled yet: an `@type: "empty"` block naming it, `{ "@type": "empty", "@template": { "slot": "links", "fixed": false } }`. A template stores it, so the slot keeps its place (a hero's links before any page has added one); a page never does. The editor shows it as a place to add to. A visitor's page never receives one: the merge a frontend runs leaves it out.
 
-The slot a block lives in is identified by its `slotId`. This is the field name used by `expandTemplates` / `expandTemplatesSync` and by the merge rules below — not `placeholder`.
+### How a block keeps its membership
+
+A block's template membership is one object, `@template`, beside the block's own fields:
+
+- `@id`: the template the block comes from, as its path. A page's blocks name it; a template's own blocks need not (see below). plone.restapi treats it as a link: it stores `resolveuid/<uid>` and serves a URL, so a template can move or be renamed, link integrity counts it, and a translation can name its language's template.
+- `instance`: which use of the template on the page the block belongs to.
+- `slot`: the slot the block sits in.
+- `fixed`: placed by the template, so it can't be moved. `true` or `false`, as written.
+- `readOnly`: the template's content, not the page's. `true` or `false`, as written.
+
+A block outside any template has no `@template`. Code reads and writes it only through `@volto-hydra/helpers/templateMembership.js` (`templateIdOf`, `instanceOf`, `slotOf`, `isFixed`, `isReadOnly`, `templateOf`, `withTemplate`, `assignTemplate`), so it never depends on the stored shape. `templateIdOf` gives the template's path even when the API serves a URL.
+
+Content stored before this shape kept the five as fields beside the block's own (`templateId`, `templateInstanceId`, `slotId`, `fixed`, `readOnly`). `plone-content migrate-templates <content-dir>` moves them into `@template`. Markdown pages (blockmd) still spell them as those attributes; reading a page stores them as `@template`.
+
+The slot is what `expandTemplates` / `expandTemplatesSync` and the merge rules below match blocks by — not `placeholder`.
 
 ### Json
 
 ```json
 {
   "blocks": {
-    "header": { "@type": "slate", "fixed": true,
-               "readOnly": true, "slotId": "header" },
-    "content": { "@type": "slate", "slotId": "default" },
-    "footer": { "@type": "slate", "fixed": true,
-               "readOnly": true, "slotId": "footer" }
+    "header": { "@type": "slate",
+               "@template": { "slot": "header", "fixed": true, "readOnly": true } },
+    "content": { "@type": "slate", "@template": { "slot": "default" } },
+    "footer": { "@type": "slate",
+               "@template": { "slot": "footer", "fixed": true, "readOnly": true } }
   }
 }
 ```
 
-<block type="callout" variation="important">
+<block is="callout" variation="important">
 
-**Every block in a template must declare a `slotId`** — not just slot blocks, but **`fixed` and `fixed+readOnly` blocks too, and every block *nested* inside a container.** Locking a template (a new one from Make template included) refuses a template block that names no slot: the refusal opens the block, with the problem on its Slot ID. A page can't be saved with a template unlocked, so the page save, which writes the templates that changed, doesn't check slots again. The content check reports one too. The recursive merge keeps a nested block only when it has a `slotId` (or a `templateId`): `if (nested.slotId || nested.templateId)`. A block without one is **silently dropped** — the container survives but renders empty, with no error. This is the most common reason a template "half renders". The editor keeps this true for blocks an author places: an added, pasted or moved block, and everything nested in it, takes its slot from where it lands — one rule, described in [Template membership](../architecture.md#template-membership-edit-side-slot-assignment).
+**Every block in a template must have a `slot`** — not just slot blocks, but **`fixed` and `fixed+readOnly` blocks too, and every block *nested* inside a container.** Locking a template (a new one from Make template included) refuses a template block that names no slot: the refusal opens the block, with the problem on its Slot ID. A page can't be saved with a template unlocked, so the page save, which writes the templates that changed, doesn't check slots again. The content check reports one too. The recursive merge keeps a nested block only when it has a `slot` (or a template `@id`): `if (slotOf(nested) || templateIdOf(nested))`. A block without one is **silently dropped** — the container survives but renders empty, with no error. This is the most common reason a template "half renders". The editor keeps this true for blocks an author places: an added, pasted or moved block, and everything nested in it, takes its slot from where it lands — one rule, described in [Template membership](../architecture.md#template-membership-edit-side-slot-assignment).
 
-**A slot is in one place.** The same `slotId` in two regions of one template is refused the same way: the merge would put the slot's content in whichever region it meets first. That holds at every depth: a block and a block inside it never share a slot, or the merge finds the block as content of its own slot. Each region inside a template block is a slot of its own, named from the block's slot and the region (`primary-items`): open blocks in it share that slot, and a fixed one, which is matched by its slot, gets one of its own (`primary-items-1`). A region of a template with nothing in it has lost its slot; store an empty slot there instead. Emptying a slot in the editor keeps it: the placeholder left behind names the slot.
+**A slot is in one place.** Slot ids are the author's names for where content goes when a page switches templates; nothing names them for you, except the default id a new block gets while you edit a template. A slot's blocks sit together, side by side in one run, and different slots in a region are separated by a fixed block. The same slot in two regions of one template is refused: the merge would put the slot's content in whichever region it meets first. A block and the blocks inside it can be that one place:
+
+- **Inside an open block**, everything has its slot and nothing is fixed. An open block is example content the page replaces, taken whole: a different slot inside it would be a second slot hidden in the first, and a fixed block would be replaced with it.
+- **Inside a fixed block**, a fixed block shares its slot: it is all the template's default content. An open block inside a fixed one is where a page puts its content, a different place, so it has a slot of its own. A region of a template with nothing in it has lost its slot; store an empty slot there instead. Emptying a slot in the editor keeps it: the placeholder left behind names the slot.
 
 </block>
 
 ## A template is the id it was referenced by
 
-A template's identity comes from where it was loaded from, never from data stored inside it. A definition **need not name itself**: its blocks can carry just `slotId`, `fixed` and `readOnly`, with no `templateId`, because where the document lives already says what it is. Pages that use a template still name it in their blocks' `templateId`.
+A template's identity comes from where it was loaded from, never from data stored inside it. A definition **need not name itself**: its blocks' `@template` can hold just `slot`, `fixed` and `readOnly`, with no `@id`, because where the document lives already says what it is. Pages that use a template still name it in their blocks' `@template` (`@id`).
 
 When a page's template is loaded under an id (a path, a URL or a `resolveuid`), Inka gives the template's own blocks that id (`adoptTemplate`). So a template keeps working when it is moved, renamed, or served under a different prefix, and a definition that does name itself is relabelled with the id the page used, whatever its label says. Blocks that name a *different* template are nested templates and keep their own id.
 
-A template either names itself or it doesn't. In one that does, an unlabelled nested block is still malformed and is dropped. In one that doesn't, every block with a `slotId` belongs to it.
+A template either names itself or it doesn't. In one that does, an unlabelled nested block is still malformed and is dropped. In one that doesn't, every block with a `slot` belongs to it.
 
 Opened for editing, a document whose top-level blocks hold slots but name no template is a definition: it comes up as itself, with the unlock toggle, like one that names itself. Saving it from the editor stores its path on those blocks, which stays valid if it moves.
 
 A frontend that forces a page layout (`allowedLayouts`) must not force it on a definition: the editor shows a definition as itself, never inside a layout. Ask `isUnlabelledDefinition(doc)` from the helpers, the same test the editor and the content validator use, and leave `allowedLayouts` out of the page's expansion when it says yes.
 
-A document read this way must actually be a template. If no page's blocks name it, and the site offers it as no layout or template (`allowedLayouts` / `allowedTemplates`), the content validator reports it when it is given the site's schemas (without them it cannot see a layout forced across a region, which no page names): its blocks carry slots of no template, usually a `slotId` copied from elsewhere.
+A document read this way must actually be a template. If no page's blocks name it, and the site offers it as no layout or template (`allowedLayouts` / `allowedTemplates`), the content validator reports it when it is given the site's schemas (without them it cannot see a layout forced across a region, which no page names): its blocks carry slots of no template, usually a `slot` copied from elsewhere.
 
 ## Editing a template (central control)
 
-The point of a template is that its locked parts are authored **once** and update **everywhere**. Templates are stored as their own normal content documents; a page only *references* one — its blocks carry the `templateId`. On render the merge injects the template's `fixed` / `fixed+readOnly` blocks and fills the slots with the page's own content.
+The point of a template is that its locked parts are authored **once** and update **everywhere**. Templates are stored as their own normal content documents; a page only *references* one — its blocks' `@template` names it (`@id`). On render the merge injects the template's `fixed` / `fixed+readOnly` blocks and fills the slots with the page's own content.
 
 To change a template for every page that uses it:
 
@@ -148,21 +165,21 @@ in either mode. The template's version stays the default for other pages (see Ho
 
 The two configurations below look similar but solve different problems. Pick by **who controls the structure** and **whether it repeats**:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | You want… | Use | How it's applied |
 | --- | --- | --- |
-| A reusable snippet the editor **inserts** where they choose — e.g. a contact CTA reused across many pages | **\`allowedTemplates\`** | Offered in the BlockChooser's "Templates" group and inserted **as a block** (the block carries `templateId`). |
+| A reusable snippet the editor **inserts** where they choose — e.g. a contact CTA reused across many pages | **\`allowedTemplates\`** | Offered in the BlockChooser's "Templates" group and inserted **as a block** (the block's `@template` names it). |
 | A layout **forced across an entire field/region** — a branded header/footer, or a mandated page structure | **\`allowedLayouts\`** | Applied across the whole blocks field; the field's content is merged into the layout's slots. The editor can't restructure it. |
 | To let the editor **choose** between a few layouts | **\`allowedLayouts\`** (several, optionally `null`) | Offered in the Layout dropdown; `null` = "no layout". |
 
 </block>
 
-A **branded header/footer is the canonical \`allowedLayouts\` case**, *not* `allowedTemplates`: don't make the footer a `templateId` block the editor inserts — force a layout across the footer field. Within that layout, each block declares how locked it is:
+A **branded header/footer is the canonical \`allowedLayouts\` case**, *not* `allowedTemplates`: don't make the footer a template block the editor inserts — force a layout across the footer field. Within that layout, each block declares how locked it is:
 
 - **\`fixed: true, readOnly: true\`** — can't be edited or moved (logo, branded chrome).
 - **\`fixed: true\`** — content-editable but not movable (a required section).
-- **slot** (`fixed` unset, with `slotId`) — a region where editors add their own blocks; the `"default"` slot receives leftover content.
+- **slot** (`fixed` unset, with a `slot`) — a region where editors add their own blocks; the `"default"` slot receives leftover content.
 
 For a fully-fixed branded footer, leave the blocks **field empty** (`{items: []}`) and let the layout content item supply everything — then editing the layout updates every page.
 
@@ -171,9 +188,9 @@ For a fully-fixed branded footer, leave the blocks **field empty** (`{items: []}
 **Nested containers are fully supported** (e.g. a branded footer built as a `columns` block). The merge recurses into any field whose `.items` array lists the block's nested block IDs — a `blocks_layout`-widget field of **any name** (a `columns` block's `columns` field counts). Two rules for nested content:
 
 - Pair every nested `blocks` map with such a sibling layout field (or the merge throws "no sibling field whose `.items` array lists those block IDs").
-- Give **every** block a `slotId` — the container, each column, and each block inside each column. A unique id per block (e.g. the block's own uid) works.
+- Give **every** block a `slot` — the container, each column, and each block inside each column. A unique id per block (e.g. the block's own uid) works.
 
-So a branded footer is, end to end: a `columns` block (`slotId`, `fixed`, `readOnly`) → each `column` (`slotId`, `fixed`, `readOnly`) → each leaf block (`slotId`, `fixed`, `readOnly`).
+So a branded footer is, end to end: a `columns` block (`slot`, `fixed`, `readOnly`) → each `column` (`slot`, `fixed`, `readOnly`) → each leaf block (`slot`, `fixed`, `readOnly`), each in its `@template`.
 
 ### object_list containers (sliders, tables)
 
@@ -187,7 +204,7 @@ ordered by a `blocks_layout` region (as above).
 
 of block objects, each identified by the **id field** its schema names (`idField`; none is assumed).
 
-Everything else is identical: every object_list item still needs a `slotId` (plus `templateId` / `fixed` / `readOnly` as appropriate), and a slot item fills from the page's content just like a `blocks_layout` slot.
+Everything else is identical: every object_list item still needs a `slot` in its `@template` (plus `@id` / `fixed` / `readOnly` as appropriate), and a slot item fills from the page's content just like a `blocks_layout` slot.
 
 The merge identifies object_list items by their **id field**, and it varies per field — a form's `subblocks` key on `field_id`, a slider's `slides` on `@id`, a table's `rows` on `key`. The merge doesn't read block schemas. Your block's code knows its own field, so it passes `idField` when it hands the list to the merge, `@id` included. Without it the merge throws: it never guesses a list's key.
 
@@ -239,9 +256,9 @@ Use `expandTemplates` (async) or `expandTemplatesSync` (sync with pre-fetched te
 - **\`expandTemplatesSync\`** — Use when templates are pre-fetched at page load. Better for Vue computed properties since it's synchronous.
 - **\`expandTemplates\`** — Use when you need to lazy-load templates on demand. Handles on-demand loading of forced layouts not in page data.
 
-<block type="callout" variation="important">
+<block is="callout" variation="important">
 
-**A forced layout (`allowedLayouts`) under `expandTemplatesSync` must be pre-loaded.** It isn't referenced from page data, so `loadTemplates` won't auto-scan it. The async `expandTemplates` fetches it on demand, but the **sync** `expandTemplatesSync` (recommended for SSR / Vue computed) needs it already in `templates` — pass its id explicitly: `loadTemplates(data, loadTemplate, cache, ['/templates/footer-layout'])`. Otherwise you'll hit `Template "…" not found in pre-loaded templates`. With the backend addon, also name it in `expand.templates.extra` so it arrives with the page (see "Fetching templates with the page" below).
+**A forced layout (`allowedLayouts`) under `expandTemplatesSync` must be pre-loaded.** It isn't referenced from page data, so `loadTemplates` won't auto-scan it. The async `expandTemplates` fetches it on demand, but the **sync** `expandTemplatesSync` (recommended for SSR / Vue computed) needs it already in `templates` — pass its id explicitly: `loadTemplates(data, loadTemplate, cache, ['/templates/footer-layout'])`. Otherwise you'll hit `Template "…" not found in pre-loaded templates`. To have it arrive with the page instead, see "Fetching forced layouts with the page" below.
 
 </block>
 
@@ -267,7 +284,7 @@ The Inka editor follows the same contract for the page it edits. It has no block
 
 ## Pre-loading with loadTemplates
 
-**\`loadTemplates(data, loadTemplate)\`** scans page data for `templateId` references and loads them all in parallel. It follows nested references (templates referencing other templates) and has a 5s per-template timeout. It only loads templates actually in the page data — `allowedLayouts` options are loaded on demand when a forced layout is applied.
+**\`loadTemplates(data, loadTemplate)\`** scans page data for template references (each `@template`'s `@id`) and loads them all in parallel. It follows nested references (templates referencing other templates) and has a 5s per-template timeout. It only loads templates actually in the page data — `allowedLayouts` options are loaded on demand when a forced layout is applied.
 
 ### Javascript
 
@@ -305,37 +322,29 @@ for (const item of items) {
 Options:
 
 - **\`blocks\`**: Map of blockId -> block data
-- **\`templateState\`**: Create a fresh `{}` **once per page render** and share it across **every** `expandTemplatesSync`/`expandTemplates` call — top-level and every nested container / object_list re-entry. It records the template instances minted this render so a re-entry is recognized as already-expanded content and passed through. **Never reset or recreate it mid-render** (e.g. don't `templateState = {}` again before rendering, and don't pass a fresh `{}` per call): wiping it drops the minted instances, so re-entries re-apply the template instead of passing through — infinite recursion / blank page. Recognition is **data-derived** (by `templateInstanceId`), so it is safe to hand blocks back as a Vue reactive value, a clone, or a `postMessage` copy — no `toRaw` needed. (In Vue/React, provide it once at the page root via provide/inject or context; see `examples/nuxt-blog-starter` and `examples/hydra-nextjs`.)
-- **\`templates\`**: (sync only) Pre-fetched map of templateId -> template data
+- **\`templateState\`**: Create a fresh `{}` **once per page render** and share it across **every** `expandTemplatesSync`/`expandTemplates` call — top-level and every nested container / object_list re-entry. It records the template instances minted this render so a re-entry is recognized as already-expanded content and passed through. **Never reset or recreate it mid-render** (e.g. don't `templateState = {}` again before rendering, and don't pass a fresh `{}` per call): wiping it drops the minted instances, so re-entries re-apply the template instead of passing through — infinite recursion / blank page. Recognition is **data-derived** (by the blocks' `instance`), so it is safe to hand blocks back as a Vue reactive value, a clone, or a `postMessage` copy — no `toRaw` needed. (In Vue/React, provide it once at the page root via provide/inject or context; see `examples/nuxt-blog-starter` and `examples/hydra-nextjs`.)
+- **\`templates\`**: (sync only) Pre-fetched map of template path -> template data
 - **\`loadTemplate(id)\`**: (async only) Function to fetch template content
 - **\`allowedLayouts\`**: Force a layout when container has no template applied
 
-## Fetching templates with the page
+## Fetching forced layouts with the page
 
-With the `inkaengine.inka` backend addon installed (`backend/` in the Inka repository), Plone returns every template a page needs in the same response as the page. Add `templates` to `expand`, and name any forced layouts in `expand.templates.extra`: they aren't referenced from the page, so the backend can't find them on its own. Then pass the whole response, `@components` included, to `loadTemplates`. It uses the templates that came back and only fetches what's missing.
+A Plone site can have its forced layouts come with the page, through [collective.restapi.searchexpansion](https://github.com/collective/collective.restapi.searchexpansion). It runs one `@search` in the page request and returns the results under `@components.search`. Forced layouts are what it's for: the frontend knows them before it asks for the page. `templateSearchParams(ids)` builds the search, and `loadTemplates` takes the templates from the results, matched by path.
 
 ### Javascript
 
 ```javascript
-const forcedLayouts = ['/inka-templates/site-footer'];
+import { loadTemplates, templateSearchParams } from '@volto-hydra/helpers';
 
-const response = await fetch(
-    `${apiBase}/++api++${path}?expand=templates` +
-    `&expand.templates.extra=${encodeURIComponent(forcedLayouts.join(','))}`,
-    { headers: { Accept: 'application/json' } },
-);
-const pageData = await response.json();
+const forcedLayouts = ['/templates/footer-layout'];
+const params = new URLSearchParams([['expand', 'search'], ...templateSearchParams(forcedLayouts)]);
+const pageData = await (await fetch(`${apiBase}/++api++${path}?${params}`)).json();
 
-// Reads pageData['@components'].templates: no request per template.
-const { templates, errors } = await loadTemplates(
-    pageData, loadTemplate, {}, forcedLayouts,
-);
+const { templates } = await loadTemplates(pageData, loadTemplate, {}, forcedLayouts);
 ```
 
-- **Name forced layouts in both places:** in `expand.templates.extra`, so the backend returns them, and as `loadTemplates`' fourth argument, so they're still fetched from a backend without the addon.
-- **Without the addon it still works.** Plone ignores `expand=templates`, and `loadTemplates` fetches each template one at a time, as before. It's slower, not broken.
-- **A template the backend couldn't return** (missing, or one the visitor isn't allowed to view) is listed in `errors` and isn't requested again.
-- **Only list the layouts your rules actually force in view mode.** Every template named in `extra` is included in every page response it's added to.
+- **Still name them as the fourth argument:** without the expansion installed, Plone ignores `expand=search` and `loadTemplates` fetches them as before.
+- **One search per request:** the expansion runs a single search, so it carries the forced layouts and nothing else. The templates a page references in its own data are found once the page has arrived, and fetched then.
 
 ## Keeping templates out of search
 
@@ -346,17 +355,15 @@ A site that wants templates kept out of search gives them a type of their own, t
 - **Leaves the type out of site search.** Add it to the site's "types not searched", so any search made with the site's search settings (`use_site_search_settings`) skips templates. Build your sitemap from such a search and templates stay out of it too.
 - **Marks them noindex in its front end.** A template page can still be opened by its URL. Send `<meta name="robots" content="noindex">` for content of that type.
 
-**Deploying content** (`inkaengine.inka.content_deploy`) treats an item on its type's default view as having no view of its own, whatever the type. So an item whose type a site changes in place doesn't read as an editor's edit.
-
 ## How the Merge Works
 
 A merge puts a template's blocks into a **target** document. Opening a page merges the template into the page. **Change on all pages** merges the page's instance into the stored template. Both directions follow the same rules, and every rule applies in every region: the page's own blocks fields, and every region inside a block (`blocks_layout` or object_list), at any depth.
 
-1. **Collect the target's blocks of this instance**, by `slotId`.
-   - A block of this template without a `templateInstanceId` counts as this instance's.
-   - Fixed blocks are kept for their ids and, when editable, their fields. That includes a page's editable fixed block (`fixed`, not `readOnly`) in one of the template's fixed slots. So a page that has never been through a forced layout can still carry its own version of the layout's fixed heading, marked `templateId` + `slotId` + `fixed`.
+1. **Collect the target's blocks of this instance**, by `slot`.
+   - A block of this template without an `instance` counts as this instance's.
+   - Fixed blocks are kept for their ids and, when editable, their fields. That includes a page's editable fixed block (`fixed`, not `readOnly`) in one of the template's fixed slots. So a page that has never been through a forced layout can still carry its own version of the layout's fixed heading, its `@template` naming the template, the slot and `fixed`.
    - Everything else is slot content. Each block is taken whole, with its children.
-   - When a layout is forced across a blocks field, the field's blocks without a `slotId` are content with no slot.
+   - When a layout is forced across a blocks field, the field's blocks without a `slot` are content with no slot.
 2. **Place the template's blocks, in order.**
    - A **fixed, readOnly** block is the template's.
    - A **fixed** block that is editable is the template's, with the target's fields over it.
@@ -369,7 +376,7 @@ A merge puts a template's blocks into a **target** document. Opening a page merg
    - the slot after the template's last fixed block;
    - the slot before its first fixed block.
 
-   If none exists, it is dropped. Content takes the `slotId` of the slot it lands in. Any other target block in a fixed block's slot is a stale copy of that block, and is replaced. Switching layouts, content in a named slot the new layout doesn't have is hidden instead (see **Switching layout** below).
+   If none exists, it is dropped. Content takes the slot it lands in. Any other target block in a fixed block's slot is a stale copy of that block, and is replaced. Switching layouts, content in a named slot the new layout doesn't have is hidden instead (see **Switching layout** below).
 4. **Keep the ids.**
    - Every block the target already has keeps its id.
    - Fixed blocks match the target's by slot. Where two share a slot name, they match in order.
@@ -377,7 +384,7 @@ A merge puts a template's blocks into a **target** document. Opening a page merg
 
 Applied in each direction, the rules give:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Block | Opening a page | Change on all pages |
 | --- | --- | --- |
@@ -394,7 +401,7 @@ What a page puts in a slot, or writes in an editable fixed block, is never writt
 
 **Switching layout** treats the old layout's blocks as the target's. Its slot content is kept and lands by slot as above. An editable fixed block takes over the new layout's editable fixed block in the same slot, with its id and fields. The old layout's other fixed blocks are dropped, including any the page edited.
 
-Content in a named slot the new layout doesn't have (a sidebar, a hero's intro) is **hidden**, as a converted block keeps the fields its new type has no place for. The page keeps it while it is edited, with its `slotId`, in its `blocks` but in no region, so no frontend draws it. A later switch to a layout with that slot shows it again, and since that slot has content, the template's block is not placed in it. Saving drops whatever is still hidden, and the editor says how many blocks a switch hid. Only content with no slot, or in `"default"`, moves to the new layout's default slot. Removing a layout (`null`) hides nothing. **Removing a layout** (`null`) keeps the content and strips every template mark from it.
+Content in a named slot the new layout doesn't have (a sidebar, a hero's intro) is **hidden**, as a converted block keeps the fields its new type has no place for. The page keeps it while it is edited, with its `slot`, in its `blocks` but in no region, so no frontend draws it. A later switch to a layout with that slot shows it again, and since that slot has content, the template's block is not placed in it. Saving drops whatever is still hidden, and the editor says how many blocks a switch hid. Only content with no slot, or in `"default"`, moves to the new layout's default slot. Removing a layout (`null`) hides nothing. **Removing a layout** (`null`) keeps the content and strips every template mark from it.
 
 ### Diagram: opening a page
 
@@ -415,6 +422,8 @@ Saved:     [Fixed Header*] [default]                     [Fixed Footer] [post_fo
 ## Forcing Layouts
 
 A **forced layout** (`allowedLayouts`) is applied **automatically across a whole blocks field** — unlike a **snippet** (`allowedTemplates`), which the *editor* inserts as a block where they choose (see the decision table above). Forcing is **your frontend's** call: you pass `allowedLayouts`, so you decide **which** layout to force and **when**.
+
+**A page doesn't store a forced layout it holds nothing of.** The admin merges the layout in when a page opens, so the editor sees it, but a region forced to one layout is saved empty while all it holds is that layout's `fixed` + `readOnly` blocks: your frontend applies the layout to the empty region from the template, as it does for a page that never held it. A copy a page stored before is dropped the next time it's saved. A region holding anything the page owns (a block of its own, a slot it filled, a `fixed` block it may edit) is saved as it is.
 
 Pass a static layout to always force one (e.g. a footer):
 

@@ -1,0 +1,1 @@
+Typing keeps the non-breaking spaces the author put in the text: stored ones (pasted in, or written in the sidebar) and one typed as such (Option+Space). The bridge still turns the browser's own, which it draws in place of a typed space to keep it visible, into the plain spaces typed, including Chrome's alternating ones. Plain text fields keep them too.

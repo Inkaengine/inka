@@ -8,10 +8,6 @@
   "blocks": {
     "editable-header": {
       "@type": "slate",
-      "fixed": true,
-      "templateId": "resolveuid/editable-fixed-layout-uid",
-      "templateInstanceId": "editable-fixed-def-instance",
-      "slotId": "header",
       "value": [
         {
           "type": "h1",
@@ -22,14 +18,16 @@
           ]
         }
       ],
-      "readOnly": false
+      "@template": {
+        "@id": "resolveuid/editable-fixed-layout-uid",
+        "instance": "editable-fixed-def-instance",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": false
+      }
     },
     "default-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/editable-fixed-layout-uid",
-      "templateInstanceId": "editable-fixed-def-instance",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
@@ -39,14 +37,16 @@
             }
           ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/editable-fixed-layout-uid",
+        "instance": "editable-fixed-def-instance",
+        "slot": "default",
+        "fixed": false
+      }
     },
     "editable-footer": {
       "@type": "slate",
-      "fixed": true,
-      "templateId": "resolveuid/editable-fixed-layout-uid",
-      "templateInstanceId": "editable-fixed-def-instance",
-      "slotId": "footer",
       "value": [
         {
           "type": "p",
@@ -57,7 +57,13 @@
           ]
         }
       ],
-      "readOnly": false
+      "@template": {
+        "@id": "resolveuid/editable-fixed-layout-uid",
+        "instance": "editable-fixed-def-instance",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": false
+      }
     }
   },
   "blocks_layout": {

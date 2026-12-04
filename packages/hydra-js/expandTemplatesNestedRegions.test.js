@@ -20,24 +20,15 @@ describe('expandTemplatesSync — nested container in blocks_layout region (#234
     blocks: {
       cols: {
         '@type': 'columns',
-        fixed: true,
-        readOnly: true,
-        templateId: '/templates/footer-layout',
-        slotId: 'cols',
+        '@template': { fixed: true, readOnly: true, '@id': '/templates/footer-layout', slot: 'cols' },
         blocks: {
           'col-1': {
             '@type': 'column',
-            fixed: true,
-            readOnly: true,
-            templateId: '/templates/footer-layout',
-            slotId: 'col-1',
+            '@template': { fixed: true, readOnly: true, '@id': '/templates/footer-layout', slot: 'col-1' },
             blocks: {
               'txt-1': {
                 '@type': 'slate',
-                fixed: true,
-                readOnly: true,
-                templateId: '/templates/footer-layout',
-                slotId: 'txt-1',
+                '@template': { fixed: true, readOnly: true, '@id': '/templates/footer-layout', slot: 'txt-1' },
                 value: [{ text: 'Footer text' }],
               },
             },
@@ -94,13 +85,13 @@ describe('insertSnippetBlocks — nested container in blocks_layout region (#234
     blocks: {
       cols: {
         '@type': 'columns',
-        slotId: 'cols',
+        '@template': { slot: 'cols' },
         blocks: {
           'col-1': {
             '@type': 'column',
-            slotId: 'col-1',
+            '@template': { slot: 'col-1' },
             blocks: {
-              'txt-1': { '@type': 'slate', slotId: 'txt-1', value: [{ text: 'Snippet text' }] },
+              'txt-1': { '@type': 'slate', '@template': { slot: 'txt-1' }, value: [{ text: 'Snippet text' }] },
             },
             blocks_layout: { items: ['txt-1'] },
           },

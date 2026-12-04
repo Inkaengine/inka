@@ -296,7 +296,7 @@ onMounted(() => {
                         properties: {
                                                         items: {
                                 title: 'Blocks',
-                                allowedBlocks: [...new Set(['slate', 'image', 'separator', 'video', 'gridBlock', 'teaser', 'listing', 'summary', 'default', 'section', 'contextNavigation', ...pageLevelBlocks])],
+                                allowedBlocks: [...new Set(['slate', 'picture', 'separator', 'video', 'gridBlock', 'teaser', 'listing', 'summary', 'default', 'section', 'contextNavigation', ...pageLevelBlocks])],
                                 allowedTemplates: ['/_test_data/templates/test-layout'],
                                 allowedLayouts: CONTENT_TYPE_LAYOUTS[pageType]
                                     || contextNavLayoutForced.value
@@ -304,10 +304,8 @@ onMounted(() => {
                             },
                             footer: {
                                 title: 'Footer',
-                                allowedBlocks: ['slate', 'image', 'socialLinks'],
-                                allowedLayouts: route.path.startsWith('/_test_data/another-page')
-                                    ? ['/_test_data/templates/footer-layout']
-                                    : ['/inka-templates/site-footer'],
+                                allowedBlocks: ['slate', 'picture', 'socialLinks'],
+                                allowedLayouts: footerAllowedLayouts.value,
                             },
                         },
                     },
@@ -343,6 +341,10 @@ const footerAllowedLayouts = computed(() => {
     if (normalizedPath.startsWith('/_test_data/another-page')) {
         return ['/_test_data/templates/footer-layout'];
     }
+    // ...and one whose footer layout is all locked
+    if (normalizedPath.startsWith('/_test_data/locked-footer-page')) {
+        return ['/_test_data/templates/locked-footer-layout'];
+    }
     // All other pages get the site footer
     return ['/inka-templates/site-footer'];
 });
@@ -371,7 +373,7 @@ const mainBlocksAllowedLayouts = computed(() => {
     return [null, '/_test_data/templates/test-layout', '/_test_data/templates/header-footer-layout', '/_test_data/templates/header-only-layout', '/_test_data/templates/editable-fixed-layout', '/_test_data/templates/aside-layout'];
 });
 
-// Forced layouts, resolved by the backend alongside the page (expand.templates.extra).
+// Forced layouts, brought with the page by a search expansion (templateSearchParams).
 // They never appear in page data, so the backend can't discover them — these rules stay
 // here, in the frontend, and the backend only resolves what they name.
 const preloadTemplates = [
