@@ -2222,6 +2222,57 @@ function mayView(item, sessionId) {
   return sessionId !== ANONYMOUS_SESSION;
 }
 
+/**
+ * The roles the reader holds, as portal_membership would report them.
+ *
+ * This mock has one authenticated user and it is a Manager (see @login-renew's
+ * user payload), so a session either holds a token or is anonymous — the same
+ * distinction mayView already makes.
+ */
+function rolesOf(sessionId) {
+  return sessionId === ANONYMOUS_SESSION ? ['Anonymous'] : ['Manager', 'Authenticated'];
+}
+
+/**
+ * Is the item inside its publication dates — what Plone's effectiveRange index
+ * answers, and what keeps a page scheduled for next month out of every listing
+ * until next month.
+ *
+ * An unset date does not bound anything: no `effective` means "as soon as it is
+ * published", no `expires` means "until someone says otherwise", which is how
+ * Plone indexes them (the floor and ceiling of effectiveRange).
+ */
+function isEffective(item, at = Date.now()) {
+  const bound = (value) => {
+    if (!value) return null;
+    const t = new Date(value).getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const effective = bound(item.effective);
+  const expires = bound(item.expires);
+  if (effective !== null && effective > at) return false;
+  if (expires !== null && expires < at) return false;
+  return true;
+}
+
+/**
+ * What `_showInactive` resolves a show_inactive criterion to: true only if the
+ * reader holds one of the roles the criterion names.
+ *
+ * It is not a filter on items and the value is not a date — it is the list of
+ * roles allowed to see inactive content, and the parser turns it into a single
+ * boolean for the whole query. So asking for it grants nothing by itself: an
+ * anonymous visitor naming Manager still gets false.
+ */
+function showsInactive(query, sessionId) {
+  const held = new Set(rolesOf(sessionId));
+  return (query ?? []).some(
+    (cond) =>
+      String(cond.o || '').includes('showInactive') &&
+      [].concat(cond.v ?? []).some((role) => held.has(role)),
+  );
+}
+
 const STATE_TITLES = {
   private: 'Private',
   pending: 'Pending review',
@@ -4814,7 +4865,10 @@ app.post('/{*path}', (req, res, next) => {
       blocks_layout: body.blocks_layout || { items: [] },
       created: now,
       modified: now,
-      effective: now,
+      // No `effective`: a new item in Plone has none until it is published
+      // (simple_publication_workflow's publish sets it), and stamping `now`
+      // here both invented one and overrode a date the caller had sent — a
+      // page created WITH a publication date came back effective immediately.
       review_state: initialReviewState(body['@type']),
     };
 
@@ -4856,7 +4910,10 @@ app.post('/{*path}', (req, res, next) => {
       description: body.description || '',
       created: now,
       modified: now,
-      effective: now,
+      // No `effective`: a new item in Plone has none until it is published
+      // (simple_publication_workflow's publish sets it), and stamping `now`
+      // here both invented one and overrode a date the caller had sent — a
+      // page created WITH a publication date came back effective immediately.
       review_state: initialReviewState(body['@type']),
     };
 
@@ -6302,6 +6359,10 @@ app.post('{/*path}/@querystring-search', (req, res) => {
     return found ?? '/';
   };
 
+  // Resolved before the items are gathered, because it decides WHICH items
+  // there are rather than filtering them afterwards.
+  const inactiveShown = showsInactive(query, getSessionId(req));
+
   let depthRoot = null;
   let pathDepth = null;
   for (const cond of query) {
@@ -6341,6 +6402,9 @@ app.post('{/*path}/@querystring-search', (req, res) => {
     })
     .filter((content) => content !== null)
     .filter((content) => mayView(content, getSessionId(req)))
+    // Outside its publication dates, an item is not in the catalog — unless
+    // the query carried a show_inactive the reader's roles satisfy.
+    .filter((content) => inactiveShown || isEffective(content))
     // plone.restapi leaves out the page the search is asked from, whatever
     // the query, unless it is the site root (querystringsearch/get.py:
     // "Exclude 'self' content item"). A listing that must show its own page
@@ -6517,6 +6581,9 @@ app.post('{/*path}/@querystring-search', (req, res) => {
         const t = new Date(item[index]).getTime();
         return after ? t > bound : t < bound;
       });
+    } else if (operation.includes('showInactive')) {
+      // Already applied where the items were gathered (inactiveShown): it is
+      // one boolean for the whole query, not a filter on each item.
     } else if (operation.includes('boolean')) {
       // A boolean index (exclude_from_nav; a site's seo_noindex, kitconcept.seo's
       // "No Index"). Mirrors Plone's plone.app.querystring.operation.boolean.
