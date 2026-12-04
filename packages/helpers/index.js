@@ -2816,7 +2816,8 @@ function cloneBlockForTranslation(
   const cloned = { ...block, '@canonical': oldId };
   if (fingerprintOf) {
     const fingerprint = fingerprintOf(block, oldId, getBlockType(block));
-    if (fingerprint) cloned['@translation'] = { fingerprint };
+    // A person translates what Inka's Translate copies.
+    if (fingerprint) cloned['@translation'] = { fingerprint, by: 'manual' };
   }
 
   const fields = getChildFields(cloned, idFieldMap, { allObjectLists: true });
@@ -3056,35 +3057,22 @@ function hashString(text) {
  * revisit it. `untranslatedBlockIds` only finds a copy nobody has touched, and
  * says nothing once German has been typed.
  *
- * SHALLOW on purpose: a container's children carry their own fingerprints, so
- * including them would mark the parent stale for a child's edit and the sidebar
- * roll-up would count one edit twice.
+ * It is a hash of the block's search text (`searchableText`): the words of
+ * the fields a translator rewrites, as Inka writes them from the block's schema
+ * on save. So it is NARROW (a link target or a variation is not in the text)
+ * and SHALLOW (a container's children carry their own text and fingerprints,
+ * so a child's edit does not mark its parent stale). And a backend with no
+ * schemas computes the same value from the same stored text: a machine
+ * translator records it on the blocks it writes.
  *
- * @param {Object} block - the SOURCE block
- * @param {Object} schema - that block type's schema
- * @returns {string} a stable hash of its translatable fields
- * @throws when the schema is missing or has nothing translatable — without it
- *   prose cannot be told from a variation id, and a guess marks blocks stale
- *   for changes a translator does not care about
+ * @param {Object} block - the SOURCE block, with its search text
+ * @returns {string|null} hashString of its search text; null when it has none,
+ *   which means nothing to translate, so it can never go stale
  */
-export function sourceFingerprint(block, schema) {
-  if (!schema?.properties) {
-    throw new Error(
-      'sourceFingerprint: no schema for this block type — cannot tell which fields are translatable',
-    );
-  }
-  // A block with nothing to translate — a separator, an image, a spacer — is
-  // not an error and not unknown: it can never go stale, because no words in it
-  // can change. `null` says exactly that, and is distinct from the throw above,
-  // which means we do not know what this block type IS.
-  const fields = translatableFieldIds(schema);
-  if (!fields.length) return null;
-  const content = {};
-  for (const id of fields) {
-    if (block?.[id] === undefined) continue;
-    content[id] = canonicalize(block[id]);
-  }
-  return hashString(JSON.stringify(content));
+export function sourceFingerprint(block) {
+  const text = block?.searchableText;
+  if (!text) return null;
+  return hashString(text);
 }
 
 /**
@@ -3342,7 +3330,8 @@ export function restampTranslatedBlocks(blocks, initialBlocks, sourceBlocks, opt
       if (wordsChanged) {
         const caughtUpWith = safely(source, canonical, getBlockType(source));
         if (caughtUpWith) {
-          out = { ...block, '@translation': { ...block['@translation'], fingerprint: caughtUpWith } };
+          // The words are a person's now, whoever wrote them before.
+          out = { ...block, '@translation': { ...block['@translation'], fingerprint: caughtUpWith, by: 'manual' } };
         }
       }
     }
@@ -3388,16 +3377,15 @@ export function restampTranslatedBlocks(blocks, initialBlocks, sourceBlocks, opt
  * @param {Object} blocks - the TRANSLATION's blocks
  * @param {Object} sourceBlocks - the blocks it was translated from
  * @param {Object} options
- * @param {Object} options.schemas - block type → schema
- * @param {Function} [options.fingerprintOf] - (block, id, type) => string
+ * @param {Function} [options.fingerprintOf] - (block, id, type) => string;
+ *   sourceFingerprint unless given
  * @param {Object} [options.idFieldMap] - which fields hold children, per type
  * @returns {{statuses: Object, missing: string[], unknown: string[]}}
  */
 export function translationStatus(blocks, sourceBlocks, options = {}) {
-  const { schemas = {}, idFieldMap = null } = options;
+  const { idFieldMap = null } = options;
   const fingerprintOf =
-    options.fingerprintOf ||
-    ((block, id, type) => sourceFingerprint(block, schemas[type]));
+    options.fingerprintOf || ((block) => sourceFingerprint(block));
 
   const sourceById = {};
   const indexSource = (map) => {
