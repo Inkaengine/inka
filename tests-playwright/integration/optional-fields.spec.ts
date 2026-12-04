@@ -159,7 +159,7 @@ test.describe('Required images — shown while empty, like a revealed field (#29
     const imageBlocks = () =>
       iframe.locator('body').evaluate(() => {
         const map = (window as any).__hydraBridge?.blockPathMap || {};
-        return Object.keys(map).filter((uid) => map[uid]?.blockType === 'image');
+        return Object.keys(map).filter((uid) => map[uid]?.blockType === 'picture');
       });
     const before = await imageBlocks();
     await helper.clickBlockInIframe('anchor-slate');

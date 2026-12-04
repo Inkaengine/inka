@@ -734,7 +734,10 @@ export async function checkEditAnnotations(
     : new Set<string>();
   for (const { field, rendered, srcset, boxWidth, actualWidth, currentSrc } of r.imageFields) {
     const entry = resolveImageEntry(blockData as Record<string, unknown>, field);
-    if (backgrounds.has(field)) continue;   // CSS background: nothing to judge
+    // CSS background: nothing to judge. Either found as one (unannotated), or
+    // the annotated element holds no <img> at all (srcset null), which is how a
+    // background reports itself above.
+    if (backgrounds.has(field) || (rendered && srcset === null)) continue;
     const verdict = usesAvailableSizes({ field, entry, srcset: srcset ?? '', rendered });
     expect(verdict.ok, verdict.reason).toBe(true);
 

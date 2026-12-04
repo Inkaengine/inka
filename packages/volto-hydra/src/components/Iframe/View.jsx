@@ -371,6 +371,7 @@ import {
   populateTypeSchemaCache,
   syncChildBlockTypes,
   getConvertibleTypes,
+  isHtmlElementSource,
   getConversionMap,
   convertBlockType,
   convertBlockInPlace as convertBlockInPlaceIn,
@@ -6966,13 +6967,32 @@ const Iframe = (props) => {
                   const containerConfig = getContainerFieldConfig(
                     selectedBlock, bpm, fd, config.blocks.blocksConfig, intl,
                   );
-                  let lastId = selectedBlock;
+                  // A pasted element (an `@img`), or a block the region doesn't
+                  // allow, converts to the one block it can become here, as a
+                  // pasted block does. One that has no such block, or several,
+                  // is left out rather than guessed at.
+                  const allowed = containerConfig?.allowedBlocks;
+                  const placed = [];
                   for (const [newId, blockData] of extraBlocks) {
+                    const bType = blockData['@type'];
+                    if (!isHtmlElementSource(bType) && (!allowed || allowed.includes(bType))) {
+                      placed.push([newId, blockData]);
+                      continue;
+                    }
+                    const options = getConvertibleTypes(bType, config.blocks.blocksConfig, allowed).map((t) => t.type);
+                    if (options.length === 1) {
+                      placed.push([newId, convertBlockType(blockData, options[0], config.blocks.blocksConfig, '@type', intl)]);
+                    } else {
+                      console.warn(`[HYDRA] pasted ${bType} left out: ${options.length ? `it could become ${options.join(' or ')}` : 'no block here takes it'}`);
+                    }
+                  }
+                  let lastId = selectedBlock;
+                  for (const [newId, blockData] of placed) {
                     fd = insertBlockInContainer(fd, bpm, lastId, newId, blockData, containerConfig, 'after');
                     bpm = buildBlockPathMap(fd, config.blocks.blocksConfig, intl);
                     lastId = newId;
                   }
-                  fd = placeAddedBlocks(fd, extraBlocks.map(([newId]) => newId));
+                  fd = placeAddedBlocks(fd, placed.map(([newId]) => newId));
                   bpm = buildBlockPathMap(fd, config.blocks.blocksConfig, intl);
                   pendingSelectBlockUid = lastId;
                   dataChanged = true;

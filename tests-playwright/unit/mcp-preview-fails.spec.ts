@@ -34,8 +34,8 @@ const frontend = (saved: string) => `<!DOCTYPE html><html><body><main id="page">
         page.textContent = '';
         throw new Error('render: no renderer for "throws"');
       }
-      page.innerHTML = blocks.map(([uid, block]) => block['@type'] === 'image'
-        ? '<img data-block-uid="' + uid + '" src="' + block.url + '" style="width:40px;height:40px">'
+      page.innerHTML = blocks.map(([uid, block]) => block['@type'] === 'picture'
+        ? '<img data-block-uid="' + uid + '" src="' + block.url['@id'] + '" style="width:40px;height:40px">'
         : '<div data-block-uid="' + uid + '" style="height:' + (block.height ?? 20) + 'px">' + block.text + '</div>').join('');
     });
     window.parent.postMessage({ type: 'INIT', currentPath: location.pathname }, admin);

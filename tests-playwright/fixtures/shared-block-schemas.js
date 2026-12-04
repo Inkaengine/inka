@@ -1343,6 +1343,8 @@ export const sharedBlocksConfig = {
         fieldMappings: {
             '@default': { getURL: 'href', 'title': 'alt', 'image': 'url' },
             teaser: { 'href': 'href', 'title': 'alt', 'preview_image': 'url' },
+            // A pasted <img> becomes a picture: its src the image, its alt the alt.
+            '@img': { src: 'url', alt: 'alt' },
         },
     },
     // Form block: uses typed object_list for field types (like search block facets)

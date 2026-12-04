@@ -130,8 +130,11 @@ function imageProps(block, backendBaseUrl) {
   const width = block?.width;
 
   // Use image_scales download path if available
-  if (block?.image_scales && block?.image_field) {
-    const field = block.image_field;
+  // A brain names its image field; an image reference as Plone serves it in a
+  // block carries only `image_scales`, keyed by that field.
+  const scaleField = block?.image_scales && (block.image_field || Object.keys(block.image_scales)[0]);
+  if (scaleField && block.image_scales[scaleField]?.[0]) {
+    const field = scaleField;
     srcset = Object.keys(block.image_scales[field][0].scales).map((name) => {
       const scale = block.image_scales[field][0].scales[name];
       return `${image_url}/${scale.download} ${scale.width}w`;

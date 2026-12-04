@@ -155,14 +155,23 @@ function stripApiOrigin(url) {
  * @param {Array|Object|string} value - Image value in various formats
  * @returns {string} Image URL ready for src attribute
  */
+/**
+ * Which field of the image a value's `image_scales` describe. A catalog brain
+ * names it (`image_field`); an image reference as Plone serves it in a block
+ * carries only `image_scales`, keyed by that field, so its own key says.
+ */
+function imageFieldOf(value) {
+    return value.image_field || Object.keys(value.image_scales || {})[0];
+}
+
 function getImageUrl(value) {
     if (!value) return '';
     const apiOrigin = window._apiOrigin || '';
 
     // Handle catalog brain format from expandListingBlocks
     // { '@id': '/content-path', image_field: 'image', image_scales: { image: [{ download: '@@images/...' }] } }
-    if (value.image_scales && value.image_field) {
-        const field = value.image_field;
+    if (value.image_scales && imageFieldOf(value)) {
+        const field = imageFieldOf(value);
         const scales = value.image_scales[field];
         if (scales?.[0]?.download) {
             // A brain's @id comes back absolute from the API, so use it as the
@@ -224,13 +233,13 @@ function getImageSrcset(value, block) {
     //   NESTED   value = { '@id', image_field, image_scales }   (teaser refs)
     //   SIBLING  value = '/path/to.jpg'                         (image blocks)
     //            block = { image_field, image_scales, ... }
-    const src = (value && typeof value === 'object' && value.image_scales && value.image_field)
+    const src = (value && typeof value === 'object' && value.image_scales && imageFieldOf(value))
         ? value
-        : (block && block.image_scales && block.image_field)
+        : (block && block.image_scales && imageFieldOf(block))
             ? block
             : null;
     if (!src) return '';
-    const meta = src.image_scales[src.image_field]?.[0];
+    const meta = src.image_scales[imageFieldOf(src)]?.[0];
     if (!meta) return '';
 
     const apiOrigin = window._apiOrigin || '';

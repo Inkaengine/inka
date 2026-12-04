@@ -83,7 +83,7 @@ test.describe('mock API origin', () => {
 
     const data = JSON.parse(body);
     expect(data['@id']).toBe(`http://localhost:${port}/gallery-test-page`);
-    expect(data.blocks['gallery-slider'].slides[1].url).toBe(
+    expect(data.blocks['gallery-slider'].slides[1].url['@id']).toBe(
       `http://localhost:${port}/images/penguin1.jpg/@@images/image`,
     );
   });

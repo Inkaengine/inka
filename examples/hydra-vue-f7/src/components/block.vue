@@ -943,8 +943,11 @@ export default {
       var sizes = '';
       var width = block?.width;
 
-      if (block?.image_scales && block?.image_field) {
-        const field = block.image_field;
+      // A brain names its image field; an image reference as Plone serves it
+      // in a block carries only `image_scales`, keyed by that field.
+      const scaleField = block?.image_scales && (block.image_field || Object.keys(block.image_scales)[0]);
+      if (scaleField) {
+        const field = scaleField;
         const scaleData = block.image_scales[field]?.[0];
         if (scaleData?.scales) {
           srcset = Object.keys(scaleData.scales).map((name) => {
@@ -967,7 +970,7 @@ export default {
         image_url = block.download;
       } else if (block?.url && block?.image_field) {
         image_url = `${image_url}/@@images/${block.image_field}`;
-      } else if (('@id' in block || block['@type'] === 'Image') && !image_url.includes('@@images') && !image_url.includes('@@download') && !image_url.includes('@@display-file') && !image_url.startsWith('data:')) {
+      } else if (typeof block === 'object' && (block['@type'] === 'Image' || ('@id' in block && (!apiUrl || image_url.startsWith(apiUrl)))) && !image_url.includes('@@images') && !image_url.includes('@@download') && !image_url.includes('@@display-file') && !image_url.startsWith('data:')) {
         image_url = `${image_url}/@@images/image`;
       }
 

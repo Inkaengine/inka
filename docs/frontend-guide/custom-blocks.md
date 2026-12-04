@@ -1080,6 +1080,20 @@ The same conversion graph gives drag-and-drop (and paste) more valid destination
 
 The chooser popup survives only for the genuinely ambiguous case: a single block reachable to *several* target types, where you pick which one (cancelling leaves it untouched). Zero reachable types rejects the drop; multi-block selections are auto-only (every member must reach exactly one type). On mobile, conversion happens via cut → paste (drag/chevron move stays native-only). External-link and other type restrictions are unaffected; only the container's `allowedBlocks` gate is relaxed to "allowed or convertible".
 
+**A pasted image is an `@img` source.** Pasting text that holds an `<img>` makes a block from it the same way: the image is a source of type `@img`, whose fields are its attributes, and it becomes the block that maps from it. Declare that on your image block:
+
+### Js
+
+```js
+picture: {
+  fieldMappings: {
+    '@img': { src: 'url', alt: 'alt' },
+  },
+},
+```
+
+Inka names no block for an image: a frontend with no block mapping from `@img` where the image lands gets none, and one with several leaves the image out rather than guess.
+
 ### Which fields map onto which
 
 One rule decides which source can fill which field, and with which conversion (`@volto-hydra/helpers/mappingConversions.js`). The mapping widget offers by it, the editor checks every config mapping against it when it loads, and the content check applies it to every stored listing mapping.

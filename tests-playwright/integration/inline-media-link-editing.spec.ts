@@ -1015,13 +1015,14 @@ test.describe('Sidebar image upload and drag-drop', () => {
     await expect(input).toBeAttached({ timeout: 5000 });
     await input.setInputFiles({ name: 'scaled.png', mimeType: 'image/png', buffer: PNG });
 
-    await expect.poll(() => iframe.locator('body').evaluate(() => (window as any).__sentImage?.url), { timeout: 10000 })
+    // One image reference, its scales inside it, as an image field stores one.
+    await expect.poll(() => iframe.locator('body').evaluate(() => (window as any).__sentImage?.url?.['@id']), { timeout: 10000 })
       .toMatch(/\/scaled\.png$/);
     const sent = await iframe.locator('body').evaluate(() => (window as any).__sentImage);
     // Named after its file, as Plone names an uploaded image.
     const uploaded = 'scaled.png';
-    expect(sent.image_field).toBe('image');
-    expect(sent.image_scales?.image?.[0]?.scales, 'its scales are sent with it').toBeTruthy();
+    expect(sent.url.image_field).toBe('image');
+    expect(sent.url.image_scales?.image?.[0]?.scales, 'its scales are sent with it').toBeTruthy();
 
     // Drawn from those scales: a src, and every URL names the image once — the
     // front end may route it through its own image server (Nuxt's ipx), but a
