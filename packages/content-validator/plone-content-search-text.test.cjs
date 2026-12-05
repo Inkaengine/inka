@@ -42,6 +42,26 @@ describe('plone-content search-text', () => {
     assert.equal(blocks.a.searchableText, '<div data-field="title">Card text</div>');
   });
 
+  it("gives a template's own blocks their text, for a translator, and leaves them out of a page using it", () => {
+    const locked = (id) => ({ '@template': { '@id': id, slot: 's', fixed: true, readOnly: true } });
+    const template = site({
+      '@id': '/en/templates/footer',
+      UID: 'f00',
+      blocks: { a: { '@type': 'card', title: 'Footer words', ...locked('resolveuid/f00') } },
+      blocks_layout: { items: ['a'] },
+    });
+    const page = site({
+      '@id': '/en/about',
+      UID: 'ab0',
+      blocks: { a: { '@type': 'card', title: 'Footer words', ...locked('resolveuid/f00') } },
+      blocks_layout: { items: ['a'] },
+    });
+    for (const dir of [template, page]) execFileSync('node', [CLI, 'search-text', ...run(dir)]);
+    const blockOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'content', 'page', 'data.json'), 'utf8')).blocks.a;
+    assert.equal(blockOf(template).searchableText, 'Footer words');
+    assert.equal('searchableText' in blockOf(page), false);
+  });
+
   it('refuses a format it does not write', () => {
     const dir = site({ blocks: { a: { '@type': 'card', title: 'Card text' } }, blocks_layout: { items: ['a'] } });
     const { status, stderr } = spawnSync('node', [CLI, 'search-text', ...run(dir), '--format', 'markdown'], { encoding: 'utf8' });

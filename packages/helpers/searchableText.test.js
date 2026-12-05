@@ -430,6 +430,36 @@ describe('template blocks', () => {
   });
 });
 
+describe("a template's own document", () => {
+  // Its blocks are its own: a person writes them there, and a translator reads them from its
+  // search text. Shared chrome is left out of the pages that use it, not out of itself (a
+  // template is never a search result: a frontend leaves the type out).
+  const intl = { formatMessage: (message) => message?.defaultMessage ?? '' };
+  const blocksConfig = {
+    card: { id: 'card', blockSchema: { properties: { title: { type: 'string' } } } },
+  };
+  const lockedBy = (id) => ({ '@template': { '@id': id, fixed: true, readOnly: true, slot: 's' } });
+  const textsOf = (page) =>
+    Object.values(withSearchableText(page, searchTextOptions(blocksConfig, intl, page)).blocks).map(read);
+  const doc = (extra, templateId) => ({
+    ...extra,
+    ...pageOf({ c: { '@type': 'card', title: 'Footer words', ...lockedBy(templateId) } }),
+  });
+
+  test('its blocks have their text, named by its path', () => {
+    expect(textsOf(doc({ '@id': 'http://site/en/templates/footer' }, '/en/templates/footer'))).toEqual(['Footer words']);
+  });
+
+  test('its blocks have their text, named by its uid', () => {
+    expect(textsOf(doc({ '@id': '/en/templates/footer', UID: 'f00' }, 'resolveuid/f00'))).toEqual(['Footer words']);
+  });
+
+  test('a page using the template still leaves them out', () => {
+    expect(textsOf(doc({ '@id': '/en/about', UID: 'ab0' }, 'resolveuid/f00'))).toEqual([undefined]);
+    expect(textsOf(doc({ '@id': '/en/about' }, '/en/templates/footer'))).toEqual([undefined]);
+  });
+});
+
 describe('from a blocks config', () => {
   const intl = { formatMessage: (message) => message?.defaultMessage ?? '' };
   const textOf = (blocksConfig, page) =>

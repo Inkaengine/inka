@@ -1,4 +1,4 @@
-import { getChildBlockEntries, getChildFields, translatableFieldIds } from './index.js';
+import { getChildBlockEntries, getChildFields, templateIdOf, translatableFieldIds } from './index.js';
 import { isObjectListRegion, regionIdField } from './regionWidgets.js';
 import { isFixed, isReadOnly } from './templateMembership.js';
 
@@ -129,8 +129,11 @@ export function fieldPiece(value, path) {
   return { path, text, html: `<div ${field}>${escapeText(text)}</div>` };
 }
 
-// A block the template owns: it is on every page using it, so it finds none of them.
-export const templateOwned = (block) => isFixed(block) && isReadOnly(block);
+// A block the template owns: it is on every page using it, so it finds none of them. In the
+// template's own document (`options.ownTemplate(id)`: the id names the document being read)
+// its blocks are its own: a person writes them there, and a translator reads them.
+export const templateOwned = (block, options) =>
+  isFixed(block) && isReadOnly(block) && !options?.ownTemplate?.(templateIdOf(block));
 
 export function schemaOf(block, id, options) {
   const schema = options.schemaFor(block, id);
@@ -144,7 +147,7 @@ export function schemaOf(block, id, options) {
 function unreachedBlockText(block, id, options, parts, path = []) {
   const type = block['@type'];
   if (type === 'empty') return;
-  nodeText(block, schemaOf(block, id, options), !templateOwned(block), options, parts, {
+  nodeText(block, schemaOf(block, id, options), !templateOwned(block, options), options, parts, {
     namedFields: options.fieldsFor?.(type),
     path,
   });
@@ -221,7 +224,7 @@ export const SLATE_SCHEMA = { properties: { value: { widget: 'slate' } } };
 export function fieldTextOf(node, field, def, options) {
   const parts = [];
   if (isObjectListRegion(def)) {
-    objectListText(node, field, def, !templateOwned(node), options, parts);
+    objectListText(node, field, def, !templateOwned(node, options), options, parts);
   } else if (def?.widget === 'blocks_layout' || Array.isArray(node?.blocks_layout?.[field])) {
     regionText(node, field, options, parts);
   } else {
