@@ -755,6 +755,30 @@ test.describe('Multilingual editing', () => {
     ).not.toContain('Angebote');
   });
 
+  test('the site root takes an editor to the default language, as Volto does', async ({ page }) => {
+    // plone.app.multilingual sets the root's view to `language-switcher`, a
+    // classic Plone view; over the REST API the root is just the root, and
+    // Volto's MultilingualRedirector sends `/` to `/<default language>`. The
+    // root's own blocks are the home page as it was before the site had
+    // language folders: an editor landing there would edit a page no visitor
+    // sees.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.enableMultilingual();
+
+    await page.goto(`${helper.adminUrl}/`);
+    await expect(page).toHaveURL(new RegExp(`^${helper.adminUrl}/en/?$`), { timeout: 15000 });
+  });
+
+  test('on a single-language site the root stays the root', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+
+    await page.goto(`${helper.adminUrl}/`);
+    await helper.waitForIframeReady();
+    await expect(page).toHaveURL(new RegExp(`^${helper.adminUrl}/?$`));
+  });
+
   test('the frontend offers the page in its other language, and following it moves the admin', async ({
     page,
   }) => {
