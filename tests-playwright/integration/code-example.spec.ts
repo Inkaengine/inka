@@ -216,6 +216,40 @@ test.describe('Code Example Block', () => {
     expect(textContent).toMatch(/^ {2}/); // starts with 2 spaces
   });
 
+  // The '+' beside a list in the sidebar is the only way to add an item without
+  // going through the canvas. The sidebar describes the list by its `region`;
+  // the add read a `fieldName` the description doesn't carry, so the item was
+  // written to a hidden `blocks` dict on the block and nothing appeared.
+  test("the sidebar '+' beside a list adds an item, named by its place until it has words", async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    const iframe = helper.getIframe();
+
+    await helper.login();
+    await helper.navigateToEdit('/code-example-test-page');
+    await helper.waitForIframeReady();
+
+    // Select a tab, then its parent: the code example, whose sidebar lists the tabs.
+    await helper.clickBlockInIframe('tab-js');
+    await helper.waitForSidebarOpen();
+    await helper.escapeToParent();
+
+    const tabsSection = page.locator('.container-field-section', {
+      has: page.locator('.widget-title', { hasText: 'Code Tabs' }),
+    });
+    const rows = tabsSection.locator('.child-block-item .block-type');
+    await expect(rows).toHaveText(['JavaScript', 'Python', 'Bash']);
+
+    await tabsSection.getByRole('button', { name: 'Add block' }).click();
+
+    // A fourth tab, in the list and on the page. It has no label yet, so it is
+    // known by its place, not by an internal type name.
+    await expect(
+      iframe.locator('[data-block-uid="multi-tab"] [data-tab-bar] button'),
+    ).toHaveCount(4);
+    await helper.escapeToParent();
+    await expect(rows).toHaveText(['JavaScript', 'Python', 'Bash', 'Item 4']);
+  });
+
   // End-to-end guard for the object_list field-default seed: the codeExample `tabs` field
   // declares a `default` of one JavaScript tab. Adding a new codeExample must keep that
   // default — applyBlockDefaults populates it, and the container initializer must NOT replace

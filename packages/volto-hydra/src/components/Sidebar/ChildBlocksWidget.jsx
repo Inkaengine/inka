@@ -50,17 +50,15 @@ const messages = defineMessages({
  */
 // Presentation: derive a display title from a storage-agnostic child
 // descriptor ({ id, type, data }) produced by listContainerChildren.
-const childDisplayTitle = (child, isObjectList, index) => {
+const childDisplayTitle = (child, isObjectList, index, labelField) => {
   // The shared namer, so a block reads the same here as in any picker that
-  // offers it. An untyped object_list item has no type to fall back on, hence
-  // its position; everything else can name itself.
-  const fallback =
-    isObjectList && child.type === 'object_list_item'
-      ? `Item ${index + 1}`
-      : child.type;
+  // offers it. A list item with nothing to say for itself is known by its
+  // position: its type is no name (an untyped item has none, and one added in
+  // the editor carries a virtual one, `faq:items`). A block can name its type.
+  const fallback = isObjectList ? `Item ${index + 1}` : child.type;
   return blockDisplayTitle(
     { '@type': child.type, ...child.data },
-    { fallback },
+    { fallback, labelField },
   );
 };
 
@@ -69,7 +67,13 @@ const childDisplayTitle = (child, isObjectList, index) => {
 const getChildBlocks = (blockData, containerConfig) =>
   listContainerChildren(blockData, containerConfig).map((child, index) => ({
     ...child,
-    title: childDisplayTitle(child, containerConfig.isObjectList, index),
+    title: childDisplayTitle(
+      child,
+      containerConfig.isObjectList,
+      index,
+      // A list with its own schema: an item is known by its first field.
+      containerConfig.itemSchema?.fieldsets?.[0]?.fields?.[0],
+    ),
   }));
 
 /**
@@ -233,11 +237,16 @@ const ContainerFieldSection = ({
                 ref={draginfo.innerRef}
                 {...draginfo.draggableProps}
                 className={`child-block-item${multiSelected.includes(child.id) ? ' selected' : ''}`}
-                style={
-                  multiSelected.includes(child.id)
-                    ? { background: '#e8f4fd' }
-                    : undefined
-                }
+                // On top of the drag library's own style, never instead of it:
+                // that style is what moves the row with the pointer, makes room
+                // among the others and ends the drop. A `style` given after the
+                // spread replaces it, even when it is undefined.
+                style={{
+                  ...draginfo.draggableProps.style,
+                  ...(multiSelected.includes(child.id) && {
+                    background: '#e8f4fd',
+                  }),
+                }}
                 onClick={(e) => {
                   // Read the latest multiSelected from the store rather
                   // than the closure — see getCurrentMultiSelected above.
