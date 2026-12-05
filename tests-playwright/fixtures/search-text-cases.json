@@ -1,5 +1,18 @@
 {
   "schemas": {
+    "_page": {
+      "id": "_page",
+      "blockSchema": {
+        "properties": {
+          "items": {
+            "widget": "blocks_layout",
+            "allowedLayouts": [
+              "/t"
+            ]
+          }
+        }
+      }
+    },
     "card": {
       "id": "card",
       "blockSchema": {

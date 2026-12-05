@@ -129,11 +129,16 @@ export function fieldPiece(value, path) {
   return { path, text, html: `<div ${field}>${escapeText(text)}</div>` };
 }
 
-// A block the template owns: it is on every page using it, so it finds none of them. In the
-// template's own document (`options.ownTemplate(id)`: the id names the document being read)
-// its blocks are its own: a person writes them there, and a translator reads them.
-export const templateOwned = (block, options) =>
-  isFixed(block) && isReadOnly(block) && !options?.ownTemplate?.(templateIdOf(block));
+// A block a layout owns: the layout frames every page using it, so it finds none of them. In
+// the template's own document (`options.ownTemplate(id)`: the id names the document being read)
+// its blocks are its own: a person writes them there, and a translator reads them. A template
+// an editor inserts into a page's content (`options.layout(id)` false) is the page's content.
+export function templateOwned(block, options) {
+  if (!isFixed(block) || !isReadOnly(block)) return false;
+  const id = templateIdOf(block);
+  if (options?.ownTemplate?.(id)) return false;
+  return options?.layout ? options.layout(id) : true;
+}
 
 export function schemaOf(block, id, options) {
   const schema = options.schemaFor(block, id);

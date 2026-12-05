@@ -435,12 +435,22 @@ describe("a template's own document", () => {
   // search text. Shared chrome is left out of the pages that use it, not out of itself (a
   // template is never a search result: a frontend leaves the type out).
   const intl = { formatMessage: (message) => message?.defaultMessage ?? '' };
+  // The site's footer region forces the footer, as a site's chrome does.
   const blocksConfig = {
+    _page: {
+      id: '_page',
+      schema: () => ({
+        properties: { items: { widget: 'blocks_layout', allowedLayouts: ['/en/templates/footer'] } },
+      }),
+    },
     card: { id: 'card', blockSchema: { properties: { title: { type: 'string' } } } },
   };
   const lockedBy = (id) => ({ '@template': { '@id': id, fixed: true, readOnly: true, slot: 's' } });
+  const paths = { 'resolveuid/f00': '/en/templates/footer' };
   const textsOf = (page) =>
-    Object.values(withSearchableText(page, searchTextOptions(blocksConfig, intl, page)).blocks).map(read);
+    Object.values(
+      withSearchableText(page, searchTextOptions(blocksConfig, intl, page, { templatePath: (id) => paths[id] ?? id })).blocks,
+    ).map(read);
   const doc = (extra, templateId) => ({
     ...extra,
     ...pageOf({ c: { '@type': 'card', title: 'Footer words', ...lockedBy(templateId) } }),
@@ -457,6 +467,47 @@ describe("a template's own document", () => {
   test('a page using the template still leaves them out', () => {
     expect(textsOf(doc({ '@id': '/en/about', UID: 'ab0' }, 'resolveuid/f00'))).toEqual([undefined]);
     expect(textsOf(doc({ '@id': '/en/about' }, '/en/templates/footer'))).toEqual([undefined]);
+  });
+});
+
+describe('a template inserted into the content, or a forced layout', () => {
+  // A forced layout frames every page that uses it: its locked blocks say nothing of this one,
+  // so they are left out. A template an editor inserts into the page's content is content the
+  // page chose: its blocks are found with the page, locked or not.
+  const intl = { formatMessage: (message) => message?.defaultMessage ?? '' };
+  const blocksConfig = {
+    _page: {
+      id: '_page',
+      schema: () => ({
+        properties: { items: { widget: 'blocks_layout', allowedLayouts: [null, '/templates/layout'] } },
+      }),
+    },
+    card: { id: 'card', blockSchema: { properties: { title: { type: 'string' } } } },
+  };
+  const locked = (id, title) => ({
+    '@type': 'card',
+    title,
+    '@template': { '@id': id, instance: id, slot: 's', fixed: true, readOnly: true },
+  });
+  const textsOf = (blocks, settings) => {
+    const page = { '@id': '/about', ...pageOf(blocks) };
+    const out = withSearchableText(page, searchTextOptions(blocksConfig, intl, page, settings)).blocks;
+    return Object.fromEntries(Object.entries(out).map(([id, block]) => [id, read(block)]));
+  };
+
+  test("a forced layout's locked blocks are left out; an inserted template's are the page's", () => {
+    expect(textsOf({
+      l: locked('/templates/layout', 'Layout words'),
+      s: locked('/templates/snippet', 'Snippet words'),
+    })).toEqual({ l: undefined, s: 'Snippet words' });
+  });
+
+  test('stored by uid, each is told apart by the path the caller gives for it', () => {
+    const paths = { 'resolveuid/l00': '/templates/layout', 'resolveuid/s00': '/templates/snippet' };
+    expect(textsOf(
+      { l: locked('resolveuid/l00', 'Layout words'), s: locked('resolveuid/s00', 'Snippet words') },
+      { templatePath: (id) => paths[id] ?? id },
+    )).toEqual({ l: undefined, s: 'Snippet words' });
   });
 });
 
