@@ -27,6 +27,7 @@ import path from 'node:path';
 import querystring from 'node:querystring';
 import url from 'node:url';
 import { DeserializationError, jsonBody, renderUncaught } from './json-body.js';
+import { linksByUid } from './links-by-uid.js';
 import * as principalsAndRules from './mock-principals-and-rules.js';
 import { mintToken, verifyToken } from './mock-tokens.js';
 import { imageSize, pngOfSize, scaledSize } from './scaled-image.js';
@@ -4062,6 +4063,13 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
     if (data) items.push({ urlPath, data: asWritten(urlPath, data) });
   }
   if (!items.length) return null;
+  // Each link to an item in the export stored by the item's uid, as Plone
+  // stores a link an editor saves: its import keeps blocks as they are
+  // (links-by-uid.js).
+  const uidByPath = new Map(items.filter(({ data }) => data.UID).map(({ urlPath, data }) => [urlPath, data.UID]));
+  for (const item of items) {
+    if (item.data.blocks) item.data = { ...item.data, blocks: linksByUid(item.data.blocks, (p) => uidByPath.get(p)) };
+  }
 
   const blobSourceOf = (urlPath, _field, blobPath) => {
     if (markdownBlobs.has(urlPath)) return markdownBlobs.get(urlPath);
