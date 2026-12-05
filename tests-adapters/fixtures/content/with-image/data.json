@@ -8,8 +8,10 @@
   "is_folderish": false,
   "blocks": {
     "img-1": {
-      "@type": "image",
-      "url": "http://127.0.0.1:8889/journey-upload.png",
+      "@type": "picture",
+      "url": {
+        "@id": "http://127.0.0.1:8889/journey-upload.png"
+      },
       "alt": "seeded image"
     }
   },
