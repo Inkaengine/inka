@@ -205,8 +205,17 @@ if (cmd === 'search-text') {
   }
   const { searchTextOptions, withSearchableText } = require('@volto-hydra/helpers/searchableText.js');
   const intl = { formatMessage: (m) => m?.defaultMessage || '' };
-  const pages = rewritePages(path.resolve(dirArg || 'content'), (page) =>
-    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined })),
+  const contentRoot = path.resolve(dirArg || 'content');
+  // A template id stored as a uid (resolveuid/<uid>), as its path: a region names its layouts by
+  // path, and only a layout's locked blocks are left out of a page's text.
+  const pathByUid = new Map();
+  for (const file of pageFiles(contentRoot)) {
+    const { UID, '@id': id } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (UID && typeof id === 'string') pathByUid.set(`resolveuid/${UID}`, id);
+  }
+  const templatePath = (id) => pathByUid.get(id) ?? id;
+  const pages = rewritePages(contentRoot, (page) =>
+    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined, templatePath })),
   );
   console.log(`search-text: ${pages} page(s) written`);
   return;

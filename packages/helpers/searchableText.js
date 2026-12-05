@@ -1,6 +1,7 @@
 import { getChildBlockEntries, getChildFields, templateIdsMatch } from './index.js';
 import { SLATE_SCHEMA, joined, nodeText, schemaOf, templateOwned } from './blockText.js';
-import { buildBlockPathMap, getBlockSchema } from './buildBlockPathMap.js';
+import { getAllContainerFields } from './blockPath.js';
+import { PAGE_BLOCK_UID, buildBlockPathMap, getBlockSchema } from './buildBlockPathMap.js';
 
 /**
  * What a page is found by. plone.restapi's indexer visits every block in a block's `blocks` or
@@ -77,6 +78,19 @@ function withText(block, id, options) {
   return out;
 }
 
+// The layouts the page's regions offer or force (`allowedLayouts`, by path), in every region
+// at any depth: a template that is one frames the page, one an editor inserts is its content.
+function forcedLayouts(page, blockPathMap, blocksConfig, intl) {
+  const owners = [PAGE_BLOCK_UID, ...Object.keys(blockPathMap).filter((id) => id !== PAGE_BLOCK_UID && blockPathMap[id].path)];
+  const layouts = new Set();
+  for (const owner of owners) {
+    for (const field of getAllContainerFields(owner, blockPathMap, page, blocksConfig, intl)) {
+      for (const layout of field.allowedLayouts || []) if (typeof layout === 'string' && layout) layouts.add(layout);
+    }
+  }
+  return [...layouts];
+}
+
 /**
  * What `withSearchableText` needs for a page, from a blocks config.
  *
@@ -85,13 +99,17 @@ function withText(block, id, options) {
  * @param {Object} page - the page, for rules that read it or a block's parent
  * @param {Object} [settings]
  * @param {'text'|'html'} [settings.format] - what to write: 'text' (the default) or 'html'
+ * @param {function(string): string} [settings.templatePath] - a template id's path, for an id
+ *   stored as a uid (`resolveuid/<uid>`), which a region's layouts don't name
  */
-export function searchTextOptions(blocksConfig, intl, page, { format } = {}) {
+export function searchTextOptions(blocksConfig, intl, page, { format, templatePath = (id) => id } = {}) {
   const blockPathMap = buildBlockPathMap(page, blocksConfig, intl);
   // The ids a template's own blocks name it by: its path, or its uid as Plone stores a link.
   const ownIds = [page?.['@id'], page?.UID && `resolveuid/${page.UID}`].filter(Boolean);
+  const layouts = forcedLayouts(page, blockPathMap, blocksConfig, intl);
   return {
     ownTemplate: (id) => !!id && ownIds.some((own) => templateIdsMatch(id, own)),
+    layout: (id) => !!id && layouts.some((layout) => templateIdsMatch(templatePath(id), layout)),
     format: formatOf({ format }),
     schemaFor: (block, id) => {
       const type = block['@type'];
@@ -115,6 +133,9 @@ export function searchTextOptions(blocksConfig, intl, page, { format } = {}) {
  * @param {'text'|'html'} [options.format] - 'text' (the default) or 'html'
  * @param {function(string): boolean} [options.ownTemplate] - whether a template id names this
  *   page: in a template's own document its blocks are its own, not left out as shared chrome
+ * @param {function(string): boolean} [options.layout] - whether a template id is a layout of the
+ *   page's regions: only a layout's locked blocks are left out; an inserted template's are the
+ *   page's. Without it, every template's are left out
  * @returns {Object} a new page; the input is not changed
  */
 export function withSearchableText(formData, options) {
