@@ -60,6 +60,46 @@ describe('types.getSchema', () => {
     expect(created.path.startsWith('/news/')).toBe(true);
   });
 
+  /**
+   * A type it lists is a type it can describe.
+   *
+   * Sibling of the rule above, and the half that was missing: that one creates
+   * the FIRST addable type, so a target listing several types only ever had
+   * one of them probed. The mock Drupal advertised `page` and `article` from
+   * /jsonapi/node_type/node_type while serving field config for `page` alone,
+   * so `types.getSchema('article')` threw NOT_FOUND. Nothing here noticed,
+   * because `page` is listed first and `page` works.
+   *
+   * What noticed was the admin, which asks for the schema of what it is about
+   * to offer: six journey specs failed with `No such content type: article`,
+   * and the visible symptom was `page.waitForURL` timing out 30s later, which
+   * names neither the type nor the request.
+   *
+   * Every advertised type, therefore — not a sample. An addable type whose
+   * schema cannot be fetched is an entry in the add menu that cannot be used.
+   */
+  it('describes every type it advertises', async () => {
+    const res: any = await target.adapter.dispatch('types.list', {});
+    expect(res.items.length).toBeGreaterThan(0);
+
+    const undescribed: string[] = [];
+    for (const type of res.items) {
+      // An un-addable type is still a type the admin may have to describe (it
+      // reads a schema to render what already exists), so none are skipped.
+      try {
+        const schema: any = await target.adapter.dispatch('types.getSchema', {
+          type: type.id,
+        });
+        if (!schema?.properties || !schema?.fieldsets) {
+          undescribed.push(`${type.id}: answered without a schema`);
+        }
+      } catch (error: any) {
+        undescribed.push(`${type.id}: ${error?.code ?? 'threw'} ${error?.message ?? error}`);
+      }
+    }
+    expect(undescribed).toEqual([]);
+  });
+
   it('returns the canonical Schema shape', async () => {
     const schema: any = await target.adapter.dispatch('types.getSchema', {
       type: target.types.page,

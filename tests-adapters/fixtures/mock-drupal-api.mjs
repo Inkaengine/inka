@@ -596,28 +596,45 @@ app.get('/jsonapi/field_config/field_config', (req, res) =>
       // but strings left the adapter's field loop unexercised — every
       // field_* index was declared as a multi-select with nothing to select
       // and no test could tell.
+      //
+      // Every bundle /jsonapi/node_type/node_type advertises needs fields
+      // here. The bundle used to be hardcoded to 'page' while that endpoint
+      // offered 'page' AND 'article', so types.getSchema('article') found no
+      // fields and threw NOT_FOUND — and the admin, which reads the schema of
+      // what it is about to offer, failed six journey specs on it. Real
+      // Drupal's capture (fixtures/drupal/field-config.json) carries both
+      // bundles, which is what this now mirrors.
       [
-        ['title', 'Title', 'string', true],
-        ['field_hydra_blocks', 'Hydra blocks', 'string_long', false],
-        ['status', 'Published', 'boolean', false],
+        ['page', 'title', 'Title', 'string', true],
+        ['page', 'field_hydra_blocks', 'Hydra blocks', 'string_long', false],
+        ['page', 'status', 'Published', 'boolean', false],
         [
+          'page',
           'field_topic',
           'Topic',
           'entity_reference',
           false,
           { handler_settings: { target_bundles: ['categories'] } },
         ],
-        ['field_rating', 'Rating', 'integer', false],
-        ['field_summary', 'Summary', 'string', false],
-      ].map(([name, label, type, required, settings]) => ({
+        ['page', 'field_rating', 'Rating', 'integer', false],
+        ['page', 'field_summary', 'Summary', 'string', false],
+        // Article's own two fields, as the capture has them. `title` is a base
+        // field in real Drupal rather than field config, so the capture has
+        // none for either bundle; this fixture supplies one per bundle anyway,
+        // as it already did for `page`, because a schema with no title is not
+        // something the admin can render an add form from.
+        ['article', 'title', 'Title', 'string', true],
+        ['article', 'body', 'Body', 'text_with_summary', false],
+        ['article', 'field_image', 'Image', 'image', false],
+      ].map(([bundle, name, label, type, required, settings]) => ({
         type: 'field_config--field_config',
-        id: `field-${name}`,
+        id: `field-${bundle}-${name}`,
         attributes: {
           field_name: name,
           label,
           field_type: type,
           required,
-          bundle: 'page',
+          bundle,
           entity_type: 'node',
           ...(settings ? { settings } : {}),
         },
