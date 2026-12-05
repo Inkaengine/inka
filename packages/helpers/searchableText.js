@@ -1,4 +1,4 @@
-import { getChildBlockEntries, getChildFields } from './index.js';
+import { getChildBlockEntries, getChildFields, templateIdsMatch } from './index.js';
 import { SLATE_SCHEMA, joined, nodeText, schemaOf, templateOwned } from './blockText.js';
 import { buildBlockPathMap, getBlockSchema } from './buildBlockPathMap.js';
 
@@ -63,7 +63,7 @@ function withText(block, id, options) {
   const type = block['@type'];
   if (type === 'empty') return block;
   const parts = [];
-  nodeText(block, schemaOf(block, id, options), !templateOwned(block), options, parts, {
+  nodeText(block, schemaOf(block, id, options), !templateOwned(block, options), options, parts, {
     namedFields: options.fieldsFor?.(type),
     visited: true,
   });
@@ -88,7 +88,10 @@ function withText(block, id, options) {
  */
 export function searchTextOptions(blocksConfig, intl, page, { format } = {}) {
   const blockPathMap = buildBlockPathMap(page, blocksConfig, intl);
+  // The ids a template's own blocks name it by: its path, or its uid as Plone stores a link.
+  const ownIds = [page?.['@id'], page?.UID && `resolveuid/${page.UID}`].filter(Boolean);
   return {
+    ownTemplate: (id) => !!id && ownIds.some((own) => templateIdsMatch(id, own)),
     format: formatOf({ format }),
     schemaFor: (block, id) => {
       const type = block['@type'];
@@ -110,6 +113,8 @@ export function searchTextOptions(blocksConfig, intl, page, { format } = {}) {
  * @param {function(string): string[]|undefined} [options.fieldsFor] - the fields a block type
  *   names for its text, in order, in place of the default
  * @param {'text'|'html'} [options.format] - 'text' (the default) or 'html'
+ * @param {function(string): boolean} [options.ownTemplate] - whether a template id names this
+ *   page: in a template's own document its blocks are its own, not left out as shared chrome
  * @returns {Object} a new page; the input is not changed
  */
 export function withSearchableText(formData, options) {
