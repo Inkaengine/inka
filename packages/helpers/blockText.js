@@ -152,6 +152,7 @@ export function schemaOf(block, id, options) {
 function unreachedBlockText(block, id, options, parts, path = []) {
   const type = block['@type'];
   if (type === 'empty') return;
+  regionsGuide(block, parts, path);
   nodeText(block, schemaOf(block, id, options), !templateOwned(block, options), options, parts, {
     namedFields: options.fieldsFor?.(type),
     path,
@@ -203,12 +204,46 @@ export function regionText(node, region, options, parts, path = []) {
 
 // An object list's items are reached by position, not by their ids: a reader needs no schema.
 function objectListText(node, field, def, own, options, parts, path = []) {
-  for (const [index, item] of (node[field] || []).entries()) {
+  const items = node[field] || [];
+  // A list nothing keys has no ids to give.
+  if (items.length && def.idField) parts.push(guidePiece('list', [...path, field], def.idField));
+  for (const [index, item] of items.entries()) {
     const at = [...path, field, index];
     const type = item[def.typeField || '@type'];
     if (type) unreachedBlockText({ ...item, '@type': type }, item[regionIdField(def, `field "${field}"`)], options, parts, at);
-    else if (def.schema) nodeText(item, def.schema, own, options, parts, { idField: def.idField, path: at });
-    else throw new Error(`Block text: no type or schema for an item of "${field}"`);
+    else if (def.schema) {
+      regionsGuide(item, parts, at);
+      nodeText(item, def.schema, own, options, parts, { idField: def.idField, path: at });
+    } else throw new Error(`Block text: no type or schema for an item of "${field}"`);
+  }
+}
+
+/**
+ * A container, named for a reader with no schema: one that gives a translation's blocks new ids,
+ * at every depth, as Inka's Translate does (cloneBlocksForTranslation). It has no words.
+ *   - `regions`: the object at `path` holds `blocks`, and every list in its `blocks_layout`
+ *     names keys of them.
+ *   - `list`: the array at `path` is an object list, its items keyed by `idField`.
+ */
+export function guidePiece(kind, path, idField) {
+  const at = escapeAttr(pointer(path));
+  const html = kind === 'list'
+    ? `<div data-list="${at}" data-id-field="${escapeAttr(idField)}"></div>`
+    : `<div data-regions="${at}"></div>`;
+  return { path, text: '', html, guide: true };
+}
+
+// The objects in a block holding its regions, the block's own and any in its objects, found
+// from the data as the container API finds them (getChildFields).
+export function regionsGuide(block, parts, path = []) {
+  const holders = new Set();
+  for (const field of getChildFields(block)) {
+    if (field.isObjectList) continue;
+    const at = [...path, ...(field.regionPath || [])];
+    const key = pointer(at);
+    if (holders.has(key)) continue;
+    holders.add(key);
+    parts.push(guidePiece('regions', at));
   }
 }
 

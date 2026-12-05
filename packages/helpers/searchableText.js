@@ -1,5 +1,5 @@
 import { getChildBlockEntries, getChildFields, templateIdsMatch } from './index.js';
-import { SLATE_SCHEMA, joined, nodeText, schemaOf, templateOwned } from './blockText.js';
+import { SLATE_SCHEMA, joined, nodeText, regionsGuide, schemaOf, templateOwned } from './blockText.js';
 import { getAllContainerFields } from './blockPath.js';
 import { PAGE_BLOCK_UID, buildBlockPathMap, getBlockSchema } from './buildBlockPathMap.js';
 
@@ -64,12 +64,14 @@ function withText(block, id, options) {
   const type = block['@type'];
   if (type === 'empty') return block;
   const parts = [];
+  regionsGuide(block, parts);
   nodeText(block, schemaOf(block, id, options), !templateOwned(block, options), options, parts, {
     namedFields: options.fieldsFor?.(type),
     visited: true,
   });
+  // The HTML holds the guide to the block's containers too, words or none (guidePiece).
   const text = formatOf(options) === 'html'
-    ? parts.filter((part) => part.text.trim()).map((part) => part.html).join('')
+    ? parts.filter((part) => part.guide || part.text.trim()).map((part) => part.html).join('')
     : joined(parts);
   let out = block;
   if (text) out = { ...out, searchableText: text };
