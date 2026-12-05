@@ -15,6 +15,7 @@
   },
   "exports": {
     "./pixels": "./pixels.mjs",
+    "./likeness": "./likeness.mjs",
     "./geometry": "./geometry.mjs",
     "./markup": {
       "types": "./markup.d.ts",
@@ -32,6 +33,7 @@
   },
   "files": [
     "pixels.mjs",
+    "likeness.mjs",
     "geometry.mjs",
     "accessibility.mjs",
     "fetch.mjs",

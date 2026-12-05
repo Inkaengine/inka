@@ -14,6 +14,7 @@ The measures here so far:
 | `markup` | A node as a canonical string: structure compared, instance data (text, URLs, ids) tokenised; a comparison may add its own rewrite |
 | `reading` | What a page still says: each side as markdown (its words, headings, and where links, images and videos point), diffed line by line, with URLs normalised; approved content lines, redirects the source followed, and the header, breadcrumb and footer lists. The design's reader rules, its chrome selectors and the HTML parser are the caller's |
 | `regions` | Where a difference is: the comparison's named regions (selectors on each side, and the parts within a block), each difference reported at the deepest region that differs, differing pixels given to the region that holds them, and the conversion's rules and approved exceptions applied. The mapping is the caller's |
+| `likeness` | An image as a difference hash of its own screenshot: the same picture drawn from two different copies is alike, a different, cropped or missing one is not; and its drawn size |
 | `accessibility` | axe-core on both sides: which violations are new on ours, shared, or fixed |
 
 The runner, `inka-compare-sites --settings=<module>`, compares a converted site
@@ -34,6 +35,14 @@ its content at the source's width) stretches the images the browser chose for
 the narrower column. Its `imageStretch` is the factor it widens by: an image
 drawn up to that many times wider than the copy it loaded is not reported
 stretched. A wider stretch still is.
+
+An image two sites draw from different copies of one upload (a 1200px scale
+on one, the 600px a srcset picked on the other) differs in every pixel and in
+nothing a reader sees. An exception's `alike` names such images by selector
+(one per side, as a mask does): they are hidden from the pixel diff like a
+mask, and instead each is shot on its own and compared by likeness and drawn
+size. Unlike a mask, the picture going missing, being swapped or cropped, or
+drawn another size still fails the page.
 
 And what a comparison runs on:
 

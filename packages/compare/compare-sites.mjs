@@ -74,6 +74,7 @@ import { chromium } from "@playwright/test";
 import { createRequire } from "node:module";
 import { fetchRetrying, Unreachable } from "./fetch.mjs";
 import { COMPARE_JS } from "./pixels.mjs";
+import { decodePng, dHash, likenessFindings } from "./likeness.mjs";
 import { archiveFile, NotRecorded, RedirectArchive, useArchive } from "./source-archive.mjs";
 import { axeOptions, axeRulesKey, summariseAxe, wcagDiff, wcagFailures, wcagTotals } from "./accessibility.mjs";
 
@@ -191,6 +192,10 @@ function exceptionsFor(pagePath) {
   }
   return {
     masks: active.flatMap((e) => e.mask ?? []),
+    // Images hidden from the pixel diff like a mask, and compared instead by
+    // likeness and drawn size (@inka/compare/likeness): one picture drawn from
+    // two different copies, which no pixel diff can call the same.
+    alike: active.flatMap((e) => e.alike ?? []),
     css: active.map((e) => e.css).filter(Boolean),
     // Source-only markup changes an exception names (the settings' normalisers).
     normalise: active.flatMap((e) => e.normalise ?? []),
@@ -215,6 +220,46 @@ const { allPages, samplePages } = pageSource({
   ...settings.pages,
 });
 
+/**
+ * Each rendered element matching the `alike` selectors, in document order:
+ * where it sits, the box it is drawn in, and the likeness hash of its own
+ * screenshot. An image still loading is waited for (it is scrolled to, which
+ * starts a lazy one); one that never finishes fails the page, since an empty
+ * box would hash as some picture.
+ */
+async function shootAlike(page, selectors) {
+  if (!selectors.length) return [];
+  const all = page.locator(selectors.join(", "));
+  const shots = [];
+  for (let i = 0, n = await all.count(); i < n; i++) {
+    const el = all.nth(i);
+    const rendered = await el.evaluate((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width > 0 || r.height > 0;
+    });
+    if (!rendered) continue;
+    await el.scrollIntoViewIfNeeded({ timeout: SETTLE_TIMEOUT });
+    await el.evaluate(
+      (node, ms) =>
+        node.tagName !== "IMG" || node.complete
+          ? null
+          : new Promise((resolve, reject) => {
+              node.addEventListener("load", resolve, { once: true });
+              node.addEventListener("error", () => reject(new Error(`image did not load: ${node.currentSrc}`)), { once: true });
+              setTimeout(() => reject(new Error(`image still loading after ${ms}ms: ${node.currentSrc}`)), ms);
+            }),
+      SETTLE_TIMEOUT,
+    );
+    const box = await el.boundingBox();
+    const where = await el.evaluate((node) =>
+      node.closest("footer") ? "footer" : node.closest("header") ? "header" : node.closest("main") ? "main" : "page",
+    );
+    const png = await el.screenshot({ animations: "disabled", timeout: SETTLE_TIMEOUT });
+    shots.push({ where, drawn: { w: Math.round(box.width), h: Math.round(box.height) }, hash: dHash(decodePng(png)) });
+  }
+  return shots;
+}
+
 /** Screenshot one page, with the consent banner answered and masks hidden. */
 // The consent a visitor would have given, as the settings record it, seeded
 // both as a cookie and in localStorage (each site keeps it in one of them).
@@ -222,7 +267,7 @@ const CONSENT_NAME = settings.consent.name;
 const CONSENT_JSON = settings.consent.json;
 const CONSENT_COOKIE = { name: CONSENT_NAME, value: encodeURIComponent(CONSENT_JSON) };
 
-async function shoot(browser, url, file, { auth, masks, css = [], regions = [], contentArea = false, normalise = [], normalisers: named, side, archive = null }) {
+async function shoot(browser, url, file, { auth, masks, alike = [], css = [], regions = [], contentArea = false, normalise = [], normalisers: named, side, archive = null }) {
   const context = await browser.newContext({
     viewport: { width: WIDTH, height: 900 },
     ...(auth ? { httpCredentials: auth } : {}),
@@ -453,6 +498,21 @@ async function shoot(browser, url, file, { auth, masks, css = [], regions = [], 
       return document.fonts?.ready;
     })
     .catch(() => {});
+  // The images compared by likeness, each shot on its own while it is still
+  // drawn (masks and the exceptions' CSS applied, fonts loaded: what is shot
+  // is what the page shows), then hidden like a mask for everything after.
+  let alikeShots;
+  try {
+    alikeShots = await shootAlike(page, alike);
+  } catch (error) {
+    await context.close();
+    return { height: 0, error: `the images compared by likeness could not be shot: ${String(error).slice(0, 120)}` };
+  }
+  if (alike.length) {
+    await page.addStyleTag({ content: `${alike.join(", ")} { visibility: hidden !important; }` });
+  }
+  // Hidden from here on, as a mask is: not counted if not compared.
+  masks = [...masks, ...alike];
   let height = 0;
   let html = "";
   let axe;
@@ -669,7 +729,7 @@ async function shoot(browser, url, file, { auth, masks, css = [], regions = [], 
     return { height: 0, error: String(error).slice(0, 120) };
   }
   await context.close();
-  return { height, html, regionBoxes, images, status, settled, unsettled, loadError, axe };
+  return { height, html, regionBoxes, images, alike: alikeShots, status, settled, unsettled, loadError, axe };
 }
 
 let paths;
@@ -846,7 +906,7 @@ async function comparePage(p) {
   if (ONLY_BLOCKS) plan.regions = [];
   plan.regions = [...plan.regions, ...blockRegions, ...partRegions];
   const slug = slugOf(p);
-  const { masks, css, normalise, normaliseOurs, tolerance, imageStretch } = exceptionsFor(p);
+  const { masks, alike, css, normalise, normaliseOurs, tolerance, imageStretch } = exceptionsFor(p);
   const oldFile = path.join(BASELINE_DIR, `${slug}.png`);
   const newFile = path.join(OUT, `${slug}--ours.png`);
   // The masks are part of the baseline's identity: hiding a different set of
@@ -854,7 +914,7 @@ async function comparePage(p) {
   // report the mask as a change in OUR site.
   // Hashed: an exception's CSS can be large (inlined font files), and this
   // key is stored with every page's baseline.
-  const masksKey = createHash("sha256").update([...masks, ...css, ...normalise.map((n) => `normalise:${n}`)].sort().join("|")).digest("hex");
+  const masksKey = createHash("sha256").update([...masks, ...alike.map((a) => `alike:${a}`), ...css, ...normalise.map((n) => `normalise:${n}`)].sort().join("|")).digest("hex");
   // So are the SELECTORS measured on it. The region boxes are cached with the
   // shot; a region added to the map since has no box in that cache, and read
   // back it says "only on ours" — which is what the content-block pictogram
@@ -899,6 +959,9 @@ async function comparePage(p) {
       ([name, r]) => name.startsWith("__") || !r || r.boxes.every((box) => "skel" in box),
     ) &&
     Array.isArray(cached.images) &&
+    // The likeness hashes, from the same render: a baseline from before them
+    // is re-captured once rather than compared without them.
+    Array.isArray(cached.alike) &&
     // Lists read by an older chromeLists are re-read, not trusted.
     cached.chromeVersion === CHROME_VERSION &&
     // A capture that never settled is not a baseline: reused, one slow load
@@ -916,6 +979,7 @@ async function comparePage(p) {
         markdown: cached.markdown,
         regionBoxes: cached.regionBoxes,
         images: cached.images,
+        alike: cached.alike,
         chrome: cached.chrome,
         settled: cached.settled,
         unsettled: cached.unsettled ?? [],
@@ -926,6 +990,7 @@ async function comparePage(p) {
         archive: { file: archiveFile(settings.archiveDir, slug), record: RECORD },
         auth: AUTH,
         masks,
+        alike,
         css,
         normalise,
         normalisers: SOURCE_NORMALISERS,
@@ -954,6 +1019,7 @@ async function comparePage(p) {
       // as the capture rather than a degraded one.
       regionBoxes: o.regionBoxes,
       images: o.images,
+      alike: o.alike,
       // The chrome's lists (nav, breadcrumbs, footer), from the same render:
       // the text half reads only `<main>`.
       chrome: chromeLists(o.html),
@@ -971,6 +1037,7 @@ async function comparePage(p) {
     contentArea: true,
     auth: NEW_AUTH,
     masks,
+    alike,
     css,
     normalise: normaliseOurs,
     normalisers: OURS_NORMALISERS,
@@ -1304,6 +1371,8 @@ async function comparePage(p) {
   const localised = [
     ...localise([...flatFindings, ...visual], parentOf),
     ...oversized,
+    // The images compared by likeness: the same picture, drawn the same size.
+    ...likenessFindings(n.alike, o.alike),
     ...chrome,
     ...overlaps,
   ];
