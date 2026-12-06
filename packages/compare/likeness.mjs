@@ -181,3 +181,56 @@ export function likenessFindings(ours, source, { maxDistance = MAX_DISTANCE } = 
     return [];
   });
 }
+
+/**
+ * Each rendered element matching the `alike` selectors, in document order:
+ * where it sits, the box it is drawn in, and the likeness hash of its own
+ * screenshot. An image still loading is waited for (it is scrolled to, which
+ * starts a lazy one); one that never finishes fails the page, since an empty
+ * box would hash as some picture. `page` is a Playwright page; `timeout`,
+ * in ms, bounds each wait.
+ */
+export async function shootAlike(page, selectors, { timeout }) {
+  if (!selectors.length) return [];
+  const all = page.locator(selectors.join(", "));
+  const shots = [];
+  // Put the page back where it was after: left scrolled to the last image,
+  // the full-page shot that follows draws the page's fixed and sticky chrome
+  // a second time where the scroll stopped.
+  const at = await page.evaluate(() => [window.scrollX, window.scrollY]);
+  try {
+    await shootEach(all, shots, timeout);
+  } finally {
+    await page.evaluate(([x, y]) => window.scrollTo(x, y), at);
+  }
+  return shots;
+}
+
+async function shootEach(all, shots, timeout) {
+  for (let i = 0, n = await all.count(); i < n; i++) {
+    const el = all.nth(i);
+    const rendered = await el.evaluate((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width > 0 || r.height > 0;
+    });
+    if (!rendered) continue;
+    await el.scrollIntoViewIfNeeded({ timeout: timeout });
+    await el.evaluate(
+      (node, ms) =>
+        node.tagName !== "IMG" || node.complete
+          ? null
+          : new Promise((resolve, reject) => {
+              node.addEventListener("load", resolve, { once: true });
+              node.addEventListener("error", () => reject(new Error(`image did not load: ${node.currentSrc}`)), { once: true });
+              setTimeout(() => reject(new Error(`image still loading after ${ms}ms: ${node.currentSrc}`)), ms);
+            }),
+      timeout,
+    );
+    const box = await el.boundingBox();
+    const where = await el.evaluate((node) =>
+      node.closest("footer") ? "footer" : node.closest("header") ? "header" : node.closest("main") ? "main" : "page",
+    );
+    const png = await el.screenshot({ animations: "disabled", timeout: timeout });
+    shots.push({ where, drawn: { w: Math.round(box.width), h: Math.round(box.height) }, hash: dHash(decodePng(png)) });
+  }
+}
