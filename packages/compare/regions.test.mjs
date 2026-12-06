@@ -104,6 +104,27 @@ test("a page's blocks: one region per type it carries, a type that is another's 
   assert.deepEqual(unmappedBlockTypes("/about", findings, MAPPING), ["map"], "named as unmapped rather than skipped");
 });
 
+// A block a SETTLED REVIEW KIND made (a lone card became a column of links)
+// is the conversion's just as one a recorded rule made: the source has none to
+// wait for. Read from the recorded rules alone, the run waited on the source
+// for a block it never draws, and the page was never compared.
+test("a block made by a settled review kind's rule, or a decided page's, is the conversion's", () => {
+  const mapping = {
+    ...MAPPING,
+    rules: { ...MAPPING.rules, "card-made-a-column": { why: "a lone card becomes a column", precludes: [], blocksMade: ["column"] } },
+    reviewRules: { ...MAPPING.reviewRules, "lone-card": "card-made-a-column" },
+    decidedPages: { ...MAPPING.decidedPages, "/decided": ["card-made-a-column"] },
+  };
+  const created = (path, entry) =>
+    Object.fromEntries(
+      blockRegionsFor(path, { pages: { [path]: { rules: [], blocks: ["column", "card"], ...entry } } }, mapping).map((b) => [b.blockType, b.createdByConversion]),
+    );
+  // The page's other blocks are still on the source, and still waited for.
+  assert.deepEqual(created("/reviewed", { review: [{ kind: "lone-card" }] }), { column: true, card: false }, "a settled review kind");
+  assert.deepEqual(created("/decided", {}), { column: true, card: false }, "a page decided by name");
+  assert.deepEqual(created("/open", { review: [{ kind: "not-settled" }] }), { column: false, card: false }, "a kind not settled applies nothing");
+});
+
 test("a difference is reported at the deepest region that differs", () => {
   const parentOf = new Map([
     ["block:card", "main content"],
