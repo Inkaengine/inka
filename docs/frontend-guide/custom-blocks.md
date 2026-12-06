@@ -1209,7 +1209,7 @@ Each field is an element holding its text, with the field's place in the block i
   - **`<div data-regions="box"></div>`**: the object at that path holds `blocks`, and every list in its `blocks_layout` names keys of them. `""` is the block itself, `data` its `data`.
   - **`<div data-list="table/rows" data-id-field="key"></div>`**: an object list, its items keyed by their `key` field.
 
-  Paths are written as `data-field`'s, from the block, with the keys and positions the block has. A block the indexer visits carries its own guide, so a container's guide names its `blocks` and `data.blocks` regions but not what the blocks in them hold. A block with no words but with children has search text all the same: its guide. Plain text has no guide.
+The guide's paths are written as `data-field`'s, from the block, with the keys and positions the block has. A block the indexer visits carries its own guide, so a container's guide names its `blocks` and `data.blocks` regions but not what the blocks in them hold. A block with no words but with children has search text all the same: its guide. Plain text has no guide.
 
 A block element or a line break parts words; any other element runs on with the text around it, so a bold syllable or a link stays inside its word. `htmlText` in `@volto-hydra/helpers/searchableText.js` gives the words.
 
