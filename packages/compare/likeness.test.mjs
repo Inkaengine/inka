@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 
-import { decodePng, dHash, hashDistance, likenessFindings } from "./likeness.mjs";
+import { chromium } from "@playwright/test";
+
+import { decodePng, dHash, hashDistance, likenessFindings, shootAlike } from "./likeness.mjs";
 
 // A PNG as a screenshot is one: 8-bit RGB or RGBA, filtered per row. Written
 // here so the decoder is checked against the format, not against itself.
@@ -145,4 +147,27 @@ test("an image only one side draws is a finding", () => {
   assert.deepEqual(likenessFindings([shot("main", 100, 50, artwork)], []), [
     { name: "main image", verdict: "only on ours (1)" },
   ]);
+});
+
+// Shooting an image scrolls to it (a lazy one only loads in view). The page
+// was left there, and the full-page shot taken after it drew the page's
+// fixed and sticky chrome a second time, where the scroll had stopped: a
+// masthead across the content on every page, both sides, in a different place
+// on each.
+test("shooting the images compared by likeness leaves the page where it was", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+    const png = encodePng(40, 20, (x) => [x * 6, 90, 200]).toString("base64");
+    await page.setContent(
+      `<body style="margin:0"><div style="height:2000px"></div><footer><img src="data:image/png;base64,${png}"></footer></body>`,
+    );
+    const shots = await shootAlike(page, ["footer img"], { timeout: 5000 });
+    assert.equal(shots.length, 1);
+    assert.deepEqual(shots[0].drawn, { w: 40, h: 20 });
+    assert.equal(shots[0].where, "footer");
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+  } finally {
+    await browser.close();
+  }
 });

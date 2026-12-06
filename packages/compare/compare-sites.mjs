@@ -74,7 +74,7 @@ import { chromium } from "@playwright/test";
 import { createRequire } from "node:module";
 import { fetchRetrying, Unreachable } from "./fetch.mjs";
 import { COMPARE_JS } from "./pixels.mjs";
-import { decodePng, dHash, likenessFindings } from "./likeness.mjs";
+import { likenessFindings, shootAlike } from "./likeness.mjs";
 import { archiveFile, NotRecorded, RedirectArchive, useArchive } from "./source-archive.mjs";
 import { axeOptions, axeRulesKey, summariseAxe, wcagDiff, wcagFailures, wcagTotals } from "./accessibility.mjs";
 
@@ -219,46 +219,6 @@ const { allPages, samplePages } = pageSource({
   concurrency: CONCURRENCY,
   ...settings.pages,
 });
-
-/**
- * Each rendered element matching the `alike` selectors, in document order:
- * where it sits, the box it is drawn in, and the likeness hash of its own
- * screenshot. An image still loading is waited for (it is scrolled to, which
- * starts a lazy one); one that never finishes fails the page, since an empty
- * box would hash as some picture.
- */
-async function shootAlike(page, selectors) {
-  if (!selectors.length) return [];
-  const all = page.locator(selectors.join(", "));
-  const shots = [];
-  for (let i = 0, n = await all.count(); i < n; i++) {
-    const el = all.nth(i);
-    const rendered = await el.evaluate((node) => {
-      const r = node.getBoundingClientRect();
-      return r.width > 0 || r.height > 0;
-    });
-    if (!rendered) continue;
-    await el.scrollIntoViewIfNeeded({ timeout: SETTLE_TIMEOUT });
-    await el.evaluate(
-      (node, ms) =>
-        node.tagName !== "IMG" || node.complete
-          ? null
-          : new Promise((resolve, reject) => {
-              node.addEventListener("load", resolve, { once: true });
-              node.addEventListener("error", () => reject(new Error(`image did not load: ${node.currentSrc}`)), { once: true });
-              setTimeout(() => reject(new Error(`image still loading after ${ms}ms: ${node.currentSrc}`)), ms);
-            }),
-      SETTLE_TIMEOUT,
-    );
-    const box = await el.boundingBox();
-    const where = await el.evaluate((node) =>
-      node.closest("footer") ? "footer" : node.closest("header") ? "header" : node.closest("main") ? "main" : "page",
-    );
-    const png = await el.screenshot({ animations: "disabled", timeout: SETTLE_TIMEOUT });
-    shots.push({ where, drawn: { w: Math.round(box.width), h: Math.round(box.height) }, hash: dHash(decodePng(png)) });
-  }
-  return shots;
-}
 
 /** Screenshot one page, with the consent banner answered and masks hidden. */
 // The consent a visitor would have given, as the settings record it, seeded
@@ -503,7 +463,7 @@ async function shoot(browser, url, file, { auth, masks, alike = [], css = [], re
   // is what the page shows), then hidden like a mask for everything after.
   let alikeShots;
   try {
-    alikeShots = await shootAlike(page, alike);
+    alikeShots = await shootAlike(page, alike, { timeout: SETTLE_TIMEOUT });
   } catch (error) {
     await context.close();
     return { height: 0, error: `the images compared by likeness could not be shot: ${String(error).slice(0, 120)}` };
