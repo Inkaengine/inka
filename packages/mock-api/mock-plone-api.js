@@ -1783,7 +1783,10 @@ function contentLanguageOf(urlPath, sessionId) {
     const own = stored ? tokenOf(stored.language) : undefined;
     return own == null ? '' : own;
   }
-  return tokenOf(rawContentForComponents(urlPath, sessionId)?.language) || root.slice(1);
+  // Inside a language folder an item takes the folder's language, unless it
+  // was set to none: plone.app.multilingual keeps that, wherever it is.
+  const own = tokenOf(rawContentForComponents(urlPath, sessionId)?.language);
+  return own == null ? root.slice(1) : own;
 }
 
 /**
