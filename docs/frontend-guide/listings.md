@@ -185,6 +185,8 @@ The Nuxt example's search block (`examples/nuxt-blog-starter`) uses all three: i
 
 This self-contained object has everything needed to resolve image URLs with scale support — see the Nuxt example's `composables/imageProps.js` for one approach.
 
+A fetcher made by `ploneFetchItems()` can also be called by itself with a `signal`, `fetchItems(block, { start, size, signal })`, to cancel it: the signal reaches every request that call makes, and a cancelled call rejects with fetch's `AbortError`. A search box's suggestions use this for a lookup someone has typed over. A call with a signal makes its own requests rather than sharing one already on its way, since cancelling a shared request would cancel it for every caller.
+
 For non-Plone backends (RSS feeds, external APIs, etc.), write your own fetcher: `async (block, { start, size }) => ({ items, total })`. `start` is the zero-based offset, `size` is the number of items to return (or `0` for total-only), and `total` in the return value is the full count, not just this page.
 
 ### Locations: what the path criterion lists
