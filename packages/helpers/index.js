@@ -1171,12 +1171,14 @@ export async function expandListingBlocks(inputItems, options = {}) {
 // test environment's storage is inert and the token cannot be driven from one.
 const inFlightSearches = new Map();
 
-async function fetchQuerystringSearch(url, headers, payload) {
-  const key = `${url}\n${headers.Authorization || ''}\n${payload}`;
-  const running = inFlightSearches.get(key);
+async function fetchQuerystringSearch(url, headers, payload, signal) {
+  // A call that can be cancelled has a request of its own: shared, cancelling
+  // it would cancel every other caller's too.
+  const key = signal ? null : `${url}\n${headers.Authorization || ''}\n${payload}`;
+  const running = key && inFlightSearches.get(key);
   if (running) return running;
   const started = (async () => {
-    const res = await fetch(url, { method: 'POST', headers, body: payload });
+    const res = await fetch(url, { method: 'POST', headers, body: payload, ...(signal ? { signal } : {}) });
     const data = await res.json();
     // An error answer has no `items`, and read as data it is an empty page:
     // a stock Plone 6.2 rejecting an operation it lacks (400 "Invalid query.")
@@ -1187,11 +1189,13 @@ async function fetchQuerystringSearch(url, headers, payload) {
       );
     }
     return data;
-  })().finally(() => {
+  })();
+  if (!key) return started;
+  const shared = started.finally(() => {
     inFlightSearches.delete(key);
   });
-  inFlightSearches.set(key, started);
-  return started;
+  inFlightSearches.set(key, shared);
+  return shared;
 }
 
 /**
@@ -1365,7 +1369,7 @@ function navigationPaths(query, navigationRoot) {
  * (GET @translations), keeping its ending and depth; with none, or with the
  * folder gone (404), it is as given. The site root and UIDs are as given.
  */
-async function translatedLocations(query, { apiUrl, language, navigationRoot }) {
+async function translatedLocations(query, { apiUrl, language, navigationRoot, signal }) {
   const root = rootPath(navigationRoot);
   const sitePath = new URL(apiUrl).pathname.replace(/\/+$/, '');
   return Promise.all(
@@ -1375,6 +1379,7 @@ async function translatedLocations(query, { apiUrl, language, navigationRoot }) 
       if (folder === null || folder === '/' || isUnder(folder, root)) return c;
       const response = await fetch(`${apiUrl}${folder}/++api++/@translations`, {
         headers: _getAuthHeaders(),
+        ...(signal ? { signal } : {}),
       });
       if (response.status === 404) return c;
       if (!response.ok) {
@@ -1418,7 +1423,7 @@ function isFolderContentsQuery(body) {
  * content's items are the default summary, and `image` is built from its
  * image fields. Otherwise from the content endpoint, asking for all fields.
  */
-async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped, start, size }) {
+async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped, start, size, signal }) {
   const have = contextContent?.items;
   const total = contextContent?.items_total ?? have?.length;
   const covered = Array.isArray(have) && (start + size <= have.length || have.length === total);
@@ -1432,7 +1437,7 @@ async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped
     metadata_fields: '_all',
   });
   const url = `${apiUrl}${contextPath.replace(/\/$/, '')}/++api++?${params}`;
-  const res = await fetch(url, { headers: _getAuthHeaders() });
+  const res = await fetch(url, { headers: _getAuthHeaders(), ...(signal ? { signal } : {}) });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(`${url} answered ${res.status}: ${data?.message ?? ''}`);
@@ -1496,13 +1501,13 @@ export function withThisPageOperation(indexes) {
 
 /** The page's values for each "same as this page" criterion, in place; null
  * when one has none (the listing then matches nothing). */
-async function thisPageSearches(query, { apiUrl, contextPath, contextContent }) {
+async function thisPageSearches(query, { apiUrl, contextPath, contextContent, signal }) {
   if (!query.some((c) => c.o === THIS_PAGE)) return query;
   const path = contextPath.replace(/\/$/, '');
   const own = contextContent && new URL(contextContent['@id'], 'http://x').pathname.replace(/\/$/, '').endsWith(path);
   let page = own ? contextContent : null;
   if (!page) {
-    const response = await fetch(`${apiUrl}${path}/++api++`, { headers: _getAuthHeaders() });
+    const response = await fetch(`${apiUrl}${path}/++api++`, { headers: _getAuthHeaders(), ...(signal ? { signal } : {}) });
     if (!response.ok) throw new Error(`ploneFetchItems: reading ${path} for "same as this page": ${response.status}`);
     page = await response.json();
   }
@@ -1543,7 +1548,7 @@ export function ploneFetchItems({
     throw new Error('ploneFetchItems requires apiUrl');
   }
 
-  return async function fetchItems(block, { start, size }) {
+  return async function fetchItems(block, { start, size, signal }) {
     // "Any language" is no Language criterion: taken out before the query is
     // built, so a search facet on Language still combines with the rest.
     const own = block.querystring?.query;
@@ -1560,7 +1565,7 @@ export function ploneFetchItems({
       extraCriteria,
     );
     if (body === null) return { items: [], total: 0 };
-    const resolved = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent });
+    const resolved = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent, signal });
     if (resolved === null) return { items: [], total: 0 };
     body.query = resolved;
 
@@ -1578,6 +1583,7 @@ export function ploneFetchItems({
         mapped: Object.keys(block[mappingField] ?? {}),
         start,
         size,
+        signal,
       });
     }
 
@@ -1593,7 +1599,7 @@ export function ploneFetchItems({
     }
     body.query = navigationPaths(body.query, navigationRoot);
     if (pageLanguage) {
-      body.query = await translatedLocations(body.query, { apiUrl, language: pageLanguage, navigationRoot });
+      body.query = await translatedLocations(body.query, { apiUrl, language: pageLanguage, navigationRoot, signal });
     }
 
     const headers = _getAuthHeaders();
@@ -1614,6 +1620,7 @@ export function ploneFetchItems({
           metadata_fields: ['UID'],
           b_size: 1,
         }),
+        signal,
       );
       const uid = folder.items?.[0]?.UID;
       if (uid) body.query = [...body.query, { i: 'UID', o: UID_NONE, v: [uid] }];
@@ -1626,6 +1633,7 @@ export function ploneFetchItems({
         url,
         headers,
         JSON.stringify({ ...body, query: topQuery, b_start: 0, b_size: 1 }),
+        signal,
       );
       topItems = found.items || [];
       if (topItems.length) {
@@ -1633,7 +1641,7 @@ export function ploneFetchItems({
         body.b_size = start === 0 ? Math.max(0, size - 1) : size;
       }
     }
-    const response = await fetchQuerystringSearch(url, headers, JSON.stringify(body));
+    const response = await fetchQuerystringSearch(url, headers, JSON.stringify(body), signal);
 
     const rawItems = [...(start === 0 && size > 0 ? topItems : []), ...(response.items || [])];
     // Normalize: package image_field + image_scales into a self-contained image
