@@ -1956,6 +1956,7 @@ function formatVoltoMessage(message, values = {}) {
 }
 
 async function checkEditorRules(source, schemas, { exemptSlots = [], volto, contentTypes } = {}) {
+  schemas = resolveTemplateQueries(schemas, source);
   if (volto === undefined) volto = await loadVoltoValidation();
   const exempt = new Set(exemptSlots);
   const { buildBlockPathMap } = await import('@volto-hydra/helpers/buildBlockPathMap.js');
@@ -2330,7 +2331,68 @@ function idFieldMapFor(schemas) {
  * `findings` holds each error with the item it is about (`rel`); a stray field,
  * reported once per block type and field in `errors`, is a finding per item.
  */
+/**
+ * `schemas` with each template query in `allowedLayouts` / `allowedTemplates`
+ * replaced by the paths it names in `source`. A frontend that finds its
+ * templates by search can't list them by path in its schemas; it names them by
+ * content type, `{ portal_type: [...] }`, and sends the editor the paths it
+ * found. This finds the same documents in the content given, in path order,
+ * where the query stood, so every check sees paths as the editor does: the
+ * merge forces the first layout on a page whose own isn't in the list.
+ * An entry that is neither a path, `null` nor such a query is refused.
+ * `source` is a directory or `[{ rel, data }]`. The schemas given are not changed.
+ */
+function resolveTemplateQueries(schemas, source) {
+  if (!schemas) return schemas;
+  const documents = typeof source === 'string' ? [...walkData(source)] : source;
+  const pathOf = (data) => {
+    if (typeof data['@id'] !== 'string') throw new Error(`A ${data['@type']} named by a template query has no @id`);
+    return data['@id'].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '') || '/';
+  };
+  const resolve = (list, where) => {
+    if (!Array.isArray(list)) return list;
+    return list.flatMap((entry) => {
+      if (entry === null || typeof entry === 'string') return [entry];
+      const types = entry && typeof entry === 'object' && entry.portal_type;
+      const isQuery = Array.isArray(types) && types.length > 0 && types.every((t) => typeof t === 'string' && t)
+        && Object.keys(entry).length === 1;
+      if (!isQuery) {
+        throw new Error(`${where}: ${JSON.stringify(entry)} is not a template path, null or { portal_type: [...] }`);
+      }
+      return documents
+        .filter(({ data }) => data && types.includes(data['@type']))
+        .map(({ data }) => pathOf(data))
+        .sort();
+    });
+  };
+  const resolveField = (field, where) => {
+    if (!field || typeof field !== 'object') return field;
+    const out = { ...field };
+    for (const key of ['allowedLayouts', 'allowedTemplates']) {
+      if (key in out) out[key] = resolve(out[key], `${where}.${key}`);
+    }
+    return out;
+  };
+  return Object.fromEntries(
+    Object.entries(schemas).map(([type, def]) => {
+      if (!def || typeof def !== 'object') return [type, def];
+      const out = resolveField(def, type);
+      const properties = def.blockSchema?.properties;
+      if (properties) {
+        out.blockSchema = {
+          ...def.blockSchema,
+          properties: Object.fromEntries(
+            Object.entries(properties).map(([name, field]) => [name, resolveField(field, `${type}.${name}`)]),
+          ),
+        };
+      }
+      return [type, out];
+    }),
+  );
+}
+
 function checkContent(source, { schemas = null, allowMissingBlobs = false, elsewhere = false, held = new Set() } = {}) {
+  schemas = resolveTemplateQueries(schemas, source);
   const idFieldMap = idFieldMapFor(schemas);
   const integrity = checkIntegrity(source, {
     ...(schemas && { schemasFor: () => schemas }),
@@ -2393,7 +2455,7 @@ function checkContentTypes(source, siteTypes) {
   return { errors, warnings: [] };
 }
 
-export { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
+export { validate, resolveTemplateQueries, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
 
 // For `import validator from '@inka/content-validator'`.
 export default { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };

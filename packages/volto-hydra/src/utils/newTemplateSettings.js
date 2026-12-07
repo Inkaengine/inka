@@ -1,26 +1,42 @@
 /**
- * Where "Make template" saves a new template, and as what content type.
+ * What "Make template" can make, and how each kind is saved: the frontend's
+ * choice, sent in its settings (`templateKinds`) with the rest of its config,
+ * per page. Inka has no folder or content type of its own, and gives none of
+ * the values a meaning: how a frontend tells its kinds apart again (a content
+ * type, a folder, a field) is its own business.
  *
- * Both are set as environment variables like the admin's other settings
- * (docs/deploy-and-secure.md). The folder is the deployment's: Inka has none of its own,
- * and unset is an error that names the setting. It is only where a new template starts;
- * the editor can save it anywhere. The type is a plain Document, which every site has,
- * unless the deployment names a type of its own in RAZZLE_TEMPLATE_TYPE. A value set
- * when the admin is built wins; otherwise the value at run time is used.
+ *   templateKinds: [
+ *     { title: 'Snippet', create: { '@type': 'Snippet', folder: '/templates' } },
+ *   ]
+ *
+ * `create` is what a new template of that kind gets: its content type
+ * (`@type`), the folder it starts in (`folder`; the editor can save it
+ * anywhere that takes the type) and any other fields of that type.
+ * A frontend that names no kinds offers no Make template.
  */
-const setting = (name) =>
-  process.env[name] ||
-  // `window.env` is only injected by Razzle in the browser build.
-  (typeof window !== 'undefined' && window.env && window.env[name]) ||
-  '';
 
-export function newTemplateSettings() {
-  const folder = setting('RAZZLE_TEMPLATES_PATH').replace(/\/+$/, '');
-  const type = setting('RAZZLE_TEMPLATE_TYPE') || 'Document';
-  if (!folder) {
-    throw new Error(
-      "Templates can't be made until the admin has RAZZLE_TEMPLATES_PATH (the folder new templates are saved in).",
-    );
+/**
+ * @param {Object} [settings] - the admin's config.settings
+ * @returns {Array<{title: string, type: string, folder: string, fields: Object}>}
+ */
+export function templateKinds(settings) {
+  const kinds = settings?.templateKinds;
+  if (kinds === undefined) return [];
+  if (!Array.isArray(kinds)) {
+    throw new Error(`The frontend's templateKinds must be a list, got ${JSON.stringify(kinds)}`);
   }
-  return { folder, type };
+  return kinds.map((kind) => {
+    const { title, create = {} } = kind || {};
+    if (typeof title !== 'string' || !title) {
+      throw new Error(`A template kind needs a title: ${JSON.stringify(kind)}`);
+    }
+    const { '@type': type, folder, ...fields } = create;
+    if (typeof type !== 'string' || !type) {
+      throw new Error(`Template kind "${title}" needs the content type to save it as (create['@type']).`);
+    }
+    if (typeof folder !== 'string' || !folder) {
+      throw new Error(`Template kind "${title}" needs the folder a new one starts in (create.folder).`);
+    }
+    return { title, type, folder: folder.replace(/\/+$/, '') || '/', fields };
+  });
 }

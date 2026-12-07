@@ -4,8 +4,9 @@
  * read, at `@components.search`. A frontend brings the templates it forces this way
  * (templateSearchParams): one search for their paths, full objects.
  *
- * The mock answers that shape only, a depth-0 search for one or more paths, and refuses
- * any other option rather than ignoring it.
+ * The mock answers those shapes only, and refuses any other option rather than ignoring
+ * it: a depth-0 search for one or more paths, and a depth-1 search for what one or more
+ * folders hold (a frontend that finds the templates a site has made), each as full objects.
  */
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
@@ -74,6 +75,19 @@ describe('search component', () => {
       body['@components'].search.items.map((i) => new URL(i['@id']).pathname),
       [FOOTER],
     );
+  });
+
+  it("answers what a folder holds, its children only", async () => {
+    const folder = [['expand.search.path.query', '/_test_data/templates'], ['expand.search.path.depth', '1']];
+    const full = [['expand.search.fullobjects', '1'], ['expand.search.b_size', '100']];
+    const { status, body } = await read(PAGE, [...folder, ...full]);
+    assert.equal(status, 200, JSON.stringify(body));
+    const paths = body['@components'].search.items.map((i) => new URL(i['@id']).pathname);
+    assert.ok(paths.includes(FOOTER) && paths.includes(ASIDE), paths.join(', '));
+    assert.ok(!paths.includes('/_test_data/templates'), 'not the folder itself');
+    assert.ok(paths.every((p) => p.split('/').length === 4), `only its children: ${paths.join(', ')}`);
+    const footer = body['@components'].search.items.find((i) => new URL(i['@id']).pathname === FOOTER);
+    assert.ok(footer.blocks && footer.blocks_layout, 'a full object has its blocks');
   });
 
   it('refuses a search option it does not answer', async () => {
