@@ -2547,10 +2547,12 @@ function templateIdToPath(templateId) {
 /**
  * The search component (collective.restapi.searchexpansion): `?expand=search` runs the
  * catalog search its `expand.search.<index>` options spell and answers it inside the page
- * read. The mock answers the one search a frontend asks this way, its forced templates
- * (templateSearchParams in packages/helpers): a depth-0 search for one or more paths, as
- * full objects. SEARCH_OPTIONS lists those options; searchOptionsRefused names any other,
- * which the content GET refuses rather than ignore.
+ * read. The mock answers the two searches a frontend asks this way, as full objects: its
+ * forced templates by path (templateSearchParams in packages/helpers), a depth-0 search for
+ * one or more paths; and what one or more folders hold, a depth-1 search (a frontend
+ * finding the templates a site has made in its templates folders).
+ * SEARCH_OPTIONS lists those options; searchOptionsRefused names any other, which the
+ * content GET refuses rather than ignore.
  */
 const SEARCH_OPTIONS = new Set([
   'expand.search.path.query',
@@ -2563,8 +2565,8 @@ function searchOptionsRefused(params) {
   const refused = Object.keys(params).filter(
     (key) => key.startsWith('expand.search.') && !SEARCH_OPTIONS.has(key),
   );
-  if (params['expand.search.path.query'] !== undefined && params['expand.search.path.depth'] !== '0') {
-    refused.push('expand.search.path.depth (only 0)');
+  if (params['expand.search.path.query'] !== undefined && !['0', '1'].includes(params['expand.search.path.depth'])) {
+    refused.push('expand.search.path.depth (only 0 or 1)');
   }
   if (params['expand.search.path.query'] !== undefined && params['expand.search.fullobjects'] !== '1') {
     refused.push('expand.search.fullobjects (only 1)');
@@ -2574,9 +2576,13 @@ function searchOptionsRefused(params) {
 
 function buildSearchComponent(cleanPath, baseUrl, sessionId, params) {
   const fullUrl = cleanPath === '/' ? baseUrl : `${baseUrl}${cleanPath}`;
-  const paths = [params['expand.search.path.query'] ?? []].flat().map(String);
-  const items = paths
-    .map((path) => getContent(path.replace(/\/+$/, '') || '/', sessionId, []))
+  const paths = [params['expand.search.path.query'] ?? []].flat().map((path) => String(path).replace(/\/+$/, '') || '/');
+  // Depth 0: the paths themselves. Depth 1: what each folder holds.
+  const found = params['expand.search.path.depth'] === '1'
+    ? allContentPaths(sessionId).filter((itemPath) => paths.includes(itemPath.replace(/\/[^/]+$/, '') || '/'))
+    : paths;
+  const items = found
+    .map((path) => getContent(path, sessionId, []))
     .filter((content) => content != null && mayView(content, sessionId))
     // A full object minus its own @components, as the add-on serializes a result.
     .map(({ '@components': _own, ...item }) => item);
