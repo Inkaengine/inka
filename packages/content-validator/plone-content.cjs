@@ -48,7 +48,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { validate, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, idFieldMapFor, loadSchemas, formatReport } = require('./plone-content-validator.js');
+const { validate, resolveTemplateQueries, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, idFieldMapFor, loadSchemas, formatReport } = require('./plone-content-validator.js');
 
 function usage() {
   console.error(
@@ -271,7 +271,8 @@ if (cmd === 'check' || cmd === 'all') {
   const r = checkIntegrity(contentDir, {
     allowMissingBlobs,
     idFieldMap,
-    ...(schemas ? { schemasFor: () => schemas } : {}),
+    // Templates the schemas name by type, as the paths the content has.
+    ...(schemas ? { schemasFor: (() => { const resolved = resolveTemplateQueries(schemas, contentDir); return () => resolved; })() } : {}),
   });
   report.check = r;
   console.log(formatReport('check', r));

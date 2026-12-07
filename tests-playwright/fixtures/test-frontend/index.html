@@ -605,6 +605,19 @@
                     // until save. Declared on one page, so every other spec keeps
                     // uploads at drop time.
                     const deferImageUploads = /\/deferred-images-page(\/|$)/.test(pagePath);
+                    // What Make template can make (settings.templateKinds): the
+                    // frontend's choice. Every page offers one kind, a Template in
+                    // /templates; one page offers two, each saved as its own type
+                    // (one with a field set), and one offers none, so it has no
+                    // Make template.
+                    const templateKinds = /\/template-kinds-page(\/|$)/.test(pagePath)
+                        ? [
+                            { title: 'Layout', create: { '@type': 'Document', folder: '/templates' } },
+                            { title: 'Snippet', create: { '@type': 'Template', folder: '/templates', exclude_from_nav: true } },
+                        ]
+                        : /\/no-template-kinds-page(\/|$)/.test(pagePath)
+                            ? undefined
+                            : [{ title: 'Template', create: { '@type': 'Template', folder: '/templates' } }];
                     // A hero with a plain list of tags (`subBlocks: false`): edited
                     // in the sidebar, not a region of sub-blocks.
                     const plainListField = /\/object-list-plain-page(\/|$)/.test(pagePath);
@@ -790,6 +803,7 @@
                         voltoConfig: {
                             settings: {
                                 ...(deferImageUploads ? { deferImageUploads: true } : {}),
+                                ...(templateKinds ? { templateKinds } : {}),
                                 slate: {
                                     // A design system's own styles, declared for the
                                     // WHOLE frontend rather than one fixture page.
