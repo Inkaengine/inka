@@ -85,7 +85,7 @@ describe('ploneFetchItems: "any language"', () => {
       contextPath: '/fr/autres-langues',
       language: 'fr',
       navigationRoot: '/fr',
-      extraCriteria: { Language: { o: ANY, v: ['vi'] } },
+      extraCriteria: { criteria: [{ i: 'Language', o: ANY, v: ['vi'] }] },
     })(listing([NEWS, { i: 'Language', o: ANY_LANGUAGE }]), { start: 0, size: 10 });
     const query = calls.find((c) => c.method === 'POST').body.query;
     expect(query.filter((c) => c.i === 'Language')).toEqual([{ i: 'Language', o: ANY, v: ['vi'] }]);

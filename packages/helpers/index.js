@@ -1451,6 +1451,15 @@ async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped
  * of", and leaves the page out of what it lists. Plone itself is unchanged.
  */
 export const THIS_PAGE = 'inka.operation.thisPage';
+/**
+ * "Any language": a Language criterion with no value of its own, for a listing
+ * that lists across languages on a page that would otherwise keep to its own
+ * (an "information in other languages" page). ploneFetchItems sends no
+ * Language criterion for it, which is how Plone lists every language and the
+ * items in none, so a language added later is listed too. `Language=all`
+ * isn't special in Plone 6: it finds nothing.
+ */
+export const ANY_LANGUAGE = 'inka.operation.anyLanguage';
 /** Index → the page content field holding its value (plone.restapi's names). */
 export const THIS_PAGE_FIELDS = {
   Subject: 'subjects',
@@ -1468,16 +1477,20 @@ const SELECTION_ANY = 'plone.app.querystring.operation.selection.any';
  * as it is. */
 export function withThisPageOperation(indexes) {
   return Object.fromEntries(
-    Object.entries(indexes || {}).map(([name, index]) => [
-      name,
-      THIS_PAGE_FIELDS[name]
-        ? {
-            ...index,
-            operations: [...(index.operations || []), THIS_PAGE],
-            operators: { ...(index.operators || {}), [THIS_PAGE]: { title: 'Is the same as this page', widget: null } },
-          }
-        : index,
-    ]),
+    Object.entries(indexes || {}).map(([name, index]) => {
+      if (!THIS_PAGE_FIELDS[name]) return [name, index];
+      const added = { [THIS_PAGE]: { title: 'Is the same as this page', widget: null } };
+      // Language also offers every language, for a listing across them.
+      if (name === 'Language') added[ANY_LANGUAGE] = { title: 'Any language', widget: null };
+      return [
+        name,
+        {
+          ...index,
+          operations: [...(index.operations || []), ...Object.keys(added)],
+          operators: { ...(index.operators || {}), ...added },
+        },
+      ];
+    }),
   );
 }
 
@@ -1531,8 +1544,15 @@ export function ploneFetchItems({
   }
 
   return async function fetchItems(block, { start, size }) {
+    // "Any language" is no Language criterion: taken out before the query is
+    // built, so a search facet on Language still combines with the rest.
+    const own = block.querystring?.query;
+    const anyLanguage = Array.isArray(own) && own.some((c) => c.i === 'Language' && c.o === ANY_LANGUAGE);
+    const querystring = anyLanguage
+      ? { ...block.querystring, query: own.filter((c) => !(c.i === 'Language' && c.o === ANY_LANGUAGE)) }
+      : block.querystring;
     const body = buildQuerystringSearchBody(
-      block.querystring,
+      querystring,
       {
         b_start: start,
         b_size: size,
@@ -1540,9 +1560,9 @@ export function ploneFetchItems({
       extraCriteria,
     );
     if (body === null) return { items: [], total: 0 };
-    const own = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent });
-    if (own === null) return { items: [], total: 0 };
-    body.query = own;
+    const resolved = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent });
+    if (resolved === null) return { items: [], total: 0 };
+    body.query = resolved;
 
     // This folder's children in folder order, and nothing else, is the
     // question plone.restapi answers for every folderish page: its content
@@ -1563,16 +1583,17 @@ export function ploneFetchItems({
 
     // The page's language and the items in none (shared assets, what stays at
     // the site root, indexed as ''), unless the listing or a facet names a
-    // language itself.
-    if (language && !body.query.some((c) => c.i === 'Language')) {
+    // language itself, or the listing is across every language.
+    const pageLanguage = anyLanguage ? undefined : language;
+    if (pageLanguage && !body.query.some((c) => c.i === 'Language')) {
       body.query = [
         ...body.query,
-        { i: 'Language', o: SELECTION_ANY, v: [language, ''] },
+        { i: 'Language', o: SELECTION_ANY, v: [pageLanguage, ''] },
       ];
     }
     body.query = navigationPaths(body.query, navigationRoot);
-    if (language) {
-      body.query = await translatedLocations(body.query, { apiUrl, language, navigationRoot });
+    if (pageLanguage) {
+      body.query = await translatedLocations(body.query, { apiUrl, language: pageLanguage, navigationRoot });
     }
 
     const headers = _getAuthHeaders();

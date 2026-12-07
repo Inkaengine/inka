@@ -100,8 +100,7 @@ test.describe('object browser: the page\'s language', () => {
     await expect(within, 'the browser says where it searches').toBeVisible();
     await expect(within).toContainText('Deutsch');
 
-    await within.click();
-    await page.getByRole('option', { name: /whole site|all languages/i }).click();
+    await within.selectOption({ label: 'Whole site (all languages)' });
     await searchFor(helper, browser, 'Services');
     await expect(listed(page).filter({ hasText: 'Services' })).toHaveCount(1, { timeout: 10000 });
   });
