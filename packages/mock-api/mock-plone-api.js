@@ -1322,6 +1322,8 @@ function objectBrowserEntry(content) {
  * Includes is_folderish for folder navigation in object browser
  * Includes hasPreviewImage for teaser blocks to show target's preview image
  */
+const UNSET_EFFECTIVE = '1969-12-31T00:00:00+00:00';
+
 function formatSearchItem(content, baseUrl) {
   const hasPreviewImage = hasServablePreviewImage(content);
 
@@ -1336,7 +1338,8 @@ function formatSearchItem(content, baseUrl) {
     'UID': content.UID,
     'is_folderish': content.is_folderish !== undefined ? content.is_folderish : true,
     'hasPreviewImage': hasPreviewImage,
-    'effective': content.effective || content.created || null,
+    // The catalog's floor for an item with no publishing date.
+    'effective': content.effective || UNSET_EFFECTIVE,
     'created': content.created || null,
     // Catalog brain attributes that nav-shaped listings rely on:
     // - getObjPositionInParent: position within immediate parent folder
@@ -5556,9 +5559,14 @@ app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
       [SPW_ID]: [...workflowTrail(content), record],
     },
   };
+  // plone.restapi (services/workflow/transition.py, recurse_transition)
+  // applies the dates sent, null included, then dates the item now if it has
+  // no publishing date.
   for (const field of ['effective', 'expires']) {
-    if (body[field]) patch[field] = body[field];
+    if (field in body) patch[field] = body[field] || null;
   }
+  const effective = 'effective' in patch ? patch.effective : content.effective;
+  if (!effective) patch.effective = record.time;
   setSessionContent(sessionId, cleanPath, { ...content, ...patch });
 
   res.json(record);

@@ -3,8 +3,10 @@
  *
  * - plone.restapi's @workflow sets `effective` to now on any transition of an
  *   item that has none (services/workflow/transition.py, recurse_transition:
- *   `if obj.EffectiveDate() == "None": obj.setEffectiveDate(DateTime())`). A
- *   date sent with the transition, or one the item already has, is kept.
+ *   `if obj.EffectiveDate() == "None": obj.setEffectiveDate(DateTime())`).
+ *   The dates sent with the transition are applied first, even null, so one
+ *   that clears the item's date has it dated now; otherwise the item's own
+ *   date is kept.
  * - The catalog reports an item with no publishing date as the epoch's eve,
  *   1969-12-31T00:00:00+00:00 (checked on a Plone 6.2 site's @search), never
  *   as its creation date.
@@ -102,6 +104,15 @@ describe("a transition of an item with a publishing date", () => {
     assert.equal(res.status, 200);
     const { effective } = await get("/date-kept");
     assert.equal(Date.parse(effective), Date.parse("2023-03-15T10:00:00+00:00"));
+  });
+
+  it("dates it now when the transition clears its date", async () => {
+    await createPage("date-cleared", { effective: "2023-03-15T10:00:00+00:00" });
+    const before = Date.now();
+    const res = await post("/date-cleared/@workflow/publish", { effective: null });
+    assert.equal(res.status, 200);
+    const { effective } = await get("/date-cleared");
+    assert.ok(Date.parse(effective) >= before - 1000, `${effective} is now`);
   });
 });
 
