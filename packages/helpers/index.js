@@ -1347,12 +1347,29 @@ function isUnder(path, root) {
  * site root, that is the site, so they are read here from the page's own:
  * `/news` under `/vi` is `/vi/news`. A path already under the root, and a UID,
  * are as given.
+ *
+ * `*` steps count the page's path below its navigation root, as a relative
+ * path's count it below the site root: `/*\/` is the section of the page's
+ * language (`/vi/tin-tuc` for `/vi/tin-tuc/bai-viet`), where a relative
+ * path's `/*\/` is the language folder. A page above the level is its own.
  */
-function navigationPaths(query, navigationRoot) {
+function navigationPaths(query, navigationRoot, contextPath) {
   const root = rootPath(navigationRoot);
   return query.map((c) => {
     if (c.i !== 'path' || c.o !== NAVIGATION_PATH) return c;
     const { folder, ending, depth } = locationParts(c.v);
+    if (folder !== null && (folder === '' || folder === '/*' || folder.startsWith('/*/'))) {
+      const steps = folder.split('/').slice(1);
+      if (!steps.every((step) => step === '*')) {
+        throw new Error(`a breadcrumb location takes only * steps (/*/, /*/*/…), got "${c.v}"`);
+      }
+      // A page outside its navigation root (none given: the site) counts
+      // from the site root.
+      const page = (contextPath || '/').split('/').filter(Boolean);
+      const top = isUnder(`/${page.join('/')}`, root) ? root.split('/').filter(Boolean) : [];
+      const segs = [...top, ...page.slice(top.length, top.length + steps.length)];
+      return { ...c, o: ABSOLUTE_PATH, v: `/${segs.join('/')}${ending}${depth}` };
+    }
     if (folder === null || root === '/' || isUnder(folder, root)) {
       return { ...c, o: ABSOLUTE_PATH };
     }
@@ -1597,7 +1614,7 @@ export function ploneFetchItems({
         { i: 'Language', o: SELECTION_ANY, v: [pageLanguage, ''] },
       ];
     }
-    body.query = navigationPaths(body.query, navigationRoot);
+    body.query = navigationPaths(body.query, navigationRoot, contextPath);
     if (pageLanguage) {
       body.query = await translatedLocations(body.query, { apiUrl, language: pageLanguage, navigationRoot, signal });
     }
