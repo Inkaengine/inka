@@ -2197,3 +2197,33 @@ describe('a template keeps every slot, once', () => {
     assert.ok(errs.some((e) => /links/.test(e) && /empty slot/.test(e)), errs.join('\n') || '(no error raised)');
   });
 });
+
+describe('containers the site holds already (siteContainers)', () => {
+  // A language's folder (/vi) is the site's own: the content goes in it and
+  // does not carry it.
+  function intoASiteFolder() {
+    const fixture = buildFixture({ dataFiles: ['plone_site_root/data.json', 'pageuid123456789/data.json'] });
+    fs.mkdirSync(path.join(fixture.contentDir, 'pageuid123456789'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fixture.contentDir, 'pageuid123456789', 'data.json'),
+      JSON.stringify({
+        '@id': '/vi/tieng-viet', '@type': 'Document', id: 'tieng-viet', UID: 'pageuid123456789', parent: { '@id': '/vi' },
+      }),
+    );
+    return fixture;
+  }
+  const missing = (r) => r.errors.filter((e) => e.includes('parent container missing'));
+
+  for (const [name, check] of [['validate', validate], ['checkIntegrity', checkIntegrity]]) {
+    it(`${name}: an item may go in one named, and only in one named`, () => {
+      const { root, contentDir } = intoASiteFolder();
+      const alone = check(contentDir);
+      const named = check(contentDir, { siteContainers: ['/vi'] });
+      const other = check(contentDir, { siteContainers: ['/el'] });
+      cleanup(root);
+      assert.equal(missing(alone).length, 1, alone.errors.join('\n'));
+      assert.deepEqual(missing(named), []);
+      assert.equal(missing(other).length, 1, other.errors.join('\n'));
+    });
+  }
+});

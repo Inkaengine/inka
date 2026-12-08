@@ -187,7 +187,12 @@ function* walkData(contentDir) {
  * Walks the entire content tree (not just direct children) so nested
  * pages catch the same failures as top-level ones.
  */
-function validate(contentDir, { allowMissingBlobs = false } = {}) {
+/**
+ * `siteContainers`: paths of containers the site holds already, outside the
+ * content (a language's folder the site makes itself, /vi): an item may go
+ * in one, as at the site root.
+ */
+function validate(contentDir, { allowMissingBlobs = false, siteContainers = [] } = {}) {
   const errors = [];
   const warnings = [];
   // Generated doc assets are git-ignored; a structure-only check on a fresh
@@ -388,6 +393,7 @@ function validate(contentDir, { allowMissingBlobs = false } = {}) {
     // content import begins.
     const parentAtId = atId.slice(0, atId.lastIndexOf('/'));
     if (!parentAtId) return;
+    if (siteContainers.includes(parentAtId)) return;
     const parentPosition = idPosition.get(parentAtId);
     if (parentPosition === undefined) {
       errors.push(`  ${entry} (${atId}) parent container missing: ${parentAtId}`);
@@ -431,8 +437,10 @@ function validate(contentDir, { allowMissingBlobs = false } = {}) {
  * `held`: references the save that follows makes real (a Set): the files an
  * editor holds until the page is saved, by the references it gave them. Only
  * these are accepted; any other reference of that form is not.
+ *
+ * `siteContainers`: containers the site holds already (see validate()).
  */
-function checkIntegrity(source, { schemasFor, allowMissingBlobs = false, idFieldMap = null, elsewhere = false, held = new Set() } = {}) {
+function checkIntegrity(source, { schemasFor, allowMissingBlobs = false, idFieldMap = null, elsewhere = false, held = new Set(), siteContainers = [] } = {}) {
   // Block types the caller supplied schemas for but which have none. Their
   // fields and references cannot be checked against anything, so the count is
   // surfaced rather than silently meaning "nothing wrong".
@@ -1489,7 +1497,7 @@ function imageDimensions(file) {
       if (typeof atId !== 'string' || !atId) continue;  // validate() reports this
       const parentAtId = atId.slice(0, atId.lastIndexOf('/'));
       if (!parentAtId) continue;  // top-level: parent is the site root
-      if (!pathMap.has(parentAtId)) {
+      if (!pathMap.has(parentAtId) && !siteContainers.includes(parentAtId)) {
         fail(entry, `  ${entry}: parent container missing (${parentAtId})`);
       }
     }
