@@ -63,6 +63,35 @@ const schemas = {
       },
     },
   },
+  quiz: {
+    properties: {
+      questions: { widget: 'object_list', idField: 'field_id', typeField: 'field_type' },
+    },
+  },
+  choice: {
+    searchableFields: ['label', 'options'],
+    properties: {
+      label: { type: 'string' },
+      options: {
+        type: 'array',
+        multilingual_options: { labels: 'labelled', switch: 'labelled_on' },
+      },
+      labelled: {
+        widget: 'object_list',
+        schema: {
+          properties: {
+            label: { type: 'string' },
+            value: { type: 'string', multilingual_options: { language_independent: true } },
+          },
+        },
+      },
+      labelled_on: { type: 'boolean' },
+    },
+  },
+  tags: {
+    searchableFields: ['words'],
+    properties: { words: { type: 'array', multilingual_options: { labels: 'named' } } },
+  },
   inObject: {
     properties: {
       box: { widget: 'object', schema: { properties: { items: { widget: 'blocks_layout' } } } },
@@ -442,6 +471,57 @@ describe('the HTML names every container in the block: a guide to its ids', () =
 
   test('plain text has no guide', () => {
     expect(stored({ '@type': 'form', title: 'T', subblocks: [{ field_id: 'f1' }] }, 'text')).toBe('T');
+  });
+});
+
+describe('a list of values: its words are labels in a translation', () => {
+  /**
+   * A list of strings can be both what people read and what is stored (a form's plain options:
+   * each is the answer it submits). Its schema says so with `multilingual_options.labels`: the
+   * field its translation's labels go in, an object list of `{ label, value }`, and optionally
+   * `switch`, a field turned on to use them. The HTML names them for a backend with no schema,
+   * after the list's words: `<div data-values="…" data-labels="…" data-switch="…"></div>`. The
+   * translation keeps the list, so what it stores is the same in every language.
+   */
+  const question = (more) => ({
+    '@type': 'quiz',
+    questions: [{ field_id: 'q1', field_type: 'choice', label: 'Can we call?', ...more }],
+  });
+
+  test('named after the words, with the fields its labels and switch are in', () => {
+    expect(htmlOf(question({ options: ['Yes', 'No'] }))).toBe(
+      '<div data-list="questions" data-id-field="field_id"></div>'
+      + '<div data-field="questions/0/label">Can we call?</div>'
+      + '<div data-field="questions/0/options/0">Yes</div>'
+      + '<div data-field="questions/0/options/1">No</div>'
+      + '<div data-values="questions/0/options" data-labels="questions/0/labelled"'
+      + ' data-switch="questions/0/labelled_on"></div>',
+    );
+  });
+
+  test('with no switch declared, none is named', () => {
+    expect(htmlOf({ '@type': 'tags', words: ['Red'] })).toBe(
+      '<div data-field="words/0">Red</div><div data-values="words" data-labels="named"></div>',
+    );
+  });
+
+  test('an empty list names nothing', () => {
+    expect(htmlOf({ '@type': 'tags', words: [] })).toBeUndefined();
+  });
+
+  test('its labels already in use are words like any other, the list not named', () => {
+    const html = htmlOf(question({
+      showing: 'labelled',
+      options: ['Yes'],
+      labelled_on: true,
+      labelled: [{ label: 'Yes please', value: 'yes' }],
+    }));
+    expect(html).not.toContain('data-values');
+    expect(html).toContain('Yes please');
+  });
+
+  test('plain text has no guide', () => {
+    expect(stored({ '@type': 'tags', words: ['Red'] }, 'text')).toBe('Red');
   });
 });
 
