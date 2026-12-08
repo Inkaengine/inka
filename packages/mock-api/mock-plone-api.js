@@ -817,6 +817,24 @@ function getPlaceholderImageScales(title, fieldName = 'image') {
 }
 
 /**
+ * The words plone_lexicon makes of a text, for indexing and searching alike
+ * (Products/CMFPlone/profiles/default/catalog.xml): its "Unicode Whitespace
+ * splitter" takes runs of Unicode word characters (`\w+`, re.UNICODE), so an
+ * accented letter stays in its word and a hyphen splits two; its "Unicode
+ * Ignoring Accents Case Normalizer" lowercases, and strips the accents of a
+ * word starting with a Latin letter (U+0041 to U+024F, baseNormalize). Not
+ * modelled: unidecode's transliterations beyond dropping marks (ß → ss), and
+ * the splitter's bigrams for Chinese, Japanese, Korean and Thai.
+ */
+function lexiconWords(text) {
+  return (String(text || '').normalize('NFKC').match(/[\p{L}\p{N}_]+/gu) || []).map((word) => {
+    const first = word.codePointAt(0);
+    const base = first >= 0x41 && first <= 0x24f ? word.normalize('NFD').replace(/\p{M}/gu, '') : word;
+    return base.toLowerCase();
+  });
+}
+
+/**
  * Match a SearchableText query against an item, mimicking Plone 6.2's
  * plone.app.querystring 3.0.0 `munge_search_term`: split the term on
  * whitespace, then each word must prefix-match a word token in any of
@@ -860,25 +878,17 @@ function searchableTextOperations() {
  * turns every word into a required prefix (matchSearchableText below).
  */
 function matchRawSearch(searchTerm, item, blocksText = '') {
-  const text = [item.title, item.description, item.id, blocksText]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  const tokens = text.split(/\W+/).filter(Boolean);
+  const tokens = lexiconWords([item.title, item.description, item.id, blocksText].filter(Boolean).join(' '));
+  const sequence = ` ${tokens.join(' ')} `;
   const matchesAlternative = (alt) => {
-    const phrases = [...alt.matchAll(/"([^"]+)"/g)].map((m) => m[1].toLowerCase());
+    const phrases = [...alt.matchAll(/"([^"]+)"/g)].map((m) => lexiconWords(m[1]).join(' '));
     const words = alt
       .replace(/"[^"]+"/g, ' ')
       .split(/\s+/)
-      .filter((w) => w && w.toUpperCase() !== 'AND')
-      .map((w) => w.toLowerCase());
+      .filter((w) => w && w.toUpperCase() !== 'AND');
     return (
-      phrases.every((ph) => text.includes(ph)) &&
-      words.every((w) =>
-        w.endsWith('*')
-          ? tokens.some((t) => t.startsWith(w.slice(0, -1)))
-          : tokens.includes(w),
-      )
+      phrases.every((ph) => sequence.includes(` ${ph} `)) &&
+      words.every((w) => matchesWords(w, tokens))
     );
   };
   return (searchTerm || '')
@@ -897,16 +907,27 @@ function matchRawSearch(searchTerm, item, blocksText = '') {
  * nothing, `Comp*` finds "Complaint…", `omplain` finds nothing.
  */
 function matchTextIndex(query, title) {
-  const words = String(title || '').toLowerCase().split(/\W+/).filter(Boolean);
+  const words = lexiconWords(title);
   return String(query)
-    .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
-    .every((term) =>
-      term.endsWith('*')
-        ? words.some((w) => w.startsWith(term.slice(0, -1)))
-        : words.includes(term),
-    );
+    .every((term) => matchesWords(term, words));
+}
+
+/**
+ * Whether one query term (whitespace-free) is in a text's lexicon words. The
+ * lexicon splits it as it splits the text ("never-dated" is two words, all
+ * required); a trailing `*` makes its last word a prefix.
+ */
+function matchesWords(term, words) {
+  const wild = term.endsWith('*');
+  const asked = lexiconWords(term);
+  return (
+    asked.length > 0 &&
+    asked.every((q, i) =>
+      wild && i === asked.length - 1 ? words.some((w) => w.startsWith(q)) : words.includes(q),
+    )
+  );
 }
 
 /**
@@ -1062,15 +1083,11 @@ function catalogComparator(sortOn) {
 }
 
 function rankByRelevance(searchTerm, items, textOf) {
-  const words = String(searchTerm || '')
-    .replace(/["*]/g, ' ')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w && w !== 'and' && w !== 'or' && w !== 'not');
+  const words = lexiconWords(searchTerm).filter((w) => w !== 'and' && w !== 'or' && w !== 'not');
   if (words.length === 0) {
     throw new Error(`rankByRelevance: no words to rank by in ${JSON.stringify(searchTerm)}`);
   }
-  const docs = items.map((item) => textOf(item).toLowerCase().split(/\W+/).filter(Boolean));
+  const docs = items.map((item) => lexiconWords(textOf(item)));
   const avgLength = docs.reduce((sum, d) => sum + d.length, 0) / Math.max(docs.length, 1) || 1;
   const counts = docs.map((tokens) => words.map((w) => tokens.filter((t) => t.startsWith(w)).length));
   const idf = words.map((_, i) => {
@@ -1097,16 +1114,11 @@ function searchableTextOf(content) {
 }
 
 function matchSearchableText(searchTerm, item, blocksText = '') {
-  const term = (searchTerm || '').replace(/\*+$/g, '').trim().toLowerCase();
-  if (!term) return true;
-  const parts = term.split(/\s+/).filter(Boolean);
+  // munge_search_term makes every word a required prefix (`word*`), its
+  // BAD_CHARS (? - + *) spaces; the lexicon then reads each word.
+  const parts = lexiconWords(searchTerm);
   if (parts.length === 0) return true;
-  const haystackTokens = [
-    ...(item.title || '').toLowerCase().split(/\W+/),
-    ...(item.description || '').toLowerCase().split(/\W+/),
-    ...(item.id || '').toLowerCase().split(/\W+/),
-    ...blocksText.toLowerCase().split(/\W+/),
-  ].filter(Boolean);
+  const haystackTokens = lexiconWords([item.title, item.description, item.id, blocksText].filter(Boolean).join(' '));
   return parts.every((p) => haystackTokens.some((tok) => tok.startsWith(p)));
 }
 
@@ -1322,6 +1334,8 @@ function objectBrowserEntry(content) {
  * Includes is_folderish for folder navigation in object browser
  * Includes hasPreviewImage for teaser blocks to show target's preview image
  */
+const UNSET_EFFECTIVE = '1969-12-31T00:00:00+00:00';
+
 function formatSearchItem(content, baseUrl) {
   const hasPreviewImage = hasServablePreviewImage(content);
 
@@ -1336,7 +1350,8 @@ function formatSearchItem(content, baseUrl) {
     'UID': content.UID,
     'is_folderish': content.is_folderish !== undefined ? content.is_folderish : true,
     'hasPreviewImage': hasPreviewImage,
-    'effective': content.effective || content.created || null,
+    // The catalog's floor for an item with no publishing date.
+    'effective': content.effective || UNSET_EFFECTIVE,
     'created': content.created || null,
     // Catalog brain attributes that nav-shaped listings rely on:
     // - getObjPositionInParent: position within immediate parent folder
@@ -5497,12 +5512,77 @@ app.get(/.*\/@workflow$/, (req, res) => {
   res.json(buildWorkflowComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)));
 });
 
+/** A date as plone.restapi writes one: whole seconds, in UTC, "+00:00". */
+const ploneNow = () => new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
+
+/**
+ * CMFCore's WorkflowException. Its message is a msgid whose placeholders
+ * plone.restapi never fills in: it translates `str(e)`, the bare msgid.
+ */
+class WorkflowException extends Error {}
+
+/**
+ * Whether `state` is where a transition named `transitionId` leads
+ * (plone.restapi's is_same_state): making it again is then no error.
+ */
+const isSameState = (state, transitionId) =>
+  Object.values(SPW).some((moves) => moves.some((t) => t.id === transitionId && t.to === state));
+
+/**
+ * plone.restapi's recurse_transition for one item: the dates sent, null
+ * included, then now for an undated item, both kept even if the transition
+ * then fails (the service answers its 400 without raising, so the request
+ * commits). An item with no workflow stops there, its children unvisited.
+ */
+function transitionItem(path, step, sessionId) {
+  const content = getContent(path, sessionId);
+  if (!content) return;
+  const dated = { ...content, ...step.dates };
+  if (!dated.effective) dated.effective = step.now;
+  setSessionContent(sessionId, path, dated);
+  if (!isWorkflowed(dated['@type'])) return;
+
+  const from = reviewStateOf(dated);
+  const move = (SPW[from] ?? []).find((t) => t.id === step.transitionId);
+  if (move) {
+    const record = {
+      action: step.transitionId,
+      actor: 'admin',
+      comments: step.comment,
+      review_state: move.to,
+      time: step.now,
+      title: STATE_TITLES[move.to] ?? move.to,
+    };
+    setSessionContent(sessionId, path, {
+      ...dated,
+      review_state: move.to,
+      // Plone keeps the trail on the object, keyed by workflow id; @history
+      // reads it back from there. Written in Plone's shape so content that
+      // round-trips through the mock stays loadable by a real one.
+      workflow_history: {
+        ...(typeof dated.workflow_history === 'object' && !Array.isArray(dated.workflow_history)
+          ? dated.workflow_history
+          : {}),
+        [SPW_ID]: [...workflowTrail(dated), record],
+      },
+    });
+  } else if (!isSameState(from, step.transitionId)) {
+    throw new WorkflowException("No workflow provides the '${action_id}' action.");
+  }
+  if (step.includeChildren) {
+    for (const child of getFolderChildItems(path, '', sessionId)) {
+      transitionItem(child['@id'], step, sessionId);
+    }
+  }
+}
+
 /**
  * POST /:path/@workflow/:transition
  *
  * The body Plone accepts here is real, not invented — see
  * plone.restapi's recorded workflow_post_with_body request: comment,
- * effective, expires, include_children.
+ * effective, expires, include_children. What it does with it is
+ * services/workflow/transition.py's (transitionItem).
  */
 app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
   const raw = req.path.replace('/++api++', '');
@@ -5510,58 +5590,47 @@ app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
   const cleanPath = (raw.replace(/\/?@workflow\/[^/]+$/, '') || '/').replace(/\/+$/, '') || '/';
   const sessionId = getSessionId(req);
 
-  const content = getContent(cleanPath, sessionId);
-  if (!content) return res.status(404).json({ error: { type: 'NotFound' } });
-
-  // A type with no workflow has no transitions to make. The exact body a real
-  // Plone sends here is unverified — confirming it means POSTing a transition
-  // to a live site — so this says plainly what is wrong rather than guessing
-  // at Plone's wording.
-  if (!isWorkflowed(content['@type'])) {
-    return res.status(400).json({
-      error: {
-        type: 'BadRequest',
-        message: `${content['@type']} has no workflow, so it has no transitions`,
-      },
-    });
-  }
-  const from = reviewStateOf(content);
-  const move = (SPW[from] ?? []).find((t) => t.id === transitionId);
-  if (!move) {
-    return res.status(400).json({
-      error: { type: 'BadRequest', message: `Invalid transition '${transitionId}' from '${from}'` },
-    });
-  }
+  if (!getContent(cleanPath, sessionId)) return res.status(404).json({ error: { type: 'NotFound' } });
 
   const body = jsonBody(req);
-  const record = {
-    action: transitionId,
-    actor: 'admin',
-    comments: body.comment ?? '',
-    review_state: move.to,
-    time: new Date().toISOString(),
-    title: STATE_TITLES[move.to] ?? move.to,
-  };
-
-  const patch = {
-    review_state: move.to,
-    // Plone keeps the trail on the object, keyed by workflow id; @history reads
-    // it back from there. Written in Plone's shape so content that round-trips
-    // through the mock stays loadable by a real one.
-    workflow_history: {
-      ...(typeof content.workflow_history === 'object' &&
-      !Array.isArray(content.workflow_history)
-        ? content.workflow_history
-        : {}),
-      [SPW_ID]: [...workflowTrail(content), record],
-    },
-  };
+  const dates = {};
   for (const field of ['effective', 'expires']) {
-    if (body[field]) patch[field] = body[field];
+    if (field in body) dates[field] = body[field] || null;
   }
-  setSessionContent(sessionId, cleanPath, { ...content, ...patch });
+  const workflowError = (message) => res.status(400).json({ error: { type: 'WorkflowException', message } });
+  try {
+    transitionItem(
+      cleanPath,
+      {
+        transitionId,
+        dates,
+        comment: body.comment ?? '',
+        includeChildren: body.include_children === true,
+        now: ploneNow(),
+      },
+      sessionId,
+    );
+  } catch (e) {
+    if (e instanceof WorkflowException) return workflowError(e.message);
+    throw e;
+  }
 
-  res.json(record);
+  // The answer is the item's last review_history entry, which an item with
+  // no workflow doesn't have.
+  const content = getContent(cleanPath, sessionId);
+  if (!isWorkflowed(content['@type'])) return workflowError("No workflow provides '${name}' information.");
+  const last = workflowTrail(content).at(-1);
+  const state = reviewStateOf(content);
+  res.json(
+    last ?? {
+      action: null,
+      actor: 'admin',
+      comments: '',
+      review_state: state,
+      time: content.created ?? null,
+      title: STATE_TITLES[state] ?? state,
+    },
+  );
 });
 
 /**
@@ -6985,7 +7054,8 @@ app.get('{/*path}/@search', (req, res) => {
     const target = pathQuery
       ? (String(pathQuery).startsWith('http') ? new URL(String(pathQuery)).pathname : String(pathQuery))
       : (searchPath || '/');
-    const content = loadContentFromDisk(target);
+    // The catalog's: what this session created, moved or deleted included.
+    const content = getContent(target, getSessionId(req));
     if (content) {
       items = [formatSearchItem(content, baseUrl)];
     } else {
