@@ -203,13 +203,14 @@ A path criterion's value (Absolute path or Relative path) says where to look, an
 | `../`, `../*` | the page's parent and everything under it / only what is under it (the page and its siblings) |
 | `/*/` (Relative path) | the page's 2nd-level section (the site root's child it is under; the site root is the 1st level) and everything under it |
 | `/*/*/`, `/*/*` (Relative path) | the page's 3rd-level section and everything under it / the 2nd-level section's contents, not the section |
+| `/*/`, `/*/*/` (Navigation path) | the same levels counted from the page's navigation root: on a multilingual site its language folder, so `/*/` is the section of the page's language (`/de/news` for `/de/news/2025`), not the language folder |
 | `<uid>/`, `<uid>/*` (Absolute path) | the folder with that UID, as the editor stores the one picked, and everything under it / only what is under it |
 
 </block>
 
 Plone's `::depth` goes after it as usual (`/news/*::1`, the folder's children only). A value with neither ending (`.`, `..`, `/news`, `.::1`) means what it means to Plone, so everything Volto writes keeps its meaning.
 
-A breadcrumb step (`*` before a `/`, in a Relative path starting with `/`) counts from the top of the page's breadcrumb, so one stored location lists the same section for every page in it; `..` counts from the page instead. A page above the level resolves to itself. Anything but `*` steps there, and a `*` anywhere but last in an Absolute path, throws.
+A breadcrumb step (`*` before a `/`, in a Relative path starting with `/`) counts from the top of the page's breadcrumb, so one stored location lists the same section for every page in it; `..` counts from the page instead. A page above the level resolves to itself. In a Navigation path the steps count from the page's navigation root instead of the site root; without plone.app.multilingual that is the site root, and both mean the same. The editor offers the levels of the language only on a multilingual site. Anything but `*` steps there, and a `*` anywhere but last in an Absolute path, throws.
 
 Plone can't say all of this in one search. Whether its folder is a result depends on the depth: in with no depth, `::0` (the folder alone) and `::2` or more; out only at `::1`. So `ploneFetchItems` sends the searches that give the location:
 
