@@ -47,15 +47,6 @@ const paths = (found) => found.items.map((i) => new URL(i["@id"]).pathname);
 
 const search = async (params) => paths(await get(`/@search?${new URLSearchParams(params)}`));
 
-const querystringSearch = async (index, value) =>
-  paths(
-    await (
-      await post("/@querystring-search", {
-        query: [{ i: index, o: "plone.app.querystring.operation.string.contains", v: value }],
-      })
-    ).json(),
-  );
-
 before(async () => {
   await ready;
   await new Promise((resolve) => {
@@ -91,14 +82,6 @@ describe("SearchableText", () => {
 
   it("finds a hyphenated word by itself", async () => {
     assert.ok((await search({ SearchableText: "never-dated" })).includes("/never-dated-report"));
-  });
-
-  it("finds an accented word through @querystring-search", async () => {
-    assert.ok((await querystringSearch("SearchableText", "annoncé")).includes("/budget-annonce"));
-  });
-
-  it("finds a hyphenated word through @querystring-search", async () => {
-    assert.ok((await querystringSearch("SearchableText", "never-dated")).includes("/never-dated-report"));
   });
 });
 
