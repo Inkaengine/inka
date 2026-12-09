@@ -6245,6 +6245,57 @@ if (process.env.VOCAB_SPEC) {
 }
 
 /**
+ * Terms' titles in the languages Plone translates them into, by vocabulary,
+ * language and token (plone.app.locales' own, as classic.demo.plone.org
+ * serves them). A title not here is the term's own, in English.
+ */
+const VOCAB_TRANSLATIONS = {
+  'plone.app.vocabularies.ReallyUserFriendlyTypes': {
+    de: { Document: 'Seite', 'News Item': 'Nachricht' },
+    es: { Document: 'Página', 'News Item': 'Noticia' },
+    fr: { Document: 'Page', 'News Item': 'Actualité' },
+  },
+};
+
+/**
+ * A vocabulary asked under content (`/fr/@vocabularies/…`), as plone.restapi
+ * serves it on any context: answered as at the root, with the context kept
+ * for the language (vocabularyLanguage).
+ */
+app.use((req, res, next) => {
+  if (req.method !== 'GET') return next();
+  const match = req.path.match(/^(\/.+?)\/@vocabularies(\/[^/]+)?\/?$/);
+  if (!match) return next();
+  req.vocabularyContext = match[1];
+  const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+  req.url = `/@vocabularies${match[2] ?? ''}${query}`;
+  next();
+});
+
+/**
+ * The language Plone negotiates for a vocabulary's titles: the language root
+ * folder it is asked under, whatever Accept-Language says; at the root,
+ * Accept-Language's first that is one of the site's languages; else the
+ * site's default. (Checked on classic.demo.plone.org: `/de/@vocabularies/…`
+ * is German with `Accept-Language: es`, and `fr` on a site without French is
+ * English.)
+ */
+function vocabularyLanguage(req) {
+  const sessionId = getSessionId(req);
+  const root = req.vocabularyContext ? languageRootFor(req.vocabularyContext, sessionId) : null;
+  if (root) return root.slice(1);
+  const site = availableLanguages(sessionId);
+  for (const part of String(req.get('accept-language') || '').split(',')) {
+    const tag = part.split(';')[0].trim().toLowerCase();
+    if (!tag) continue;
+    if (site.includes(tag)) return tag;
+    const base = tag.split('-')[0];
+    if (site.includes(base)) return base;
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+/**
  * GET /@vocabularies — the LISTING: every vocabulary this site has, the shape
  * plone.restapi answers with (`@id` + `title`, no token). A field that picks
  * WHICH vocabulary to use reads this.
@@ -6339,9 +6390,10 @@ app.get('/@vocabularies/:vocab', (req, res) => {
 
   // A term is a bare string where the token is its own title (keywords), or
   // `{ token, title }` where they differ.
-  const all = (VOCAB_ITEMS[req.params.vocab] || []).map((v) =>
-    typeof v === 'string' ? { token: v, title: v } : v,
-  );
+  const translated = VOCAB_TRANSLATIONS[req.params.vocab]?.[vocabularyLanguage(req)] ?? {};
+  const all = (VOCAB_ITEMS[req.params.vocab] || [])
+    .map((v) => (typeof v === 'string' ? { token: v, title: v } : v))
+    .map((v) => (translated[v.token] ? { ...v, title: translated[v.token] } : v));
   // `?title=` is a case-insensitive substring filter in plone.restapi's
   // serializer — what a type-ahead sends so the server does the narrowing.
   const title = String(req.query.title || '').toLowerCase();
