@@ -105,17 +105,20 @@ const isSlate = (value) =>
  * HTML is an element holding the text, its path in the block in `data-field`; slate keeps its
  * markup (`data-format="slate"`); a picked item's title is the item's own, found but not
  * translated (`data-format="reference"`, `translate="no"`).
+ *
+ * `more` is additional attributes for each word of a list of words, paths written as
+ * `data-field`'s (labelledAttributes).
  */
-export function fieldPiece(value, path) {
+export function fieldPiece(value, path, more = '') {
   const field = `data-field="${escapeAttr(pointer(path))}"`;
   if (typeof value === 'string') {
-    return { path, text: value, html: `<div ${field}>${escapeText(value)}</div>` };
+    return { path, text: value, html: `<div ${field}${more}>${escapeText(value)}</div>` };
   }
   if (Array.isArray(value) && value.length && value.every((node) => typeof node === 'string')) {
     return {
       path,
       text: value.join(' '),
-      html: value.map((item, i) => (item.trim() ? fieldPiece(item, [...path, i]).html : '')).join(''),
+      html: value.map((item, i) => (item.trim() ? fieldPiece(item, [...path, i], more).html : '')).join(''),
     };
   }
   const text = fieldText(value);
@@ -168,7 +171,7 @@ export function nodeText(node, schema, own, options, parts, { idField, namedFiel
   if (own) {
     const fields = namedFields?.filter((id) => id in properties) ?? translatableFieldIds(schema);
     for (const id of fields) {
-      if (id !== idField) parts.push(fieldPiece(node[id], [...path, id]));
+      if (id !== idField) parts.push(fieldPiece(node[id], [...path, id], labelledAttributes(properties[id], path)));
     }
   }
   for (const [field, def] of Object.entries(properties)) {
@@ -192,6 +195,19 @@ export function nodeText(node, schema, own, options, parts, { idField, namedFiel
       regionText(node, field.region, options, parts, path);
     }
   }
+}
+
+/**
+ * A list of words that are values as well as words (a form's plain options: each is the answer
+ * it submits): its schema's `multilingual_options.labels` names the field, beside it, its
+ * translation's `{ label, value }` go in, and `switch` a field turned on to use them. Said on
+ * each word for a reader with no schema, as `data-format` says how a field is read.
+ */
+function labelledAttributes(def, path) {
+  const { labels, switch: on } = def?.multilingual_options ?? {};
+  if (def?.type !== 'array' || !labels) return '';
+  const at = (field) => escapeAttr(pointer([...path, field]));
+  return ` data-labels="${at(labels)}"${on ? ` data-switch="${at(on)}"` : ''}`;
 }
 
 // A region's blocks are in the node's `blocks`, under their keys.

@@ -2795,8 +2795,8 @@ export function cloneBlockFilteringNested(block, uuidGenerator, idFieldMap = nul
 }
 
 /**
- * Copy a page's blocks for a translation: every block, at every depth, under a
- * new id.
+ * Copy a page's blocks for a translation: every block in a region, at every
+ * depth, under a new id; an object list's items keep theirs.
  *
  * Volto's own copy walks blocks_layout and renames what it finds there. That
  * leaves a container's children with the ids they had, so one uid names a block
@@ -2843,7 +2843,7 @@ export function cloneBlocksForTranslation(
 }
 
 /**
- * One block and everything under it, copied under new ids.
+ * One block and everything under it, copied: its regions' blocks under new ids.
  *
  * Each copy records what it was made FROM: `@canonical`, the id of the source
  * block, and a fingerprint of that block's translatable content. The
@@ -2878,7 +2878,9 @@ function cloneBlockForTranslation(
     // Read from the ORIGINAL: `cloned.blocks` may already have been reset.
     for (const { id, block: child } of getChildBlockEntries(block, field)) {
       copies.push({
-        id: uuidGenerator(),
+        // An object list's items keep their ids: other fields name them (a form's rules, the
+        // keys its answers are filed under), and on another page the same id names another item.
+        id: field.isObjectList ? id : uuidGenerator(),
         block: cloneBlockForTranslation(
           child,
           id,
