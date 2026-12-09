@@ -66,7 +66,7 @@
  */
 import { describeDivergence, firstDivergence, regionSkeletons } from "./geometry.mjs";
 import fs from "node:fs";
-import { mapLimit, pageSource, parseArgs, slugOf } from "./pages.mjs";
+import { mapLimit, pageSource, pairWithSource, parseArgs, slugOf } from "./pages.mjs";
 import { attributeClusters, dropPrecludedSubtrees, imageFindings, selectorOverlaps, unsettledVerdict } from "./regions.mjs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -702,7 +702,12 @@ else {
       // Replaying, a page the site gained since the recording has none: the
       // sample takes a recorded page showing the same blocks where one exists.
       await samplePages(all, args.sample === true ? Infinity : Number(args.sample), {
-        recorded: RECORD ? () => true : (p) => fs.existsSync(archiveFile(settings.archiveDir, slugOf(p))),
+        recorded: RECORD
+          ? () => true
+          : (p) => {
+              const source = settings.sourcePathFor ? settings.sourcePathFor(p, findings) : p;
+              return source !== null && fs.existsSync(archiveFile(settings.archiveDir, slugOf(source)));
+            },
       })
     : all;
 }
@@ -762,6 +767,21 @@ if (skippedNotPages) {
 }
 paths = comparable;
 if (args.limit) paths = paths.slice(0, Number(args.limit));
+// The source page each is compared with: the same path, or where the settings'
+// `sourcePathFor` says the source has it (a page the conversion moved). A page
+// the source has none of is named here, not failed.
+const { pairs, noSource } = pairWithSource(paths, settings.sourcePathFor, findings);
+if (noSource.length) {
+  console.log(
+    `[visual] ${noSource.length} page(s) the source has no page for — not compared: ${noSource.join(", ")}`,
+  );
+}
+const SOURCE = new Map(pairs.map(({ p, source }) => [p, source]));
+paths = pairs.map(({ p }) => p);
+const elsewhere = pairs.filter(({ p, source }) => p !== source);
+if (elsewhere.length) {
+  console.log(`[visual] ${elsewhere.length} page(s) compared with the source page at another path`);
+}
 console.log(`[visual] ${paths.length} page(s) at ${WIDTH}px: ${OLD} → ${NEW}`);
 
 // Wake our side before the first page. The demo frontend and API auto-suspend,
@@ -866,6 +886,9 @@ async function comparePage(p) {
   if (ONLY_BLOCKS) plan.regions = [];
   plan.regions = [...plan.regions, ...blockRegions, ...partRegions];
   const slug = slugOf(p);
+  // The source page this one is compared with: its own path, unless the
+  // conversion moved it (see SOURCE). Its recording is the source path's.
+  const source = SOURCE.get(p);
   const { masks, alike, css, normalise, normaliseOurs, tolerance, imageStretch } = exceptionsFor(p);
   const oldFile = path.join(BASELINE_DIR, `${slug}.png`);
   const newFile = path.join(OUT, `${slug}--ours.png`);
@@ -909,6 +932,10 @@ async function comparePage(p) {
     !REFRESH &&
     !RECORD &&
     cached &&
+    // Captured from the same source page: a page paired anew (the conversion
+    // moved it) is re-captured. A baseline from before pairing names only its
+    // path, which was its source.
+    (cached.source ?? cached.path) === source &&
     cached.masks === masksKey &&
     cached.regions === regionsKey &&
     cached.markdown &&
@@ -946,8 +973,8 @@ async function comparePage(p) {
         status: cached.status,
         axe: cached.wcag,
       }
-    : await shoot(browser, `${OLD}${p}`, oldFile, {
-        archive: { file: archiveFile(settings.archiveDir, slug), record: RECORD },
+    : await shoot(browser, `${OLD}${source}`, oldFile, {
+        archive: { file: archiveFile(settings.archiveDir, slugOf(source)), record: RECORD },
         auth: AUTH,
         masks,
         alike,
@@ -967,6 +994,7 @@ async function comparePage(p) {
   if (!usable && o.height) {
     baseline[slug] = {
       path: p,
+      source,
       masks: masksKey,
       regions: regionsKey,
       height: o.height,
@@ -974,7 +1002,7 @@ async function comparePage(p) {
       // the source site WAS at capture time. Re-deriving it later would mean
       // loading the source again — the cost the cache exists to avoid — and
       // would compare today's source against yesterday's screenshot.
-      markdown: pageMarkdown(o.html, { origins: [OLD, NEW], page: p }),
+      markdown: pageMarkdown(o.html, { origins: [OLD, NEW], page: source }),
       // The rest of that same measurement, so a cache hit is the same verdict
       // as the capture rather than a degraded one.
       regionBoxes: o.regionBoxes,
@@ -1009,7 +1037,7 @@ async function comparePage(p) {
     })),
   });
   if (o.error || n.error || !o.height || !n.height)
-    return { p, slug, fatal: o.error ?? n.error ?? "blank page", tolerance };
+    return { p, source, slug, fatal: o.error ?? n.error ?? "blank page", tolerance };
   // Not public on one or both sides. Reported as its own thing rather than
   // compared: a login page has a header and a footer like any other, so every
   // region "works" and every verdict is about content nobody can see.
@@ -1021,6 +1049,7 @@ async function comparePage(p) {
   if (!o.settled || !n.settled)
     return {
       p,
+      source,
       slug,
       fatal: unsettledVerdict(o, n, SETTLE_TIMEOUT),
       tolerance,
@@ -1028,6 +1057,7 @@ async function comparePage(p) {
   if ((o.status && o.status !== 200) || (n.status && n.status !== 200))
     return {
       p,
+      source,
       slug,
       // A 401 on our side with no credentials set is not a conversion defect,
       // it is a missing environment variable — say so here rather than leaving
@@ -1058,7 +1088,7 @@ async function comparePage(p) {
         .filter((r) => r.a && r.b),
     });
   } catch (error) {
-    return { p, slug, fatal: `compare failed: ${String(error).slice(0, 120)}`, tolerance };
+    return { p, source, slug, fatal: `compare failed: ${String(error).slice(0, 120)}`, tolerance };
   }
   fs.writeFileSync(
     path.join(OUT, `${slug}--diff.png`),
@@ -1076,7 +1106,7 @@ async function comparePage(p) {
   // that document (words, and where the links, images and videos point), never
   // the HTML it was read out of.
   const oldMarkdown =
-    o.markdown ?? (o.html ? pageMarkdown(o.html, { origins: [OLD, NEW], page: p }) : null);
+    o.markdown ?? (o.html ? pageMarkdown(o.html, { origins: [OLD, NEW], page: source }) : null);
   let struct =
     oldMarkdown && n.html
       ? markdownDiff(oldMarkdown, pageMarkdown(n.html, { origins: [OLD, NEW], page: p }))
@@ -1394,6 +1424,7 @@ async function comparePage(p) {
   }
   return {
     p,
+    source,
     slug,
     // The same sentence the run printed, so the json answers the question
     // rather than supplying parts to rebuild the answer from.
@@ -1441,6 +1472,7 @@ const LOAD_FAILURE = /did not load|never appeared in|never finished hydrating|to
 const PAGE_LIMIT = Number(args["page-limit"] ?? 300000);
 const pageFailure = (p, fatal) => ({
   p,
+  source: SOURCE.get(p),
   slug: slugOf(p),
   fatal,
 });
@@ -1552,12 +1584,14 @@ function docDiff(md) {
   );
 }
 
+// A page compared with the source page at another path says which.
+const pageCell = (r) => (r.source && r.source !== r.p ? `${r.p}<br><small>source: ${r.source}</small>` : r.p);
 const rows = scored
   .map((r) =>
     r.fatal
-      ? `<tr class="fatal"><td>${r.p}</td><td colspan="3">DID NOT LOAD — ${r.fatal}</td></tr>`
+      ? `<tr class="fatal"><td>${pageCell(r)}</td><td colspan="3">DID NOT LOAD — ${r.fatal}</td></tr>`
       : `<tr class="${r.failed ? "diff" : "ok"}">
-  <td>${r.p}<br><small>${(r.ratio * 100).toFixed(2)}% of pixels differ
+  <td>${pageCell(r)}<br><small>${(r.ratio * 100).toFixed(2)}% of pixels differ
   (tolerance ${(r.tolerance * 100).toFixed(2)}%)<br>
   height ${r.heights.old} vs ${r.heights.new}${r.heightSkew > 0.02 ? " ← PAGE HEIGHT DIFFERS" : ""}<br>
   baseline ${(r.baselineCapturedAt ?? "?").slice(0, 10)}<br>

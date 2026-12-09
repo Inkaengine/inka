@@ -23,6 +23,14 @@ settings module names the two sites, the API the pages are listed from, the
 conversion's findings, the region mapping, the reading options, the approved
 exceptions and the rest; the runner names none.
 
+A page is compared with the source page at its own path. A conversion can
+move a page (into a language folder, under a new name), and the source has it
+at its old path: the settings' optional `sourcePathFor(ourPath, findings)`
+gives that path, and the page is compared with it, recording, chrome lists
+and all. The report shows both paths. It gives `null` for a page the source
+has none of (one that was never published there): such a page is named in
+the run's output and not compared, rather than failed.
+
 An approved exception can also name a markup change CSS cannot make, run in
 the page before it is shot: `normalise` names functions from the settings'
 `normalisers`, which bring the SOURCE to the conversion's markup, and

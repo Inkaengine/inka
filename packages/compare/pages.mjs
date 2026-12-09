@@ -23,6 +23,33 @@ export function slugOf(p) {
   return `${full.slice(0, 110)}-${createHash("sha256").update(p).digest("hex").slice(0, 8)}`;
 }
 
+/**
+ * Each of our pages paired with the source page it is compared with. A
+ * conversion can move a page (a new folder, a new name), and the source has it
+ * at its old path: the settings' `sourcePathFor(ourPath, findings)` gives that
+ * path. Without it, every page is compared with the source page at its own
+ * path. A page it gives `null` has no source page to compare with (it was never
+ * published there): set apart in `noSource`, to be named, not failed.
+ */
+export function pairWithSource(paths, sourcePathFor, findings) {
+  const pairs = [];
+  const noSource = [];
+  for (const p of paths) {
+    const source = sourcePathFor ? sourcePathFor(p, findings) : p;
+    if (source === null) {
+      noSource.push(p);
+      continue;
+    }
+    if (typeof source !== "string" || !source.startsWith("/")) {
+      throw new TypeError(
+        `sourcePathFor(${p}) gave ${JSON.stringify(source)}: a source path, or null for a page the source has none of`,
+      );
+    }
+    pairs.push({ p, source });
+  }
+  return { pairs, noSource };
+}
+
 /** Run `fn` over `items`, at most `limit` at a time, results in input order. */
 export async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
