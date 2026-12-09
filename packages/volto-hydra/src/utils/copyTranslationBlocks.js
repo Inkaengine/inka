@@ -7,10 +7,12 @@ import { withPageSearchText } from './pageSearchText';
 
 /**
  * The original's blocks, copied for a translator to work on: the page's
- * blocks field and its layout, every block under a new id.
+ * blocks field and its layout, every block in a region under a new id. An
+ * object list's items keep theirs: other fields name them by id (a form's
+ * rules, the keys its answers are filed under).
  *
- * Through the container API, so a container's CHILDREN are copied under new
- * ids too. Volto's own loop renames only what blocks_layout lists, which
+ * Through the container API, so a container's CHILDREN in a region are copied
+ * under new ids too. Volto's own loop renames only what blocks_layout lists, which
  * leaves every nested block sharing its id with the block it was copied from;
  * and a uid that names a block on two pages breaks selection, inline editing
  * and the bridge, all of which address blocks by uid. Each copy keeps
