@@ -122,11 +122,12 @@ const isWhatWeDo = (block: any) =>
 
 test.describe('Saving with a content type whose schema fails', () => {
   test("saving a page is not stopped by another type's schema failing", async ({ page, urls }) => {
-    // Plone 6.2 answers 500 for @types/Collection; the mock fails News Item
-    // the same way, in this session only.
+    // Plone 6.2 answers 500 for @types/Collection. The mock's @types lists
+    // only Document, Folder, Image and File (Plone lists every type), so it
+    // fails one of those instead, in this session only.
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await siteFeatures(page, helper, urls.mockApi, { failingTypes: ['News Item'] });
+    await siteFeatures(page, helper, urls.mockApi, { failingTypes: ['Folder'] });
     const { read } = api(page, helper, urls.mockApi);
 
     await helper.navigateToEdit('/test-page');
