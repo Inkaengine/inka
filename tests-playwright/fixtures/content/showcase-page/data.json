@@ -30,7 +30,7 @@
               "children": [{ "text": "clicking this link" }]
             },
             { "text": " or use the " },
-            { "text": "data-edit-text", "code": true },
+            { "type": "code", "children": [{ "text": "data-edit-text" }] },
             { "text": " attribute on your frontend." }
           ]
         }
