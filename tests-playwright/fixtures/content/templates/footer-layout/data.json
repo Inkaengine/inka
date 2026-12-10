@@ -8,60 +8,99 @@
   "blocks": {
     "fixed-branding": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/footer-layout-uid",
-      "slotId": "branding",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "Footer Branding - Forced Layout" }]
+          "children": [
+            {
+              "text": "Footer Branding - Forced Layout"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "branding",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "default-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/footer-layout-uid",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "" }]
+          "children": [
+            {
+              "text": ""
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "default",
+        "fixed": false
+      }
     },
     "footer-cols": {
       "@type": "columns",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/footer-layout-uid",
-      "slotId": "footer-cols",
       "blocks": {
         "footer-col-1": {
           "@type": "column",
-          "fixed": true,
-          "readOnly": true,
-          "templateId": "resolveuid/footer-layout-uid",
-          "slotId": "footer-col-1",
           "blocks": {
             "footer-col-cell": {
               "@type": "slate",
-              "fixed": true,
-              "readOnly": true,
-              "templateId": "resolveuid/footer-layout-uid",
-              "slotId": "footer-col-cell",
-              "value": [{ "type": "p", "children": [{ "text": "Footer Column Cell" }] }]
+              "value": [
+                {
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Footer Column Cell"
+                    }
+                  ]
+                }
+              ],
+              "@template": {
+                "@id": "resolveuid/footer-layout-uid",
+                "slot": "footer-col-cell",
+                "fixed": true,
+                "readOnly": true
+              }
             }
           },
-          "blocks_layout": { "items": ["footer-col-cell"] }
+          "blocks_layout": {
+            "items": [
+              "footer-col-cell"
+            ]
+          },
+          "@template": {
+            "@id": "resolveuid/footer-layout-uid",
+            "slot": "footer-col-1",
+            "fixed": true,
+            "readOnly": true
+          }
         }
       },
-      "blocks_layout": { "columns": ["footer-col-1"] }
+      "blocks_layout": {
+        "columns": [
+          "footer-col-1"
+        ]
+      },
+      "@template": {
+        "@id": "resolveuid/footer-layout-uid",
+        "slot": "footer-cols",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {
-    "items": ["fixed-branding", "footer-cols", "default-slot"]
+    "items": [
+      "fixed-branding",
+      "footer-cols",
+      "default-slot"
+    ]
   },
   "@components": {
     "actions": {
@@ -78,8 +117,14 @@
     "breadcrumbs": {
       "@id": "/templates/footer-layout/@breadcrumbs",
       "items": [
-        { "@id": "/templates", "title": "Templates" },
-        { "@id": "/templates/footer-layout", "title": "Footer Layout" }
+        {
+          "@id": "/templates",
+          "title": "Templates"
+        },
+        {
+          "@id": "/templates/footer-layout",
+          "title": "Footer Layout"
+        }
       ]
     }
   }

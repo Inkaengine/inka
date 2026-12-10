@@ -7,8 +7,11 @@
  *                                            — every block field no schema declares, and
  *                                              everything the editor would refuse or rewrite
  *   plone-content all      [<content-dir>]   — validate + check (+ schema with --schemas)
- *   plone-content search-text [<content-dir>] --schemas <schemas.json>
+ *   plone-content search-text [<content-dir>] --schemas <schemas.json> [--format text|html]
  *   plone-content field-mappings [<content-dir>] --schemas <schemas.json>
+ *   plone-content migrate-templates [<content-dir>]
+ *                                            — content stored before #895: each block's
+ *                                              template membership moved into @template
  *   plone-content convert-block --schemas <schemas.json> --to <type>
  *                                            — one block (JSON on stdin) converted to
  *                                              <type> as the editor converts it, through
@@ -45,12 +48,12 @@
 
 const path = require('path');
 const fs = require('fs');
-const { validate, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, idFieldMapFor, loadSchemas, formatReport } = require('./plone-content-validator.js');
+const { validate, resolveTemplateQueries, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, idFieldMapFor, loadSchemas, formatReport } = require('./plone-content-validator.js');
 
 function usage() {
   console.error(
-    'Usage: plone-content <validate|check|schema|all|search-text|field-mappings|convert-block> [<content-dir>] ' +
-      '[--schemas <schemas.json>] [--content-types <types.json>] [--exempt-slot <slot>]... [--json <report.json>] [--allow-missing-blobs]',
+    'Usage: plone-content <validate|check|schema|all|search-text|field-mappings|convert-block|migrate-templates> [<content-dir>] ' +
+      '[--schemas <schemas.json>] [--content-types <types.json>] [--exempt-slot <slot>]... [--site-container <path>]... [--json <report.json>] [--allow-missing-blobs]',
   );
   process.exit(2);
 }
@@ -65,6 +68,8 @@ const takeFlag = (name) => {
   return value;
 };
 const schemasPath = takeFlag('--schemas');
+// search-text: what to write, as the frontend's `searchableTextFormat` (plain text unless html).
+const searchTextFormat = takeFlag('--format');
 const noSchemas = argv.includes('--no-schemas') && (argv.splice(argv.indexOf('--no-schemas'), 1), true);
 const fieldsPath = takeFlag('--fields');
 // The report as data — { <check>: { errors, warnings, stats } } for each
@@ -80,6 +85,10 @@ if (allowMissingBlobs) argv.splice(argv.indexOf('--allow-missing-blobs'), 1);
 const toType = takeFlag('--to');
 const exemptSlots = [];
 for (let slot = takeFlag('--exempt-slot'); slot; slot = takeFlag('--exempt-slot')) exemptSlots.push(slot);
+// Containers the site holds already, outside the content (a language's
+// folder the site makes itself): an item may go in one. Repeatable.
+const siteContainers = [];
+for (let p = takeFlag('--site-container'); p; p = takeFlag('--site-container')) siteContainers.push(p);
 
 (async () => {
 const schemas = schemasPath ? await loadSchemas(schemasPath) : null;
@@ -87,7 +96,7 @@ const schemas = schemasPath ? await loadSchemas(schemasPath) : null;
 const [cmd, dirArg] = argv;
 // Anything left over is a flag this CLI does not know: ignoring it would run a
 // different check from the one asked for.
-if (!cmd || !['validate', 'check', 'schema', 'all', 'search-text', 'field-mappings', 'convert-block'].includes(cmd) || argv.length > 2) usage();
+if (!cmd || !['validate', 'check', 'schema', 'all', 'search-text', 'field-mappings', 'convert-block', 'migrate-templates'].includes(cmd) || argv.length > 2) usage();
 // One block converted as the editor converts it (convertBlockType, through the
 // site's field mappings), for content made outside the editor. A type the block
 // does not convert to is an error, never a block of that type with nothing in it.
@@ -132,6 +141,37 @@ if (cmd === 'convert-block') {
   process.stdout.write(`${JSON.stringify(kept)}\n`);
   return;
 }
+// Every data.json under a content tree. An export names its folders by UID, all at
+// the top; a layout names them by path, so a page can sit at any depth.
+function* pageFiles(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const sub = path.join(dir, entry.name);
+    const file = path.join(sub, 'data.json');
+    if (fs.existsSync(file)) yield file;
+    yield* pageFiles(sub);
+  }
+}
+
+// Run `change` over every page with blocks and write back only the pages whose data it
+// changes, each in its file's own indentation: content lives in git, and a rewrite in
+// another indentation would change every line and hide what the command did. A file
+// written on one line stays on one line. Returns how many pages were written.
+function rewritePages(contentRoot, change) {
+  let pages = 0;
+  for (const file of pageFiles(contentRoot)) {
+    const before = fs.readFileSync(file, 'utf8');
+    const page = JSON.parse(before);
+    if (!page.blocks) continue;
+    const changed = change(page);
+    if (JSON.stringify(changed) === JSON.stringify(page)) continue;
+    const indent = before.match(/^\{\r?\n([ \t]*)/)?.[1] ?? '';
+    fs.writeFileSync(file, JSON.stringify(changed, null, indent) + (before.endsWith('\n') ? '\n' : ''));
+    pages += 1;
+  }
+  return pages;
+}
+
 // What the editor stores on a block with a mapping widget, for content that
 // doesn't pass through it: the widget's default where there is none, every
 // entry with its conversion, the address under getURL. Only pages it changes
@@ -143,19 +183,23 @@ if (cmd === 'field-mappings') {
   }
   const { withFieldMappings } = require('@volto-hydra/helpers/storeFieldMappings.js');
   const intl = { formatMessage: (m) => m?.defaultMessage || '' };
-  const contentRoot = path.resolve(dirArg || 'content');
-  let pages = 0;
-  for (const entry of fs.readdirSync(contentRoot, { withFileTypes: true })) {
-    const file = path.join(contentRoot, entry.name, 'data.json');
-    if (!entry.isDirectory() || !fs.existsSync(file)) continue;
-    const page = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!page.blocks) continue;
-    const written = withFieldMappings(page, schemas, intl, contentTypes);
-    if (written === page) continue;
-    fs.writeFileSync(file, `${JSON.stringify(written, null, 2)}\n`);
-    pages += 1;
-  }
+  const pages = rewritePages(path.resolve(dirArg || 'content'), (page) =>
+    withFieldMappings(page, schemas, intl, contentTypes),
+  );
   console.log(`field-mappings: ${pages} page(s) written`);
+  return;
+}
+// Content stored before #895: each block's template membership moved from the
+// five fields beside its own into its @template object. Only pages it changes
+// are written; a second run writes none.
+if (cmd === 'migrate-templates') {
+  const { migrateTemplateMembership } = require('@volto-hydra/helpers/templateMembership.js');
+  const pages = rewritePages(path.resolve(dirArg || 'content'), (page) => {
+    const copy = structuredClone(page);
+    migrateTemplateMembership(copy);
+    return copy;
+  });
+  console.log(`migrate-templates: ${pages} page(s) written`);
   return;
 }
 if (cmd === 'search-text') {
@@ -166,16 +210,17 @@ if (cmd === 'search-text') {
   const { searchTextOptions, withSearchableText } = require('@volto-hydra/helpers/searchableText.js');
   const intl = { formatMessage: (m) => m?.defaultMessage || '' };
   const contentRoot = path.resolve(dirArg || 'content');
-  let pages = 0;
-  for (const entry of fs.readdirSync(contentRoot, { withFileTypes: true })) {
-    const file = path.join(contentRoot, entry.name, 'data.json');
-    if (!entry.isDirectory() || !fs.existsSync(file)) continue;
-    const page = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!page.blocks) continue;
-    const written = withSearchableText(page, searchTextOptions(schemas, intl, page));
-    fs.writeFileSync(file, `${JSON.stringify(written, null, 2)}\n`);
-    pages += 1;
+  // A template id stored as a uid (resolveuid/<uid>), as its path: a region names its layouts by
+  // path, and only a layout's locked blocks are left out of a page's text.
+  const pathByUid = new Map();
+  for (const file of pageFiles(contentRoot)) {
+    const { UID, '@id': id } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (UID && typeof id === 'string') pathByUid.set(`resolveuid/${UID}`, id);
   }
+  const templatePath = (id) => pathByUid.get(id) ?? id;
+  const pages = rewritePages(contentRoot, (page) =>
+    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined, templatePath })),
+  );
   console.log(`search-text: ${pages} page(s) written`);
   return;
 }
@@ -213,7 +258,7 @@ const contentDir = path.resolve(dirArg || 'content');
 let hasErrors = false;
 const report = {};
 if (cmd === 'validate' || cmd === 'all') {
-  const r = validate(contentDir, { allowMissingBlobs });
+  const r = validate(contentDir, { allowMissingBlobs, siteContainers });
   report.validate = r;
   console.log(formatReport('validate', r));
   if (r.errors.length) hasErrors = true;
@@ -229,8 +274,10 @@ if (cmd === 'check' || cmd === 'all') {
   if (cmd === 'all') console.log('');
   const r = checkIntegrity(contentDir, {
     allowMissingBlobs,
+    siteContainers,
     idFieldMap,
-    ...(schemas ? { schemasFor: () => schemas } : {}),
+    // Templates the schemas name by type, as the paths the content has.
+    ...(schemas ? { schemasFor: (() => { const resolved = resolveTemplateQueries(schemas, contentDir); return () => resolved; })() } : {}),
   });
   report.check = r;
   console.log(formatReport('check', r));

@@ -72,7 +72,8 @@ describe('expandListingBlocks — the result address is getURL', () => {
 
   it('maps getURL from the result address', async () => {
     const item = await expand({ getURL: { field: 'url', type: 'link' }, title: { field: 'title', type: 'string' } });
-    expect(item.url).toEqual([{ '@id': 'http://site/news/a' }]);
+    // `link` names ONE reference now; `links` is the type that keeps a list.
+    expect(item.url).toEqual({ '@id': 'http://site/news/a' });
   });
 
   // The editor stores a mapping as soon as a listing's item type is picked;

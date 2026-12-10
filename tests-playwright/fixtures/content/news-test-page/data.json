@@ -21,39 +21,61 @@
       "@type": "dateField",
       "dateField": "effective",
       "showTime": false,
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/tpl-ct-newsitem-view",
-      "templateInstanceId": "tpl-ni-def",
-      "slotId": "date"
+      "@template": {
+        "@id": "resolveuid/tpl-ct-newsitem-view",
+        "instance": "tpl-ni-def",
+        "slot": "date",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "ni-title-1": {
       "@type": "title",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/tpl-ct-newsitem-view",
-      "templateInstanceId": "tpl-ni-def",
-      "slotId": "title"
+      "@template": {
+        "@id": "resolveuid/tpl-ct-newsitem-view",
+        "instance": "tpl-ni-def",
+        "slot": "title",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "ni-leadimage-1": {
       "@type": "leadimage",
-      "readOnly": false,
-      "fixed": true,
-      "templateId": "resolveuid/tpl-ct-newsitem-view",
-      "templateInstanceId": "tpl-ni-def",
-      "slotId": "lead-image"
+      "@template": {
+        "@id": "resolveuid/tpl-ct-newsitem-view",
+        "instance": "tpl-ni-def",
+        "slot": "lead-image",
+        "fixed": true,
+        "readOnly": false
+      }
     },
     "ni-body-1": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "News article body text." }] }],
-      "templateId": "resolveuid/tpl-ct-newsitem-view",
-      "templateInstanceId": "tpl-ni-def",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "News article body text."
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/tpl-ct-newsitem-view",
+        "instance": "tpl-ni-def",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     }
   },
   "blocks_layout": {
-    "items": ["ni-date-1", "ni-title-1", "ni-leadimage-1", "ni-body-1"]
+    "items": [
+      "ni-date-1",
+      "ni-title-1",
+      "ni-leadimage-1",
+      "ni-body-1"
+    ]
   }
 }

@@ -1,6 +1,6 @@
 <template>
   <div :data-block-uid="block['@uid']" class="video-block">
-    <a v-if="youtubeId && preview" :href="`https://www.youtube.com/watch?v=${youtubeId}`">
+    <a v-if="youtubeId && preview" :href="`https://www.youtube.com/watch?v=${youtubeId}`" data-edit-link="url">
       <img data-edit-media="preview_image" :src="preview" alt="Play video" style="width: 100%" />
     </a>
     <iframe
@@ -26,7 +26,7 @@ import { computed } from 'vue';
 import { getImageUrl } from './utils.js';
 const props = defineProps({ block: Object });
 // A link field: [{ '@id': url }].
-const url = computed(() => props.block.url?.[0]?.['@id'] ?? '');
+const url = computed(() => (Array.isArray(props.block.url) ? props.block.url[0] : props.block.url)?.['@id'] ?? '');
 const youtubeId = computed(() =>
   url.value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([^&?/]+)/)?.[1],
 );

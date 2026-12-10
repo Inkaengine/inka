@@ -50,8 +50,10 @@
               ]
             },
             "col1-img-1": {
-              "@type": "image",
-              "url": "/images/test-image-1",
+              "@type": "picture",
+              "url": {
+                "@id": "/images/test-image-1"
+              },
               "alt": "Sample image"
             }
           },

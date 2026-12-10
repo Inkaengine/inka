@@ -1,6 +1,6 @@
 ---
 const { block } = Astro.props;
-const href = block.href?.[0]?.['@id'] || block.href || '#';
+const href = (Array.isArray(block.href) ? block.href[0] : block.href)?.['@id'] || block.href || '#';
 const title = block.title || 'Button';
 ---
 <div class="button-block">

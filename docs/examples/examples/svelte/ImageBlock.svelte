@@ -1,7 +1,7 @@
 <script>
   import { getImageUrl } from './utils.js';
   export let block;
-  $: href = block.href?.[0]?.['@id'] || block.href;
+  $: href = (Array.isArray(block.href) ? block.href[0] : block.href)?.['@id'] || block.href;
   $: imgSrc = getImageUrl(block.url);
 </script>
 

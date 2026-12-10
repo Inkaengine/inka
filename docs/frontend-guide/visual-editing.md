@@ -20,11 +20,11 @@ subjects:
   - editing
 title: Visual Editing
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 ---
@@ -286,7 +286,8 @@ You do **not** need it for template content. Inka already knows which blocks a t
 When rendering Slate nodes to DOM, your renderer must follow these rules for `data-node-id`:
 
 1. Element nodes (`p`, `strong`, `em`, etc.) must have `data-node-id` matching the Slate node's `nodeId`
-2. Wrapper elements — If you add extra wrapper elements around a Slate node, ALL wrappers must have the same `data-node-id` as the inner element
+2. A text run with a `nodeId` must be drawn as an element carrying it (a `<span>` will do). A run gets one when it carries marks: an inline style from the style menu is stored as a `style-<class>` mark on the text (draw it as that class), and a Volto plugin may add marks of its own. Without the id, typing in the run loses its marks. A plain run has no `nodeId` and can stay bare text.
+3. Wrapper elements — If you add extra wrapper elements around a Slate node, ALL wrappers must have the same `data-node-id` as the inner element
 
 hydra.js uses node-ids to map between Slate's data model and your DOM. When restoring cursor position after formatting changes, it walks your DOM counting Slate children.
 

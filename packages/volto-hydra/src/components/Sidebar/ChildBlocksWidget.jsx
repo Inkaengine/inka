@@ -31,6 +31,7 @@ import {
 } from '../../utils/blockPath';
 import { PAGE_BLOCK_UID } from '@volto-hydra/hydra-js';
 import { isBlockPositionLocked } from '@volto-hydra/helpers';
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const messages = defineMessages({
   blocks: {
@@ -98,7 +99,7 @@ const groupByPlaceholder = (childBlocks, templateEditMode) => {
       currentSlot = null;
       sections.push({ type: 'fixed', block: child });
     } else {
-      const slotName = child.data?.slotId || 'content';
+      const slotName = slotOf(child.data) || 'content';
       if (!currentSlot || currentSlot.name !== slotName) {
         currentSlot = { type: 'slot', name: slotName, blocks: [] };
         sections.push(currentSlot);

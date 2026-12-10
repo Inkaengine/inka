@@ -21,6 +21,7 @@
     "./blockText.js": "./blockText.js",
     "./buildBlockPathMap.js": "./buildBlockPathMap.js",
     "./catalogAddress.js": "./catalogAddress.js",
+    "./linkItem.js": "./linkItem.js",
     "./mappingConversions.js": "./mappingConversions.js",
     "./conversionValidation.js": "./conversionValidation.js",
     "./copyFromTargetMapping.js": "./copyFromTargetMapping.js",
@@ -31,13 +32,15 @@
     "./inkaBlocks.js": "./inkaBlocks.js",
     "./injectedVoltoConfig.js": "./injectedVoltoConfig.js",
     "./mergeTemplates.js": "./mergeTemplates.js",
+    "./questionRules.js": "./questionRules.js",
     "./regionWidgets.js": "./regionWidgets.js",
     "./schemaValidation.js": "./schemaValidation.js",
     "./searchableText.js": "./searchableText.js",
     "./slateMerge.js": "./slateMerge.js",
     "./storeFieldMappings.js": "./storeFieldMappings.js",
     "./storedFields.js": "./storedFields.js",
-    "./slateStyles.js": "./slateStyles.js"
+    "./slateStyles.js": "./slateStyles.js",
+    "./templateMembership.js": "./templateMembership.js"
   },
   "files": [
     "blockFieldErrors.js",
@@ -53,12 +56,14 @@
     "index.js",
     "injectedVoltoConfig.js",
     "mergeTemplates.js",
+    "questionRules.js",
     "regionWidgets.js",
     "schemaValidation.js",
     "searchableText.js",
     "slateMerge.js",
     "slateStyles.js",
-    "storedFields.js"
+    "storedFields.js",
+    "templateMembership.js"
   ],
   "keywords": [],
   "author": ""

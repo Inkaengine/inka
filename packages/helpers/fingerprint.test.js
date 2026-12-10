@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { sourceFingerprint, translatableFieldIds } from './index.js';
 
+// sourceFingerprint of the text below: an em dash, and a character outside the
+// Basic Multilingual Plane (two UTF-16 code units).
+const FINGERPRINT_VECTOR = '5646dfa26d09d690';
+
 /**
  * What a translation was made FROM.
  *
@@ -96,100 +100,42 @@ describe('translatableFieldIds — a widget is prose only if it is for writing',
 });
 
 describe('sourceFingerprint', () => {
-  it('is the same for the same content, whatever order the keys arrive in', () => {
-    const reordered = {
-      blocks_layout: block.blocks_layout,
-      description: block.description,
-      '@type': block['@type'],
-      text: block.text,
-      title: block.title,
-      block: block.block,
-      href: block.href,
-      variation: block.variation,
-      columns: block.columns,
-      styleName: block.styleName,
-      items: block.items,
-      blocks: block.blocks,
-    };
-    expect(sourceFingerprint(reordered, schema)).toBe(
-      sourceFingerprint(block, schema),
+  // The block's search text, as Inka writes it on save (searchableText.js):
+  // the words of the fields a translator rewrites, from the block's schema.
+  // Hashing that text, not the fields, is what lets a backend with no schemas
+  // compute the same fingerprint: a machine translator reads the same text.
+  const text = (html) => ({ ...block, searchableText: html });
+
+  it('is a hash of the search text', () => {
+    expect(sourceFingerprint(text('<div data-field="title">Design</div>'))).toBe(
+      sourceFingerprint({ '@type': 'slate', searchableText: '<div data-field="title">Design</div>' }),
+    );
+  });
+
+  it('is the value every implementation must give for the same text', () => {
+    // collective.blockpagetranslator checks the same pair: change one and the
+    // other must change with it, or every machine translation reads as stale.
+    expect(sourceFingerprint({ searchableText: 'Design — We design in English. 👋' })).toBe(
+      FINGERPRINT_VECTOR,
     );
   });
 
   it('changes when the words change', () => {
-    expect(
-      sourceFingerprint({ ...block, title: 'Build' }, schema),
-    ).not.toBe(sourceFingerprint(block, schema));
+    expect(sourceFingerprint(text('Build'))).not.toBe(sourceFingerprint(text('Design')));
   });
 
-  it('changes when rich text changes, including its links and marks', () => {
-    const linked = {
-      ...block,
-      text: [
-        {
-          type: 'p',
-          children: [
-            { text: 'We design in ' },
-            { type: 'link', data: { url: '/en/about' }, children: [{ text: 'English' }] },
-            { text: '.' },
-          ],
-        },
-      ],
-    };
-    expect(sourceFingerprint(linked, schema)).not.toBe(
-      sourceFingerprint(block, schema),
-    );
+  it('ignores what is not in the text', () => {
+    // A link target, a variation, a count, a shared style: not words, so not
+    // in the search text, and no reason to re-read the German.
+    const same = sourceFingerprint(text('Design'));
+    expect(sourceFingerprint({ ...text('Design'), href: [{ '@id': '/en/services' }] })).toBe(same);
+    expect(sourceFingerprint({ ...text('Design'), variation: 'summary' })).toBe(same);
   });
 
-  it('ignores what a translator does not rewrite', () => {
-    const same = sourceFingerprint(block, schema);
-    // A different image/link target, a different variation, a different count,
-    // a shared style — none of these are a reason to re-read the German.
-    expect(sourceFingerprint({ ...block, href: [{ '@id': '/en/services' }] }, schema)).toBe(same);
-    expect(sourceFingerprint({ ...block, variation: 'summary' }, schema)).toBe(same);
-    expect(sourceFingerprint({ ...block, columns: 4 }, schema)).toBe(same);
-    expect(sourceFingerprint({ ...block, styleName: 'plain' }, schema)).toBe(same);
-  });
-
-  it('is shallow: a child block has its own fingerprint', () => {
-    // Otherwise editing one teaser marks its grid stale as well, and the
-    // roll-up counts the same edit twice.
-    const withEditedChild = {
-      ...block,
-      blocks: { child: { '@type': 'slate', text: 'changed' } },
-      items: [{ field_type: 'card', title: 'A different card' }],
-    };
-    expect(sourceFingerprint(withEditedChild, schema)).toBe(
-      sourceFingerprint(block, schema),
-    );
-  });
-
-  it('survives the trip through a form and back', () => {
-    // Line endings and trailing space are what a round trip does to text; they
-    // are not an edit anyone made.
-    const roundTripped = {
-      ...block,
-      title: 'Design  ',
-      description: 'What we do\r\n',
-    };
-    expect(sourceFingerprint(roundTripped, schema)).toBe(
-      sourceFingerprint(block, schema),
-    );
-  });
-
-  it('refuses a block whose schema it does not have, rather than guessing', () => {
-    // Without the schema there is no way to tell prose from a variation id, and
-    // hashing everything would mark blocks stale for changes that are not
-    // translatable. The caller is told instead.
-    expect(() => sourceFingerprint(block, null)).toThrow(/schema/i);
-  });
-
-  it('says a block with nothing to translate has nothing, rather than failing', () => {
-    // A separator, a spacer, an image: knowable, and it can never go stale
-    // because no words in it can change. Distinct from "we do not know what
-    // this block type is", which throws above.
-    const separator = { properties: { align: { type: 'string', choices: [['left', 'Left']] } } };
-    expect(sourceFingerprint({ '@type': 'separator', align: 'left' }, separator)).toBeNull();
+  it('says a block with no search text has nothing to translate', () => {
+    // A separator, a spacer, an image: no words, so it can never go stale.
+    expect(sourceFingerprint({ '@type': 'separator', align: 'left' })).toBeNull();
+    expect(sourceFingerprint({ '@type': 'slate', searchableText: '' })).toBeNull();
   });
 });
 

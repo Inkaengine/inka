@@ -140,6 +140,13 @@ describe('normalizeSlateValue', () => {
     expect(out.changes[0]).toMatchObject({ from: 'highlight', to: null, kind: 'mark' });
   });
 
+  test("a run's id is not a mark: an allow-list of marks keeps it", () => {
+    // The bridge gives a run with marks a nodeId, and normalizes in the page.
+    const rules = foldSlateStyleRules(null, { allowedMarks: ['underline'] });
+    const value = [{ type: 'p', nodeId: '0', children: [{ text: 'kept', underline: true, nodeId: '0.0' }] }];
+    expect(normalizeSlateValue(value, rules, OPTS).value).toBe(value);
+  });
+
   test('a link survives an allow-list that names it', () => {
     const rules = foldSlateStyleRules(null, { allowedStyles: ['p', 'a'] });
     const value = [p('see ', { type: 'link', data: { url: '/x' }, children: [{ text: 'x' }] })];

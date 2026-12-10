@@ -19,9 +19,15 @@ import { AdminUIHelper } from '../helpers/AdminUIHelper';
  * and the first two fill its first page.
  */
 
-async function openCriteria(page: Page, listingId: string): Promise<Locator> {
+async function openCriteria(
+  page: Page,
+  listingId: string,
+  { languages }: { languages?: string[] } = {},
+): Promise<Locator> {
   const helper = new AdminUIHelper(page);
   await helper.login();
+  // Before the admin's first load: it reads @site once, at boot.
+  if (languages) await helper.enableMultilingual(languages);
   await helper.navigateToEdit('/relative-path-listing-page');
   await helper.clickBlockInIframe(listingId);
   const criteria = page.locator('#sidebar .query-widget');
@@ -58,7 +64,7 @@ test('a listing of the parent written without its slash shows Parent, every leve
   await expect(childrenOnly(criteria)).not.toBeChecked();
 });
 
-test('the places offered are the 2nd, 3rd and 4th level, Parent and Here', async ({
+test('the places offered are the 2nd, 3rd and 4th level, Parent and Here (no levels of a language on a site with one)', async ({
   page,
 }) => {
   const criteria = await openCriteria(page, 'parent-listing');
@@ -75,6 +81,45 @@ test('the places offered are the 2nd, 3rd and 4th level, Parent and Here', async
   await page.locator('.react-select__option', { hasText: '2nd level' }).click();
   await expect(place(criteria, '2nd level')).toBeVisible();
   await expect(childrenOnly(criteria)).not.toBeChecked();
+});
+
+test("on a multilingual site the levels of the page's language are offered too, stored as a Navigation path", async ({
+  page,
+}) => {
+  const criteria = await openCriteria(page, 'parent-listing', {
+    languages: ['en', 'de'],
+  });
+  await criteria
+    .locator('.location-object-browser .react-select__control')
+    .click();
+  await expect(page.locator('.react-select__option')).toHaveText([
+    '2nd level',
+    '3rd level',
+    '4th level',
+    '2nd level of the language',
+    '3rd level of the language',
+    '4th level of the language',
+    'Parent',
+    'Here',
+  ]);
+  await page
+    .locator('.react-select__option', { hasText: '2nd level of the language' })
+    .click();
+  // The place is counted from the language folder: the operation follows,
+  // and the place still reads as a level, not a folder to pick.
+  await expect(place(criteria, '2nd level of the language')).toBeVisible();
+  await expect(place(criteria, 'Navigation path')).toBeVisible();
+  await expect(criteria.locator('.object-browser-field')).toHaveCount(0);
+
+  // Back to a level of the site: a Relative path again.
+  await criteria
+    .locator('.location-object-browser .react-select__control')
+    .click();
+  await page
+    .locator('.react-select__option', { hasText: /^2nd level$/ })
+    .click();
+  await expect(place(criteria, 'Relative path')).toBeVisible();
+  await expect(place(criteria, '2nd level')).toBeVisible();
 });
 
 test('changing the depth keeps the place and children only, and changing the place keeps both', async ({

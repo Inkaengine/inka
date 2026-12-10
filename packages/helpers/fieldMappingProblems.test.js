@@ -102,7 +102,7 @@ describe('fieldMappingProblems', () => {
   test.each([
     ['@id', '@id'],
     ['@type', '@type'],
-    ['templateId', 'templateId'],
+    ['its template membership', '@template'],
     ['the idField of a list it is an item of', 'key'],
     ['the typeField of a list it is an item of', 'kind'],
   ])('a destination that is %s', (_label, field) => {
@@ -190,8 +190,19 @@ describe('fieldMappingProblems', () => {
 
   test('a conversion Inka has no name for', () => {
     const r = registry();
-    r.card.fieldMappings['@default'].getURL = { field: 'url', type: 'links' };
+    // Not `links`: that names the conversion that keeps a list, for a multi
+    // picker. This case is about a name nothing implements.
+    r.card.fieldMappings['@default'].getURL = { field: 'url', type: 'hyperlink' };
     expect(rulesOf(fieldMappingProblems(r))).toEqual(['unknown-type:card']);
+  });
+
+  test('`links` onto a field that holds ONE link is a mismatch, not unknown', () => {
+    // card.url is a single picker, so keeping a list there would change how
+    // many it holds. Nothing reported this while every link field was assumed
+    // to hold a list.
+    const r = registry();
+    r.card.fieldMappings['@default'].getURL = { field: 'url', type: 'links' };
+    expect(rulesOf(fieldMappingProblems(r))).toEqual(['type-mismatch:card']);
   });
 
   test.each([

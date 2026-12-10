@@ -7,62 +7,134 @@
   "blocks": {
     "ss-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "value": [{ "type": "h1", "children": [{ "text": "Template Header - From Template" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-ss",
-      "slotId": "header"
+      "value": [
+        {
+          "type": "h1",
+          "children": [
+            {
+              "text": "Template Header - From Template"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-ss",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "ss-content-1": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "First primary content" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-ss",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "First primary content"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-ss",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "ss-content-2": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "Middle primary content" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-ss",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Middle primary content"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-ss",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "ss-content-3": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "Last primary content" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-ss",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Last primary content"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-ss",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     },
     "ss-footer": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "value": [{ "type": "p", "children": [{ "text": "Template Footer - From Template" }] }],
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "tpl-instance-ss",
-      "slotId": "footer"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Template Footer - From Template"
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "tpl-instance-ss",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {
-    "items": ["ss-header", "ss-content-1", "ss-content-2", "ss-content-3", "ss-footer"]
+    "items": [
+      "ss-header",
+      "ss-content-1",
+      "ss-content-2",
+      "ss-content-3",
+      "ss-footer"
+    ]
   },
   "@components": {
     "actions": {
       "@id": "/template-split-slot-page/@actions",
-      "object": [{ "@id": "/template-split-slot-page/edit", "id": "edit", "title": "Edit" }],
+      "object": [
+        {
+          "@id": "/template-split-slot-page/edit",
+          "id": "edit",
+          "title": "Edit"
+        }
+      ],
       "object_buttons": []
     },
     "breadcrumbs": {
       "@id": "/template-split-slot-page/@breadcrumbs",
-      "items": [{ "@id": "/template-split-slot-page", "title": "Template Split Slot Page" }]
+      "items": [
+        {
+          "@id": "/template-split-slot-page",
+          "title": "Template Split Slot Page"
+        }
+      ]
     }
   }
 }

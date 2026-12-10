@@ -1,3 +1,4 @@
+import { instanceOf, slotOf, templateIdOf, templateOf, withTemplate } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
@@ -56,10 +57,12 @@ const idFieldMap = buildIdFieldMap(blocksConfig, intl);
 // A template as stored: each region's blocks in order, with their ids and fields,
 // at every depth. Not the marks the merge stamps on a page for the editor (instance
 // ids, the slots beside a fixed block).
-const PER_INSTANCE = new Set(['templateInstanceId', '@uid', 'nextSlotId', 'prevSlotId', 'childSlotIds']);
+const PER_INSTANCE = new Set(['@uid', 'nextSlotId', 'prevSlotId', 'childSlotIds']);
 function outline(value) {
   if (Array.isArray(value)) return value.map(outline);
   if (!value || typeof value !== 'object') return value;
+  // Its instance id is the page's, not the template's.
+  if (instanceOf(value)) value = withTemplate(value, { instance: undefined });
   const out = {};
   for (const [key, v] of Object.entries(value)) {
     if (PER_INSTANCE.has(key) || key === 'blocks' || key === 'blocks_layout') continue;
@@ -80,8 +83,8 @@ const templateOutline = (doc) => outline({ blocks: doc.blocks, blocks_layout: do
 function instances(node, found = new Map()) {
   if (Array.isArray(node)) node.forEach((n) => instances(n, found));
   else if (node && typeof node === 'object') {
-    if (node.templateInstanceId && node.templateId && !found.has(node.templateInstanceId)) {
-      found.set(node.templateInstanceId, node.templateId);
+    if (instanceOf(node) && templateIdOf(node) && !found.has(instanceOf(node))) {
+      found.set(instanceOf(node), templateIdOf(node));
     }
     Object.values(node).forEach((v) => instances(v, found));
   }
@@ -152,15 +155,15 @@ describe('"Change on all pages" with nothing changed leaves the template as it w
 
 test('"Change on all pages" after editing a fixed block changes that block and nothing else', async () => {
   const opened = await open(load('template-test-page'));
-  const [header] = Object.entries(opened.blocks).filter(([, b]) => b.slotId === 'header' && b.fixed);
+  const [header] = Object.entries(opened.blocks).filter(([, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
   const [headerId, block] = header;
   const edited = [{ type: 'h1', children: [{ text: 'Header for every page' }] }];
   const page = { ...opened, blocks: { ...opened.blocks, [headerId]: { ...block, value: edited } } };
 
   const stored = templates['/templates/test-layout'];
-  const saved = await commit(stored, page, block.templateInstanceId);
+  const saved = await commit(stored, page, instanceOf(block));
 
   const expected = templateOutline(stored);
-  expected.items = expected.items.map((b) => (b.slotId === 'header' ? { ...b, value: edited } : b));
+  expected.items = expected.items.map((b) => (slotOf(b) === 'header' ? { ...b, value: edited } : b));
   expect(templateOutline(saved)).toEqual(expected);
 });

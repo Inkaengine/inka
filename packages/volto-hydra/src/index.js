@@ -19,6 +19,7 @@ import rememberedFrontendUrl from './utils/getRememberedFrontendUrl';
 import getSavedURLs, { getURlsFromEnv } from './utils/getSavedURLs';
 import getCurrentFrontendPublicUrl from './utils/getCurrentFrontendPublicUrl';
 import publicUrlSync from './middleware/publicUrlSync';
+import saveFailureMessage from './middleware/saveFailureMessage';
 import {
   getAllowedBlocksList,
   subscribeToAllowedBlocksListChanges,
@@ -177,6 +178,8 @@ const applyConfig = (config) => {
   config.settings.storeExtenders = [
     ...(config.settings.storeExtenders || []),
     (stack) => [...stack, publicUrlSync],
+    // A save the CMS crashed on says so in the author's words, not Python's.
+    (stack) => [...stack, saveFailureMessage],
   ];
   if (typeof window !== 'undefined') {
     // Boot value: pick the frontend the editor was last viewing (cookie
@@ -479,6 +482,19 @@ config.settings.additionalToolbarComponents = {
       }
     };
 
+    // Volto's image emitter makes a block of type `image` from a pasted <img>,
+    // a block a frontend may not have (Inka's own is `picture`; a block called
+    // `image` can't hold its image as a reference, as Plone's save step for that
+    // type needs a string). It is a pasted ELEMENT, so it is passed on as one:
+    // an `@img` source whose field is the element's `src`, which the paste
+    // converts into whichever block maps from `@img` (#909).
+    const asPastedImage = (blockData) => {
+      if (blockData['@type'] !== 'image') return;
+      const { url } = blockData;
+      for (const key of Object.keys(blockData)) delete blockData[key];
+      Object.assign(blockData, { '@type': '@img', src: url });
+    };
+
     // Use a getter on the slate config so we intercept the emitter array
     // at call time, not at config time. This way even emitters added by
     // addons that install after us get wrapped.
@@ -495,6 +511,7 @@ config.settings.additionalToolbarComponents = {
               const blocks = emitter(editor, pathRef);
               for (const [, blockData] of blocks) {
                 fixTableBlock(blockData);
+                asPastedImage(blockData);
               }
               return blocks;
             };

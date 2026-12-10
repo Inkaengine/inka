@@ -201,11 +201,11 @@ export function getTargetValueForField(field, blockConfig, blockData, liveTarget
   if (type === undefined) {
     const kind = CATALOG_SOURCE_KINDS[entry.src];
     if (kind) {
-      type = conversionFor(kind, rawDef);
+      type = conversionFor(kind, rawDef, field);
       if (type === undefined) throw new Error(`Copy-from-target: a ${kind} ("${entry.src}") can't become what "${field}" holds.`);
     } else {
       const destDef = rawDef?.widget === COPY_FROM_TARGET_WIDGET ? rawDef.baseWidget : rawDef;
-      type = widgetToTargetType(destDef?.widget, destDef);
+      type = widgetToTargetType(destDef?.widget, destDef, field);
     }
   }
   return convertFieldValue(raw, type);

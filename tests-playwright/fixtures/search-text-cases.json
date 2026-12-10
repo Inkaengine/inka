@@ -1,5 +1,18 @@
 {
   "schemas": {
+    "_page": {
+      "id": "_page",
+      "blockSchema": {
+        "properties": {
+          "items": {
+            "widget": "blocks_layout",
+            "allowedLayouts": [
+              "/t"
+            ]
+          }
+        }
+      }
+    },
     "card": {
       "id": "card",
       "blockSchema": {
@@ -201,9 +214,11 @@
       "t": {
         "@type": "card",
         "title": "Sharedword",
-        "templateId": "/t",
-        "fixed": true,
-        "readOnly": true
+        "@template": {
+          "@id": "/t",
+          "fixed": true,
+          "readOnly": true
+        }
       }
     },
     "blocks_layout": {

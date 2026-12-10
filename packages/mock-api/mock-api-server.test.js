@@ -499,6 +499,28 @@ describe('@search', () => {
     assert.ok(columns.items.some((i) => new URL(i['@id']).pathname === '/_test_data/container-test-page'), 'a column inside columns');
   });
 
+  it('object_provides IBlocks finds the items that have blocks, whatever their type', async () => {
+    // The volto.blocks behavior marks its items with IBlocks (a schema-only
+    // behavior marks with what it provides), and the catalog indexes it as
+    // object_provides: how a visitor asks for every page without naming types.
+    const pages = await search('object_provides=plone.restapi.behaviors.IBlocks&b_size=9999');
+    const everything = await search('b_size=9999');
+    assert.ok(everything.items.some((i) => i['@type'] === 'Image'), 'the fixtures hold an Image to leave out');
+    assert.ok(pages.items.some((i) => new URL(i['@id']).pathname === '/_test_data/accordion-test-page'), 'a page');
+    for (const item of pages.items) {
+      const page = await getContent(new URL(item['@id']).pathname);
+      assert.ok(page.blocks_layout, `${item['@id']} (${item['@type']}) has no blocks`);
+    }
+  });
+
+  it('refuses object_provides for an interface it does not model', async () => {
+    // Answering with nothing would read as "no item provides it".
+    const res = await fetch(`${baseUrl}/@search?object_provides=plone.app.contenttypes.interfaces.IImage`, {
+      headers: { Accept: 'application/json' },
+    });
+    assert.equal(res.status, 400);
+  });
+
   it('pages a listing by b_start / b_size, items_total staying the whole', async () => {
     const all = await search('path.depth=1&path.query=/_test_data');
     const page1 = await search('path.depth=1&path.query=/_test_data&b_size=5');
@@ -700,52 +722,38 @@ describe('image_scales ladder', () => {
   });
 });
 
-describe('image blocks', () => {
-  // Real Plone's serializer adds `image_scales` to an image block whose `url`
-  // points at an Image object. Our content export stores only the resolveuid
+describe('picture blocks', () => {
+  // Real Plone's serializer gives an object inside the content the scales of
+  // the item its `@id` names. Our content export stores only the resolveuid
   // reference, so the mock must synthesise the scales the same way — otherwise
-  // frontends that read `block.image_scales` (og:image resolution, srcset)
-  // silently see nothing and fixtures have to hand-embed the shape.
+  // frontends building a srcset from the value see nothing, and fixtures have
+  // to hand-embed the shape.
   //
-  // Note: a real image block has NO `image_field` key; the scales are keyed
-  // under `image` and `download` is RELATIVE to the image object.
-  it('adds image_scales to an image block that references an Image by resolveuid', async () => {
+  // The scales are keyed under `image` and `download` is RELATIVE to the image
+  // object.
+  it("puts the referenced Image's image_scales inside the url reference", async () => {
     const res = await fetch(`${baseUrl}/_test_data/image-block-resolveuid`, {
       headers: { Accept: 'application/json' },
     });
     assert.equal(res.status, 200);
     const data = await res.json();
-    const block = data.blocks['image-1'];
+    const { url } = data.blocks['image-1'];
 
     assert.ok(
-      block.url.endsWith('/_test_data/images/test-image-1'),
-      `resolveuid should resolve to the image object, got ${block.url}`,
+      url['@id'].endsWith('/_test_data/images/test-image-1'),
+      `resolveuid should resolve to the image object, got ${url['@id']}`,
     );
-    assert.ok(block.image_scales, 'image block must carry image_scales');
+    assert.ok(url.image_scales, 'the reference must carry image_scales');
+    assert.equal(data.blocks['image-1'].image_scales, undefined, 'not beside it on the block');
 
-    const meta = block.image_scales.image[0];
+    const meta = url.image_scales.image[0];
     assert.equal(meta.width, 400, 'width comes from the referenced Image');
     assert.equal(meta.height, 300, 'height comes from the referenced Image');
     assert.equal(meta.download, '@@images/image', 'download is relative to the image object');
     assert.ok(meta.scales && Object.keys(meta.scales).length > 0, 'expected nested scales');
   });
 
-  it('does not crash when the block url is an array of refs (Volto object-browser form)', async () => {
-    // Real content stores `url` both ways: 70 blocks use a bare resolveuid
-    // string, 5 use [{'@id': ...}] from the object-browser widget. A serializer
-    // that assumes a string throws `url.startsWith is not a function` and takes
-    // the whole content response down with it.
-    const res = await fetch(`${baseUrl}/_test_data/image-block-arrayurl`, {
-      headers: { Accept: 'application/json' },
-    });
-    assert.equal(res.status, 200, 'array-form url must not 500 the response');
-    const data = await res.json();
-    const block = data.blocks['image-1'];
-    assert.ok(block.image_scales, 'array-form url should still resolve to image_scales');
-    assert.equal(block.image_scales.image[0].width, 400);
-  });
-
-  it('leaves an image block with an external url untouched', async () => {
+  it('gives no scales to a block that names no image', async () => {
     const res = await fetch(`${baseUrl}/_test_data/image-block-resolveuid`, {
       headers: { Accept: 'application/json' },
     });
@@ -803,7 +811,7 @@ describe('/@export (tree export, json | markdown)', { skip: HAVE_ASSETS ? false 
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         format: 'markdown',
-        prototypes: { matched: '<block type="slate" value="${p,h*,ul,ol,blockquote,strong,em/slate}" />' },
+        prototypes: { matched: '<block is="slate" value="${p,h*,ul,ol,blockquote,strong,em/slate}" />' },
       }),
     });
     assert.equal(res.status, 200);

@@ -29,3 +29,15 @@ describe('withImageMetadata', () => {
     expect(withImageMetadata(block, 'http://elsewhere/pic.jpg', undefined)).toBe(block);
   });
 });
+
+it('reads a held image through ONE reference object, not just a list of one', () => {
+  // The default shape for a custom-named field is a single object, so the
+  // pending ref arrives at `@id` with nothing wrapping it. Read as a bare
+  // value this looked like a real image, and the replaced image's metadata
+  // was left in place to draw over it.
+  const held = 'inka-pending:xyz';
+  const scales = { image: [{ width: 1 }] };
+  expect(
+    withImageMetadata({ image_field: 'image', image_scales: scales, image: { '@id': held } }, { '@id': held }, undefined),
+  ).toEqual({ image: { '@id': held } });
+});

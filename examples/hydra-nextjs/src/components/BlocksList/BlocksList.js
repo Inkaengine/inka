@@ -10,6 +10,14 @@ import { isEditMode, getAuthHeaders } from "#utils/hydra";
 import SwiperSlider from "@/components/SwiperSlider";
 import { pageFromPath } from "#utils/paging";
 
+/**
+ * The reference a link/image field names, or undefined: ONE object where the
+ * field's picker selects one thing, the first of the list where it selects
+ * several. Taking `[0]` alone reads a single reference as absent.
+ */
+const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
+
+
 // Template context for nested block expansion
 const TemplateContext = createContext({ templates: {}, templateState: {} });
 
@@ -108,21 +116,6 @@ function imageProps(block, backendBaseUrl) {
     return { url: image_url };
   } else if (block?.download) {
     image_url = block.download;
-  } else if (block?.url && block["@type"] === "image") {
-    // Image block with url field
-    const urlValue = block.url;
-    if (typeof urlValue === "string") {
-      image_url = urlValue;
-    } else if (urlValue?.image_scales && urlValue?.image_field) {
-      // Catalog brain format from listing expansion
-      const field = urlValue.image_field;
-      const scales = urlValue.image_scales[field];
-      if (scales?.[0]?.download) {
-        image_url = `${urlValue["@id"] || ""}/${scales[0].download}`;
-      }
-    } else if (urlValue?.["@id"]) {
-      image_url = urlValue["@id"];
-    }
   } else {
     return { url: null };
   }
@@ -137,8 +130,11 @@ function imageProps(block, backendBaseUrl) {
   const width = block?.width;
 
   // Use image_scales download path if available
-  if (block?.image_scales && block?.image_field) {
-    const field = block.image_field;
+  // A brain names its image field; an image reference as Plone serves it in a
+  // block carries only `image_scales`, keyed by that field.
+  const scaleField = block?.image_scales && (block.image_field || Object.keys(block.image_scales)[0]);
+  if (scaleField && block.image_scales[scaleField]?.[0]) {
+    const field = scaleField;
     srcset = Object.keys(block.image_scales[field][0].scales).map((name) => {
       const scale = block.image_scales[field][0].scales[name];
       return `${image_url}/${scale.download} ${scale.width}w`;
@@ -157,15 +153,13 @@ function imageProps(block, backendBaseUrl) {
   } else if (block?.url && block?.image_field) {
     image_url = `${image_url}/@@images/${block.image_field}`;
   } else if (
-    (block["@type"] === "image" || block["@type"] === "Image") &&
+    block["@type"] === "Image" &&
     !image_url.includes("@@images") &&
     !image_url.includes("@@download") &&
     !image_url.includes("@@display-file") &&
     !image_url.startsWith("data:")
   ) {
-    // Image block / Plone Image reference without scale info — add the default
-    // image scale. Accept both the block @type "image" and the content @type
-    // "Image" (capital), as nuxt's imageProps does.
+    // A Plone Image without scale info: add the default image scale.
     image_url = `${image_url}/@@images/image`;
   }
 
@@ -183,7 +177,7 @@ function imageProps(block, backendBaseUrl) {
  * Teaser helpers: use block data if overwrite is set OR if hrefObj has no content data
  */
 function getTeaserTitle(block) {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) return block.title || hrefObj?.title || "";
@@ -191,7 +185,7 @@ function getTeaserTitle(block) {
 }
 
 function getTeaserDescription(block) {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) return block.description || hrefObj?.description || "";
@@ -218,10 +212,15 @@ function formatDate(dateStr, showTime) {
  */
 function linkUrl(value) {
   if (value == null || (Array.isArray(value) && value.length === 0)) return "";
-  if (!Array.isArray(value) || typeof value[0]?.["@id"] !== "string") {
-    throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+  // Read in either shape, because both are stored: ONE reference object where
+  // the field's picker selects one thing, a list where it selects several. A
+  // field holding one link used to store a list of one, from when the object
+  // browser was thought to give only lists.
+  const ref = Array.isArray(value) ? value[0] : value;
+  if (typeof ref?.["@id"] !== "string") {
+    throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
   }
-  return value[0]["@id"];
+  return ref["@id"];
 }
 
 /**
@@ -1016,7 +1015,7 @@ function SearchBlock({ id, block, data, apiUrl, contextPath }) {
   };
 
   const renderFacet = (facet, i) => {
-    if (facet.type === "slate" || facet.type === "image") {
+    if (facet.type === "slate" || facet.type === "picture") {
       return (
         <div key={facet["@uid"] || i} data-block-uid={facet["@uid"]} data-block-add="bottom"
           style={{ padding: "0.75rem", border: "1px solid #e5e7eb", borderRadius: "4px", minWidth: "12rem" }}>
@@ -1226,9 +1225,9 @@ function Block({ block, id, data, apiUrl, contextPath, inListing = false }) {
         </div>
       );
 
-    // ── Image ──
-    case "image": {
-      const imgProps = imageProps(block, apiUrl);
+    // ── Picture: one image, held as one reference in `url` ──
+    case "picture": {
+      const imgProps = imageProps(block.url, apiUrl);
       // No image ⇒ no element (#296). `url` is required, so while editing the
       // bridge hands an empty one a stand-in image to click (as the reveal
       // toggle does for an optional field); a visitor sees nothing. A LISTING
@@ -1323,8 +1322,8 @@ function Block({ block, id, data, apiUrl, contextPath, inListing = false }) {
       const teaserDesc = getTeaserDescription(block);
       const teaserImgProps = block.preview_image
         ? imageProps(block.preview_image, apiUrl)
-        : block.href?.[0]?.hasPreviewImage
-          ? imageProps(block.href[0], apiUrl)
+        : refOf(block.href)?.hasPreviewImage
+          ? imageProps(refOf(block.href), apiUrl)
           : null;
       return (
         <div
@@ -1651,7 +1650,7 @@ function Block({ block, id, data, apiUrl, contextPath, inListing = false }) {
       return (
         <div data-block-uid={id} data-edit-link="url" className="video-block">
           {ytId && preview ? (
-            <a href={`https://www.youtube.com/watch?v=${ytId}`}>
+            <a href={`https://www.youtube.com/watch?v=${ytId}`} data-edit-link="url">
               <img data-edit-media="preview_image" src={preview} alt="Play video" style={{ width: "100%" }} />
             </a>
           ) : ytId ? (

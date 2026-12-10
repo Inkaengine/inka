@@ -1,0 +1,1 @@
+An image field loaded from Markdown gets what picking the image in the editor stores: its title, image field and scales inside the reference, from one helper (imagePickMeta) the image widget uses too. A frontend no longer has to guess which scales exist. @djay

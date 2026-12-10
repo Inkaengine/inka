@@ -25,7 +25,16 @@ import { pathToFileURL } from 'node:url';
 // the same enumeration the editor does instead of reading blocks_layout itself.
 import { getChildFields, getChildBlockEntries, isUnlabelledDefinition, adoptTemplate } from '@volto-hydra/helpers';
 import { validateTemplatePlaceholders } from '@volto-hydra/helpers/formDataValidation.js';
+import {
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  templateOf,
+  templateRefMatcher,
+} from '@volto-hydra/helpers/templateMembership.js';
 import { buildBlockPathMap, buildIdFieldMap, getResolvedSchema } from '@volto-hydra/helpers/buildBlockPathMap.js';
+import { storedImageShape, storedLinkShape } from '@volto-hydra/helpers/mappingConversions.js';
 import { fieldMappingProblems, reservedFieldProblems } from '@volto-hydra/helpers/conversionValidation.js';
 import { INKA_BLOCK_TYPES, undeclaredBlockProblems } from '@volto-hydra/helpers/inkaBlocks.js';
 import { collectFieldRules, fieldsRulesMayAdd } from '@volto-hydra/helpers/fieldRules.js';
@@ -42,7 +51,7 @@ import { TEMPLATE_MEMBERSHIP_KEYS, BLOCK_BOOKKEEPING_KEYS, UNDECLARED_EXEMPT } f
  * editor's placeholder, which nothing should have stored.
  */
 function isEmptySlot(block) {
-  return Boolean(block && block['@type'] === 'empty' && block.slotId);
+  return Boolean(block && block['@type'] === 'empty' && slotOf(block));
 }
 
 /**
@@ -178,7 +187,12 @@ function* walkData(contentDir) {
  * Walks the entire content tree (not just direct children) so nested
  * pages catch the same failures as top-level ones.
  */
-function validate(contentDir, { allowMissingBlobs = false } = {}) {
+/**
+ * `siteContainers`: paths of containers the site holds already, outside the
+ * content (a language's folder the site makes itself, /vi): an item may go
+ * in one, as at the site root.
+ */
+function validate(contentDir, { allowMissingBlobs = false, siteContainers = [] } = {}) {
   const errors = [];
   const warnings = [];
   // Generated doc assets are git-ignored; a structure-only check on a fresh
@@ -379,6 +393,7 @@ function validate(contentDir, { allowMissingBlobs = false } = {}) {
     // content import begins.
     const parentAtId = atId.slice(0, atId.lastIndexOf('/'));
     if (!parentAtId) return;
+    if (siteContainers.includes(parentAtId)) return;
     const parentPosition = idPosition.get(parentAtId);
     if (parentPosition === undefined) {
       errors.push(`  ${entry} (${atId}) parent container missing: ${parentAtId}`);
@@ -422,8 +437,10 @@ function validate(contentDir, { allowMissingBlobs = false } = {}) {
  * `held`: references the save that follows makes real (a Set): the files an
  * editor holds until the page is saved, by the references it gave them. Only
  * these are accepted; any other reference of that form is not.
+ *
+ * `siteContainers`: containers the site holds already (see validate()).
  */
-function checkIntegrity(source, { schemasFor, allowMissingBlobs = false, idFieldMap = null, elsewhere = false, held = new Set() } = {}) {
+function checkIntegrity(source, { schemasFor, allowMissingBlobs = false, idFieldMap = null, elsewhere = false, held = new Set(), siteContainers = [] } = {}) {
   // Block types the caller supplied schemas for but which have none. Their
   // fields and references cannot be checked against anything, so the count is
   // surfaced rather than silently meaning "nothing wrong".
@@ -773,6 +790,83 @@ function imageDimensions(file) {
             );
             continue;
           }
+          // Then the widget's own shape. A string Plone WOULD resolve (a field
+          // named url, href or preview_image) or one that needs no resolving (a
+          // plain path) gets past the resolution check above, and is still the
+          // wrong shape for a widget whose value is an array of links.
+          // Disjoint from the check just above, which is about an OBJECT that
+          // holds no reference; this one is about a string where a list belongs.
+          // An empty string is simply no link.
+          if (ARRAY_SHAPED_WIDGETS.has(def.widget)) {
+            // HOW MANY follows the widget's own arguments: `mode` says whether
+            // the author picks one thing ('link', 'image') or several
+            // ('multiple', the widget's default), and `return` can say so
+            // outright. This used to name the list unconditionally, which is
+            // why fields holding one link stored a list of one -- and it then
+            // contradicted the editor's own rule, which had been corrected.
+            const want = storedLinkShape(field, def);
+            const wanted = want === 'single' ? '{ "@id": "…" }' : '[{ "@id": "…" }]';
+            if (typeof v === 'string' && v !== '') {
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds "${v}" as a bare ` +
+                  `string, but its ${def.widget} widget stores a reference — store it as ${wanted}`,
+              );
+              continue;
+            }
+            if (want === 'single' && Array.isArray(v) && v.length > 1) {
+              // The widget cannot produce this on a single picker: bad data,
+              // not the one-item list content still holds, which is read.
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${v.length} links, ` +
+                  `but it holds one — store it as ${wanted} (a list of one is read too)`,
+              );
+              continue;
+            }
+          }
+          // Then the shape the WIDGET'S OWN ARGUMENTS call for: one reference
+          // unless `return` says otherwise (storedImageShape). A list of
+          // SEVERAL where the field holds one is the case worth reporting: the
+          // widget cannot produce it, so it is bad data rather than the
+          // one-item list that content still holds and that is accepted.
+          if (def.widget === 'image') {
+            const want = storedImageShape(field, def);
+            // Only an EXPLICIT `return: "string"` makes a non-string wrong.
+            // Content written before an image field stored one reference may
+            // still hold a bare string under url/href/preview_image, which the
+            // server resolves too, so that is read rather than refused. The
+            // server's one hard refusal is the block-scoped rule below.
+            if (def.return === 'string' && typeof v !== 'string') {
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${shape(v)}, ` +
+                  `but its schema declares return: "string"`,
+              );
+              continue;
+            }
+            if (want !== 'multiple' && Array.isArray(v) && v.length > 1) {
+              stats.linksBroken += 1;
+              fail(rel,
+                `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${v.length} images, ` +
+                  `but it holds one — store it as { "@id": "…" } (a list of one is read too)`,
+              );
+              continue;
+            }
+          }
+          // Then the one field whose shape the SERVER refuses rather than
+          // merely failing to resolve.
+          if (STRING_ONLY_BLOCK_FIELDS.get(block['@type'])?.has(field) && typeof v !== 'string') {
+            stats.linksBroken += 1;
+            fail(rel,
+              `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${shape(v)}, but ` +
+                `plone.restapi's ImageBlockDeserializer calls path2uid() on it with no type check — ` +
+                `so EVERY save of this page returns 500 until it is a plain string ` +
+                `(store the reference as a string, with image_field beside it on the block)`,
+              { blockType: block['@type'], field, unsavableShape: def.widget },
+            );
+            continue;
+          }
           // Every reference the field holds, in whichever shape it stores it.
           for (const ref of refStrings(v)) {
             const where = `  ${rel}: block ${bid} (${block['@type']}) ${field}`;
@@ -945,7 +1039,7 @@ function imageDimensions(file) {
     // them, so no parent region declares their shape.
     for (const [bid, block] of walkBlocks(data.blocks, data)) {
       if (seen.has(block)) continue;
-      if (block.readOnly === true && block.templateId) continue;
+      if (isReadOnly(block) && templateIdOf(block)) continue;
       checkBlockRefs(rel, bid, block, blocksConfig?.[block['@type']]?.blockSchema ?? null);
     }
   }
@@ -965,8 +1059,8 @@ function imageDimensions(file) {
   // every other block on the page. Inferred from content, not from the path, so
   // a template stored outside /templates is still checked.
   for (const { rel, data } of items) {
-    const own = new Set([data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean));
-    const isTemplate = childEntries(data, idFieldMap).some(({ block }) => own.has(block.templateId));
+    const isOwn = templateRefMatcher(data);
+    const isTemplate = childEntries(data, idFieldMap).some(({ block }) => isOwn(templateIdOf(block)));
     if (!isTemplate) continue;
     // EVERY depth, not just the top. fillRegionEntries is the same function for
     // a nested container's regions as for the page's, and it opens with
@@ -1005,22 +1099,23 @@ function imageDimensions(file) {
     };
     const yieldBlock = (label, block) => {
       const missing = [];
-      if (!block.templateId) missing.push('templateId');
+      if (!templateIdOf(block)) missing.push('@template @id');
       // A non-fixed child is a SLOT, matched to the page's content by slotId
       // (`else if (child.slotId)`); without one it matches neither branch and is
       // dropped too. A fixed child needs it to be matched when the page has
       // overridden it, and the top-level rule has always required it.
-      if (!block.slotId) missing.push('slotId');
+      if (!slotOf(block)) missing.push('@template slot');
       // `fixed` must be stated, true or false. Omitting it does not mean "not
       // fixed" — it makes the block a SLOT for the page to fill, so on a page
       // whose region is empty the block renders as nothing. Requiring the
       // decision means a template block can no longer disappear because
       // somebody forgot to say what kind of block it is.
-      if (typeof block.fixed !== 'boolean') {
-        missing.push(block.fixed === undefined
+      const { fixed, readOnly } = templateOf(block) || {};
+      if (typeof fixed !== 'boolean') {
+        missing.push(fixed === undefined
           ? 'fixed (true = template-controlled, false = a slot the page fills)'
-          : `fixed as a boolean (got ${JSON.stringify(block.fixed)})`);
-      } else if (block.fixed === true && typeof block.readOnly !== 'boolean') {
+          : `fixed as a boolean (got ${JSON.stringify(fixed)})`);
+      } else if (fixed === true && typeof readOnly !== 'boolean') {
         // `fixed: true` alone is ambiguous, and the two readings differ in who
         // owns the content: with readOnly the template owns it and the merge
         // re-derives it on every page; without, the block is the PAGE's — fixed
@@ -1079,9 +1174,9 @@ function imageDimensions(file) {
     // top blocks name itself, OR one whose top blocks hold slots and name no
     // other template. A definition need not name itself.
     const topBlocks = childEntries(data, idFieldMap).map(({ block }) => block);
-    const ownRefs = [data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean);
+    const isOwn = templateRefMatcher(data);
     const isDefinition =
-      topBlocks.some((block) => ownRefs.includes(block.templateId)) ||
+      topBlocks.some((block) => isOwn(templateIdOf(block))) ||
       isUnlabelledDefinition(data, idFieldMap);
     if (!isDefinition) continue;
 
@@ -1111,6 +1206,24 @@ function imageDimensions(file) {
           `${rel}: the blocks of slot "${found.slots[0]}" are not contiguous in ${where} — ` +
           `a slot's blocks must sit together, or the merge cannot tell which slot a block joins`,
         );
+      } else if (found.rule === 'fixed-inside-open') {
+        fail(rel,
+          `${rel}: a fixed block in ${where} is inside an open block of the slot "${found.slots[0]}". ` +
+          `An open block's contents are example content the page replaces whole: nothing inside it ` +
+          `can be fixed.`,
+        );
+      } else if (found.rule === 'slot-inside-open') {
+        fail(rel,
+          `${rel}: a block in ${where} is inside an open block of the slot "${found.slots[1]}" with ` +
+          `${found.slots[0] ? `the slot "${found.slots[0]}"` : 'no slot'}. An open block is example ` +
+          `content, taken whole: give what is inside it the same slot.`,
+        );
+      } else if (found.rule === 'open-in-fixed-slot') {
+        fail(rel,
+          `${rel}: an open block in ${where} shares the slot "${found.slots[0]}" of the fixed block ` +
+          `it is in. The fixed block is the template's and the open one is where a page puts its ` +
+          `content, a different place: give the open block a slot of its own.`,
+        );
       } else if (found.rule === 'slot-in-one-place') {
         const [first, second] = found.regions;
         fail(rel,
@@ -1132,7 +1245,7 @@ function imageDimensions(file) {
           fail(rel,
             `${rel}: ${where}'s region "${descriptor.region}" holds nothing, so it has no slot — ` +
             `content for it on a page has nowhere to go. Store an empty slot there: ` +
-            `{ "@type": "empty", "slotId": "<its name>", "fixed": false }.`,
+            `{ "@type": "empty", "@template": { "slot": "<its name>", "fixed": false } }.`,
           );
         }
         for (const { id, block } of entries) emptyRegions(block, `${where} > ${id}`);
@@ -1169,8 +1282,8 @@ function imageDimensions(file) {
     // not name itself — whose top-level blocks hold slots and name no template at all.
     const isTemplateDoc = (data) => {
       const top = childEntries(data, idFieldMap).map(({ block }) => block);
-      const own = [data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean);
-      if (top.some((block) => own.includes(block.templateId))) return true;
+      const isOwn = templateRefMatcher(data);
+      if (top.some((block) => isOwn(templateIdOf(block)))) return true;
       return isUnlabelledDefinition(data, idFieldMap);
     };
     const templateChrome = new Map(); // templateRef -> Map(slotId -> fixed)
@@ -1185,7 +1298,7 @@ function imageDimensions(file) {
       // never checked against it.
       const collect = (container) => {
         for (const { block } of childEntries(container, idFieldMap)) {
-          if (block.slotId) slots.set(block.slotId, block.fixed === true);
+          if (slotOf(block)) slots.set(slotOf(block), isFixed(block));
           collect(block);
         }
       };
@@ -1220,7 +1333,7 @@ function imageDimensions(file) {
       };
       const noteRefs = (container) => {
         for (const { block } of childEntries(container, idFieldMap)) {
-          use(block.templateId);
+          use(templateIdOf(block));
           noteRefs(block);
         }
       };
@@ -1237,14 +1350,14 @@ function imageDimensions(file) {
         const own = [data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean).map(asPath);
         if (own.some((ref) => used.has(ref))) continue;
         const slots = [
-          ...new Set(childEntries(data, idFieldMap).map(({ block }) => block.slotId).filter(Boolean)),
+          ...new Set(childEntries(data, idFieldMap).map(({ block }) => slotOf(block)).filter(Boolean)),
         ];
         fail(rel, 
           `${rel}: its blocks hold template slots (${slots.map((slot) => `"${slot}"`).join(', ')}) ` +
             `and name no template, so it is read as a template definition — but nothing uses it as a ` +
             `template: no page's blocks name it, and the site offers it as no layout or template ` +
             `(allowedLayouts / allowedTemplates). On a page, a block's slot belongs to the template ` +
-            `its templateId names: give the blocks that templateId, or remove their slotId.`,
+            `its @template's @id names: give the blocks that @id, or remove their slot.`,
         );
       }
     }
@@ -1253,7 +1366,7 @@ function imageDimensions(file) {
       if (isTemplateDoc(data)) continue; // a template, not an instance
       const check = (container) => {
         for (const { id: bid, block } of childEntries(container, idFieldMap)) {
-          const chrome = block.templateId && templateChrome.get(block.templateId);
+          const chrome = templateIdOf(block) && templateChrome.get(templateIdOf(block));
           if (chrome) {
             // On an INSTANCE only `slotId` is required, and it is the one that
             // matters: forced-layout expansion (helpers/fillRegionEntries) matches
@@ -1276,21 +1389,21 @@ function imageDimensions(file) {
             // block is classified as chrome by its OWN `fixed`, so a slot the
             // template marks fixed must say so on the instance too.
             const missing = [];
-            if (!block.slotId) missing.push('slotId');
+            if (!slotOf(block)) missing.push('@template slot');
             if (missing.length) {
               stats.instanceBlocksBroken = (stats.instanceBlocksBroken || 0) + 1;
               fail(rel, 
                 `  ${rel}: block ${bid} (${block['@type']}) fills template ` +
-                `${block.templateId} but is missing ${missing.join(', ')} — a block ` +
-                `with no slotId is dropped by forced-layout expansion and never ` +
+                `${templateIdOf(block)} but is missing ${missing.join(', ')} — a block ` +
+                `with no slot is dropped by forced-layout expansion and never ` +
                 `renders`,
               );
-            } else if (chrome.has(block.slotId)) {
-              const shouldBeFixed = chrome.get(block.slotId);
-              if (shouldBeFixed && block.fixed !== true) {
+            } else if (chrome.has(slotOf(block))) {
+              const shouldBeFixed = chrome.get(slotOf(block));
+              if (shouldBeFixed && isFixed(block) !== true) {
                 stats.instanceBlocksBroken = (stats.instanceBlocksBroken || 0) + 1;
                 fail(rel, 
-                  `  ${rel}: block ${bid} fills slot "${block.slotId}", which its template ` +
+                  `  ${rel}: block ${bid} fills slot "${slotOf(block)}", which its template ` +
                   `marks fixed — the instance must say fixed: true too, or the heading is ` +
                   `read as an open slot and the page cannot be saved`,
                 );
@@ -1384,7 +1497,7 @@ function imageDimensions(file) {
       if (typeof atId !== 'string' || !atId) continue;  // validate() reports this
       const parentAtId = atId.slice(0, atId.lastIndexOf('/'));
       if (!parentAtId) continue;  // top-level: parent is the site root
-      if (!pathMap.has(parentAtId)) {
+      if (!pathMap.has(parentAtId) && !siteContainers.includes(parentAtId)) {
         fail(entry, `  ${entry}: parent container missing (${parentAtId})`);
       }
     }
@@ -1477,7 +1590,7 @@ function checkBlockSchemas(source, fieldMap, { idFieldMap = null } = {}) {
     // identity (identityKey) one is stray on any block or list item, whoever holds its
     // schema and whatever field names its type.
     for (const field of Object.keys(block)) {
-      if (field.startsWith('@') && !identityKey(field, idField)) strayKey(typeof type === 'string' ? type : `${list} item`, field);
+      if (field.startsWith('@') && !identityKey(field, idField) && !UNDECLARED_EXEMPT.has(field)) strayKey(typeof type === 'string' ? type : `${list} item`, field);
     }
     if (typeof type === 'string') {
       stats.blocks += 1;
@@ -1607,6 +1720,37 @@ const REFERENCE_WIDGETS = new Set(['object_browser', 'url', 'image']);
 // `@id` whatever the field is called; a bare uid string in any other field
 // reaches the frontend unresolved.
 const PLONE_RESOLVES_BY_NAME = new Set(['url', 'href', 'preview_image']);
+
+// The widgets whose value IS an array, and the shape of one entry. The schema
+// names the field's widget and the widget fixes the shape, whatever the block
+// is called. A link field (object_browser, in any mode) stores a list of links
+// and never a plain string (docs/frontend-guide/custom-blocks.md), so a bare
+// string there is the wrong SHAPE whatever it points at: the widget cannot edit
+// it, and the restapi resolving the string (in a field named url, href or
+// preview_image) only hides that.
+//
+// An `image` widget is not one: it stores the image's path as a string, with
+// its image_field and image_scales beside it on the block, as Volto's image
+// block does and Plone Aurora's still does (its schema names them as the
+// widget's `extraFields`).
+const ARRAY_SHAPED_WIDGETS = new Map([
+  ['object_browser', '[{ "@id": "…" }]'],
+]);
+
+// The other direction, and the one with an outage behind it. plone.restapi
+// registers exactly ONE string-only block handler: ImageBlockDeserializerBase,
+// block_type "image", which calls `path2uid(block["url"])` with no type check.
+// An array or object there raises `AttributeError: 'list' object has no
+// attribute 'startswith'` and EVERY later save of that page returns 500,
+// whatever the author then tries to change on it.
+//
+// Keyed by BLOCK TYPE and field, not by widget or by name, because that is how
+// the registration is scoped. Every other media field goes through
+// ResolveUIDDeserializerBase, which walks lists and objects correctly, and for
+// a CUSTOM-named field the object is the only shape the server resolves at all
+// (ResolveUIDSerializerBase.fields is just url/href/preview_image) — so a
+// broader rule here would refuse the one shape those fields need.
+const STRING_ONLY_BLOCK_FIELDS = new Map([['image', new Set(['url'])]]);
 
 /**
  * Every block stored under a container, at any depth — the ONE place the
@@ -1820,6 +1964,7 @@ function formatVoltoMessage(message, values = {}) {
 }
 
 async function checkEditorRules(source, schemas, { exemptSlots = [], volto, contentTypes } = {}) {
+  schemas = resolveTemplateQueries(schemas, source);
   if (volto === undefined) volto = await loadVoltoValidation();
   const exempt = new Set(exemptSlots);
   const { buildBlockPathMap } = await import('@volto-hydra/helpers/buildBlockPathMap.js');
@@ -1945,7 +2090,7 @@ async function checkEditorRules(source, schemas, { exemptSlots = [], volto, cont
     // (inheritFixed in blockPath.js), so their values are checked here too,
     // locked or not. A locked COPY on a page using the template is not: the
     // save skips it, and the template it came from is checked as itself.
-    const ownTemplate = new Set([data.UID && `resolveuid/${data.UID}`, data['@id']].filter(Boolean));
+    const isOwnTemplate = templateRefMatcher(data);
     const regionCounts = new Map(); // parent + region -> [counted blocks, max, where]
     for (const [uid, info] of Object.entries(pathMap)) {
       if (uid.startsWith('_') || !info || typeof info !== 'object' || !info.blockType) continue;
@@ -1973,7 +2118,7 @@ async function checkEditorRules(source, schemas, { exemptSlots = [], volto, cont
       // editor would not put it (an example on a documentation page): its
       // PLACEMENT is not checked, and it does not count against maxLength.
       // Every other rule below still applies to it.
-      const placementExempt = Boolean(blockData && exempt.has(blockData.slotId));
+      const placementExempt = Boolean(blockData && exempt.has(slotOf(blockData)));
       // `empty` is the seed of a region that names no default and offers a choice
       // (getEmptyBlockType, as the editor seeds it): allowed there, listed or not.
       const parentSchema = info.parentId
@@ -2013,7 +2158,7 @@ async function checkEditorRules(source, schemas, { exemptSlots = [], volto, cont
       // What the save refuses: every Volto validator on the block's fields
       // (required, lengths, pattern, url, email, number limits, item counts)
       // and a fieldRules `error` — the save's own step, with Volto's own code.
-      const lockedCopy = blockData && blockData.readOnly === true && !ownTemplate.has(blockData.templateId);
+      const lockedCopy = blockData && isReadOnly(blockData) && !isOwnTemplate(templateIdOf(blockData));
       if (schema && schema.properties && blockData && !lockedCopy) {
         const refused = blockFieldErrors({
           schema,
@@ -2194,7 +2339,68 @@ function idFieldMapFor(schemas) {
  * `findings` holds each error with the item it is about (`rel`); a stray field,
  * reported once per block type and field in `errors`, is a finding per item.
  */
+/**
+ * `schemas` with each template query in `allowedLayouts` / `allowedTemplates`
+ * replaced by the paths it names in `source`. A frontend that finds its
+ * templates by search can't list them by path in its schemas; it names them by
+ * content type, `{ portal_type: [...] }`, and sends the editor the paths it
+ * found. This finds the same documents in the content given, in path order,
+ * where the query stood, so every check sees paths as the editor does: the
+ * merge forces the first layout on a page whose own isn't in the list.
+ * An entry that is neither a path, `null` nor such a query is refused.
+ * `source` is a directory or `[{ rel, data }]`. The schemas given are not changed.
+ */
+function resolveTemplateQueries(schemas, source) {
+  if (!schemas) return schemas;
+  const documents = typeof source === 'string' ? [...walkData(source)] : source;
+  const pathOf = (data) => {
+    if (typeof data['@id'] !== 'string') throw new Error(`A ${data['@type']} named by a template query has no @id`);
+    return data['@id'].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '') || '/';
+  };
+  const resolve = (list, where) => {
+    if (!Array.isArray(list)) return list;
+    return list.flatMap((entry) => {
+      if (entry === null || typeof entry === 'string') return [entry];
+      const types = entry && typeof entry === 'object' && entry.portal_type;
+      const isQuery = Array.isArray(types) && types.length > 0 && types.every((t) => typeof t === 'string' && t)
+        && Object.keys(entry).length === 1;
+      if (!isQuery) {
+        throw new Error(`${where}: ${JSON.stringify(entry)} is not a template path, null or { portal_type: [...] }`);
+      }
+      return documents
+        .filter(({ data }) => data && types.includes(data['@type']))
+        .map(({ data }) => pathOf(data))
+        .sort();
+    });
+  };
+  const resolveField = (field, where) => {
+    if (!field || typeof field !== 'object') return field;
+    const out = { ...field };
+    for (const key of ['allowedLayouts', 'allowedTemplates']) {
+      if (key in out) out[key] = resolve(out[key], `${where}.${key}`);
+    }
+    return out;
+  };
+  return Object.fromEntries(
+    Object.entries(schemas).map(([type, def]) => {
+      if (!def || typeof def !== 'object') return [type, def];
+      const out = resolveField(def, type);
+      const properties = def.blockSchema?.properties;
+      if (properties) {
+        out.blockSchema = {
+          ...def.blockSchema,
+          properties: Object.fromEntries(
+            Object.entries(properties).map(([name, field]) => [name, resolveField(field, `${type}.${name}`)]),
+          ),
+        };
+      }
+      return [type, out];
+    }),
+  );
+}
+
 function checkContent(source, { schemas = null, allowMissingBlobs = false, elsewhere = false, held = new Set() } = {}) {
+  schemas = resolveTemplateQueries(schemas, source);
   const idFieldMap = idFieldMapFor(schemas);
   const integrity = checkIntegrity(source, {
     ...(schemas && { schemasFor: () => schemas }),
@@ -2222,7 +2428,42 @@ function checkExport(contentDir, { schemas = null, allowMissingBlobs = false } =
   return { errors: [...shape.errors, ...content.errors], warnings: [...shape.warnings, ...content.warnings] };
 }
 
-export { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
+/** The content types a Plone 6.2 site with plone.volto has before any profile
+ *  of its own. */
+const PLONE_TYPES = Object.freeze([
+  'Collection', 'Document', 'Event', 'File', 'Folder', 'Image', 'Link', 'News Item', 'Plone Site',
+]);
+
+/**
+ * The types a GenericSetup profile folder declares: the children its types.xml
+ * lists in portal_types. A profile that adds or changes types has one; a folder
+ * without it is not the profile it was named as, so that throws.
+ */
+function typesOfProfile(profileDir) {
+  const file = path.join(profileDir, 'types.xml');
+  if (!fs.existsSync(file)) throw new Error(`${profileDir}: no types.xml, so not a profile that declares types`);
+  const names = [...fs.readFileSync(file, 'utf-8').matchAll(/<object\b([^>]*)>/g)].map(([, attrs]) => {
+    const name = attrs.match(/\bname="([^"]*)"/);
+    if (!name) throw new Error(`${file}: an <object> with no name`);
+    return name[1];
+  });
+  // The first is portal_types itself, the others its types.
+  if (names[0] !== 'portal_types') throw new Error(`${file}: its root is not portal_types`);
+  return names.slice(1);
+}
+
+/** Every item's @type is one the site has (`siteTypes`): content of another
+ *  imports into nothing. `source` is [{ rel, data }], as checkContent takes. */
+function checkContentTypes(source, siteTypes) {
+  const known = new Set(siteTypes);
+  const listed = [...known].sort().join(', ');
+  const errors = source
+    .filter(({ data }) => !known.has(data['@type']))
+    .map(({ rel, data }) => `  ${rel}: @type "${data['@type']}" is no type the site has (${listed})`);
+  return { errors, warnings: [] };
+}
+
+export { validate, resolveTemplateQueries, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
 
 // For `import validator from '@inka/content-validator'`.
-export default { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };
+export default { validate, checkIntegrity, checkBlockSchemas, checkContent, checkExport, checkContentTypes, typesOfProfile, PLONE_TYPES, idFieldMapFor, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, loadSchemas, formatReport, UNDECLARED_EXEMPT };

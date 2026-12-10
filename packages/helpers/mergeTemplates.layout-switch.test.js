@@ -1,3 +1,4 @@
+import { slotOf } from './templateMembership.js';
 /**
  * Switching a page from one layout to another must keep the page's content.
  *
@@ -25,21 +26,16 @@ const layoutTemplate = (id, side, rail) => ({
   blocks: {
     layout0: {
       '@type': 'contentLayout',
-      fixed: true,
-      readOnly: true,
-      slotId: 'layout0',
-      templateId: id,
+      '@template': { fixed: true, readOnly: true, slot: 'layout0', '@id': id },
       sidebar: side,
       blocks: {
         m0: {
           '@type': 'slate',
-          slotId: 'default',
-          templateId: id,
+          '@template': { slot: 'default', '@id': id, fixed: false },
           value: [{ type: 'p', children: [{ text: '' }] }],
           plaintext: '',
-          fixed: false,
         },
-        [rail.id]: { ...rail.block, templateId: id },
+        [rail.id]: { ...rail.block, '@template': { ...rail.block['@template'], '@id': id } },
       },
       blocks_layout: {
         main: ['m0'],
@@ -56,11 +52,11 @@ const RIGHT = '/templates/content-layout-right';
 const templates = {
   [LEFT]: layoutTemplate(LEFT, 'left', {
     id: 'sn0',
-    block: { '@type': 'sideNav', fixed: true, readOnly: true, slotId: 'leftSidebar' },
+    block: { '@type': 'sideNav', '@template': { fixed: true, readOnly: true, slot: 'leftSidebar' } },
   }),
   [RIGHT]: layoutTemplate(RIGHT, 'right', {
     id: 'ul0',
-    block: { '@type': 'utilityList', fixed: true, slotId: 'rightSidebar' },
+    block: { '@type': 'utilityList', '@template': { fixed: true, slot: 'rightSidebar' } },
   }),
 };
 
@@ -132,17 +128,13 @@ const flatTemplate = (id, headingText, readOnly) => ({
   blocks: {
     head: {
       '@type': 'slate',
-      fixed: true,
-      ...(readOnly ? { readOnly: true } : {}),
-      templateId: id,
-      slotId: 'header',
       value: [{ type: 'h1', children: [{ text: headingText }] }],
       plaintext: headingText,
+      '@template': { fixed: true, '@id': id, slot: 'header', ...(readOnly ? { readOnly: true } : {}) },
     },
     'default-slot': {
       '@type': 'slate',
-      templateId: id,
-      slotId: 'default',
+      '@template': { '@id': id, slot: 'default' },
       value: [{ type: 'p', children: [{ text: '' }] }],
       plaintext: '',
     },
@@ -261,8 +253,7 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
 
   const blank = (slotId) => ({
     '@type': 'slate',
-    slotId,
-    fixed: false,
+    '@template': { slot: slotId, fixed: false },
     value: [{ type: 'p', children: [{ text: '' }] }],
   });
   // A frame (fixed, readOnly) with a default slot and one fixed block in its
@@ -271,9 +262,7 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
     blocks: {
       layout0: {
         '@type': 'contentLayout',
-        fixed: true,
-        readOnly: true,
-        slotId: 'layout0',
+        '@template': { fixed: true, readOnly: true, slot: 'layout0' },
         blocks: { m0: blank('default'), h0: heroBlock },
         blocks_layout: { main: ['m0'], hero: ['h0'] },
       },
@@ -281,11 +270,10 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
     blocks_layout: { items: ['layout0'] },
   });
   const local = {
-    [PLAIN]: frame(PLAIN, { '@type': 'title', fixed: true, slotId: 'hero' }),
+    [PLAIN]: frame(PLAIN, { '@type': 'title', '@template': { fixed: true, slot: 'hero' } }),
     [HERO]: frame(HERO, {
       '@type': 'hero',
-      fixed: true,
-      slotId: 'hero',
+      '@template': { fixed: true, slot: 'hero' },
       heading: 'Page heading',
       blocks: { i0: blank('hero-intro') },
       blocks_layout: { intro: ['i0'] },
@@ -293,15 +281,14 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
     // A slot whose block has sample text: it is placed as hints, with no text.
     [TOPICS]: frame(TOPICS, {
       '@type': 'heroSearch',
-      fixed: true,
-      slotId: 'hero',
-      blocks: { t1: { '@type': 'textItem', slotId: 'hero-suggested', fixed: false, text: 'Popular topic' } },
+      '@template': { fixed: true, slot: 'hero' },
+      blocks: { t1: { '@type': 'textItem', '@template': { slot: 'hero-suggested', fixed: false }, text: 'Popular topic' } },
       blocks_layout: { suggested: ['t1'] },
     }),
     // The same at the page's own level: a flat layout with a second slot.
     [FLAT_ASIDE]: {
       blocks: {
-        head: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'header', plaintext: 'Head' },
+        head: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'header' }, plaintext: 'Head' },
         d0: blank('default'),
         a0: blank('aside'),
       },
@@ -309,7 +296,7 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
     },
     [FLAT_PLAIN]: {
       blocks: {
-        head: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'header', plaintext: 'Head' },
+        head: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'header' }, plaintext: 'Head' },
         d0: blank('default'),
       },
       blocks_layout: { items: ['head', 'd0'] },
@@ -321,21 +308,17 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
       blocks: {
         layout0: {
           '@type': 'contentLayout',
-          fixed: true,
-          readOnly: true,
-          slotId: 'layout0',
+          '@template': { fixed: true, readOnly: true, slot: 'layout0' },
           blocks: {
             m0: blank('default'),
-            h0: { '@type': 'title', fixed: true, slotId: 'hero' },
+            h0: { '@type': 'title', '@template': { fixed: true, slot: 'hero' } },
             sn0: {
               '@type': 'sideNav',
-              fixed: true,
-              slotId: 'leftSidebar',
+              '@template': { fixed: true, slot: 'leftSidebar' },
               blocks: {
                 l0: {
                   '@type': 'listing',
-                  slotId: 'list',
-                  fixed: true,
+                  '@template': { slot: 'list', fixed: true },
                   querystring: { query: [{ i: 'portal_type', o: 'plone.app.querystring.operation.selection.any', v: ['Document'] }] },
                   fieldMapping: { title: { field: 'label', type: 'string' } },
                 },
@@ -410,7 +393,7 @@ describe('mergeTemplatesIntoPage — switching layouts hides the slots the new l
     const listed = new Set(Object.values(page.blocks_layout || {}).flat());
     return Object.entries(page.blocks)
       .filter(([id]) => !listed.has(id))
-      .map(([, b]) => `${b.slotId}: ${b.plaintext || b.text || b['@type']}`);
+      .map(([, b]) => `${slotOf(b)}: ${b.plaintext || b.text || b['@type']}`);
   };
   const regionOf = (page, region, nth = 0) => {
     const frameBlock = page.blocks[page.blocks_layout.items[0]];

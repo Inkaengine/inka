@@ -155,14 +155,23 @@ function stripApiOrigin(url) {
  * @param {Array|Object|string} value - Image value in various formats
  * @returns {string} Image URL ready for src attribute
  */
+/**
+ * Which field of the image a value's `image_scales` describe. A catalog brain
+ * names it (`image_field`); an image reference as Plone serves it in a block
+ * carries only `image_scales`, keyed by that field, so its own key says.
+ */
+function imageFieldOf(value) {
+    return value.image_field || Object.keys(value.image_scales || {})[0];
+}
+
 function getImageUrl(value) {
     if (!value) return '';
     const apiOrigin = window._apiOrigin || '';
 
     // Handle catalog brain format from expandListingBlocks
     // { '@id': '/content-path', image_field: 'image', image_scales: { image: [{ download: '@@images/...' }] } }
-    if (value.image_scales && value.image_field) {
-        const field = value.image_field;
+    if (value.image_scales && imageFieldOf(value)) {
+        const field = imageFieldOf(value);
         const scales = value.image_scales[field];
         if (scales?.[0]?.download) {
             // A brain's @id comes back absolute from the API, so use it as the
@@ -224,13 +233,13 @@ function getImageSrcset(value, block) {
     //   NESTED   value = { '@id', image_field, image_scales }   (teaser refs)
     //   SIBLING  value = '/path/to.jpg'                         (image blocks)
     //            block = { image_field, image_scales, ... }
-    const src = (value && typeof value === 'object' && value.image_scales && value.image_field)
+    const src = (value && typeof value === 'object' && value.image_scales && imageFieldOf(value))
         ? value
-        : (block && block.image_scales && block.image_field)
+        : (block && block.image_scales && imageFieldOf(block))
             ? block
             : null;
     if (!src) return '';
-    const meta = src.image_scales[src.image_field]?.[0];
+    const meta = src.image_scales[imageFieldOf(src)]?.[0];
     if (!meta) return '';
 
     const apiOrigin = window._apiOrigin || '';
@@ -261,15 +270,32 @@ function getLinkUrl(value) {
 }
 
 /**
+ * The reference a link field names, or null: ONE object where the field's
+ * picker selects one thing, the first of the list where it selects several.
+ *
+ * `Array.isArray(value) ? value[0] : null` was the shape test here, from when
+ * the object browser was thought to give only lists -- so a single reference
+ * read as "no link", and a teaser rendered none of its target's fields.
+ */
+function refOf(value) {
+    const one = Array.isArray(value) ? value[0] : value;
+    return one && typeof one === 'object' && one['@id'] ? one : null;
+}
+
+/**
  * The address a link field holds, exactly as stored: for an embed or a media
  * file, which is loaded from where it is, not navigated to on this site.
+ *
+ * Either shape is read, because both are stored: ONE reference object where the
+ * field's picker selects one thing, a list where it selects several.
  */
 function getLinkAddress(value) {
     if (value == null || (Array.isArray(value) && value.length === 0)) return '';
-    if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-        throw new Error(`a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+    const ref = Array.isArray(value) ? value[0] : value;
+    if (typeof ref?.['@id'] !== 'string') {
+        throw new Error(`a link is stored as {"@id": url}, got ${JSON.stringify(value)}`);
     }
-    return value[0]['@id'];
+    return ref['@id'];
 }
 
 /**
@@ -366,7 +392,7 @@ async function renderBlock(blockId, block, { inListing = false } = {}) {
         case 'textarea':
             wrapper.innerHTML = renderTextareaBlock(block);
             break;
-        case 'image':
+        case 'picture':
             wrapper.innerHTML = renderImageBlock(block, { inListing });
             break;
         case 'video':
@@ -796,10 +822,12 @@ function renderChildren(children) {
         //    (characterData mutation). The MutationObserver must handle both.
         // 3. Select-all + type replaces the entire <span> content, which is a
         //    childList change that characterData-only observers miss entirely.
-        // A leaf carrying an inline design-system style needs an element to put
-        // the class on; a plain leaf still renders as bare text.
-        const leafStyles = child.text !== undefined ? styleClassAttr(child) : '';
-        if (leafStyles) {
+        // A run carrying marks — Volto's style menu stores `style-<class>` on the
+        // text, a plugin its own with Editor.addMark — is drawn as an element
+        // with the run's data-node-id (the bridge gives such a run one), so the
+        // bridge can read its marks back when its text is typed into. A plain
+        // run has no id and still renders as bare text in a span.
+        if (child.text !== undefined) {
             // Escape: a slate text leaf is TEXT, not markup. A real frontend
             // interpolates it ({{ node.text }}) and the framework escapes; this
             // fixture builds an innerHTML string, so it must escape itself. Without
@@ -810,20 +838,15 @@ function renderChildren(children) {
             // outside the editable region, and a bare data-block-uid is read as a
             // block that never round-trips.
             let content = leafHtml(child.text || '');
-            return `<span${leafStyles}>${content}</span>`;
-        }
-        if (child.text !== undefined) {
-            let content = leafHtml(child.text || '');
-
-            // Also handle old format (marks) for backward compatibility
             if (child.bold) content = `<span style="font-weight: bold">${content}</span>`;
             if (child.italic) content = `<span style="font-style: italic">${content}</span>`;
             if (child.underline) content = `<span style="text-decoration: underline">${content}</span>`;
             if (child.code) content = `<code>${content}</code>`;
-            if (child.del) content = `<span style="text-decoration: line-through">${content}</span>`;
+            if (child.del || child.strikethrough) content = `<span style="text-decoration: line-through">${content}</span>`;
+            if (child.highlight) content = `<mark>${content}</mark>`;
 
             const nodeIdAttr = child.nodeId !== undefined ? ` data-node-id="${child.nodeId}"` : '';
-            return `<span${nodeIdAttr}>${content}</span>`;
+            return `<span${nodeIdAttr}${styleClassAttr(child)}>${content}</span>`;
         }
 
         // Unknown node type - render children if present, otherwise return empty
@@ -1048,7 +1071,7 @@ function renderHeroBlockClean(block) {
  * @returns {string} HTML string (includes wrapper with data-block-uid)
  */
 function renderTeaserBlock(block, blockUid) {
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
 
     // Determine whether to use block data or hrefObj data for ALL fields (no mixing)
     // - overwrite=true: user wants custom data → use block data
@@ -1121,7 +1144,7 @@ function renderTeaserBlock(block, blockUid) {
  * @returns {string} HTML string
  */
 function renderDefaultItemBlock(block, blockUid) {
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
     const href = window._contentPath(typeof block.href === 'string' ? block.href : (hrefObj?.['@id'] || ''));
     const title = block.title || hrefObj?.title || '';
     const description = block.description || hrefObj?.description || '';
@@ -1144,7 +1167,7 @@ function renderDefaultItemBlock(block, blockUid) {
  * @returns {string} HTML string
  */
 function renderSummaryItemBlock(block, blockUid) {
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
     const href = window._contentPath(typeof block.href === 'string' ? block.href : (hrefObj?.['@id'] || ''));
     const title = block.title || hrefObj?.title || '';
     const description = block.description || hrefObj?.description || '';
@@ -1285,7 +1308,7 @@ function renderVideoBlock(block) {
     const preview = block.preview_image ? getImageUrl(block.preview_image) : '';
     if (ytMatch && preview) {
         return `<div class="video-block" data-edit-link="url">
-            <a href="https://www.youtube.com/watch?v=${ytMatch[1]}">
+            <a href="https://www.youtube.com/watch?v=${ytMatch[1]}" data-edit-link="url">
                 <img data-edit-media="preview_image" src="${preview}" alt="Play video" style="width:100%">
             </a>
         </div>`;
@@ -1651,7 +1674,7 @@ async function renderObjectBlocksBlock(block) {
             case 'slate':
                 html += renderSlateBlock(child);
                 break;
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(child);
                 break;
             default:
@@ -1736,7 +1759,7 @@ async function renderColumnContent(column, columnId) {
             case 'slate':
                 html += renderSlateBlock(block);
                 break;
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(block);
                 break;
             case 'teaser':
@@ -1913,7 +1936,7 @@ async function renderContextNavigationBlock(block, blockId) {
                 parentPath,
             );
             for (const item of expanded) {
-                flat.push({ block: item, blockId: item['@uid'] });
+                flat.push({ block: item, blockId: item['@uid'], fromListing: true });
             }
         } else {
             throw new Error(`contextNavigation child of @type "${child['@type']}" is not allowed (expected navItem or listing)`);
@@ -1928,8 +1951,7 @@ async function renderContextNavigationBlock(block, blockId) {
     // by the smart-expansion filter.
     if (block.includeTop && flat.length > 0) {
         const pathSegsOf2 = (entry) => {
-            const h = Array.isArray(entry.block.href) && entry.block.href.length > 0
-                ? entry.block.href[0]['@id'] : null;
+            const h = refOf(entry.block.href)?.['@id'] ?? null;
             return h ? new URL(h, window.location.origin).pathname.split('/').filter(Boolean) : [];
         };
         const segsList = flat.map(pathSegsOf2);
@@ -1948,7 +1970,10 @@ async function renderContextNavigationBlock(block, blockId) {
                     label: rootData.title,
                     href: [{ '@id': rootData['@id'] }],
                 },
-                blockId: `${uid}-top`,
+                // Not a block: the section's own title, from its root page.
+                // It is part of this nav, so it carries no block id or edit
+                // annotations of its own (selecting it selects the nav).
+                blockId: null,
             });
         }
     }
@@ -1957,8 +1982,7 @@ async function renderContextNavigationBlock(block, blockId) {
     const pathSegsOf = (entry) => {
         // A fresh navItem has no href yet — treat it as depth 0 (a new top-level item)
         // rather than crashing on href[0].
-        const h = Array.isArray(entry.block.href) && entry.block.href.length > 0
-            ? entry.block.href[0]['@id'] : null;
+        const h = refOf(entry.block.href)?.['@id'] ?? null;
         return h ? new URL(h, window.location.origin).pathname.split('/').filter(Boolean) : [];
     };
     let allSegs = flat.map(pathSegsOf);
@@ -1972,7 +1996,8 @@ async function renderContextNavigationBlock(block, blockId) {
     // folder while still returning its deeper, non-excluded descendants.
     // Those would otherwise surface as stray roots. Drop any entry with a
     // missing ancestor between the section root and itself — hiding a
-    // folder should hide its whole subtree.
+    // folder should hide its whole subtree. Only a listing's results: a link
+    // an author added by hand is always shown, wherever it points.
     let pruned = flat;
     {
         const pathSet = new Set(allSegs.map((s) => '/' + s.join('/')));
@@ -1982,7 +2007,7 @@ async function renderContextNavigationBlock(block, blockId) {
             }
             return true;
         };
-        const keep = allSegs.map(hasAllAncestors);
+        const keep = allSegs.map((segs, i) => !flat[i].fromListing || hasAllAncestors(segs));
         pruned = flat.filter((_e, i) => keep[i]);
         allSegs = allSegs.filter((_s, i) => keep[i]);
     }
@@ -1991,7 +2016,8 @@ async function renderContextNavigationBlock(block, blockId) {
     // descendants of unrelated siblings (typical docs sidebar UX). An
     // entry survives if it sits on the ancestor chain of the current page,
     // is a sibling along that chain, or is a descendant of the current
-    // page. `expandCurrentOnly` defaults true (schema default).
+    // page. `expandCurrentOnly` defaults true (schema default). Like the
+    // prune, it narrows a listing's results, never a hand-added link.
     const expandCurrentOnly = block.expandCurrentOnly !== false;
     const visible = expandCurrentOnly
         ? filterByCurrentPath(pruned, allSegs, minDepth)
@@ -2044,7 +2070,8 @@ function filterByCurrentPath(flat, allSegs, minDepth) {
         .split('/').filter(Boolean);
     const startIdx = minDepth - 1;
 
-    return flat.filter((_entry, idx) => {
+    return flat.filter((entry, idx) => {
+        if (!entry.fromListing) return true;
         const itemSegs = allSegs[idx];
         const lastItemIdx = itemSegs.length - 1;
         for (let i = startIdx; i < itemSegs.length; i++) {
@@ -2075,7 +2102,7 @@ function filterByCurrentPath(flat, allSegs, minDepth) {
 function renderNavItemBlock(block, blockId) {
     // A freshly-typed navItem (e.g. picked for a seeded empty) has no href/label yet —
     // render an editable placeholder instead of crashing on block.href[0].
-    const hrefObj = Array.isArray(block.href) && block.href.length > 0 ? block.href[0] : null;
+    const hrefObj = refOf(block.href);
     const label = block.label || 'New navigation item';
     const level = block._level;
     const uid = blockId;
@@ -2101,6 +2128,11 @@ function renderNavItemBlock(block, blockId) {
     //   data-edit-text="label"  — clicking the label text inline-edits it
     // No data-linkable-allow: that would steal the click before either edit
     // annotation could fire — block-sanity flags that contradiction.
+    // The section's top (includeTop) is no block: a link with nothing to edit,
+    // so it navigates while editing too (data-linkable-allow).
+    if (uid === null) {
+        return `<a href="${escapeAttr(itemPath || '#')}" class="${classes}"${ariaCurrent} data-linkable-allow>${escapeHtml(label)}</a>`;
+    }
     return `<a href="${escapeAttr(itemPath || '#')}" data-block-uid="${escapeAttr(uid)}" class="${classes}"${ariaCurrent} data-edit-link="href">` +
         `<span data-edit-text="label">${escapeHtml(label)}</span>` +
         `</a>`;
@@ -2234,7 +2266,7 @@ async function renderGridBlock(block, blockId) {
             case 'slate':
                 html += renderSlateBlock(childBlock);
                 break;
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(childBlock);
                 break;
             case 'summary':
@@ -2386,7 +2418,7 @@ async function renderSliderBlock(block, blockId) {
 
         // Render based on item type
         switch (item['@type']) {
-            case 'image':
+            case 'picture':
                 html += renderImageBlock(item);
                 break;
             case 'teaser':
@@ -2683,7 +2715,7 @@ async function renderAccordionPanelBlock(block, blockId) {
             case 'slate':
                 inner = renderNestedSlateBlock(childBlock);
                 break;
-            case 'image':
+            case 'picture':
                 inner = renderImageBlock(childBlock);
                 break;
             case 'teaser':
@@ -2791,6 +2823,30 @@ function renderFacetWidget(facet) {
 }
 
 /**
+ * The criteria this search block's facets ask for, from the URL's
+ * `facet.<field>` values. The block knows each facet's kind, so it picks the
+ * operation: a checkbox or select facet is any of its chosen values. (The
+ * date-range and toggle widgets here set nothing.)
+ *
+ * @param {Array} facets - The search block's facets
+ * @returns {Array<{i: string, o: string, v: string[]}>}
+ */
+function facetCriteria(facets) {
+    const params = new URLSearchParams(window.location.search);
+    const criteria = [];
+    for (const facet of facets) {
+        const field = typeof facet.field === 'object' ? facet.field?.value : facet.field;
+        const type = facet.type || 'checkboxFacet';
+        if (!field || (type !== 'checkboxFacet' && type !== 'selectFacet')) continue;
+        const values = params.getAll(`facet.${field}`).filter(Boolean);
+        if (values.length) {
+            criteria.push({ i: field, o: 'plone.app.querystring.operation.selection.any', v: values });
+        }
+    }
+    return criteria;
+}
+
+/**
  * Render a search block with facets and listing container.
  * The listing child is expanded via expandListingBlocks before rendering.
  *
@@ -2877,8 +2933,8 @@ async function renderSearchBlock(block, blockId) {
         for (const facet of facets) {
             const facetId = facet['@id'] || facet.id || '';
             const facetType = facet.type || '';
-            // For typed object_list: non-facet items (slate, image) get rendered differently
-            if (facetType === 'slate' || facetType === 'image') {
+            // For typed object_list: non-facet items (slate, picture) get rendered differently
+            if (facetType === 'slate' || facetType === 'picture') {
                 // Render as generic block inside facets container
                 html += `<div data-block-uid="${facetId}" data-block-add="bottom" style="margin-bottom: 8px; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">`;
                 html += renderBlock(facet, facetId);
@@ -2901,7 +2957,10 @@ async function renderSearchBlock(block, blockId) {
     // expandListingBlocks returns { items, paging } where each item has @uid
     if (window._expandListingBlocks && listingLayout.length > 0) {
         const PAGE_SIZE = 6;
-        const result = await window._expandListingBlocks(blocks, listingLayout, `${blockId}-listing`, { start: 0, size: PAGE_SIZE });
+        const result = await window._expandListingBlocks(
+            blocks, listingLayout, `${blockId}-listing`, { start: 0, size: PAGE_SIZE }, undefined,
+            { criteria: facetCriteria(facets) },
+        );
         const expandedItems = result.items;
 
         for (const childBlock of expandedItems) {

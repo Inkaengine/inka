@@ -1,3 +1,5 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { initializeContainerBlock, ensureEmptyBlockIfEmpty } from './blockPath';
 
@@ -112,10 +114,10 @@ describe('ensureEmptyBlockIfEmpty — object_list seed applies item defaults (pa
       blocks: {
         'inst-1': {
           '@type': 'section',
-          templateInstanceId: 'tmpl-1',
           ...parentFlags,
           blocks: {},
           blocks_layout: { items: [] },
+          '@template': { instance: 'tmpl-1', ...(parentFlags)?.['@template'] },
         },
       },
       blocks_layout: { items: ['inst-1'] },
@@ -132,9 +134,9 @@ describe('ensureEmptyBlockIfEmpty — object_list seed applies item defaults (pa
   test('blocks_layout PLACEHOLDER seed in an editable block applies defaults but does NOT inherit fixed (inline-editable)', () => {
     const seeded = seedIntoInstance({ fixed: true, readOnly: false });
     expect(seeded).toBeTruthy();
-    expect(seeded.templateInstanceId).toBe('tmpl-1'); // membership inherited (merge keeps it)
-    expect(seeded.fixed).toBeFalsy(); // but NOT frozen — stays inline-editable
-    expect(seeded.readOnly).toBeFalsy();
+    expect(instanceOf(seeded)).toBe('tmpl-1'); // membership inherited (merge keeps it)
+    expect(templateOf(seeded)?.fixed).toBeFalsy(); // but NOT frozen — stays inline-editable
+    expect(templateOf(seeded)?.readOnly).toBeFalsy();
     expect(seeded.foo).toBe('bar'); // defaults applied via the unified seedTemplateChild path
   });
 
@@ -142,8 +144,8 @@ describe('ensureEmptyBlockIfEmpty — object_list seed applies item defaults (pa
     const seeded = seedIntoInstance({ fixed: true, readOnly: true });
     expect(seeded).toBeTruthy();
     expect(seeded['@type']).toBe('empty');
-    expect(seeded.templateInstanceId).toBe('tmpl-1');
-    expect(seeded.fixed).toBe(true);
-    expect(seeded.readOnly).toBe(true);
+    expect(instanceOf(seeded)).toBe('tmpl-1');
+    expect(templateOf(seeded)?.fixed).toBe(true);
+    expect(templateOf(seeded)?.readOnly).toBe(true);
   });
 });

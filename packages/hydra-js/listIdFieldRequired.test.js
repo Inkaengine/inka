@@ -18,12 +18,12 @@ const TPL = '/templates/with-form';
 const definition = {
   '@id': TPL,
   blocks: {
-    intro: { '@type': 'slate', templateId: TPL, fixed: true, readOnly: true, slotId: 'intro', value: [] },
+    intro: { '@type': 'slate', '@template': { '@id': TPL, fixed: true, readOnly: true, slot: 'intro' }, value: [] },
     'the-form': {
-      '@type': 'form', templateId: TPL, fixed: true, readOnly: true, slotId: 'the-form',
+      '@type': 'form', '@template': { '@id': TPL, fixed: true, readOnly: true, slot: 'the-form' },
       subblocks: [
-        { templateId: TPL, fixed: true, readOnly: true, slotId: 'q1', field_id: 't-q1', field_type: 'text', label: 'Question' },
-        { templateId: TPL, slotId: 'extra', field_id: 't-extra', field_type: 'text', label: 'Slot' },
+        { '@template': { '@id': TPL, fixed: true, readOnly: true, slot: 'q1' }, field_id: 't-q1', field_type: 'text', label: 'Question' },
+        { '@template': { '@id': TPL, slot: 'extra' }, field_id: 't-extra', field_type: 'text', label: 'Slot' },
       ],
     },
   },

@@ -8,8 +8,9 @@ import { describe, test, expect } from 'vitest';
 import { editableInstance } from './discover-blocks.js';
 
 const footer = (label) => ({
-  '@type': 'footer', fixed: true, readOnly: true, slotId: 'footer0',
-  ...(label ? { templateId: label } : {}),
+  '@type': 'footer',
+  ...(label ? { '@template': { '@id': label } } : {}),
+  '@template': { fixed: true, readOnly: true, slot: 'footer0', ...(label ? { '@template': { '@id': label } } : {})?.['@template'] },
 });
 const definitionDoc = (label) => ({
   '@id': '/inka-templates/site-footer',

@@ -18,7 +18,24 @@
  */
 
 import { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
+import { linkRefs } from './mappingConversions.js';
 export { ADDRESS_SOURCE, sourceValue } from './catalogAddress.js';
+// A form question's rules, read alike by a frontend's form and the mock's @submit-form.
+export { isComplete, ruleMet, rulesHold } from './questionRules.js';
+// A block's template membership: read and written only through these (#895).
+export * from './templateMembership.js';
+import {
+  MEMBERSHIP_KEYS,
+  assignTemplate,
+  clearTemplate,
+  instanceOf,
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  templateOf,
+  withTemplate,
+} from './templateMembership.js';
 
 ////////////////////////////////////////////////////////////////////////////////
 // Internal: SSR-safe logging + auth header
@@ -153,7 +170,8 @@ export function contentPath(url, apiUrl) {
  * different places (a listing's own query, a search block's facets, what a
  * site always leaves out) therefore have to be combined, not appended:
  *
- *   any of + any of   → the values both allow
+ *   any of + any of   → the values both allow ("list contains" counts as
+ *     "any of": Plone runs both as the index's own query, any of the values)
  *   none of + none of → every value either leaves out
  *   any of + none of  → the "any of" values less the "none of" ones
  *   the same criterion twice → once
@@ -174,13 +192,18 @@ export function contentPath(url, apiUrl) {
  */
 const ANY = 'plone.app.querystring.operation.selection.any';
 const NONE = 'plone.app.querystring.operation.selection.none';
+const LIST_CONTAINS = 'plone.app.querystring.operation.list.contains';
 const DATE_BOUND = /\.date\.(largerThan|lessThan|largerThanRelativeDate|lessThanRelativeDate)$/;
 
 const MATCHES_NOTHING = Symbol('matches nothing');
 const same = (a, b) => a.o === b.o && JSON.stringify(a.v) === JSON.stringify(b.v);
 const values = (c) => (Array.isArray(c.v) ? c.v : c.v === undefined ? [] : [c.v]);
 
-function combineTwo(kept, next) {
+const asAny = (c) => (c.o === LIST_CONTAINS ? { ...c, o: ANY } : c);
+
+function combineTwo(keptAsSaved, nextAsSaved) {
+  const kept = asAny(keptAsSaved);
+  const next = asAny(nextAsSaved);
   const { i } = next;
   if (kept.o === NONE && next.o === NONE) {
     return { ...kept, v: [...new Set([...values(kept), ...values(next)])] };
@@ -301,7 +324,13 @@ export function searchSort(text, sortOn, sortOrder) {
  *   for relevance: the body names no sort, so Plone ranks the SearchableText
  *   matches (it needs a SearchableText; without one this throws).
  * @param {string} [extraCriteria.sort_order] - Override sort order
- * @param {string|string[]} [extraCriteria['facet.*']] - Facet filters (e.g., 'facet.portal_type': ['Document'])
+ * @param {Array<{i: string, o: string, v: *}>} [extraCriteria.criteria] - The
+ *   search block's facets, as the criteria the frontend built from them: it
+ *   knows each facet's kind, so it picks the operation (e.g. a type facet's
+ *   `{ i: 'portal_type', o: '…selection.any', v: ['Document'] }`, a text
+ *   facet's `{ i: 'Title', o: '…string.contains', v: 'annual report' }`).
+ *   Merged with the listing's own query, one criterion per index. A
+ *   `facet.*` key throws: facets come only as criteria.
  * @returns {Object|null} Request body for POST to @querystring-search, or
  *   null when the criteria together can match nothing (a facet value outside
  *   what the listing's own query allows): list nothing, ask nothing.
@@ -340,8 +369,17 @@ export function buildQuerystringSearchBody(
     ];
   }
 
-  // Merge extraCriteria into query
-  if (extraCriteria.SearchableText) {
+  // Merge extraCriteria into query.
+  //
+  // The search box's text. SearchableText is Plone's full-text index, whose
+  // criterion is one search term, a string (plone.app.querystring hands it to
+  // munge_search_term). A keyword box inside a frontend's filters is joined
+  // into it by the frontend.
+  const searchText =
+    typeof extraCriteria.SearchableText === 'string' && extraCriteria.SearchableText.trim()
+      ? extraCriteria.SearchableText
+      : '';
+  if (searchText) {
     // queryType (plone6): "search" = Advanced (word/phrase) → the ZCTextIndex
     // `string.search` operation; anything else = Standard substring
     // (`string.contains`, the default). Only "search" switches it.
@@ -351,41 +389,32 @@ export function buildQuerystringSearchBody(
         extraCriteria.queryType === 'search'
           ? 'plone.app.querystring.operation.string.search'
           : 'plone.app.querystring.operation.string.contains',
-      v: extraCriteria.SearchableText,
+      v: searchText,
     });
   }
 
-  // Add facet filters from extraCriteria (keys starting with 'facet.').
-  //
-  // A DATE-RANGE facet is a `facet.<field>.after` / `facet.<field>.before` key —
-  // a "from" and a "to" are TWO separate facets on the SAME index (so they don't
-  // collide on one `facet.<field>`), each carrying its direction in the key. They
-  // map to the Plone date operations `largerThan` / `lessThan` (a single scalar
-  // date value), which the catalog ANDs together into a range. Every other
-  // `facet.<field>` is a discrete-value facet → `selection.any` (an array).
-  const DATE_OPS = {
-    after: 'plone.app.querystring.operation.date.largerThan',
-    before: 'plone.app.querystring.operation.date.lessThan',
-  };
-  for (const [key, value] of Object.entries(extraCriteria)) {
-    if (!key.startsWith('facet.')) continue;
-    const field = key.replace('facet.', '');
-    const dateMatch = field.match(/^(.+)\.(after|before)$/);
-    if (dateMatch) {
-      // Date-range facet: `<index>.<after|before>` → a scalar date operation.
-      const [, index, direction] = dateMatch;
-      const v = Array.isArray(value) ? value[0] : value;
-      if (v) {
-        query.push({ i: index, o: DATE_OPS[direction], v });
-      }
-    } else {
-      query.push({
-        i: field,
-        o: 'plone.app.querystring.operation.selection.any',
-        v: Array.isArray(value) ? value : [value],
-      });
+  // The facets: the criteria the frontend built from them. It knows each
+  // facet's kind and is built for its backend, so it chooses the operation (a
+  // value facet's selection.any, a text facet's string.contains, a date
+  // range's largerThan / lessThan); they are merged with the listing's own
+  // query below. Facets used to come as `facet.<field>` keys this parsed, which
+  // lost what the frontend knew (a text facet became a list of values).
+  for (const key of Object.keys(extraCriteria)) {
+    if (key.startsWith('facet.')) {
+      throw new Error(
+        `buildQuerystringSearchBody: ${key}: facets come as extraCriteria.criteria, ` +
+          'the criteria the frontend built from them ({i, o, v}), not as facet.* keys',
+      );
     }
   }
+  (extraCriteria.criteria ?? []).forEach((c, n) => {
+    if (typeof c?.i !== 'string' || typeof c?.o !== 'string') {
+      throw new Error(
+        `buildQuerystringSearchBody: extraCriteria.criteria[${n}] needs an index (i) and an operation (o), got ${JSON.stringify(c)}`,
+      );
+    }
+    query.push({ ...c });
+  });
   // One criterion per index: a facet on an index the listing's own query
   // already restricts is combined with it, not appended, which would make
   // Plone keep only the facet (combineQueries).
@@ -403,7 +432,7 @@ export function buildQuerystringSearchBody(
   // the request names no sort_on. `sort_on: null` asks for it, as a choice —
   // unlike a missing sort_on, which takes the listing's own sort.
   const relevance = extraCriteria.sort_on === null;
-  if (relevance && !extraCriteria.SearchableText) {
+  if (relevance && !searchText) {
     throw new Error(
       'buildQuerystringSearchBody: relevance (sort_on: null) ranks SearchableText matches, and no SearchableText was given',
     );
@@ -521,7 +550,8 @@ export function calculatePaging(itemsTotal, bSize, currentPage = 0) {
  * @param {string} [options.extraCriteria.SearchableText] - Text search term
  * @param {string} [options.extraCriteria.sort_on] - Override sort field
  * @param {string} [options.extraCriteria.sort_order] - Override sort order ('ascending'|'descending')
- * @param {string|string[]} [options.extraCriteria['facet.*']] - Facet filters (e.g., 'facet.portal_type': ['Document'])
+ * @param {Array<{i: string, o: string, v: *}>} [options.extraCriteria.criteria] - The search block's
+ *   facets, as the criteria the frontend built (buildQuerystringSearchBody)
  * @param {string} options.itemTypeField - The listing field that holds its item type: the
  *   recipe's `typeField` (e.g. 'variation'). The editor stores the type there, picked or
  *   the one the listing's position allows; a listing without one is refused.
@@ -738,6 +768,8 @@ export function convertFieldValue(value, targetType) {
             return `${value['@id'] || ''}/${scaleData[0].download}`;
           }
         }
+        // ONE reference (a single picker, #880): its address, as a list's first.
+        if (typeof value['@id'] === 'string') return value['@id'];
         return String(value);
       }
       return String(value);
@@ -751,6 +783,8 @@ export function convertFieldValue(value, targetType) {
         return value.join(', ');
       }
       if (typeof value === 'string') return value;
+      // ONE reference (a single picker, #880): its address.
+      if (value && typeof value === 'object' && typeof value['@id'] === 'string') return value['@id'];
       return String(value ?? '');
 
     case 'slate':
@@ -765,24 +799,43 @@ export function convertFieldValue(value, targetType) {
         return textToSlate(value.join(', '));
       }
       if (typeof value === 'string') return textToSlate(value);
+      // ONE reference (a single picker, #880): its address.
+      if (value && typeof value === 'object' && typeof value['@id'] === 'string') return textToSlate(value['@id']);
       return textToSlate(String(value ?? ''));
 
+    // ONE reference: `{ '@id': url, title?: '...' }`.
+    //
+    // The multiplicity is in the TYPE now, so this no longer has to guess:
+    // `link` for a single picker, `links` for a multi one, derived from the
+    // picker's `mode` (widgetToTargetType). It produced a list either way
+    // while every link field was assumed to hold one, which is how fields
+    // holding one link came to store a list of one.
     case 'link':
-      // Volto link format: [{ '@id': url, title?: '...' }]
-      if (typeof value === 'string') return [{ '@id': value }];
-      if (Array.isArray(value)) {
-        // Strip image-specific metadata, keep only link fields
-        if (value.length > 0 && value[0]?.['@id']) {
-          return value.map((item) => {
-            const { image_field, image_scales, ...linkFields } = item;
-            return linkFields;
-          });
-        }
-        return value;
+    case 'links': {
+      const many = targetType === 'links';
+      // A link is not an image: its scales describe a picture, not an address.
+      const lean = (item) => {
+        const { image_field, image_scales, ...linkFields } = item;
+        return linkFields;
+      };
+      if (value === null || value === undefined) return value;
+      if (typeof value === 'string') {
+        const one = { '@id': value };
+        return many ? [one] : one;
       }
-      if (value && typeof value === 'object' && value['@id'])
-        return [{ '@id': value['@id'] }];
-      return [{ '@id': String(value) }];
+      if (Array.isArray(value)) {
+        if (value.length === 0) return value; // nothing selected
+        if (!value[0]?.['@id']) return value;
+        // A list of one is what content written before this holds; a single
+        // picker takes the first, since that is all it could ever have.
+        return many ? value.map(lean) : lean(value[0]);
+      }
+      if (value && typeof value === 'object' && value['@id']) {
+        return many ? [lean(value)] : lean(value);
+      }
+      const asRef = { '@id': String(value) };
+      return many ? [asRef] : asRef;
+    }
 
     case 'image':
       // ImageWidget format: plain string URL (siblings handled by pack/unpack in convertBlockType)
@@ -800,18 +853,26 @@ export function convertFieldValue(value, targetType) {
       return value;
 
     case 'image_link':
-      // object_browser image format: [{ '@id': url, image_field?: '...', image_scales?: {...} }]
+      // ONE reference object: `{ '@id': url, image_field?, image_scales? }`.
+      //
+      // This type is only ever reached for `object_browser` with
+      // `mode: 'image'` (widgetToTargetType), which is a single picker — so
+      // unlike `link`, whose mode may hold several, the shape follows from the
+      // target type alone and needs no field to ask. It produced a list of one
+      // while every link field was assumed to hold a list, which is how a
+      // mapping onto a video block's `preview_image` stored a selection list
+      // for one image.
       if (Array.isArray(value)) {
-        // Already array format — pass through
-        if (value.length > 0 && value[0]?.['@id']) return value;
-        // Slate array → extract text as URL
-        if (value.length > 0 && value[0]?.type && value[0]?.children) {
-          return [{ '@id': slateToText(value, ' ') }];
-        }
+        if (value.length === 0) return value; // nothing selected
+        // Slate array → its text is the URL.
+        if (value[0]?.type && value[0]?.children) return { '@id': slateToText(value, ' ') };
+        // A list of references: the field holds one, so take the first. Content
+        // written before this holds a list of one, which is exactly this case.
+        if (value[0]?.['@id']) return value[0];
         return value;
       }
-      if (typeof value === 'string') return [{ '@id': value }];
-      if (value && typeof value === 'object' && value['@id']) return [value];
+      if (typeof value === 'string') return { '@id': value };
+      if (value && typeof value === 'object' && value['@id']) return value;
       return value;
 
     case 'array':
@@ -1110,12 +1171,14 @@ export async function expandListingBlocks(inputItems, options = {}) {
 // test environment's storage is inert and the token cannot be driven from one.
 const inFlightSearches = new Map();
 
-async function fetchQuerystringSearch(url, headers, payload) {
-  const key = `${url}\n${headers.Authorization || ''}\n${payload}`;
-  const running = inFlightSearches.get(key);
+async function fetchQuerystringSearch(url, headers, payload, signal) {
+  // A call that can be cancelled has a request of its own: shared, cancelling
+  // it would cancel every other caller's too.
+  const key = signal ? null : `${url}\n${headers.Authorization || ''}\n${payload}`;
+  const running = key && inFlightSearches.get(key);
   if (running) return running;
   const started = (async () => {
-    const res = await fetch(url, { method: 'POST', headers, body: payload });
+    const res = await fetch(url, { method: 'POST', headers, body: payload, ...(signal ? { signal } : {}) });
     const data = await res.json();
     // An error answer has no `items`, and read as data it is an empty page:
     // a stock Plone 6.2 rejecting an operation it lacks (400 "Invalid query.")
@@ -1126,11 +1189,13 @@ async function fetchQuerystringSearch(url, headers, payload) {
       );
     }
     return data;
-  })().finally(() => {
+  })();
+  if (!key) return started;
+  const shared = started.finally(() => {
     inFlightSearches.delete(key);
   });
-  inFlightSearches.set(key, started);
-  return started;
+  inFlightSearches.set(key, shared);
+  return shared;
 }
 
 /**
@@ -1139,11 +1204,21 @@ async function fetchQuerystringSearch(url, headers, payload) {
  * @param {Object} options
  * @param {string} options.apiUrl - Plone site URL (e.g., 'http://localhost:8080/Plone')
  * @param {string} [options.contextPath='/'] - Path for relative queries
- * @param {Object} [options.extraCriteria={}] - Additional query params (SearchableText, facet.*, sort_on, sort_order)
+ * @param {Object} [options.extraCriteria={}] - Additional query params (SearchableText, criteria, sort_on, sort_order)
+ * @param {string} [options.language] - The page's language on a multilingual
+ *   site: the search asks for it and for the language-neutral items
+ *   (`Language: [language, '']`). A Language criterion of the listing's own,
+ *   or a facet's, wins. Folder-contents listings are unaffected. An absolute
+ *   location outside the page's navigation root is read as its folder's
+ *   translation in this language, when there is one.
+ * @param {string} [options.navigationRoot='/'] - The page's navigation root
+ *   (on a multilingual site, its language folder): navigation paths
+ *   (`string.path`) are read from it, as Plone reads them for the page.
  * @returns {Function} fetchItems(block, { start, size }) => Promise<{ items, total }>
  */
 const RELATIVE_PATH = 'plone.app.querystring.operation.string.relativePath';
 const ABSOLUTE_PATH = 'plone.app.querystring.operation.string.absolutePath';
+const NAVIGATION_PATH = 'plone.app.querystring.operation.string.path';
 
 const UID_NONE = 'plone.app.querystring.operation.selection.none';
 
@@ -1244,6 +1319,99 @@ function locationSearches(query, contextPath) {
   };
 }
 
+/** A navigation root as a path with no trailing slash; the site root is '/'. */
+function rootPath(navigationRoot) {
+  return (navigationRoot || '/').replace(/\/+$/, '') || '/';
+}
+
+/** A path location's folder, its ending ('', '/' or '/*') and its `::depth`
+ * suffix (or ''). A UID location has no folder path: `folder` is null. */
+function locationParts(value) {
+  const sep = value.indexOf('::');
+  const body = sep === -1 ? value : value.slice(0, sep);
+  const depth = sep === -1 ? '' : value.slice(sep);
+  if (!body.startsWith('/')) return { folder: null, ending: '', depth };
+  let ending = '';
+  if (body.length > 1 && body.endsWith('/*')) ending = '/*';
+  else if (body.length > 1 && body.endsWith('/')) ending = '/';
+  return { folder: body.slice(0, body.length - ending.length), ending, depth };
+}
+
+function isUnder(path, root) {
+  return root !== '/' && (path === root || path.startsWith(`${root}/`));
+}
+
+/**
+ * Navigation paths (`string.path`) as absolute ones. Plone reads them from the
+ * navigation root of the page asked from (`_navigationPath`); asked from the
+ * site root, that is the site, so they are read here from the page's own:
+ * `/news` under `/vi` is `/vi/news`. A path already under the root, and a UID,
+ * are as given.
+ *
+ * `*` steps count the page's path below its navigation root, as a relative
+ * path's count it below the site root: `/*\/` is the section of the page's
+ * language (`/vi/tin-tuc` for `/vi/tin-tuc/bai-viet`), where a relative
+ * path's `/*\/` is the language folder. A page above the level is its own.
+ */
+function navigationPaths(query, navigationRoot, contextPath) {
+  const root = rootPath(navigationRoot);
+  return query.map((c) => {
+    if (c.i !== 'path' || c.o !== NAVIGATION_PATH) return c;
+    const { folder, ending, depth } = locationParts(c.v);
+    if (folder !== null && (folder === '' || folder === '/*' || folder.startsWith('/*/'))) {
+      const steps = folder.split('/').slice(1);
+      if (!steps.every((step) => step === '*')) {
+        throw new Error(`a breadcrumb location takes only * steps (/*/, /*/*/…), got "${c.v}"`);
+      }
+      // A page outside its navigation root (none given: the site) counts
+      // from the site root.
+      const page = (contextPath || '/').split('/').filter(Boolean);
+      const top = isUnder(`/${page.join('/')}`, root) ? root.split('/').filter(Boolean) : [];
+      const segs = [...top, ...page.slice(top.length, top.length + steps.length)];
+      return { ...c, o: ABSOLUTE_PATH, v: `/${segs.join('/')}${ending}${depth}` };
+    }
+    if (folder === null || root === '/' || isUnder(folder, root)) {
+      return { ...c, o: ABSOLUTE_PATH };
+    }
+    const path = folder === '/' ? root : `${root}${folder}`;
+    return { ...c, o: ABSOLUTE_PATH, v: `${path}${ending}${depth}` };
+  });
+}
+
+/**
+ * A translated page's blocks are copied from the original, so an absolute
+ * location in one names the original's folder (`/en/news`), where the page's
+ * language has nothing to find. Each such location outside the page's
+ * navigation root is read as that folder's translation in `language`
+ * (GET @translations), keeping its ending and depth; with none, or with the
+ * folder gone (404), it is as given. The site root and UIDs are as given.
+ */
+async function translatedLocations(query, { apiUrl, language, navigationRoot, signal }) {
+  const root = rootPath(navigationRoot);
+  const sitePath = new URL(apiUrl).pathname.replace(/\/+$/, '');
+  return Promise.all(
+    query.map(async (c) => {
+      if (c.i !== 'path' || c.o !== ABSOLUTE_PATH || typeof c.v !== 'string') return c;
+      const { folder, ending, depth } = locationParts(c.v);
+      if (folder === null || folder === '/' || isUnder(folder, root)) return c;
+      const response = await fetch(`${apiUrl}${folder}/++api++/@translations`, {
+        headers: _getAuthHeaders(),
+        ...(signal ? { signal } : {}),
+      });
+      if (response.status === 404) return c;
+      if (!response.ok) {
+        throw new Error(`ploneFetchItems: the translations of ${folder} answered ${response.status}`);
+      }
+      const { items = [] } = await response.json();
+      const translation = items.find((t) => t.language === language);
+      if (!translation) return c;
+      let path = new URL(translation['@id']).pathname;
+      if (sitePath && path.startsWith(`${sitePath}/`)) path = path.slice(sitePath.length);
+      return { ...c, v: `${path}${ending}${depth}` };
+    }),
+  );
+}
+
 const FOLDER_CONTENTS_CRITERION = {
   i: 'path',
   o: 'plone.app.querystring.operation.string.relativePath',
@@ -1272,7 +1440,7 @@ function isFolderContentsQuery(body) {
  * content's items are the default summary, and `image` is built from its
  * image fields. Otherwise from the content endpoint, asking for all fields.
  */
-async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped, start, size }) {
+async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped, start, size, signal }) {
   const have = contextContent?.items;
   const total = contextContent?.items_total ?? have?.length;
   const covered = Array.isArray(have) && (start + size <= have.length || have.length === total);
@@ -1286,7 +1454,7 @@ async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped
     metadata_fields: '_all',
   });
   const url = `${apiUrl}${contextPath.replace(/\/$/, '')}/++api++?${params}`;
-  const res = await fetch(url, { headers: _getAuthHeaders() });
+  const res = await fetch(url, { headers: _getAuthHeaders(), ...(signal ? { signal } : {}) });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(`${url} answered ${res.status}: ${data?.message ?? ''}`);
@@ -1305,6 +1473,15 @@ async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped
  * of", and leaves the page out of what it lists. Plone itself is unchanged.
  */
 export const THIS_PAGE = 'inka.operation.thisPage';
+/**
+ * "Any language": a Language criterion with no value of its own, for a listing
+ * that lists across languages on a page that would otherwise keep to its own
+ * (an "information in other languages" page). ploneFetchItems sends no
+ * Language criterion for it, which is how Plone lists every language and the
+ * items in none, so a language added later is listed too. `Language=all`
+ * isn't special in Plone 6: it finds nothing.
+ */
+export const ANY_LANGUAGE = 'inka.operation.anyLanguage';
 /** Index → the page content field holding its value (plone.restapi's names). */
 export const THIS_PAGE_FIELDS = {
   Subject: 'subjects',
@@ -1322,28 +1499,32 @@ const SELECTION_ANY = 'plone.app.querystring.operation.selection.any';
  * as it is. */
 export function withThisPageOperation(indexes) {
   return Object.fromEntries(
-    Object.entries(indexes || {}).map(([name, index]) => [
-      name,
-      THIS_PAGE_FIELDS[name]
-        ? {
-            ...index,
-            operations: [...(index.operations || []), THIS_PAGE],
-            operators: { ...(index.operators || {}), [THIS_PAGE]: { title: 'Is the same as this page', widget: null } },
-          }
-        : index,
-    ]),
+    Object.entries(indexes || {}).map(([name, index]) => {
+      if (!THIS_PAGE_FIELDS[name]) return [name, index];
+      const added = { [THIS_PAGE]: { title: 'Is the same as this page', widget: null } };
+      // Language also offers every language, for a listing across them.
+      if (name === 'Language') added[ANY_LANGUAGE] = { title: 'Any language', widget: null };
+      return [
+        name,
+        {
+          ...index,
+          operations: [...(index.operations || []), ...Object.keys(added)],
+          operators: { ...(index.operators || {}), ...added },
+        },
+      ];
+    }),
   );
 }
 
 /** The page's values for each "same as this page" criterion, in place; null
  * when one has none (the listing then matches nothing). */
-async function thisPageSearches(query, { apiUrl, contextPath, contextContent }) {
+async function thisPageSearches(query, { apiUrl, contextPath, contextContent, signal }) {
   if (!query.some((c) => c.o === THIS_PAGE)) return query;
   const path = contextPath.replace(/\/$/, '');
   const own = contextContent && new URL(contextContent['@id'], 'http://x').pathname.replace(/\/$/, '').endsWith(path);
   let page = own ? contextContent : null;
   if (!page) {
-    const response = await fetch(`${apiUrl}${path}/++api++`, { headers: _getAuthHeaders() });
+    const response = await fetch(`${apiUrl}${path}/++api++`, { headers: _getAuthHeaders(), ...(signal ? { signal } : {}) });
     if (!response.ok) throw new Error(`ploneFetchItems: reading ${path} for "same as this page": ${response.status}`);
     page = await response.json();
   }
@@ -1373,14 +1554,27 @@ export function ploneFetchItems({
   contextContent,
   // The listing field holding its mapping: the recipe's mappingField.
   mappingField = 'fieldMapping',
+  // On a multilingual site, the language of the page the listing is on:
+  // applied when it is fetched, never saved into the block.
+  language,
+  // The page's navigation root (on a multilingual site, its language folder),
+  // which navigation paths are read from.
+  navigationRoot,
 } = {}) {
   if (!apiUrl) {
     throw new Error('ploneFetchItems requires apiUrl');
   }
 
-  return async function fetchItems(block, { start, size }) {
+  return async function fetchItems(block, { start, size, signal }) {
+    // "Any language" is no Language criterion: taken out before the query is
+    // built, so a search facet on Language still combines with the rest.
+    const own = block.querystring?.query;
+    const anyLanguage = Array.isArray(own) && own.some((c) => c.i === 'Language' && c.o === ANY_LANGUAGE);
+    const querystring = anyLanguage
+      ? { ...block.querystring, query: own.filter((c) => !(c.i === 'Language' && c.o === ANY_LANGUAGE)) }
+      : block.querystring;
     const body = buildQuerystringSearchBody(
-      block.querystring,
+      querystring,
       {
         b_start: start,
         b_size: size,
@@ -1388,9 +1582,9 @@ export function ploneFetchItems({
       extraCriteria,
     );
     if (body === null) return { items: [], total: 0 };
-    const own = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent });
-    if (own === null) return { items: [], total: 0 };
-    body.query = own;
+    const resolved = await thisPageSearches(body.query, { apiUrl, contextPath, contextContent, signal });
+    if (resolved === null) return { items: [], total: 0 };
+    body.query = resolved;
 
     // This folder's children in folder order, and nothing else, is the
     // question plone.restapi answers for every folderish page: its content
@@ -1406,7 +1600,23 @@ export function ploneFetchItems({
         mapped: Object.keys(block[mappingField] ?? {}),
         start,
         size,
+        signal,
       });
+    }
+
+    // The page's language and the items in none (shared assets, what stays at
+    // the site root, indexed as ''), unless the listing or a facet names a
+    // language itself, or the listing is across every language.
+    const pageLanguage = anyLanguage ? undefined : language;
+    if (pageLanguage && !body.query.some((c) => c.i === 'Language')) {
+      body.query = [
+        ...body.query,
+        { i: 'Language', o: SELECTION_ANY, v: [pageLanguage, ''] },
+      ];
+    }
+    body.query = navigationPaths(body.query, navigationRoot, contextPath);
+    if (pageLanguage) {
+      body.query = await translatedLocations(body.query, { apiUrl, language: pageLanguage, navigationRoot, signal });
     }
 
     const headers = _getAuthHeaders();
@@ -1427,6 +1637,7 @@ export function ploneFetchItems({
           metadata_fields: ['UID'],
           b_size: 1,
         }),
+        signal,
       );
       const uid = folder.items?.[0]?.UID;
       if (uid) body.query = [...body.query, { i: 'UID', o: UID_NONE, v: [uid] }];
@@ -1439,6 +1650,7 @@ export function ploneFetchItems({
         url,
         headers,
         JSON.stringify({ ...body, query: topQuery, b_start: 0, b_size: 1 }),
+        signal,
       );
       topItems = found.items || [];
       if (topItems.length) {
@@ -1446,7 +1658,7 @@ export function ploneFetchItems({
         body.b_size = start === 0 ? Math.max(0, size - 1) : size;
       }
     }
-    const response = await fetchQuerystringSearch(url, headers, JSON.stringify(body));
+    const response = await fetchQuerystringSearch(url, headers, JSON.stringify(body), signal);
 
     const rawItems = [...(start === 0 && size > 0 ? topItems : []), ...(response.items || [])];
     // Normalize: package image_field + image_scales into a self-contained image
@@ -1477,40 +1689,76 @@ export function ploneFetchItems({
 }
 
 /**
- * Fetcher for the Related Items example block: renders the CURRENT page's
- * relation field (default `relatedItems`). Reads the context content and pages
- * its relation summaries — no catalog query. A `fetchItems` value for
- * `expandListingBlocks`, same contract as `ploneFetchItems`.
+ * Fetcher for the Related Items example block: the pages related to the
+ * CURRENT page by one of its relation fields (`relationField`, default
+ * `relatedItems`), in the block's `direction`:
+ *
+ * - `outgoing` (the default): the pages this page's field names, in the
+ *   field's order: the page's own relation summaries, no catalog query;
+ * - `incoming`: the pages whose same field names this page, from plone.restapi's
+ *   relation catalog (`@relations?target=<UID>&relation=<field>`), which leaves
+ *   out a relation whose page the visitor can't view;
+ * - `both`: the outgoing ones, then the incoming ones, each page once.
+ *
+ * Plone keeps a relation on the page that makes it, so `incoming` is how a
+ * page lists those relating to it without anyone relating it back. A
+ * `fetchItems` value for `expandListingBlocks`, same contract as
+ * `ploneFetchItems`.
  */
+export const RELATION_DIRECTIONS = ['outgoing', 'incoming', 'both'];
+
 export function relatedItemsFetcher({ apiUrl, contextPath = '/' } = {}) {
   if (!apiUrl) throw new Error('relatedItemsFetcher requires apiUrl');
   return async function fetchItems(block, { start, size }) {
     const field = block.relationField || 'relatedItems';
+    const direction = block.direction || 'outgoing';
+    if (!RELATION_DIRECTIONS.includes(direction)) {
+      throw new Error(`relatedItemsFetcher: direction "${direction}" is not one of ${RELATION_DIRECTIONS.join(', ')}`);
+    }
     const headers = _getAuthHeaders();
     const res = await fetch(`${apiUrl}${contextPath}/++api++`, { headers });
     const content = await res.json();
-    const all = Array.isArray(content?.[field]) ? content[field] : [];
+    const outgoing = direction === 'incoming' ? [] : Array.isArray(content?.[field]) ? content[field] : [];
+    let incoming = [];
+    if (direction !== 'outgoing') {
+      if (!content?.UID) throw new Error(`relatedItemsFetcher: ${contextPath} has no UID to find the pages relating to it`);
+      const query = new URLSearchParams({ target: content.UID, relation: field });
+      const rel = await (await fetch(`${apiUrl}/++api++/@relations?${query}`, { headers })).json();
+      const found = rel?.relations?.[field];
+      if (!found) throw new Error(`relatedItemsFetcher: @relations did not answer for "${field}"`);
+      incoming = found.items.map((relation) => relation.source);
+    }
+    const seen = new Set();
+    const all = [...outgoing, ...incoming].filter((item) => {
+      if (seen.has(item['@id'])) return false;
+      seen.add(item['@id']);
+      return true;
+    });
     const items = size ? all.slice(start, start + size) : [];
     return { items, total: all.length };
   };
 }
 
-// Catalog index → vocabulary of its unique values (site-wide mode). Extend as
-// needed; falls back to a same-named vocabulary.
-const SEARCH_SHORTCUT_INDEX_VOCAB = {
-  Subject: 'plone.app.vocabularies.Keywords',
-};
-
 /**
- * The address a link field holds. A link field stores one shape, a list of
- * links, `[{ '@id': url }]`, for a page on the site and an outside address
- * alike; anything else is refused rather than read a second way.
+ * The address a link field holds, for a page on the site and an outside
+ * address alike. Anything that names no reference is refused rather than read
+ * a second way.
+ *
+ * Both shapes are read, because both are stored: ONE reference object where
+ * the field's picker selects one thing, a LIST where it selects several
+ * (storedLinkShape in mappingConversions.js). This used to insist on the list,
+ * written when the list looked like how a reference is encoded -- it is
+ * ObjectBrowserWidget's own selection list, and that assumption is what had
+ * fields holding one link store a list of one.
  */
 function _linkUrl(value, field) {
-  if (!Array.isArray(value) || typeof value[0]?.['@id'] !== 'string') {
-    throw new Error(`${field}: a link is stored as [{"@id": url}], got ${JSON.stringify(value)}`);
+  const url = linkRefs(value)[0]?.['@id'];
+  if (typeof url !== 'string') {
+    throw new Error(
+      `${field}: a link is stored as {"@id": url}, or a list of them where the field holds several; got ${JSON.stringify(value)}`,
+    );
   }
-  return value[0]['@id'];
+  return url;
 }
 
 /**
@@ -1519,10 +1767,105 @@ function _linkUrl(value, field) {
  * `${searchUrl}?facet.${index}=${value}` so expandListingBlocks' default
  * @id→href mapping renders it as a link item — no special renderer.
  *
- * A linked `pageField` ⇒ THIS page's values of that field; no `pageField` ⇒ all
- * unique values of the index, site-wide (from the index's vocabulary).
+ * A linked `pageField` ⇒ THIS page's values of that field; no `pageField` ⇒ the
+ * values the index actually holds, read from the catalog (see
+ * `_indexValuesFromCatalog` — it used to read the index's vocabulary, which an
+ * anonymous visitor may not be allowed to, #762). On a multilingual site, the
+ * page's `language` limits them to that language's items and the neutral ones
+ * (`Language: [language, '']`), as ploneFetchItems limits a listing.
  */
-export function searchShortcutsFetcher({ apiUrl, contextPath = '/' } = {}) {
+/** How many brains a shortcuts strip scans for an index's values. */
+const SHORTCUT_VALUE_SCAN = 500;
+
+/**
+ * The values an index actually HOLDS, read from the catalog.
+ *
+ * This used to read the index's vocabulary — `@vocabularies/<vocab>` — and for
+ * the default index, `Subject`, that is `plone.app.vocabularies.Keywords`, which
+ * a real Plone refuses to an anonymous visitor:
+ *
+ *   GET /++api++/@vocabularies/plone.app.vocabularies.Keywords
+ *   401  "You need to be authenticated to access the vocabulary '...'."
+ *
+ * `_getAuthHeaders()` supplies a token when there is one, so the strip worked in
+ * the editor and for a signed-in user, and was EMPTY for the visitor the block
+ * exists for — silently, because `data.items` was undefined and `[]` renders as
+ * nothing (#762).
+ *
+ * The catalog answers the same question anonymously, and answers it better: the
+ * values of items the caller may actually see, rather than every term in a
+ * site-wide keyword vocabulary. A chip is a link into a faceted search, so a
+ * value with nothing behind it is a link to an empty page; and a keyword
+ * vocabulary includes the keywords of private content, which this cannot leak.
+ *
+ * Scope: the whole site, which is what "site-wide mode" means and what reading
+ * the index's vocabulary used to give.
+ *
+ * It briefly scoped to `searchUrl`'s path instead, on the theory that a chip
+ * should only offer values its destination can return. That is wrong, and an
+ * integration test caught it: a search page is where results are SHOWN, not
+ * where content lives. `/search` has nothing beneath it, so site-wide mode
+ * returned nothing at all.
+ */
+async function _indexValuesFromCatalog({ apiUrl, index, headers, language }) {
+  // The site root, recursively: `absolutePath` with `/` is every object the
+  // caller may see (checked against a live Plone 6.2 — 213 of them).
+  const criterion = {
+    i: 'path',
+    o: 'plone.app.querystring.operation.string.absolutePath',
+    v: '/',
+  };
+
+  // Asked from the SITE ROOT, not from `contextPath`. plone.restapi's
+  // @querystring-search leaves out the page it is asked from — "Exclude 'self'
+  // content item" (services/querystringsearch/get.py) — and exempts the site
+  // root. Asked from the page the block sits on, site-wide mode could not
+  // report that page's OWN keywords: an integration test saw `news` once where
+  // both blocks should have offered it.
+  const url = `${apiUrl}/++api++/@querystring-search`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      query: language
+        ? [criterion, { i: 'Language', o: SELECTION_ANY, v: [language, ''] }]
+        : [criterion],
+      b_start: 0,
+      b_size: SHORTCUT_VALUE_SCAN,
+      // The brains carry every catalog column, so `index` is on each one.
+      metadata_fields: '_all',
+    }),
+  });
+
+  // Loudly: the silent `[]` is the whole defect this replaces.
+  if (!response.ok) {
+    throw new Error(
+      `searchShortcutsFetcher: ${url} answered ${response.status} ` +
+        `asking for the values of '${index}'`,
+    );
+  }
+
+  const items = (await response.json())?.items || [];
+  // Distinct, in the result set's own order. Not sorted: a token is not its
+  // label (`gov-security` may read "Government Security"), so sorting tokens
+  // would order the strip by something the reader cannot see. A keyword column
+  // is a list; a single-valued index is a scalar; both are accepted.
+  const seen = [];
+  const known = new Set();
+  for (const item of items) {
+    const raw = item?.[index];
+    if (raw === null || raw === undefined) continue;
+    for (const value of Array.isArray(raw) ? raw : [raw]) {
+      if (typeof value !== 'string' || value === '') continue;
+      if (known.has(value)) continue;
+      known.add(value);
+      seen.push(value);
+    }
+  }
+  return seen;
+}
+
+export function searchShortcutsFetcher({ apiUrl, contextPath = '/', language } = {}) {
   if (!apiUrl) throw new Error('searchShortcutsFetcher requires apiUrl');
   return async function fetchItems(block, { start, size }) {
     const index = block.index || 'Subject';
@@ -1536,10 +1879,7 @@ export function searchShortcutsFetcher({ apiUrl, contextPath = '/' } = {}) {
       const v = content?.[block.pageField];
       values = Array.isArray(v) ? v : v == null ? [] : [v];
     } else {
-      const vocab = SEARCH_SHORTCUT_INDEX_VOCAB[index] || index;
-      const res = await fetch(`${apiUrl}/++api++/@vocabularies/${vocab}`, { headers });
-      const data = await res.json();
-      values = (data?.items || []).map((t) => t.token);
+      values = await _indexValuesFromCatalog({ apiUrl, index, headers, language });
     }
 
     const all = values.map((value) => ({
@@ -2225,11 +2565,7 @@ export function deterministicUUID(seed) {
 const SYSTEM_FIELDS = new Set([
   '@type',
   '@uid',
-  'templateId',
-  'templateInstanceId',
-  'slotId',
-  'fixed',
-  'readOnly',
+  ...MEMBERSHIP_KEYS,
   'fieldPlaceholders',
   'fieldMappings',
   'blocks',
@@ -2281,8 +2617,8 @@ export function isLayoutTemplate(templateData) {
   const lastBlock = blocks?.[layout[layout.length - 1]];
 
   // If first or last block has fixed: true (Volto standard), it's a layout
-  const firstIsFixed = firstBlock?.fixed === true;
-  const lastIsFixed = lastBlock?.fixed === true;
+  const firstIsFixed = isFixed(firstBlock);
+  const lastIsFixed = isFixed(lastBlock);
 
   return firstIsFixed || lastIsFixed;
 }
@@ -2302,9 +2638,9 @@ export function findSlotRegions(templateData) {
   for (const blockId of layout) {
     const block = blocks?.[blockId];
     // Slot blocks have fixed: false (or undefined) and a slotId
-    if (block?.fixed) continue; // Skip fixed blocks
+    if (isFixed(block)) continue; // Skip fixed blocks
 
-    const slotId = block?.slotId;
+    const slotId = slotOf(block);
     if (slotId) {
       if (!regions[slotId]) {
         regions[slotId] = {
@@ -2444,7 +2780,7 @@ export function cloneBlockFilteringNested(block, uuidGenerator, idFieldMap = nul
     // Read from the ORIGINAL block (cloned.blocks may already be reset above).
     for (const { block: nestedBlock } of getChildBlockEntries(block, field)) {
       // Only include nested blocks that have template markers
-      if (nestedBlock.slotId || nestedBlock.templateId) {
+      if (slotOf(nestedBlock) || templateIdOf(nestedBlock)) {
         kept.push({
           id: uuidGenerator(),
           // Recursively filter this nested block's children too
@@ -2459,8 +2795,8 @@ export function cloneBlockFilteringNested(block, uuidGenerator, idFieldMap = nul
 }
 
 /**
- * Copy a page's blocks for a translation: every block, at every depth, under a
- * new id.
+ * Copy a page's blocks for a translation: every block in a region, at every
+ * depth, under a new id; an object list's items keep theirs.
  *
  * Volto's own copy walks blocks_layout and renames what it finds there. That
  * leaves a container's children with the ids they had, so one uid names a block
@@ -2507,7 +2843,7 @@ export function cloneBlocksForTranslation(
 }
 
 /**
- * One block and everything under it, copied under new ids.
+ * One block and everything under it, copied: its regions' blocks under new ids.
  *
  * Each copy records what it was made FROM: `@canonical`, the id of the source
  * block, and a fingerprint of that block's translatable content. The
@@ -2526,7 +2862,8 @@ function cloneBlockForTranslation(
   const cloned = { ...block, '@canonical': oldId };
   if (fingerprintOf) {
     const fingerprint = fingerprintOf(block, oldId, getBlockType(block));
-    if (fingerprint) cloned['@translation'] = { fingerprint };
+    // A person translates what Inka's Translate copies.
+    if (fingerprint) cloned['@translation'] = { fingerprint, by: 'manual' };
   }
 
   const fields = getChildFields(cloned, idFieldMap, { allObjectLists: true });
@@ -2541,7 +2878,9 @@ function cloneBlockForTranslation(
     // Read from the ORIGINAL: `cloned.blocks` may already have been reset.
     for (const { id, block: child } of getChildBlockEntries(block, field)) {
       copies.push({
-        id: uuidGenerator(),
+        // An object list's items keep their ids: other fields name them (a form's rules, the
+        // keys its answers are filed under), and on another page the same id names another item.
+        id: field.isObjectList ? id : uuidGenerator(),
         block: cloneBlockForTranslation(
           child,
           id,
@@ -2766,35 +3105,22 @@ function hashString(text) {
  * revisit it. `untranslatedBlockIds` only finds a copy nobody has touched, and
  * says nothing once German has been typed.
  *
- * SHALLOW on purpose: a container's children carry their own fingerprints, so
- * including them would mark the parent stale for a child's edit and the sidebar
- * roll-up would count one edit twice.
+ * It is a hash of the block's search text (`searchableText`): the words of
+ * the fields a translator rewrites, as Inka writes them from the block's schema
+ * on save. So it is NARROW (a link target or a variation is not in the text)
+ * and SHALLOW (a container's children carry their own text and fingerprints,
+ * so a child's edit does not mark its parent stale). And a backend with no
+ * schemas computes the same value from the same stored text: a machine
+ * translator records it on the blocks it writes.
  *
- * @param {Object} block - the SOURCE block
- * @param {Object} schema - that block type's schema
- * @returns {string} a stable hash of its translatable fields
- * @throws when the schema is missing or has nothing translatable — without it
- *   prose cannot be told from a variation id, and a guess marks blocks stale
- *   for changes a translator does not care about
+ * @param {Object} block - the SOURCE block, with its search text
+ * @returns {string|null} hashString of its search text; null when it has none,
+ *   which means nothing to translate, so it can never go stale
  */
-export function sourceFingerprint(block, schema) {
-  if (!schema?.properties) {
-    throw new Error(
-      'sourceFingerprint: no schema for this block type — cannot tell which fields are translatable',
-    );
-  }
-  // A block with nothing to translate — a separator, an image, a spacer — is
-  // not an error and not unknown: it can never go stale, because no words in it
-  // can change. `null` says exactly that, and is distinct from the throw above,
-  // which means we do not know what this block type IS.
-  const fields = translatableFieldIds(schema);
-  if (!fields.length) return null;
-  const content = {};
-  for (const id of fields) {
-    if (block?.[id] === undefined) continue;
-    content[id] = canonicalize(block[id]);
-  }
-  return hashString(JSON.stringify(content));
+export function sourceFingerprint(block) {
+  const text = block?.searchableText;
+  if (!text) return null;
+  return hashString(text);
 }
 
 /**
@@ -2974,6 +3300,29 @@ export function untranslatedBlockIds(blocks, sourceBlocks, idFieldMap = null) {
 }
 
 /**
+ * A translated block a person wrote (`@translation.by` is "manual"), which a
+ * machine translator never writes over, and which an editor can hand back.
+ *
+ * @param {Object} block
+ * @returns {boolean}
+ */
+export function canHandBack(block) {
+  return !!block?.['@canonical'] && block?.['@translation']?.by === 'manual';
+}
+
+/**
+ * The block handed back to machine translation: the machine's, with no
+ * fingerprint, so the machine translator sees it as changed and translates it
+ * afresh. Until it does, the editor's markers report it as unknown.
+ *
+ * @param {Object} block - a block canHandBack accepts
+ * @returns {Object} a copy
+ */
+export function handedBack(block) {
+  return { ...block, '@translation': { by: 'machine' } };
+}
+
+/**
  * The same blocks, with the fingerprint moved forward for the ones the
  * translator has just brought up to date.
  *
@@ -3052,7 +3401,8 @@ export function restampTranslatedBlocks(blocks, initialBlocks, sourceBlocks, opt
       if (wordsChanged) {
         const caughtUpWith = safely(source, canonical, getBlockType(source));
         if (caughtUpWith) {
-          out = { ...block, '@translation': { ...block['@translation'], fingerprint: caughtUpWith } };
+          // The words are a person's now, whoever wrote them before.
+          out = { ...block, '@translation': { ...block['@translation'], fingerprint: caughtUpWith, by: 'manual' } };
         }
       }
     }
@@ -3098,16 +3448,15 @@ export function restampTranslatedBlocks(blocks, initialBlocks, sourceBlocks, opt
  * @param {Object} blocks - the TRANSLATION's blocks
  * @param {Object} sourceBlocks - the blocks it was translated from
  * @param {Object} options
- * @param {Object} options.schemas - block type → schema
- * @param {Function} [options.fingerprintOf] - (block, id, type) => string
+ * @param {Function} [options.fingerprintOf] - (block, id, type) => string;
+ *   sourceFingerprint unless given
  * @param {Object} [options.idFieldMap] - which fields hold children, per type
  * @returns {{statuses: Object, missing: string[], unknown: string[]}}
  */
 export function translationStatus(blocks, sourceBlocks, options = {}) {
-  const { schemas = {}, idFieldMap = null } = options;
+  const { idFieldMap = null } = options;
   const fingerprintOf =
-    options.fingerprintOf ||
-    ((block, id, type) => sourceFingerprint(block, schemas[type]));
+    options.fingerprintOf || ((block) => sourceFingerprint(block));
 
   const sourceById = {};
   const indexSource = (map) => {
@@ -3284,19 +3633,19 @@ export function insertSnippetBlocks(
     const originalId = Object.entries(idMap).find(([_, v]) => v === newId)?.[0];
     const originalBlock = templateData.blocks?.[originalId];
 
-    // Set flat template fields
-    block.templateId = templateId;
-    block.templateInstanceId = instanceId;
-    block.slotId = originalBlock?.slotId || originalId;
-
-    // Preserve Volto's fixed/readOnly from template
-    if (originalBlock?.fixed !== undefined) block.fixed = originalBlock.fixed;
-    if (originalBlock?.readOnly !== undefined)
-      block.readOnly = originalBlock.readOnly;
+    // Its membership, keeping fixed/readOnly as the template has them
+    const own = templateOf(originalBlock) || {};
+    assignTemplate(block, {
+      id: templateId,
+      instance: instanceId,
+      slot: slotOf(originalBlock) || originalId,
+      ...(own.fixed !== undefined && { fixed: own.fixed }),
+      ...(own.readOnly !== undefined && { readOnly: own.readOnly }),
+    });
 
     // Snippet insert is always a user action — store content as fieldPlaceholders
     // for editable blocks so authored text shows as hints
-    if (!block.readOnly) {
+    if (!isReadOnly(block)) {
       const placeholders = extractFieldPlaceholders(originalBlock || block);
       if (Object.keys(placeholders).length > 0) {
         block.fieldPlaceholders = placeholders;
@@ -3323,7 +3672,7 @@ export function getTemplateBlocks(formData, tplId) {
   const blockIds = [];
   for (const blockId of allRegionIds(formData.blocks_layout)) {
     const block = formData.blocks?.[blockId];
-    if (block?.templateId === tplId) {
+    if (templateIdOf(block) === tplId) {
       blockIds.push(blockId);
     }
   }
@@ -3339,7 +3688,7 @@ export function getTemplateBlocks(formData, tplId) {
  */
 export function isFixedTemplateBlock(block) {
   // Fixed if it has templateId AND fixed: true (Volto standard)
-  return block?.templateId && block?.fixed === true;
+  return templateIdOf(block) && isFixed(block);
 }
 
 /**
@@ -3351,7 +3700,7 @@ export function isFixedTemplateBlock(block) {
  */
 export function isPlaceholderContent(block) {
   // Placeholder if it has templateId but is NOT fixed
-  return block?.templateId && !block?.fixed;
+  return templateIdOf(block) && !isFixed(block);
 }
 
 /**
@@ -3372,7 +3721,9 @@ export function getAtPath(obj, path) {
 export function ensureMutablePath(obj, path) {
   let cur = obj;
   for (const key of path || []) {
-    cur[key] = { ...(cur[key] || {}) };
+    // Copy each step so the caller can write without touching the original; a
+    // list stays a list (a path may run through one: `table.rows.0`).
+    cur[key] = Array.isArray(cur[key]) ? [...cur[key]] : { ...(cur[key] || {}) };
     cur = cur[key];
   }
   return cur;
@@ -3605,7 +3956,7 @@ export function getChildFields(block, idFieldMap = null, options = {}) {
       // `@id` when the real key might be `field_type` or `key` — the API's own
       // note for that case is "mints a bogus id".
       const idField = typeIds?.[[...regionPath, key].join('/')];
-      const isTemplateList = !!(options.templateChildren && val[0]?.templateId);
+      const isTemplateList = !!(options.templateChildren && templateIdOf(val[0]));
       const isDeclaredList = !!(options.allObjectLists && idField);
       if (isTemplateList || isDeclaredList) {
         fields.push({
@@ -3702,13 +4053,13 @@ export function stripFixedInsideSlots(node, insideSlot = false) {
   const newBlocks = {};
   for (const [id, block] of Object.entries(node.blocks)) {
     let b = block;
-    if (insideSlot && (b?.fixed || b?.readOnly)) {
-      b = { ...b, fixed: false, readOnly: false };
+    if (insideSlot && (isFixed(b) || isReadOnly(b))) {
+      b = withTemplate(b, { fixed: false, readOnly: false });
       changed = true;
     }
     // A block is a slot when it belongs to a template instance and is neither fixed nor
     // readOnly. Its descendants are "inside a slot".
-    const isSlot = !!b?.templateInstanceId && !b?.fixed && !b?.readOnly;
+    const isSlot = !!instanceOf(b) && !isFixed(b) && !isReadOnly(b);
     const recursed = stripFixedInsideSlots(b, insideSlot || isSlot);
     if (recursed !== b) {
       b = recursed;
@@ -3741,7 +4092,7 @@ export function unlockedTemplateIds(templateEditMode) {
  * @returns {boolean} True if the block is inside an unlocked template, false otherwise
  */
 export function isBlockInEditedTemplate(blockData, templateEditMode) {
-  const iid = blockData?.templateInstanceId;
+  const iid = instanceOf(blockData);
   if (!iid) return false;
   return unlockedTemplateIds(templateEditMode).includes(iid);
 }
@@ -3794,7 +4145,7 @@ export function isBlockReadonly(blockData, templateEditMode) {
   // A block in an unlocked template is editable, even if flagged readOnly.
   if (isBlockInEditedTemplate(blockData, templateEditMode)) return false;
   // Otherwise the block's own readOnly property (Volto standard).
-  return !!blockData?.readOnly;
+  return isReadOnly(blockData);
 }
 
 /**
@@ -3855,7 +4206,7 @@ export function isBlockPositionLocked(blockData, templateEditMode) {
   // A block in an unlocked template can be moved, even if flagged fixed.
   if (isBlockInEditedTemplate(blockData, templateEditMode)) return false;
   // Otherwise the block's own fixed property (Volto standard).
-  return !!blockData?.fixed;
+  return isFixed(blockData);
 }
 
 /**
@@ -4032,14 +4383,14 @@ function isSameTemplateBlock(a, b) {
  * a definition's own blocks so they can be unlocked) and `@uid` (added by the
  * merge) — and object keys sorted so the order a block was built in doesn't matter.
  */
-const TEMPLATE_LABELS = new Set(['templateId', 'templateInstanceId', '@uid']);
 function withoutTemplateLabels(value) {
   if (Array.isArray(value)) return value.map(withoutTemplateLabels);
   if (!value || typeof value !== 'object') return value;
+  const unlabelled = withTemplate(value, { id: undefined, instance: undefined });
   const out = {};
-  for (const key of Object.keys(value).sort()) {
-    if (TEMPLATE_LABELS.has(key)) continue;
-    out[key] = withoutTemplateLabels(value[key]);
+  for (const key of Object.keys(unlabelled).sort()) {
+    if (key === '@uid') continue;
+    out[key] = withoutTemplateLabels(unlabelled[key]);
   }
   return out;
 }
@@ -4078,7 +4429,7 @@ export function templateIdToPath(id) {
  * URL-vs-path differences.  E.g. "http://localhost:8888/tpl/foo" matches
  * "/tpl/foo".
  */
-function templateIdsMatch(a, b) {
+export function templateIdsMatch(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
   return templateIdToPath(a) === templateIdToPath(b);
@@ -4094,8 +4445,8 @@ export function getUniqueTemplateIds(formData) {
   const templateIds = new Set();
   for (const blockId of Object.keys(formData.blocks || {})) {
     const block = formData.blocks[blockId];
-    if (block?.templateId) {
-      templateIds.add(block.templateId);
+    if (templateIdOf(block)) {
+      templateIds.add(templateIdOf(block));
     }
   }
   return Array.from(templateIds);
@@ -4196,7 +4547,7 @@ export function collectNestedAuthorContent(block, pendingContent, visited = new 
     for (const blockId of ids) {
       const child = nested[blockId];
       if (!child) continue;
-      if (child.fixed) {
+      if (isFixed(child)) {
         // Furniture. It goes, but it may be a container holding content.
         collectNestedAuthorContent(child, pendingContent, visited);
         continue;
@@ -4205,7 +4556,7 @@ export function collectNestedAuthorContent(block, pendingContent, visited = new 
       // on collected each child a second time as content of its own, so a
       // grid's cards were drawn twice — in the grid, and alone after it
       // (collectContentFromTree takes content whole for the same reason).
-      const slotId = child.slotId || 'default';
+      const slotId = slotOf(child) || 'default';
       if (!pendingContent.has(slotId)) pendingContent.set(slotId, []);
       pendingContent.get(slotId).push({ blockId, block: child });
     }
@@ -4234,6 +4585,7 @@ export function collectContentFromTree(
   standaloneBlocks,
   existingFixedBlockIds,
   visited = new Set(),
+  fixedAbove = null,
 ) {
   if (!container || typeof container !== 'object') return;
   if (visited.has(container)) return;
@@ -4250,18 +4602,19 @@ export function collectContentFromTree(
     // recursed into — what is inside it is its own template's.
     if (
       regionSlotId &&
-      block.templateId &&
-      block.templateInstanceId &&
-      block.templateInstanceId !== instanceId
+      templateIdOf(block) &&
+      instanceOf(block) &&
+      instanceOf(block) !== instanceId
     ) {
       if (!pendingContent.has(regionSlotId)) pendingContent.set(regionSlotId, []);
       pendingContent.get(regionSlotId).push({ blockId, block });
       return;
     }
-    if (block.templateInstanceId === instanceId) {
-      const slotId = block.slotId;
+    if (instanceOf(block) === instanceId) {
+      const slotId = slotOf(block);
+      if (slotId && !isFixed(block) && slotOf(fixedAbove) === slotId) throw openInFixedSlot(block, fixedAbove);
       if (slotId) {
-        if (block.fixed) {
+        if (isFixed(block)) {
           // Track existing fixed block ID and content for reuse
           addFixedBlock(existingFixedBlockIds, slotId, { blockId, block });
         } else {
@@ -4275,7 +4628,7 @@ export function collectContentFromTree(
           return;
         }
       }
-    } else if (!block.templateId && !block.slotId) {
+    } else if (!templateIdOf(block) && !slotOf(block)) {
       // In a region of this instance's own block, a block with no template marks is
       // the page's content of that region's slot, taken whole, as at the page's
       // own level. Elsewhere it is standalone page content: track its position.
@@ -4294,6 +4647,7 @@ export function collectContentFromTree(
       standaloneBlocks,
       existingFixedBlockIds,
       visited,
+      instanceOf(block) === instanceId && isFixed(block) ? block : fixedAbove,
     );
   };
 
@@ -4306,6 +4660,7 @@ export function collectContentFromTree(
         standaloneBlocks,
         existingFixedBlockIds,
         visited,
+        fixedAbove,
       );
     }
     return;
@@ -4325,11 +4680,13 @@ export function collectContentFromTree(
     // In a region of this instance's own block, the slot its page content
     // fills: a sibling slot block's, else `default`.
     const regionSlotId =
-      container.templateInstanceId === instanceId
-        ? entries.find(
-            ({ block }) =>
-              block?.templateInstanceId === instanceId && block.slotId && !block.fixed,
-          )?.block.slotId || 'default'
+      instanceOf(container) === instanceId
+        ? slotOf(
+            entries.find(
+              ({ block }) =>
+              instanceOf(block) === instanceId && slotOf(block) && !isFixed(block),
+          )?.block,
+        ) || 'default'
         : null;
     for (const { id, block } of entries) {
       processBlock(id, block, regionSlotId);
@@ -4361,11 +4718,7 @@ export function collectContentFromTree(
  *     into a template from an older layout cannot outlive it.
  */
 const TEMPLATE_OWNED_FIELDS = new Set([
-  'templateId',
-  'slotId',
-  'templateInstanceId',
-  'fixed',
-  'readOnly',
+  ...MEMBERSHIP_KEYS,
   'blocks',
   'blocks_layout',
   'nextSlotId',
@@ -4409,7 +4762,10 @@ function mintChildBlockId(instanceId, tplChildId) {
 // The block, and its descendants that `own` picks, marked as `instanceId`'s.
 function markInstance(block, own, instanceId) {
   if (!own(block)) return block;
-  const out = { ...block, templateInstanceId: instanceId, ...(block.blocks && { blocks: { ...block.blocks } }) };
+  const out = withTemplate(
+    { ...block, ...(block.blocks && { blocks: { ...block.blocks } }) },
+    { instance: instanceId },
+  );
   for (const field of getChildFields(block, null, { templateChildren: true })) {
     mapChildBlocks(out, block, field, (child) => markInstance(child, own, instanceId));
   }
@@ -4431,7 +4787,7 @@ export function isUnlabelledDefinition(doc, idFieldMap = null) {
   const top = getChildFields(doc, idFieldMap, { allObjectLists: true }).flatMap((field) =>
     getChildBlockEntries(doc, field).map(({ block }) => block),
   );
-  return top.some((block) => block?.slotId) && !top.some((block) => block?.templateId);
+  return top.some((block) => slotOf(block)) && !top.some((block) => templateIdOf(block));
 }
 
 // The names of a template's slots, fixed ones included, at every depth.
@@ -4440,8 +4796,8 @@ function templateSlotIds(template) {
   const visit = (container) => {
     for (const field of getChildFields(container, null, { templateChildren: true })) {
       for (const block of getChildBlocks(container, field)) {
-        if (!block?.templateId) continue;
-        slots.add(block.slotId || 'default');
+        if (!templateIdOf(block)) continue;
+        slots.add(slotOf(block) || 'default');
         visit(block);
       }
     }
@@ -4473,7 +4829,7 @@ function fillRegionEntries(entries, templateState, options) {
   const ctx = templateState.instances?.[instanceId];
   const { firstInsert } = options;
   const out = [];
-  const slotOf = (block) => (block && !block.fixed ? block.slotId || 'default' : null);
+  const filledSlotOf = (block) => (block && !isFixed(block) ? slotOf(block) || 'default' : null);
   // The slots of this region the target has nothing for: each of the template's
   // blocks for one of them goes in, in order (a hero's three suggested topics).
   const unfilledSlots = new Set();
@@ -4486,7 +4842,7 @@ function fillRegionEntries(entries, templateState, options) {
     // editing furniture for visitors.
     if (child['@type'] === 'empty' && !options.keepEmptySlots) return;
     const { blocks: _slotBlocks, blocks_layout: _slotLayout, ...childDef } = child;
-    const nb = { ...childDef, slotId, templateInstanceId: instanceId };
+    const nb = withTemplate(childDef, { slot: slotId, instance: instanceId });
     if (firstInsert) {
       const placeholders = extractFieldPlaceholders(child);
       if (Object.keys(placeholders).length > 0) nb.fieldPlaceholders = placeholders;
@@ -4495,11 +4851,11 @@ function fillRegionEntries(entries, templateState, options) {
   };
   for (let idx = 0; idx < entries.length; idx++) {
     const { id: tplChildId, block: child } = entries[idx];
-    if (!child || !child.templateId) continue; // not the template's: malformed, dropped
+    if (!child || !templateIdOf(child)) continue; // not the template's: malformed, dropped
 
-    if (child.fixed) {
-      const editable = !child.readOnly && !!child.slotId;
-      const existingFixed = takeFixedBlock(ctx?.existingFixedBlockIds, child.slotId);
+    if (isFixed(child)) {
+      const editable = !isReadOnly(child) && !!slotOf(child);
+      const existingFixed = takeFixedBlock(ctx?.existingFixedBlockIds, slotOf(child));
       const outId = existingFixed
         ? existingFixed.blockId || objectListItemId(existingFixed.block, options.idField)
         : mintChildBlockId(instanceId, tplChildId);
@@ -4512,13 +4868,13 @@ function fillRegionEntries(entries, templateState, options) {
       // Hints for the editor's add rules: the slot after this block and before it,
       // up to the next fixed block, so an empty slot can still be joined.
       let nextSlotId;
-      for (let i = idx + 1; i < entries.length && !entries[i].block?.fixed; i++) {
-        nextSlotId = slotOf(entries[i].block);
+      for (let i = idx + 1; i < entries.length && !isFixed(entries[i].block); i++) {
+        nextSlotId = filledSlotOf(entries[i].block);
         if (nextSlotId) break;
       }
       let prevSlotId;
-      for (let i = idx - 1; i >= 0 && !entries[i].block?.fixed; i--) {
-        prevSlotId = slotOf(entries[i].block);
+      for (let i = idx - 1; i >= 0 && !isFixed(entries[i].block); i--) {
+        prevSlotId = filledSlotOf(entries[i].block);
         if (prevSlotId) break;
       }
       // And a container's first slot in each of its regions (blockSync reads
@@ -4526,15 +4882,14 @@ function fillRegionEntries(entries, templateState, options) {
       let childSlotIds;
       for (const field of getChildFields(child, null, { templateChildren: true })) {
         const key = field.isObjectList ? field.region : 'blocks';
-        const first = getChildBlocks(child, field).find((block) => block && !block.fixed && block.slotId);
+        const first = getChildBlocks(child, field).find((block) => block && !isFixed(block) && slotOf(block));
         if (first) {
           if (!childSlotIds) childSlotIds = {};
-          if (!childSlotIds[key]) childSlotIds[key] = first.slotId;
+          if (!childSlotIds[key]) childSlotIds[key] = slotOf(first);
         }
       }
       const stamped = {
-        ...child,
-        templateInstanceId: instanceId,
+        ...withTemplate(child, { instance: instanceId }),
         ...(editable && existingFixed?.block ? editedFieldsOf(existingFixed.block) : {}),
       };
       // The hints are RECOMPUTED here, never inherited: they name the slots
@@ -4561,7 +4916,7 @@ function fillRegionEntries(entries, templateState, options) {
       continue;
     }
 
-    const slotId = slotOf(child);
+    const slotId = filledSlotOf(child);
     if (ctx.emittedSlotIds.has(slotId)) {
       // The rest of this slot's run: the target's content is in its place, or,
       // when the target has none, the template's blocks for the slot, each one.
@@ -4598,16 +4953,16 @@ function fillRegionEntries(entries, templateState, options) {
       // see a single block of its template and lose the fixed blocks between its
       // slots. The shared state's current template/instance are restored after.
       const nested =
-        block.templateId &&
-        block.templateInstanceId &&
-        !templateIdsMatch(block.templateId, templateId) &&
-        !(ctx.previousTemplateId && templateIdsMatch(block.templateId, ctx.previousTemplateId));
+        templateIdOf(block) &&
+        instanceOf(block) &&
+        !templateIdsMatch(templateIdOf(block), templateId) &&
+        !(ctx.previousTemplateId && templateIdsMatch(templateIdOf(block), ctx.previousTemplateId));
       if (nested) {
         const run = { [blockId]: block };
         const runIds = [blockId];
         while (
           u + 1 < content.length &&
-          content[u + 1].block.templateInstanceId === block.templateInstanceId
+          instanceOf(content[u + 1].block) === instanceOf(block)
         ) {
           u += 1;
           const nextId = content[u].blockId || objectListItemId(content[u].block, options.idField);
@@ -4635,10 +4990,7 @@ function fillRegionEntries(entries, templateState, options) {
       out.push({
         id: blockId,
         block: {
-          ...block,
-          templateId,
-          templateInstanceId: instanceId,
-          slotId,
+          ...withTemplate(block, { id: templateId, instance: instanceId, slot: slotId }),
           ...(orphaned && { _orphaned: true }),
         },
       });
@@ -4676,6 +5028,21 @@ function regionKey(entries) {
 }
 
 /**
+ * An open block that shares the slot of the fixed block it is in: the merge
+ * would find the fixed block as content of its own slot, and nest it in itself
+ * (inka#708). The editor refuses it when a template is locked
+ * (validateTemplatePlaceholders, `open-in-fixed-slot`); content that has it
+ * anyway stops the merge here, saying what to fix.
+ */
+function openInFixedSlot(block, fixedBlock) {
+  return new Error(
+    `expandTemplates: a ${block['@type'] ?? 'block'} block is open inside a fixed ` +
+      `${fixedBlock['@type'] ?? 'block'} block and shares its slot "${slotOf(fixedBlock)}". ` +
+      `An open block inside a fixed one is a place of its own: give it a slot of its own.`,
+  );
+}
+
+/**
  * A fixed block's regions are its own to expand: the merge has no schema, and only the
  * block's code knows its regions and an object_list's id field. So they are left as the
  * template has them, in this instance, and the instance's state records them as waiting
@@ -4684,9 +5051,16 @@ function regionKey(entries) {
  */
 function leaveRegionsWaiting(stamped, tplBlock, ctx) {
   const fields = getChildFields(tplBlock, null, { templateChildren: true });
+  for (const field of fields) {
+    for (const block of getChildBlocks(tplBlock, field)) {
+      if (templateIdOf(block) && !isFixed(block) && slotOf(block) && slotOf(block) === slotOf(tplBlock)) {
+        throw openInFixedSlot(block, tplBlock);
+      }
+    }
+  }
   clearRegions(stamped, fields);
   for (const field of fields) {
-    const inInstance = (block) => ({ ...block, templateInstanceId: ctx.instanceId });
+    const inInstance = (block) => withTemplate(block, { instance: ctx.instanceId });
     mapChildBlocks(stamped, tplBlock, field, inInstance);
     // A list's ids are in its items, for the block's own call to read by its idField.
     const entries = field.isObjectList
@@ -4706,7 +5080,7 @@ function leaveRegionsWaiting(stamped, tplBlock, ctx) {
  * already filled, when it is rendered again) in this state.
  */
 function waitingRegion(blocks, layout, isObjectList, templateState) {
-  const ctx = templateState.instances[blocks[layout[0]]?.templateInstanceId];
+  const ctx = templateState.instances[instanceOf(blocks[layout[0]])];
   if (!ctx?.waitingRegions?.size) return null;
   const entries = layout.map((id) => ({ id: isObjectList ? null : id, block: blocks[id] }));
   return ctx.waitingRegions.get(regionKey(entries)) ?? null;
@@ -4720,7 +5094,7 @@ function waitingRegion(blocks, layout, isObjectList, templateState) {
  */
 function fillWaitingRegion(region, blocks, layout, isObjectList, idField, templateState, options) {
   if (!region.filled) {
-    const instanceId = blocks[layout[0]].templateInstanceId;
+    const instanceId = instanceOf(blocks[layout[0]]);
     const outer = { instanceId: templateState.instanceId, templateId: templateState.templateId };
     templateState.instanceId = instanceId;
     templateState.templateId = templateState.instances[instanceId].templateId;
@@ -4764,25 +5138,6 @@ export function assertAllExpanded(templateState) {
 }
 
 /**
- * Load all templates referenced in data, including nested templates.
- * Recursively scans data for templateId references, loads them,
- * then scans loaded templates for more references until all are loaded.
- *
- * Templates the page response already carries are used, not requested again. A backend
- * with the @templates addon returns them inside the page response when it is fetched with
- * `?expand=templates` (plus `&expand.templates.extra=<ids>` for forced layouts the page
- * does not reference): `data['@components'].templates` then holds `templates` (id ->
- * template) and, for any that failed, `errors`. Those are taken as loaded / failed, and
- * `loadTemplate` is only called for what is still missing. Without the addon — no
- * component, or just its unexpanded `@id` stub — every template is fetched as before.
- *
- * @param {Object} data - Page data to scan for template references (the whole response, @components included)
- * @param {Function} loadTemplate - Async function: (templateId) => Promise<templateData>
- * @param {Object} preloadedTemplates - Already-loaded templates: { templateId: templateData }. Caller owns the cache.
- * @param {Array} extraTemplateIds - Additional template IDs to fetch (e.g. forced layouts not referenced in page data)
- * @returns {Promise<Object>} Map of templateId -> template data (includes preloaded + newly fetched)
- */
-/**
  * A template's identity is the id it was referenced by, never data stored inside it.
  *
  * Returns the template with its own definition blocks labelled `id`, at every depth.
@@ -4812,14 +5167,14 @@ export function adoptTemplate(template, id) {
   // The template's own label, if it stored one: the first templateId in layout order.
   let ownLabel = null;
   for (const blockId of allRegionIds(template.blocks_layout)) {
-    const label = template.blocks?.[blockId]?.templateId;
+    const label = templateIdOf(template.blocks?.[blockId]);
     if (label) {
       ownLabel = label;
       break;
     }
   }
   const isDefinitionBlock = (block) =>
-    ownLabel ? block.templateId === ownLabel : !block.templateId && Boolean(block.slotId);
+    ownLabel ? templateIdOf(block) === ownLabel : !templateIdOf(block) && Boolean(slotOf(block));
 
   const adopt = (value) => {
     if (Array.isArray(value)) {
@@ -4827,8 +5182,8 @@ export function adoptTemplate(template, id) {
       return items.some((item, i) => item !== value[i]) ? items : value;
     }
     if (!value || typeof value !== 'object') return value;
-    const isBlock = typeof value['@type'] === 'string' || 'slotId' in value;
-    if (isBlock && value.templateId && value.templateId !== ownLabel) {
+    const isBlock = typeof value['@type'] === 'string' || slotOf(value) !== undefined;
+    if (isBlock && templateIdOf(value) && templateIdOf(value) !== ownLabel) {
       return value; // a nested template, with its own content
     }
     let out = value;
@@ -4839,9 +5194,9 @@ export function adoptTemplate(template, id) {
         out[key] = next;
       }
     }
-    if (isBlock && isDefinitionBlock(value) && value.templateId !== id) {
+    if (isBlock && isDefinitionBlock(value) && templateIdOf(value) !== id) {
       if (out === value) out = { ...value };
-      out.templateId = id;
+      assignTemplate(out, { id: id });
     }
     return out;
   };
@@ -4855,6 +5210,42 @@ export function adoptTemplate(template, id) {
   return adopted;
 }
 
+/**
+ * The query parameters that ask a Plone page response to carry these templates too,
+ * through collective.restapi.searchexpansion (`expand=search`): one search for the
+ * templates' own paths, full objects. Add them to the page request with `expand=search`
+ * (beside any other expansions); loadTemplates then takes the templates from
+ * @components.search and fetches only what is missing. For templates a frontend knows
+ * it needs before it has the page: its forced layouts.
+ *
+ * @param {string[]} ids template ids (site paths, e.g. "/templates/footer-layout")
+ * @returns {[string, string][]} entries for URLSearchParams
+ */
+export function templateSearchParams(ids) {
+  return [
+    ...ids.map((id) => ['expand.search.path.query', id]),
+    ['expand.search.path.depth', '0'],
+    ['expand.search.fullobjects', '1'],
+    ['expand.search.b_size', String(ids.length)],
+  ];
+}
+
+/**
+ * Load all templates referenced in data, including nested templates.
+ * Recursively scans data for templateId references, loads them,
+ * then scans loaded templates for more references until all are loaded.
+ *
+ * Templates the page response already carries are used, not requested again: a page
+ * fetched with templateSearchParams (`expand=search`, collective.restapi.searchexpansion)
+ * carries them in `data['@components'].search.items`, and `loadTemplate` is only called
+ * for what is still missing. Without that expansion every template is fetched.
+ *
+ * @param {Object} data - Page data to scan for template references (the whole response, @components included)
+ * @param {Function} loadTemplate - Async function: (templateId) => Promise<templateData>
+ * @param {Object} preloadedTemplates - Already-loaded templates: { templateId: templateData }. Caller owns the cache.
+ * @param {Array} extraTemplateIds - Additional template IDs to fetch (e.g. forced layouts not referenced in page data)
+ * @returns {Promise<Object>} Map of templateId -> template data (includes preloaded + newly fetched)
+ */
 export async function loadTemplates(
   data,
   loadTemplate,
@@ -4865,26 +5256,6 @@ export async function loadTemplates(
   const templates = { ...preloadedTemplates };
   const loaded = new Set(Object.keys(preloadedTemplates));
   const failed = new Map();
-
-  // Templates the response already carries (the @templates component). Taken in over the
-  // caller's cache — they arrived with this very response, so they are the freshest copy —
-  // and written back to it, like any template this function fetches.
-  const component = data?.['@components']?.templates;
-  if (component?.templates) {
-    for (const [id, template] of Object.entries(component.templates)) {
-      templates[id] = adoptTemplate(template, id);
-      preloadedTemplates[id] = templates[id];
-      loaded.add(id);
-    }
-  }
-  // Ones the backend already failed to resolve (missing, or not viewable by this user):
-  // asking again would fail the same way, one request later. Recorded as an Error, the
-  // same shape as a failed fetch, so callers see one kind of error.
-  for (const { templateId, error } of component?.errors || []) {
-    if (templateId && !loaded.has(templateId)) {
-      failed.set(templateId, error instanceof Error ? error : new Error(String(error)));
-    }
-  }
 
   // Helper to scan an object for templateId references
   function collectTemplateIds(obj, visited = new Set()) {
@@ -4900,8 +5271,8 @@ export async function loadTemplates(
         return;
       }
 
-      if (o.templateId && typeof o.templateId === 'string') {
-        ids.add(o.templateId);
+      if (templateIdOf(o) && typeof templateIdOf(o) === 'string') {
+        ids.add(templateIdOf(o));
       }
 
       for (const value of Object.values(o)) {
@@ -4917,6 +5288,38 @@ export async function loadTemplates(
   let pending = collectTemplateIds(data);
   for (const id of extraTemplateIds) {
     if (id) pending.add(id);
+  }
+
+  // Templates a search expansion brought with the page (`expand=search` with the
+  // templates' paths, see templateSearchParams): results keyed only by their @id, a
+  // URL whose path ends with the template id, whatever the site is mounted under.
+  // Taken in over the caller's cache (they arrived with this very response, so they
+  // are the freshest copy) and written back to it, like any template fetched here.
+  const searchResults = data?.['@components']?.search?.items || [];
+  if (searchResults.length) {
+    const pathOf = (url) => {
+      try {
+        return new URL(url).pathname;
+      } catch {
+        return url;
+      }
+    };
+    for (const id of pending) {
+      const found = searchResults.find((item) => {
+        const path = pathOf(item?.['@id'] || '');
+        return path === id || path.endsWith(id);
+      });
+      if (found) {
+        templates[id] = adoptTemplate(found, id);
+        preloadedTemplates[id] = templates[id];
+        loaded.add(id);
+      }
+    }
+    // Templates those carry are scanned like fetched ones below.
+    for (const id of [...pending]) {
+      if (!templates[id]) continue;
+      for (const nestedId of collectTemplateIds(templates[id])) pending.add(nestedId);
+    }
   }
 
   // Keep loading until no new templates found
@@ -5364,8 +5767,8 @@ export function expandTemplatesSync(inputItems, options = {}) {
   if (!allowedLayouts?.length && layout.length > 0) {
     const firstBlock = blocks[layout[0]];
     if (
-      firstBlock?.templateInstanceId &&
-      templateState.instances?.[firstBlock.templateInstanceId]
+      instanceOf(firstBlock) &&
+      templateState.instances?.[instanceOf(firstBlock)]
     ) {
       for (const id of layout) {
         if (blocks[id]) addItem(blocks[id], id);
@@ -5398,8 +5801,8 @@ export function expandTemplatesSync(inputItems, options = {}) {
     const seenInstances = new Set();
     for (const id of layout) {
       const b = blocks[id];
-      if (b?.templateId && b?.templateInstanceId)
-        seenInstances.add(b.templateInstanceId);
+      if (templateIdOf(b) && instanceOf(b))
+        seenInstances.add(instanceOf(b));
     }
     if (seenInstances.size > 1) {
       let run = null;
@@ -5414,7 +5817,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
         run = null;
       };
       for (const id of layout) {
-        const key = blocks[id]?.templateInstanceId ?? null;
+        const key = instanceOf(blocks[id]) ?? null;
         if (!run || run.key !== key) {
           flushRun();
           run = { key, ids: [] };
@@ -5431,9 +5834,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
   let existingInstanceId = null;
   for (const blockId of layout) {
     const block = blocks[blockId];
-    if (block?.templateId) {
-      templateId = block.templateId;
-      existingInstanceId = block.templateInstanceId;
+    if (templateIdOf(block)) {
+      templateId = templateIdOf(block);
+      existingInstanceId = instanceOf(block);
       break;
     }
   }
@@ -5449,7 +5852,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
       templateId &&
       layout.every((blockId) => {
         const block = blocks[blockId];
-        return block?.templateInstanceId === existingInstanceId;
+        return instanceOf(block) === existingInstanceId;
       });
 
     // Use path-normalised comparison: block templateId may be a full URL
@@ -5485,7 +5888,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
     removingTemplate = true;
     templateId = '__none__';
     templates['__none__'] = {
-      blocks: { __default__: { '@type': 'slate', slotId: 'default' } },
+      blocks: { __default__: withTemplate({ '@type': 'slate' }, { slot: 'default' }) },
       blocks_layout: { items: ['__default__'] },
     };
   }
@@ -5512,7 +5915,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
   // (the admin drops a document's own template from the forced layouts, too).
   if (!removingTemplate) {
     const ownTemplate = templates?.[templateId];
-    const templateBlockIds = layout.filter((id) => blocks[id]?.templateId);
+    const templateBlockIds = layout.filter((id) => templateIdOf(blocks[id]));
     // At any depth, through the container API, blocks_layout and object_list alike:
     // a container's re-entry brings a region nested inside the definition, whose
     // blocks are nested in the template — found by the merge's own region rule.
@@ -5650,7 +6053,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
       let lastTemplateBlockIndex = -1;
       for (let i = 0; i < layout.length; i++) {
         const block = blocks[layout[i]];
-        if (block?.templateInstanceId === existingInstanceId) {
+        if (instanceOf(block) === existingInstanceId) {
           if (!foundFirstTemplateBlock) foundFirstTemplateBlock = true;
           lastTemplateBlockIndex = i;
         }
@@ -5660,7 +6063,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
         const blockId = layout[i];
         const block = blocks[blockId];
         if (!block) continue;
-        if (!block.templateId && !block.templateInstanceId && !block.slotId) {
+        if (!templateIdOf(block) && !instanceOf(block) && !slotOf(block)) {
           if (
             !foundFirstTemplateBlock ||
             i <
@@ -5668,7 +6071,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
                 layout.find((id, idx) => {
                   const b = blocks[id];
                   return (
-                    b?.templateInstanceId === existingInstanceId &&
+                    instanceOf(b) === existingInstanceId &&
                     idx <= lastTemplateBlockIndex
                   );
                 }),
@@ -5691,9 +6094,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
         // is the template of the page's first templated block
         // (previousTemplateId); only ITS blocks are leftovers.
         if (
-          block.templateId &&
-          !templateIdsMatch(block.templateId, templateId) &&
-          !(previousTemplateId && templateIdsMatch(block.templateId, previousTemplateId))
+          templateIdOf(block) &&
+          !templateIdsMatch(templateIdOf(block), templateId) &&
+          !(previousTemplateId && templateIdsMatch(templateIdOf(block), previousTemplateId))
         ) {
           if (!ctx.pendingContent.has('default')) {
             ctx.pendingContent.set('default', []);
@@ -5701,23 +6104,23 @@ export function expandTemplatesSync(inputItems, options = {}) {
           ctx.pendingContent.get('default').push({ blockId, block });
           continue;
         }
-        if (block.templateId && block.templateId !== templateId) {
-          ctx.newTemplateIds.add(block.templateId);
+        if (templateIdOf(block) && templateIdOf(block) !== templateId) {
+          ctx.newTemplateIds.add(templateIdOf(block));
         }
         if (
-          block.fixed &&
-          block.templateId &&
-          block.templateId !== templateId
+          isFixed(block) &&
+          templateIdOf(block) &&
+          templateIdOf(block) !== templateId
         ) {
-          if (block.readOnly) {
+          if (isReadOnly(block)) {
             // Dropped — but not what the author put INSIDE it. A layout whose
             // frame is a single container block keeps the page's content in
             // that frame, so letting it go whole loses the page.
             collectNestedAuthorContent(block, ctx.pendingContent);
             continue;
           }
-          if (block.slotId) {
-            addFixedBlock(ctx.existingFixedBlockIds, block.slotId, { blockId, block });
+          if (slotOf(block)) {
+            addFixedBlock(ctx.existingFixedBlockIds, slotOf(block), { blockId, block });
           }
           continue;
         }
@@ -5726,9 +6129,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
         // instance is merged into it. It is this instance's, at every depth, and is
         // collected as any instance's blocks are: its fixed blocks by slot, to keep
         // their ids (an editable one its edits), its slots' content whole.
-        if (block.templateId && templateIdsMatch(block.templateId, templateId) && !block.templateInstanceId) {
+        if (templateIdOf(block) && templateIdsMatch(templateIdOf(block), templateId) && !instanceOf(block)) {
           const own = (b) =>
-            b?.templateId && templateIdsMatch(b.templateId, templateId) && !b.templateInstanceId;
+            templateIdOf(b) && templateIdsMatch(templateIdOf(b), templateId) && !instanceOf(b);
           collectContentFromTree(
             { blocks: { [blockId]: markInstance(block, own, instanceId) }, blocks_layout: { items: [blockId] } },
             instanceId,
@@ -5738,8 +6141,8 @@ export function expandTemplatesSync(inputItems, options = {}) {
           );
           continue;
         }
-        if (block.slotId) {
-          const slotId = block.slotId;
+        if (slotOf(block)) {
+          const slotId = slotOf(block);
           if (!ctx.pendingContent.has(slotId)) {
             ctx.pendingContent.set(slotId, []);
           }
@@ -5763,7 +6166,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
   if (ctx.previousTemplateId && templateState.hidden?.length) {
     if (!templateState.restored) templateState.restored = new Set();
     for (const entry of templateState.hidden) {
-      const slotId = entry.block.slotId;
+      const slotId = slotOf(entry.block);
       if (!ctx.pendingContent.has(slotId)) ctx.pendingContent.set(slotId, []);
       ctx.pendingContent.get(slotId).push(entry);
       templateState.restored.add(entry.blockId);
@@ -5802,17 +6205,17 @@ export function expandTemplatesSync(inputItems, options = {}) {
 
   for (let i = 0; i < templateLayout.length; i++) {
     const tplBlock = template.blocks?.[templateLayout[i]];
-    if (!tplBlock?.slotId) continue;
-    if (tplBlock.fixed) {
+    if (!slotOf(tplBlock)) continue;
+    if (isFixed(tplBlock)) {
       if (firstFixedIndex === -1) firstFixedIndex = i;
       lastFixedIndex = i;
     } else {
       if (firstFixedIndex === -1) {
-        slotPositions[tplBlock.slotId] = 'top';
+        slotPositions[slotOf(tplBlock)] = 'top';
       } else if (i > lastFixedIndex) {
-        slotPositions[tplBlock.slotId] = 'bottom';
+        slotPositions[slotOf(tplBlock)] = 'bottom';
       } else {
-        slotPositions[tplBlock.slotId] = 'middle';
+        slotPositions[slotOf(tplBlock)] = 'middle';
       }
     }
   }
@@ -5866,11 +6269,7 @@ export function expandTemplatesSync(inputItems, options = {}) {
   // Template removal: strip all template markers so blocks are clean
   if (removingTemplate) {
     for (const item of items) {
-      delete item.templateId;
-      delete item.templateInstanceId;
-      delete item.slotId;
-      delete item.fixed;
-      delete item.readOnly;
+      clearTemplate(item);
       delete item.nextSlotId;
       delete item.prevSlotId;
       delete item.childSlotIds;

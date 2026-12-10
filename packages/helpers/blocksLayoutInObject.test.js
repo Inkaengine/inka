@@ -136,3 +136,44 @@ describe('buildBlockPathMap records regionPath for blocks-in-object', () => {
     expect(map['ob-1'].regionPath ?? []).toEqual([]);
   });
 });
+
+// A template's block whose region sits inside an object wrapper (an accordion's
+// panels are in `data`): the blocks in that region belong to the same template
+// instance, and their parent is the block, not the instance. Selecting one in a
+// hidden place (a tab not shown) is revealed by walking up these parents.
+describe('a template member inside an object-wrapped region of another', () => {
+  const blocksConfig = {
+    Document: { id: 'Document', blockSchema: { properties: { items: { widget: 'blocks_layout' } } } },
+    objectBlocks: {
+      id: 'objectBlocks',
+      blockSchema: {
+        properties: {
+          table: { widget: 'object', schema: { properties: { body: { widget: 'blocks_layout', allowedBlocks: ['slate'] } } } },
+        },
+      },
+    },
+    slate: { id: 'slate' },
+  };
+  const member = { '@template': { '@id': '/templates/doc', instance: 'inst-1', slot: 'example' } };
+  const formData = {
+    '@type': 'Document',
+    blocks: {
+      'ob-1': {
+        '@type': 'objectBlocks',
+        ...member,
+        table: { blocks: { c1: { '@type': 'slate', ...member } }, blocks_layout: { body: ['c1'] } },
+      },
+    },
+    blocks_layout: { items: ['ob-1'] },
+  };
+
+  test('the outer block is grouped under its template instance', () => {
+    const map = buildBlockPathMap(formData, blocksConfig);
+    expect(map['ob-1'].parentId).toBe('inst-1');
+  });
+
+  test('the block inside it keeps the outer block as its parent', () => {
+    const map = buildBlockPathMap(formData, blocksConfig);
+    expect(map['c1'].parentId).toBe('ob-1');
+  });
+});

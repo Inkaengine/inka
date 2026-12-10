@@ -56,6 +56,13 @@ import clearSVG from '@plone/volto/icons/clear.svg';
 import AddLinkForm from '../AnchorPlugin/components/LinkButton/AddLinkForm';
 import Api from '@plone/volto/helpers/Api/Api';
 import {
+  storedImageShape,
+  imageValueInShape,
+  imageOnChangeArgs,
+  urlInShape,
+} from '@volto-hydra/helpers/mappingConversions.js';
+import { imagePickMeta } from '@volto-hydra/helpers/linkItem.js';
+import {
   checkAllowed,
   holdImage,
   NotAllowedThere,
@@ -123,7 +130,19 @@ const messages = defineMessages({
   },
 });
 
-const UnconnectedImageInput = (props) => {
+// Exported unconnected so a test can drive its handlers without a store
+// standing in for the object browser and the upload request.
+/**
+ * The field whose shape this widget's value must take.
+ *
+ * `id` is the field name in the sidebar, but the canvas renders this widget
+ * with a synthetic `inline-image-<field>` id (SyncedSlateToolbar), and
+ * `storedImageShape` reads the NAME -- so a synthetic one answered "an object"
+ * for `image.url`, which has to be a string, and the held image never drew.
+ */
+const shapeFieldOf = (props) => props.fieldName ?? props.id;
+
+export const UnconnectedImageInput = (props) => {
   const {
     id,
     onChange,
@@ -144,7 +163,8 @@ const UnconnectedImageInput = (props) => {
     showPreview = true, // HYDRA: New prop - set to false for inline use
     onClose, // HYDRA: Optional callback when form should close (for inline use)
   } = props;
-  const imageValue = value?.[0]?.['@id'] || value?.['@id'] || value;
+  // Read at the shape this field declares, the same one the writes use.
+  const imageValue = urlInShape(storedImageShape(shapeFieldOf(props), props), value);
 
   const intl = useIntl();
   const location = useLocation();
@@ -176,10 +196,15 @@ const UnconnectedImageInput = (props) => {
           image_scales: { image: [image] },
         });
       } else {
-        onChange(id, imageId, {
-          image_field: 'image',
-          image_scales: { image: [image] },
-        });
+        onChange(
+          ...[
+            id,
+            ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), imageId, {
+              image_field: 'image',
+              image_scales: { image: [image] },
+            }),
+          ],
+        );
       }
       // Close form after successful upload (for inline use)
       onClose?.();
@@ -254,7 +279,15 @@ const UnconnectedImageInput = (props) => {
         checkAllowed(file, folder, (path) => new Api().get(`${path}/@types`))
           .then(() => {
             setUploading(false);
-            onChange(id, holdImage(file, folder));
+            // The ref must sit where withUploaded will find it: bare on a
+            // string field, at `@id` on an object one (pendingImages.js).
+            onChange(
+              id,
+              imageValueInShape(
+                storedImageShape(shapeFieldOf(props), props),
+                holdImage(file, folder),
+              ),
+            );
             onClose?.();
           })
           .catch((error) => {
@@ -364,11 +397,12 @@ const UnconnectedImageInput = (props) => {
           .then((resp) => {
             if (resp.items?.length > 0) {
               const item = resp.items[0];
-              onChange(id, flatUrl, {
-                title: item.title,
-                image_field: item.image_field || 'image',
-                image_scales: item.image_scales,
-              });
+              onChange(
+                ...[
+                  id,
+                  ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, imagePickMeta(item)),
+                ],
+              );
               onClose?.();
             } else {
               toast.error(
@@ -393,12 +427,26 @@ const UnconnectedImageInput = (props) => {
             />,
           );
         } else {
-          onChange(id, [
-            {
-              '@id': normalizeUrl(url),
-              title: removeProtocol(url),
-            },
-          ]);
+          // An external URL has no uid and no scales, so the only open
+          // question is the shape THIS field stores -- and it is not a free
+          // choice. On Volto's image block `url` must be a bare string:
+          // restapi's ImageBlockDeserializer calls path2uid() on the value
+          // with no type check, so an object there raises AttributeError and
+          // every later save of the page returns 500, whatever the author
+          // then tries to change. A custom-named field keeps the object,
+          // which is the only form the server resolves under a name it does
+          // not know. storedImageShape() derives which, and a schema can say
+          // so outright with `return`.
+          onChange(
+            ...[
+              id,
+              ...imageOnChangeArgs(
+                storedImageShape(shapeFieldOf(props), props),
+                normalizeUrl(url),
+                { title: removeProtocol(url) },
+              ),
+            ],
+          );
           onClose?.();
         }
       }
@@ -412,11 +460,12 @@ const UnconnectedImageInput = (props) => {
     (url, item) => {
       const flatUrl = flattenToAppURL(url);
       // Use metadata directly from object browser item (no search needed)
-      onChange(id, flatUrl, {
-        title: item?.title,
-        image_field: item?.image_field || 'image',
-        image_scales: item?.image_scales,
-      });
+      onChange(
+        ...[
+          id,
+          ...imageOnChangeArgs(storedImageShape(shapeFieldOf(props), props), flatUrl, imagePickMeta(item)),
+        ],
+      );
       onClose?.();
     },
     [id, onChange, onClose],

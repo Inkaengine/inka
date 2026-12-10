@@ -34,8 +34,8 @@ const frontend = (saved: string) => `<!DOCTYPE html><html><body><main id="page">
         page.textContent = '';
         throw new Error('render: no renderer for "throws"');
       }
-      page.innerHTML = blocks.map(([uid, block]) => block['@type'] === 'image'
-        ? '<img data-block-uid="' + uid + '" src="' + block.url + '" style="width:40px;height:40px">'
+      page.innerHTML = blocks.map(([uid, block]) => block['@type'] === 'picture'
+        ? '<img data-block-uid="' + uid + '" src="' + block.url['@id'] + '" style="width:40px;height:40px">'
         : '<div data-block-uid="' + uid + '" style="height:' + (block.height ?? 20) + 'px">' + block.text + '</div>').join('');
     });
     window.parent.postMessage({ type: 'INIT', currentPath: location.pathname }, admin);
@@ -97,7 +97,7 @@ test.describe('previewDraft', () => {
   });
 
   test('a draft naming a file as a data: URL: the front end draws it (an MCP preview of a new file)', async ({ page }) => {
-    const rendered = await preview(page, draftOf({ i: { '@type': 'image', url: RED } }), 'i');
+    const rendered = await preview(page, draftOf({ i: { '@type': 'picture', url: { '@id': RED } } }), 'i');
     const [r, g, b] = await middleOf(page, rendered);
     expect(r).toBeGreaterThan(200);
     expect(g + b).toBeLessThan(60);

@@ -1,3 +1,4 @@
+import { isFixed, isReadOnly, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * The blocks a page's template owns, which a markdown export leaves out.
  *
@@ -20,17 +21,17 @@ function* allBlocks(container) {
   }
 }
 
-const isLocked = (block) => block?.fixed === true && block?.readOnly === true;
+const isLocked = (block) => isFixed(block) && isReadOnly(block);
 const holdsBlocks = (block) => Object.keys(block?.blocks ?? {}).length > 0;
 
 function templateOwns(block, pageId, { pathOf, load }) {
-  if (!isLocked(block) || !block.templateId || holdsBlocks(block)) return false;
-  const path = pathOf(block.templateId);
+  if (!isLocked(block) || !templateIdOf(block) || holdsBlocks(block)) return false;
+  const path = pathOf(templateIdOf(block));
   if (path === pageId) return false; // the template's own page
   const template = path && load(path);
-  if (!template) throw new Error(`${pageId}: template ${block.templateId} is not in the content`);
+  if (!template) throw new Error(`${pageId}: template ${templateIdOf(block)} is not in the content`);
   for (const own of allBlocks(template)) {
-    if (isLocked(own) && own.slotId === block.slotId) return true;
+    if (isLocked(own) && slotOf(own) === slotOf(block)) return true;
   }
   return false;
 }

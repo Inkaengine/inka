@@ -1,3 +1,4 @@
+import { MEMBERSHIP_KEYS } from './templateMembership.js';
 /**
  * What a stored block may hold beyond the fields its schema declares, and which
  * of its fields are undeclared. One answer for the content check (a stored
@@ -15,7 +16,7 @@
 // The merge reads these keys, so no block schema may name a field after one
 // (checkReservedFields).
 export const TEMPLATE_MEMBERSHIP_KEYS = [
-  'fixed', 'slotId', 'templateId', 'templateInstanceId', 'readOnly',
+  ...MEMBERSHIP_KEYS,
   // Written by the merge beside slotId when a fixed slot separates two groups
   // (apply-templates stamps it); hydra's bookkeeping, never sidebar-authored.
   // `prevSlotId` mirrors it for a slot region BEFORE a fixed block
@@ -40,6 +41,11 @@ export const UNDECLARED_EXEMPT = new Set([
   // names a block/@type on the page and `format` (json|schema) says what to
   // show; resolved to `tabs` at load/build, not sidebar-authored schema fields.
   'source', 'format',
+  // A translated block's record of where it came from: the id of the block it
+  // was translated from, and that block's search-text fingerprint with who
+  // wrote the words (`by`: machine or manual). Written by Inka's Translate and
+  // by a machine translator; bookkeeping, never a field.
+  '@canonical', '@translation',
   // Deep-link anchors hydra harvests + persists on the owning block (#273/#281).
   // Not sidebar-authored — a consumer (in-page nav) reads them; exempt like the
   // other serialisation/runtime fields above.

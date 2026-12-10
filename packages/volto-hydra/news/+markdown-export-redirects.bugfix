@@ -1,0 +1,1 @@
+A Markdown export of a site's JSON content writes its redirects site-relative, as Markdown keeps them, so they still redirect.

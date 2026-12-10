@@ -8,7 +8,7 @@
  * Editor Guide markdown pages reference those images by filename.
  *
  * Not part of normal test runs — gated to its own project (see
- * playwright.config.ts). CSS-driven re-renders are accepted; rerun the
+ * playwright.config.mts). CSS-driven re-renders are accepted; rerun the
  * --project=screenshots when the editor chrome changes.
  */
 import * as fs from 'fs';
@@ -115,7 +115,7 @@ test.describe('Editor Guide screenshots', () => {
     // addBlockOnCanvas already leaves the newly inserted image block selected.
     // Don't click it again: an empty image renders a full-bleed upload-prompt
     // overlay over the block, and a second click races/​is intercepted by it.
-    const uid = await helper.addBlockOnCanvas('empty-slate', 'image');
+    const uid = await helper.addBlockOnCanvas('empty-slate', 'picture');
     await helper.waitForBlockSelectedInAdmin(uid);
 
     await snap(page, 'media-empty-placeholder');

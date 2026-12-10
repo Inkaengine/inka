@@ -50,9 +50,8 @@ describe('the template slot rule reads both storages', () => {
   const template = doc('templates/t', 'TUID', {
     s: {
       '@type': 'slider',
-      slotId: 'slider',
-      fixed: true,
-      slides: [{ '@id': 'tpl-1', '@type': 'slide', slotId: 'slide', fixed: true }],
+      '@template': { slot: 'slider', fixed: true },
+      slides: [{ '@id': 'tpl-1', '@type': 'slide', '@template': { slot: 'slide', fixed: true } }],
     },
   });
 
@@ -60,27 +59,25 @@ describe('the template slot rule reads both storages', () => {
     const inst = doc('page', 'PUID', {
       s: {
         '@type': 'section',
-        templateId: 'resolveuid/TUID',
-        slotId: 'slider',
-        blocks: { k: { '@type': 'slide', templateId: 'resolveuid/TUID' } },
+        '@template': { '@id': 'resolveuid/TUID', slot: 'slider' },
+        blocks: { k: { '@type': 'slide', '@template': { '@id': 'resolveuid/TUID' } } },
         blocks_layout: { items: ['k'] },
       },
     });
     const r = checkIntegrity([template, inst], { idFieldMap, schemasFor: () => SCHEMAS });
-    assert.equal(r.errors.filter((e) => /missing slotId/.test(e)).length, 1, r.errors.join('\n'));
+    assert.equal(r.errors.filter((e) => /missing @template slot/.test(e)).length, 1, r.errors.join('\n'));
   });
 
   it('reports an object_list child of a template slot with no slotId', () => {
     const inst = doc('page', 'PUID', {
       s: {
         '@type': 'slider',
-        templateId: 'resolveuid/TUID',
-        slotId: 'slider',
-        slides: [{ '@id': 'i-1', '@type': 'slide', templateId: 'resolveuid/TUID' }],
+        '@template': { '@id': 'resolveuid/TUID', slot: 'slider' },
+        slides: [{ '@id': 'i-1', '@type': 'slide', '@template': { '@id': 'resolveuid/TUID' } }],
       },
     });
     const r = checkIntegrity([template, inst], { idFieldMap, schemasFor: () => SCHEMAS });
-    assert.equal(r.errors.filter((e) => /missing slotId/.test(e)).length, 1, r.errors.join('\n'));
+    assert.equal(r.errors.filter((e) => /missing @template slot/.test(e)).length, 1, r.errors.join('\n'));
   });
 });
 
@@ -313,5 +310,25 @@ describe('a list item typed by its own field is checked for undeclared fields', 
 
   it('a question with only its declared fields is not', () => {
     assert.deepEqual(check({ field_id: 'q1', field_type: 'text', label: 'Name' }), []);
+  });
+});
+
+/**
+ * A translated block records where it came from: `@canonical`, the id of the
+ * block it was translated from, and `@translation`, the fingerprint of that
+ * block's search text and who wrote the words (`by`: machine or manual). Inka's
+ * Translate writes them, and so does a machine translator: bookkeeping, like
+ * `@template`, never a field.
+ */
+describe('a translated block\'s record is not a stray field', () => {
+  it('passes @canonical and @translation', () => {
+    const block = {
+      '@type': 'slide',
+      title: 'T',
+      '@canonical': 'source-block',
+      '@translation': { fingerprint: '5646dfa26d09d690', by: 'machine' },
+    };
+    const { errors } = checkBlockSchemas([doc('page', 'PUID', { s: block })], fieldMapFromSchemas(SCHEMAS), { idFieldMap });
+    assert.deepEqual(errors, []);
   });
 });

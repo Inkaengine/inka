@@ -27,7 +27,7 @@ function NavItem({ block }) {
   // is a string. `_level` is set by the parent ContextNavigationBlock
   // after computing minDepth across all sibling hrefs.
   const here = window.location.pathname.replace(/\/edit$/, '');
-  const itemPath = new URL(block.href[0]['@id'], window.location.origin).pathname;
+  const itemPath = new URL((Array.isArray(block.href) ? block.href[0] : block.href)['@id'], window.location.origin).pathname;
   const active = itemPath === here;
   const inPath = !active && here.startsWith(itemPath + '/');
   return (

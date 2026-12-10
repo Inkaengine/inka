@@ -195,9 +195,13 @@ describe('checkEditorRules()', () => {
     });
   });
 
-  describe('a link field holds the link list, the one shape its widget writes', () => {
-    // An object_browser field stores `[{ "@id": "/path" }]`. A plain string worked only
-    // where a reader guessed at both shapes, and a markdown rule reads one.
+  describe('a link field holds references, in the shape its picker calls for', () => {
+    // An object_browser field stores references, never a plain string -- the
+    // widget cannot edit one, and a string worked only where a reader guessed
+    // at both shapes. HOW MANY follows `mode`: a single picker ('link',
+    // 'image') stores one object, a multi picker a list of them. This used to
+    // require the list unconditionally, which is why fields holding one link
+    // stored a list of one.
     const linkSchemas = {
       ...SCHEMAS,
       _page: { blockSchema: { properties: { items: { ...SCHEMAS._page.blockSchema.properties.items, allowedBlocks: ['card'] } } } },
@@ -210,7 +214,19 @@ describe('checkEditorRules()', () => {
       assert.equal(errors.length, 1, errors.join('\n'));
       assert.match(errors[0], /card/);
       assert.match(errors[0], /url/);
-      assert.match(errors[0], /\[\{"@id"/);
+      // `mode: 'link'` is a single picker, so the shape named is one object.
+      assert.match(errors[0], /\{"@id"/);
+    });
+
+    it('a list of several on a single picker is reported', async () => {
+      // The widget cannot produce this: bad data, not the old one-item list.
+      const errors = await errorsFor([{ '@id': '/components' }, { '@id': '/other' }]);
+      assert.equal(errors.length, 1, errors.join('\n'));
+      assert.match(errors[0], /one link/);
+    });
+
+    it('one reference object is accepted', async () => {
+      assert.deepEqual(await errorsFor({ '@id': '/components' }), []);
     });
 
     it('the link list is not, and neither is an empty one', async () => {
@@ -295,7 +311,7 @@ describe('checkEditorRules()', () => {
       assert.match(r.warnings[0], /Volto's validators/);
     });
 
-    it("still applies Inka's own field rules: a link is a list", async () => {
+    it("still applies Inka's own field rules: a link is a reference, not a string", async () => {
       const linkSchemas = {
         ...SCHEMAS,
         _page: { blockSchema: { properties: { items: { ...SCHEMAS._page.blockSchema.properties.items, allowedBlocks: ['card'] } } } },
@@ -303,7 +319,7 @@ describe('checkEditorRules()', () => {
       };
       const r = await checkEditorRules(page({ c: { '@type': 'card', title: 'T', url: '/components' } }, ['c']), linkSchemas, { volto: null });
       assert.equal(r.errors.length, 1, r.errors.join('\n'));
-      assert.match(r.errors[0], /\[\{"@id"/);
+      assert.match(r.errors[0], /\{"@id"/);
     });
 
     it('still applies every other rule', async () => {
@@ -319,7 +335,7 @@ describe('checkEditorRules()', () => {
     // would not put them — a design system's documentation showing a component
     // as an example. `exemptSlots` lets a caller name such slots: their blocks'
     // PLACEMENT is not checked; every other rule still is.
-    const inSlot = (block) => ({ ...block, slotId: 'example', templateInstanceId: 'doc' });
+    const inSlot = (block) => ({ ...block, '@template': { ...block['@template'], slot: 'example', instance: 'doc' } });
 
     it("does not report the placement of a block in an exempt slot", async () => {
       const r = await checkEditorRules(
@@ -497,17 +513,24 @@ describe('checkReservedFields()', () => {
   });
 
   it('reports a field named for template membership', () => {
-    const r = checkReservedFields({ tabs: { blockSchema: { properties: { fixed: { type: 'boolean' } } } } });
+    const r = checkReservedFields({ tabs: { blockSchema: { properties: { readOnly: { type: 'boolean' } } } } });
     assert.equal(r.errors.length, 1);
-    assert.match(r.errors[0], /tabs: field "fixed" is a template-membership key/);
+    assert.match(r.errors[0], /tabs: field "readOnly" is a template-membership key/);
   });
 
   it('reports every reserved name, on every block', () => {
     const r = checkReservedFields({
-      a: { blockSchema: { properties: { slotId: {}, readOnly: {} } } },
-      b: { blockSchema: { properties: { templateId: {}, title: {} } } },
+      a: { blockSchema: { properties: { '@template': {}, readOnly: {} } } },
+      b: { blockSchema: { properties: { '@template': {}, title: {} } } },
     });
     assert.equal(r.errors.length, 3);
+  });
+
+  // Membership is kept in @template (#895): a block's own field may have a
+  // name it used to be stored under.
+  it('passes a field named as membership was once stored', () => {
+    const r = checkReservedFields({ tabs: { blockSchema: { properties: { fixed: {}, slotId: {}, templateId: {} } } } });
+    assert.deepEqual(r.errors, []);
   });
 
   // Inka's own bookkeeping, also stored on the block: the words it indexes,
@@ -627,8 +650,8 @@ describe('a template stores an empty slot', () => {
     data: {
       '@id': T,
       blocks: {
-        s: { ...section([['p', { '@type': 'slate', templateId: T, slotId: 'body', fixed: false }]]), templateId: T, slotId: 's', fixed: true, readOnly: true },
-        e: { '@type': 'empty', templateId: T, slotId: 'aside', fixed: false },
+        s: { ...section([['p', { '@type': 'slate', '@template': { '@id': T, slot: 'body', fixed: false } }]]), '@template': { ...section([['p', { '@type': 'slate', '@template': { '@id': T, slot: 'body', fixed: false } }]])['@template'], '@id': T, slot: 's', fixed: true, readOnly: true } },
+        e: { '@type': 'empty', '@template': { '@id': T, slot: 'aside', fixed: false } },
       },
       blocks_layout: { items: ['s', 'e'] },
     },
@@ -674,18 +697,16 @@ describe('checkEditorRules() checks a page merged into its forced layout', () =>
     slate: { blockSchema: { properties: { value: { title: 'Text' } } } },
     banner: { blockSchema: { properties: {} } },
   };
-  const member = { templateId: LAYOUT };
+  const member = { '@template': { '@id': LAYOUT } };
   const layoutBlock = (hero, main) => ({
     '@type': 'layout',
     ...member,
-    slotId: 'layout',
-    fixed: true,
-    readOnly: true,
     blocks: Object.fromEntries([...hero, ...main]),
     blocks_layout: { hero: hero.map(([id]) => id), main: main.map(([id]) => id) },
+    '@template': { ...member['@template'], slot: 'layout', fixed: true, readOnly: true },
   });
-  const heroTitle = { '@type': 'title', ...member, slotId: 'hero', fixed: true, readOnly: false };
-  const template = (main = [['m0', { '@type': 'slate', ...member, slotId: 'default', fixed: false }]]) => ({
+  const heroTitle = { '@type': 'title', ...member, '@template': { ...member['@template'], slot: 'hero', fixed: true, readOnly: false } };
+  const template = (main = [['m0', { '@type': 'slate', ...member, '@template': { ...member['@template'], slot: 'default', fixed: false } }]]) => ({
     rel: 'content/templates/layout',
     data: {
       '@id': LAYOUT,
@@ -704,7 +725,7 @@ describe('checkEditorRules() checks a page merged into its forced layout', () =>
   });
 
   it('passes a saved page that stores the layout with its title inside', async () => {
-    const saved = layoutBlock([['t', heroTitle]], [['p', { '@type': 'slate', ...member, slotId: 'default' }]]);
+    const saved = layoutBlock([['t', heroTitle]], [['p', { '@type': 'slate', ...member, '@template': { ...member['@template'], slot: 'default' } }]]);
     const r = await checkEditorRules([template(), doc({ L1: saved }, ['L1'])], LAYOUT_SCHEMAS);
     assert.deepEqual(r.errors, []);
   });
@@ -720,7 +741,7 @@ describe('checkEditorRules() checks a page merged into its forced layout', () =>
   });
 
   it("reports a layout's own misplaced block once, on the layout, not on every page using it", async () => {
-    const bad = template([['m0', { '@type': 'banner', ...member, slotId: 'default', fixed: true, readOnly: true }]]);
+    const bad = template([['m0', { '@type': 'banner', ...member, '@template': { ...member['@template'], slot: 'default', fixed: true, readOnly: true } }]]);
     const r = await checkEditorRules(
       [bad, doc({ t: heroTitle, p: { '@type': 'slate' } }, ['t', 'p'])],
       LAYOUT_SCHEMAS,

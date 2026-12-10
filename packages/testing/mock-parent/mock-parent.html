@@ -290,7 +290,7 @@
           },
         },
       },
-      image: { id: 'image', blockSchema: { properties: {} } },
+      picture: { id: 'picture', blockSchema: { properties: { url: { title: 'Image', widget: 'image' } } } },
       columns: {
         id: 'columns',
         blockSchema: {
@@ -508,8 +508,8 @@
           value: [{ type: 'p', children: [{ text: 'First line of textarea' }] }],
         },
         'mock-image-block': {
-          '@type': 'image',
-          url: 'https://example.com/test.jpg',
+          '@type': 'picture',
+          url: { '@id': 'https://example.com/test.jpg' },
           alt: 'Test image',
         },
         'mock-hero-block': {
@@ -684,7 +684,16 @@
 
     // Message log
     const logEl = document.getElementById('log');
+    // Under automation the panel stays off the page: it is pinned over the
+    // bottom of the window, so every failure screenshot showed protocol JSON
+    // where the page's foot should be. The console has the messages.
+    const showLog = !navigator.webdriver;
+    logEl.hidden = !showLog;
     function logMessage(direction, type, data) {
+      if (!showLog) {
+        console.log(`[MOCK_PARENT] ${direction} ${type}`);
+        return;
+      }
       const entry = document.createElement('div');
       entry.className = `log-entry log-${direction}`;
       entry.textContent = `[${direction.toUpperCase()}] ${type}: ${JSON.stringify(data)}`;

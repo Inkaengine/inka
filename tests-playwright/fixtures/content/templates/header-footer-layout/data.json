@@ -8,48 +8,70 @@
   "blocks": {
     "fixed-header": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/header-footer-layout-uid",
-      "templateInstanceId": "header-footer-def-instance",
-      "slotId": "header",
       "value": [
         {
           "type": "h1",
-          "children": [{ "text": "Layout Header" }]
+          "children": [
+            {
+              "text": "Layout Header"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/header-footer-layout-uid",
+        "instance": "header-footer-def-instance",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "default-slot": {
       "@type": "slate",
-      "fixed": false,
-      "templateId": "resolveuid/header-footer-layout-uid",
-      "templateInstanceId": "header-footer-def-instance",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "Add your content here" }]
+          "children": [
+            {
+              "text": "Add your content here"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/header-footer-layout-uid",
+        "instance": "header-footer-def-instance",
+        "slot": "default",
+        "fixed": false
+      }
     },
     "fixed-footer": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/header-footer-layout-uid",
-      "templateInstanceId": "header-footer-def-instance",
-      "slotId": "footer",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "Layout Footer" }]
+          "children": [
+            {
+              "text": "Layout Footer"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/header-footer-layout-uid",
+        "instance": "header-footer-def-instance",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {
-    "items": ["fixed-header", "default-slot", "fixed-footer"]
+    "items": [
+      "fixed-header",
+      "default-slot",
+      "fixed-footer"
+    ]
   },
   "@components": {
     "actions": {
@@ -66,8 +88,14 @@
     "breadcrumbs": {
       "@id": "/templates/header-footer-layout/@breadcrumbs",
       "items": [
-        { "@id": "/templates", "title": "Templates" },
-        { "@id": "/templates/header-footer-layout", "title": "Header Footer Layout" }
+        {
+          "@id": "/templates",
+          "title": "Templates"
+        },
+        {
+          "@id": "/templates/header-footer-layout",
+          "title": "Header Footer Layout"
+        }
       ]
     }
   }

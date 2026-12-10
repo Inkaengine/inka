@@ -1,3 +1,4 @@
+import { instanceOf, slotOf } from './templateMembership.js';
 /**
  * The merge's rules (docs/frontend-guide/templates.md "How the Merge Works"),
  * each one checked wherever a template's blocks can sit, and in both directions.
@@ -25,12 +26,9 @@ const FOOT = spec('foot', 'foot', 'Template foot', { fixed: true, readOnly: true
 const STRUCTURE = [HEAD, INTRO, MAIN, FOOT];
 
 const blockOf = ({ slot, text, fixed, readOnly }, extra = {}) => ({
-  templateId: T,
-  slotId: slot,
-  ...(fixed && { fixed }),
-  ...(readOnly && { readOnly }),
   text,
   ...extra,
+  '@template': { '@id': T, slot, ...(fixed && { fixed }), ...(readOnly && { readOnly }), ...extra['@template'] },
 });
 
 /** Where a template's blocks sit, and how to read and write that region. */
@@ -113,7 +111,7 @@ const WHERE = {
 
 // Stored templates come both ways: some carry their definition's instance id, some don't.
 const STORED = {
-  'with an instance id': { templateInstanceId: 'definition' },
+  'with an instance id': { '@template': { instance: 'definition' } },
   'without an instance id': {},
 };
 
@@ -123,7 +121,7 @@ const template = (where, structure = STRUCTURE, stored = STORED['with an instanc
 });
 
 /** A region as a person sees it: each block's slot and text, in order. */
-const seen = (where, doc) => WHERE[where].read(doc).map(({ block }) => [block.slotId, block.text]);
+const seen = (where, doc) => WHERE[where].read(doc).map(({ block }) => [slotOf(block), block.text]);
 const ids = (where, doc) => WHERE[where].read(doc).map(({ id }) => id);
 
 let count = 0;
@@ -142,7 +140,7 @@ async function open(page, tpl) {
 
 const EMPTY_PAGE = { '@id': '/p', blocks: {}, blocks_layout: { items: [] } };
 
-const instanceOf = (doc) => Object.values(doc.blocks).find((b) => b.templateInstanceId)?.templateInstanceId;
+const pageInstanceOf = (doc) => instanceOf(Object.values(doc.blocks).find((b) => instanceOf(b)));
 
 /**
  * A page that has used the template for a while: its own content in the slot, its
@@ -150,26 +148,24 @@ const instanceOf = (doc) => Object.values(doc.blocks).find((b) => b.templateInst
  */
 async function usedPage(where, tpl = template(where)) {
   const opened = await open(EMPTY_PAGE, tpl);
-  const instance = instanceOf(opened);
+  const instance = pageInstanceOf(opened);
   const own = (id, text) => ({
     id,
     block: {
       '@type': where === 'an object_list' ? 'slide' : 'item',
       ...(where === 'an object_list' && { '@id': id }),
-      templateId: T,
-      templateInstanceId: instance,
-      slotId: 'main',
       text,
+      '@template': { '@id': T, instance, slot: 'main' },
     },
   });
   // The slot's content goes after the intro, where the slot is, whether or not
   // the empty slot was emitted.
   const region = WHERE[where].read(opened).flatMap((entry) => {
-    if (entry.block.slotId === 'main') return [];
-    if (entry.block.slotId === 'intro') {
+    if (slotOf(entry.block) === 'main') return [];
+    if (slotOf(entry.block) === 'intro') {
       return [{ ...entry, block: { ...entry.block, text: 'Page intro' } }, own('m1', 'Page main 1'), own('m2', 'Page main 2')];
     }
-    if (entry.block.slotId === 'head') return [{ ...entry, block: { ...entry.block, text: 'Stale head' } }];
+    if (slotOf(entry.block) === 'head') return [{ ...entry, block: { ...entry.block, text: 'Stale head' } }];
     return [entry];
   });
   return WHERE[where].write(opened, region);
@@ -291,7 +287,7 @@ for (const where of Object.keys(WHERE)) {
   for (const [stored, marks] of Object.entries(STORED)) {
     describe(`"Change on all pages": ${where}, a template stored ${stored}`, () => {
       // Committed from the page as the editor has it: opened, with the template merged in.
-      const commit = async (page, tpl) => (await mergeInstanceIntoTemplate(tpl, page, instanceOf(page), {
+      const commit = async (page, tpl) => (await mergeInstanceIntoTemplate(tpl, page, pageInstanceOf(page), {
         uuidGenerator,
         idFieldMap,
       })).merged;
@@ -314,7 +310,7 @@ for (const where of Object.keys(WHERE)) {
         const tpl = template(where, STRUCTURE, marks);
         const page = await open(await usedPage(where, tpl), tpl);
         const edited = WHERE[where].write(page, WHERE[where].read(page).map((entry) => (
-          entry.block.slotId === 'head' ? { ...entry, block: { ...entry.block, text: 'Head for every page' } } : entry
+          slotOf(entry.block) === 'head' ? { ...entry, block: { ...entry.block, text: 'Head for every page' } } : entry
         )));
         const saved = await commit(edited, tpl);
         expect(seen(where, saved)).toEqual(seen(where, tpl).map(([slot, text]) => [slot, slot === 'head' ? 'Head for every page' : text]));

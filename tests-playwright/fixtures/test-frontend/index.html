@@ -203,12 +203,9 @@
                 criteria.sort_order = params.get('sort_order');
             }
 
-            // Collect facet.* params
-            for (const [key, value] of params) {
-                if (key.startsWith('facet.')) {
-                    criteria[key] = value;
-                }
-            }
+            // The URL's facet.* params are the search block's own business: it
+            // reads them against its facets and builds their criteria
+            // (renderer.js facetCriteria), for its listing only.
 
             return criteria;
         }
@@ -276,13 +273,19 @@
             // Set up expansion helper for container renderers
             // Use 'variation' field for item type (matches Volto listing block schema)
             // Returns { items, paging } where each item has @uid
-            window._expandListingBlocks = async (blocks, layout, containerId, paging, contextOverride) => {
+            // searchCriteria: a search block's own criteria for its listing (the
+            // criteria it built from its facets), on top of the page's.
+            window._expandListingBlocks = async (blocks, layout, containerId, paging, contextOverride, searchCriteria) => {
                 // contextOverride: run @querystring-search against a different
                 // content path. The contextNavigation block fetches its listing
                 // from the PARENT folder (not the current page) so the current
                 // page isn't dropped as the query's excluded "self".
-                const fi = contextOverride
-                    ? ploneFetchItems({ apiUrl: window._apiOrigin, contextPath: contextOverride, extraCriteria })
+                const fi = contextOverride || searchCriteria
+                    ? ploneFetchItems({
+                        apiUrl: window._apiOrigin,
+                        contextPath: contextOverride || contextPath,
+                        extraCriteria: { ...extraCriteria, ...searchCriteria },
+                    })
                     : fetchItems;
                 // Forward `seen` so a listing run continues the SAME page window
                 // that a preceding staticBlocks run started — combined paging over a
@@ -308,7 +311,9 @@
                 ? '/_test_data/templates/footer-layout'
                 : pagePath.startsWith('/_test_data/conv-footer-page')
                     ? '/_test_data/templates/conv-footer-layout'
-                    : null;
+                    : pagePath.startsWith('/_test_data/locked-footer-page')
+                        ? '/_test_data/templates/locked-footer-layout'
+                        : null;
             const footerAllowedLayouts = forcedFooter ? [forcedFooter] : null;
 
             if (myGeneration !== window._renderGeneration) return; // stale render
@@ -575,7 +580,9 @@
                         ? '/_test_data/templates/footer-layout'
                         : pagePath.startsWith('/_test_data/conv-footer-page')
                             ? '/_test_data/templates/conv-footer-layout'
-                            : null;
+                            : pagePath.startsWith('/_test_data/locked-footer-page')
+                                ? '/_test_data/templates/locked-footer-layout'
+                                : null;
 
                     // #295: one fixture page declares a slate style allow-list on
                     // its items region, so the restriction tests have somewhere to
@@ -598,6 +605,19 @@
                     // until save. Declared on one page, so every other spec keeps
                     // uploads at drop time.
                     const deferImageUploads = /\/deferred-images-page(\/|$)/.test(pagePath);
+                    // What Make template can make (settings.templateKinds): the
+                    // frontend's choice. Every page offers one kind, a Template in
+                    // /templates; one page offers two, each saved as its own type
+                    // (one with a field set), and one offers none, so it has no
+                    // Make template.
+                    const templateKinds = /\/template-kinds-page(\/|$)/.test(pagePath)
+                        ? [
+                            { title: 'Layout', create: { '@type': 'Document', folder: '/templates' } },
+                            { title: 'Snippet', create: { '@type': 'Template', folder: '/templates', exclude_from_nav: true } },
+                        ]
+                        : /\/no-template-kinds-page(\/|$)/.test(pagePath)
+                            ? undefined
+                            : [{ title: 'Template', create: { '@type': 'Template', folder: '/templates' } }];
                     // A hero with a plain list of tags (`subBlocks: false`): edited
                     // in the sidebar, not a region of sub-blocks.
                     const plainListField = /\/object-list-plain-page(\/|$)/.test(pagePath);
@@ -630,7 +650,7 @@
                                         // — and the mock parent, which now merges templates the same
                                         // way — resolve blocks in a non-default region.
                                         widget: 'blocks_layout',
-                                        allowedBlocks: ['slate', 'image', 'separator', 'hero', 'columns', 'slider', 'accordion', 'teaser', 'gridBlock', 'listing', 'search', 'title', 'description', 'section', 'contextNavigation', 'codeExample', 'objectBlocks', 'convSource', 'relatedItemsListing', 'searchShortcuts', 'rssFeed'],
+                                        allowedBlocks: ['slate', 'picture', 'separator', 'hero', 'columns', 'slider', 'accordion', 'teaser', 'gridBlock', 'listing', 'search', 'title', 'description', 'section', 'contextNavigation', 'codeExample', 'objectBlocks', 'convSource', 'relatedItemsListing', 'searchShortcuts', 'rssFeed'],
                                         allowedTemplates: ['/_test_data/templates/test-layout'],
                                         allowedLayouts: contextNavLayoutForced
                                             || [null, '/_test_data/templates/test-layout', '/_test_data/templates/header-footer-layout', '/_test_data/templates/header-only-layout', '/_test_data/templates/editable-fixed-layout', '/_test_data/templates/aside-layout'],
@@ -639,7 +659,7 @@
                                     footer: {
                                         title: 'Footer',
                                         widget: 'blocks_layout',
-                                        allowedBlocks: ['slate', 'image'],
+                                        allowedBlocks: ['slate', 'picture'],
                                         ...(forcedFooter ? { allowedLayouts: [forcedFooter] } : {}),
                                     },
                                     // The page's OWN fields, not regions: this
@@ -783,6 +803,7 @@
                         voltoConfig: {
                             settings: {
                                 ...(deferImageUploads ? { deferImageUploads: true } : {}),
+                                ...(templateKinds ? { templateKinds } : {}),
                                 slate: {
                                     // A design system's own styles, declared for the
                                     // WHOLE frontend rather than one fixture page.

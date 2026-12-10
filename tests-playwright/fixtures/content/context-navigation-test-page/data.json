@@ -154,10 +154,31 @@
       "blocks_layout": {
         "items": ["snav-5-listing"]
       }
+    },
+    "nav-6": {
+      "@type": "contextNavigation",
+      "ariaLabel": "Hand-added links",
+      "blocks": {
+        "item6-self": {
+          "@type": "navItem",
+          "label": "This page",
+          "href": [{ "@id": "/_test_data/context-navigation-test-page" }]
+        },
+        "item6-elsewhere": {
+          "@type": "navItem",
+          "label": "A page in another section",
+          "href": [
+            { "@id": "/_test_data/context-navigation-forced-folder/page-a" }
+          ]
+        }
+      },
+      "blocks_layout": {
+        "items": ["item6-self", "item6-elsewhere"]
+      }
     }
   },
   "blocks_layout": {
-    "items": ["title-block", "nav-1", "nav-2", "nav-4", "nav-5"]
+    "items": ["title-block", "nav-1", "nav-2", "nav-4", "nav-5", "nav-6"]
   },
   "allow_discussion": false,
   "exclude_from_nav": false,

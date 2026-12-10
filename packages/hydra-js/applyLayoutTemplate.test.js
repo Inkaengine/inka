@@ -1,3 +1,5 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { expandEveryContainer } from './expandEveryContainer.testutil.js';
 import { expandTemplates, expandTemplatesSync } from '@volto-hydra/helpers';
@@ -54,9 +56,9 @@ describe('applyLayoutTemplate', () => {
       const templateData = {
         '@id': '/templates/header-footer',
         blocks: {
-          'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-          'default-slot': { '@type': 'slate', slotId: 'default', value: [] },
-          'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+          'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+          'default-slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+          'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
         },
         blocks_layout: { items: ['header', 'default-slot', 'footer'] },
       };
@@ -72,11 +74,11 @@ describe('applyLayoutTemplate', () => {
       expect(result.blocks['user-block-2']).toBeDefined();
 
       // Should have header slot block
-      const headerBlocks = Object.entries(result.blocks).filter(([_, b]) => b.slotId === 'header');
+      const headerBlocks = Object.entries(result.blocks).filter(([_, b]) => slotOf(b) === 'header');
       expect(headerBlocks.length).toBeGreaterThanOrEqual(1);
 
       // Should have footer slot block
-      const footerBlocks = Object.entries(result.blocks).filter(([_, b]) => b.slotId === 'footer');
+      const footerBlocks = Object.entries(result.blocks).filter(([_, b]) => slotOf(b) === 'footer');
       expect(footerBlocks.length).toBeGreaterThanOrEqual(1);
 
       // Should have: header (fixed) + footer (fixed) + 2 user blocks = 4
@@ -85,7 +87,7 @@ describe('applyLayoutTemplate', () => {
 
       // All blocks should have the new templateId
       for (const block of Object.values(result.blocks)) {
-        expect(block.templateId).toBe('/templates/header-footer');
+        expect(templateIdOf(block)).toBe('/templates/header-footer');
       }
     });
 
@@ -100,8 +102,8 @@ describe('applyLayoutTemplate', () => {
       const templateData = {
         '@id': '/templates/test',
         blocks: {
-          'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-          'default-slot': { '@type': 'slate', slotId: 'default', value: [] },
+          'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+          'default-slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
         },
         blocks_layout: { items: ['header', 'default-slot'] },
       };
@@ -109,7 +111,7 @@ describe('applyLayoutTemplate', () => {
       const result = await applyLayoutTemplate(pageData, templateData, uuidGenerator);
 
       // User block should have slotId: 'default'
-      expect(result.blocks['user-block'].slotId).toBe('default');
+      expect(slotOf(result.blocks['user-block'])).toBe('default');
     });
 
     test('blocks are ordered: header, user content, footer', async () => {
@@ -124,9 +126,9 @@ describe('applyLayoutTemplate', () => {
       const templateData = {
         '@id': '/templates/header-footer',
         blocks: {
-          'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-          'default-slot': { '@type': 'slate', slotId: 'default', value: [] },
-          'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+          'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+          'default-slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+          'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
         },
         blocks_layout: { items: ['header', 'default-slot', 'footer'] },
       };
@@ -135,8 +137,8 @@ describe('applyLayoutTemplate', () => {
       const layout = result.blocks_layout.items;
 
       // Find positions
-      const headerIndex = layout.findIndex(id => result.blocks[id]?.slotId === 'header');
-      const footerIndex = layout.findIndex(id => result.blocks[id]?.slotId === 'footer');
+      const headerIndex = layout.findIndex(id => slotOf(result.blocks[id]) === 'header');
+      const footerIndex = layout.findIndex(id => slotOf(result.blocks[id]) === 'footer');
       const user1Index = layout.indexOf('user-block-1');
       const user2Index = layout.indexOf('user-block-2');
 
@@ -157,10 +159,10 @@ describe('applyLayoutTemplate', () => {
       // Page with existing layout applied (blocks have templateId)
       const pageData = {
         blocks: {
-          'old-header': { '@type': 'slate', fixed: true, templateId: '/templates/old', slotId: 'header', value: [{ text: 'Old Header' }] },
-          'user-block-1': { '@type': 'slate', templateId: '/templates/old', slotId: 'default', value: [{ text: 'User 1' }] },
-          'user-block-2': { '@type': 'slate', templateId: '/templates/old', slotId: 'default', value: [{ text: 'User 2' }] },
-          'old-footer': { '@type': 'slate', fixed: true, templateId: '/templates/old', slotId: 'footer', value: [{ text: 'Old Footer' }] },
+          'old-header': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/old', slot: 'header' }, value: [{ text: 'Old Header' }] },
+          'user-block-1': { '@type': 'slate', '@template': { '@id': '/templates/old', slot: 'default' }, value: [{ text: 'User 1' }] },
+          'user-block-2': { '@type': 'slate', '@template': { '@id': '/templates/old', slot: 'default' }, value: [{ text: 'User 2' }] },
+          'old-footer': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/old', slot: 'footer' }, value: [{ text: 'Old Footer' }] },
         },
         blocks_layout: { items: ['old-header', 'user-block-1', 'user-block-2', 'old-footer'] },
       };
@@ -168,9 +170,9 @@ describe('applyLayoutTemplate', () => {
       const newTemplateData = {
         '@id': '/templates/new',
         blocks: {
-          'new-header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'New Header' }] },
-          'new-default': { '@type': 'slate', slotId: 'default', value: [] },
-          'new-footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'New Footer' }] },
+          'new-header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'New Header' }] },
+          'new-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+          'new-footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'New Footer' }] },
         },
         blocks_layout: { items: ['new-header', 'new-default', 'new-footer'] },
       };
@@ -183,22 +185,22 @@ describe('applyLayoutTemplate', () => {
 
       // Fixed blocks reuse IDs but have new templateId and preserved content (editable)
       expect(result.blocks['old-header']).toBeDefined();
-      expect(result.blocks['old-header'].templateId).toBe('/templates/new');
+      expect(templateIdOf(result.blocks['old-header'])).toBe('/templates/new');
       expect(result.blocks['old-header'].value[0].text).toBe('Old Header'); // Content preserved
       expect(result.blocks['old-footer']).toBeDefined();
-      expect(result.blocks['old-footer'].templateId).toBe('/templates/new');
+      expect(templateIdOf(result.blocks['old-footer'])).toBe('/templates/new');
 
       // All blocks should have new templateId
       for (const block of Object.values(result.blocks)) {
-        expect(block.templateId).toBe('/templates/new');
+        expect(templateIdOf(block)).toBe('/templates/new');
       }
     });
 
     test('old fixed blocks replaced by new template fixed blocks', async () => {
       const pageData = {
         blocks: {
-          'old-header': { '@type': 'slate', fixed: true, templateId: '/templates/old', slotId: 'header', value: [{ text: 'Old Header' }] },
-          'user-block': { '@type': 'slate', templateId: '/templates/old', slotId: 'default', value: [{ text: 'User' }] },
+          'old-header': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/old', slot: 'header' }, value: [{ text: 'Old Header' }] },
+          'user-block': { '@type': 'slate', '@template': { '@id': '/templates/old', slot: 'default' }, value: [{ text: 'User' }] },
         },
         blocks_layout: { items: ['old-header', 'user-block'] },
       };
@@ -206,8 +208,8 @@ describe('applyLayoutTemplate', () => {
       const newTemplateData = {
         '@id': '/templates/new',
         blocks: {
-          'new-header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'New Header' }] },
-          'new-default': { '@type': 'slate', slotId: 'default', value: [] },
+          'new-header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'New Header' }] },
+          'new-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
         },
         blocks_layout: { items: ['new-header', 'new-default'] },
       };
@@ -216,12 +218,12 @@ describe('applyLayoutTemplate', () => {
 
       // Old header ID is reused with new templateId and preserved content (editable)
       expect(result.blocks['old-header']).toBeDefined();
-      expect(result.blocks['old-header'].templateId).toBe('/templates/new');
+      expect(templateIdOf(result.blocks['old-header'])).toBe('/templates/new');
       expect(result.blocks['old-header'].value[0].text).toBe('Old Header'); // Content preserved
 
       // Should have exactly one header block
       const headerBlocks = Object.entries(result.blocks).filter(
-        ([_, b]) => b.slotId === 'header' && b.fixed
+        ([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed
       );
       expect(headerBlocks.length).toBe(1);
     });
@@ -229,9 +231,9 @@ describe('applyLayoutTemplate', () => {
     test('non-matching slot (footer removed) - user content preserved', async () => {
       const pageData = {
         blocks: {
-          'old-header': { '@type': 'slate', fixed: true, templateId: '/templates/old', slotId: 'header', value: [{ text: 'Old Header' }] },
-          'user-block': { '@type': 'slate', templateId: '/templates/old', slotId: 'default', value: [{ text: 'User' }] },
-          'old-footer': { '@type': 'slate', fixed: true, templateId: '/templates/old', slotId: 'footer', value: [{ text: 'Old Footer' }] },
+          'old-header': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/old', slot: 'header' }, value: [{ text: 'Old Header' }] },
+          'user-block': { '@type': 'slate', '@template': { '@id': '/templates/old', slot: 'default' }, value: [{ text: 'User' }] },
+          'old-footer': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/old', slot: 'footer' }, value: [{ text: 'Old Footer' }] },
         },
         blocks_layout: { items: ['old-header', 'user-block', 'old-footer'] },
       };
@@ -240,8 +242,8 @@ describe('applyLayoutTemplate', () => {
       const newTemplateData = {
         '@id': '/templates/header-only',
         blocks: {
-          'new-header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'New Header' }] },
-          'new-default': { '@type': 'slate', slotId: 'default', value: [] },
+          'new-header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'New Header' }] },
+          'new-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
         },
         blocks_layout: { items: ['new-header', 'new-default'] },
       };
@@ -256,7 +258,7 @@ describe('applyLayoutTemplate', () => {
 
       // No footer slot in result
       const footerBlocks = Object.entries(result.blocks).filter(
-        ([_, b]) => b.slotId === 'footer'
+        ([_, b]) => slotOf(b) === 'footer'
       );
       expect(footerBlocks.length).toBe(0);
     });
@@ -267,7 +269,7 @@ describe('mergeTemplateContent', () => {
   test('collects multiple blocks per slot', async () => {
     const target = {
       blocks: {
-        'target-default': { '@type': 'slate', templateId: '/templates/test', templateInstanceId: 'inst-1', slotId: 'default', value: [] },
+        'target-default': { '@type': 'slate', '@template': { '@id': '/templates/test', instance: 'inst-1', slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['target-default'] },
     };
@@ -275,8 +277,8 @@ describe('mergeTemplateContent', () => {
     const source = {
       '@id': '/templates/test',
       blocks: {
-        'source-1': { '@type': 'slate', slotId: 'default', value: [{ text: 'Source 1' }] },
-        'source-2': { '@type': 'slate', slotId: 'default', value: [{ text: 'Source 2' }] },
+        'source-1': { '@type': 'slate', '@template': { slot: 'default' }, value: [{ text: 'Source 1' }] },
+        'source-2': { '@type': 'slate', '@template': { slot: 'default' }, value: [{ text: 'Source 2' }] },
       },
       blocks_layout: { items: ['source-1', 'source-2'] },
     };
@@ -285,7 +287,7 @@ describe('mergeTemplateContent', () => {
 
     // User content block should be preserved in the result
     expect(merged.blocks['target-default']).toBeDefined();
-    expect(merged.blocks['target-default'].slotId).toBe('default');
+    expect(slotOf(merged.blocks['target-default'])).toBe('default');
   });
 });
 
@@ -309,9 +311,9 @@ describe('fallback placement when no default slot', () => {
     const templateData = {
       '@id': '/templates/bottom-slot',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
-        'post-footer': { '@type': 'slate', slotId: 'post_footer', value: [] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
+        'post-footer': { '@type': 'slate', '@template': { slot: 'post_footer' }, value: [] },
       },
       blocks_layout: { items: ['header', 'footer', 'post-footer'] },
     };
@@ -323,10 +325,10 @@ describe('fallback placement when no default slot', () => {
     expect(result.blocks['user-block']).toBeDefined();
 
     // User content is in the bottom slot, and says so
-    expect(result.blocks['user-block'].slotId).toBe('post_footer');
+    expect(slotOf(result.blocks['user-block'])).toBe('post_footer');
 
     // Find positions
-    const footerIndex = layout.findIndex(id => result.blocks[id]?.slotId === 'footer');
+    const footerIndex = layout.findIndex(id => slotOf(result.blocks[id]) === 'footer');
     const userIndex = layout.indexOf('user-block');
 
     // User content should be after footer (in post_footer position since no default)
@@ -345,9 +347,9 @@ describe('fallback placement when no default slot', () => {
     const templateData = {
       '@id': '/templates/top-slot',
       blocks: {
-        'pre-header': { '@type': 'slate', slotId: 'pre_header', value: [] },
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+        'pre-header': { '@type': 'slate', '@template': { slot: 'pre_header' }, value: [] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
       },
       blocks_layout: { items: ['pre-header', 'header', 'footer'] },
     };
@@ -359,7 +361,7 @@ describe('fallback placement when no default slot', () => {
     expect(result.blocks['user-block']).toBeDefined();
 
     // Find positions
-    const headerIndex = layout.findIndex(id => result.blocks[id]?.slotId === 'header');
+    const headerIndex = layout.findIndex(id => slotOf(result.blocks[id]) === 'header');
     const userIndex = layout.indexOf('user-block');
 
     // User content should be before header (in pre_header position)
@@ -378,8 +380,8 @@ describe('fallback placement when no default slot', () => {
     const templateData = {
       '@id': '/templates/fixed-only',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
       },
       blocks_layout: { items: ['header', 'footer'] },
     };
@@ -406,10 +408,10 @@ describe('fallback placement when no default slot', () => {
     const templateData = {
       '@id': '/templates/default-and-bottom',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'default-slot': { '@type': 'slate', slotId: 'default', value: [] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
-        'post-footer': { '@type': 'slate', slotId: 'post_footer', value: [] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'default-slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
+        'post-footer': { '@type': 'slate', '@template': { slot: 'post_footer' }, value: [] },
       },
       blocks_layout: { items: ['header', 'default-slot', 'footer', 'post-footer'] },
     };
@@ -418,8 +420,8 @@ describe('fallback placement when no default slot', () => {
     const layout = result.blocks_layout.items;
 
     // Find positions
-    const headerIndex = layout.findIndex(id => result.blocks[id]?.slotId === 'header');
-    const footerIndex = layout.findIndex(id => result.blocks[id]?.slotId === 'footer');
+    const headerIndex = layout.findIndex(id => slotOf(result.blocks[id]) === 'header');
+    const footerIndex = layout.findIndex(id => slotOf(result.blocks[id]) === 'footer');
     const userIndex = layout.indexOf('user-block');
 
     // User content should be between header and footer (in default position, not post_footer)
@@ -443,27 +445,17 @@ describe('page reload merge - standalone blocks preserved', () => {
         },
         'template-header': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          templateId: '/templates/test',
-          templateInstanceId: 'inst-1',
-          slotId: 'header',
+          '@template': { fixed: true, readOnly: true, '@id': '/templates/test', instance: 'inst-1', slot: 'header' },
           value: [{ text: 'Old Header' }],
         },
         'user-content': {
           '@type': 'slate',
-          templateId: '/templates/test',
-          templateInstanceId: 'inst-1',
-          slotId: 'default',
+          '@template': { '@id': '/templates/test', instance: 'inst-1', slot: 'default' },
           value: [{ text: 'User content' }],
         },
         'template-footer': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          templateId: '/templates/test',
-          templateInstanceId: 'inst-1',
-          slotId: 'footer',
+          '@template': { fixed: true, readOnly: true, '@id': '/templates/test', instance: 'inst-1', slot: 'footer' },
           value: [{ text: 'Old Footer' }],
         },
         'standalone-after': {
@@ -482,21 +474,17 @@ describe('page reload merge - standalone blocks preserved', () => {
       blocks: {
         'src-header': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          slotId: 'header',
+          '@template': { fixed: true, readOnly: true, slot: 'header' },
           value: [{ text: 'New Header From Template' }],
         },
         'src-default': {
           '@type': 'slate',
-          slotId: 'default',
+          '@template': { slot: 'default' },
           value: [],
         },
         'src-footer': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          slotId: 'footer',
+          '@template': { fixed: true, readOnly: true, slot: 'footer' },
           value: [{ text: 'New Footer From Template' }],
         },
       },
@@ -515,8 +503,8 @@ describe('page reload merge - standalone blocks preserved', () => {
     const standaloneAfter = layout.indexOf('standalone-after');
 
     // Find template block positions
-    const headerIndex = layout.findIndex(id => merged.blocks[id]?.slotId === 'header');
-    const footerIndex = layout.findIndex(id => merged.blocks[id]?.slotId === 'footer');
+    const headerIndex = layout.findIndex(id => slotOf(merged.blocks[id]) === 'header');
+    const footerIndex = layout.findIndex(id => slotOf(merged.blocks[id]) === 'footer');
 
     expect(standaloneBefore).toBeLessThan(headerIndex);
     expect(standaloneAfter).toBeGreaterThan(footerIndex);
@@ -539,9 +527,9 @@ describe('reverse merge - page to template (for saving)', () => {
     const template = {
       '@id': '/templates/header-footer',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/header-footer', templateInstanceId: 'inst-1', slotId: 'header', value: [{ text: 'Original Header' }] },
-        'default-slot': { '@type': 'slate', templateId: '/templates/header-footer', templateInstanceId: 'inst-1', slotId: 'default', value: [] },
-        'footer': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/header-footer', templateInstanceId: 'inst-1', slotId: 'footer', value: [{ text: 'Original Footer' }] },
+        'header': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/header-footer', instance: 'inst-1', slot: 'header' }, value: [{ text: 'Original Header' }] },
+        'default-slot': { '@type': 'slate', '@template': { '@id': '/templates/header-footer', instance: 'inst-1', slot: 'default' }, value: [] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/header-footer', instance: 'inst-1', slot: 'footer' }, value: [{ text: 'Original Footer' }] },
       },
       blocks_layout: { items: ['header', 'default-slot', 'footer'] },
     };
@@ -551,34 +539,22 @@ describe('reverse merge - page to template (for saving)', () => {
       blocks: {
         'page-header': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          templateId: '/templates/header-footer',
-          templateInstanceId: 'inst-1',
-          slotId: 'header',
+          '@template': { fixed: true, readOnly: true, '@id': '/templates/header-footer', instance: 'inst-1', slot: 'header' },
           value: [{ text: 'User Edited Header' }], // User edited the header (in template edit mode)
         },
         'user-block-1': {
           '@type': 'slate',
-          templateId: '/templates/header-footer',
-          templateInstanceId: 'inst-1',
-          slotId: 'default',
+          '@template': { '@id': '/templates/header-footer', instance: 'inst-1', slot: 'default' },
           value: [{ text: 'User content 1' }],
         },
         'user-block-2': {
           '@type': 'slate',
-          templateId: '/templates/header-footer',
-          templateInstanceId: 'inst-1',
-          slotId: 'default',
+          '@template': { '@id': '/templates/header-footer', instance: 'inst-1', slot: 'default' },
           value: [{ text: 'User content 2' }],
         },
         'page-footer': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          templateId: '/templates/header-footer',
-          templateInstanceId: 'inst-1',
-          slotId: 'footer',
+          '@template': { fixed: true, readOnly: true, '@id': '/templates/header-footer', instance: 'inst-1', slot: 'footer' },
           value: [{ text: 'User Edited Footer' }], // User edited the footer (in template edit mode)
         },
       },
@@ -595,11 +571,11 @@ describe('reverse merge - page to template (for saving)', () => {
     });
 
     // Template should now have user's edits in the fixed blocks
-    const headerBlock = Object.values(merged.blocks).find(b => b.slotId === 'header' && b.fixed);
+    const headerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlock).toBeDefined();
     expect(headerBlock.value[0].text).toBe('User Edited Header');
 
-    const footerBlock = Object.values(merged.blocks).find(b => b.slotId === 'footer' && b.fixed);
+    const footerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'footer' && templateOf(b)?.fixed);
     expect(footerBlock).toBeDefined();
     expect(footerBlock.value[0].text).toBe('User Edited Footer');
   });
@@ -615,16 +591,16 @@ describe('reverse merge - page to template (for saving)', () => {
     const template = {
       '@id': '/templates/hf',
       blocks: {
-        header: { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/hf', templateInstanceId: 'inst-1', slotId: 'header', value: [{ text: 'Original Header' }] },
-        'default-slot': { '@type': 'slate', templateId: '/templates/hf', templateInstanceId: 'inst-1', slotId: 'default', value: [] },
+        header: { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/hf', instance: 'inst-1', slot: 'header' }, value: [{ text: 'Original Header' }] },
+        'default-slot': { '@type': 'slate', '@template': { '@id': '/templates/hf', instance: 'inst-1', slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['header', 'default-slot'] },
     };
     // The page as edited in template edit mode: the fixed+readOnly header was changed.
     const pageWithEdits = {
       blocks: {
-        'page-header': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/hf', templateInstanceId: 'inst-1', slotId: 'header', value: [{ text: 'Edited Header' }] },
-        'user-block-1': { '@type': 'slate', templateId: '/templates/hf', templateInstanceId: 'inst-1', slotId: 'default', value: [{ text: 'User content' }] },
+        'page-header': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/hf', instance: 'inst-1', slot: 'header' }, value: [{ text: 'Edited Header' }] },
+        'user-block-1': { '@type': 'slate', '@template': { '@id': '/templates/hf', instance: 'inst-1', slot: 'default' }, value: [{ text: 'User content' }] },
       },
       blocks_layout: { items: ['page-header', 'user-block-1'] },
     };
@@ -632,15 +608,15 @@ describe('reverse merge - page to template (for saving)', () => {
     const { merged: updatedTemplate } = await mergeInstanceIntoTemplate(template, pageWithEdits, 'inst-1', {
       uuidGenerator: uuidGen,
     });
-    const header = Object.values(updatedTemplate.blocks).find((b) => b.slotId === 'header' && b.fixed);
+    const header = Object.values(updatedTemplate.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(header?.value?.[0]?.text).toBe('Edited Header'); // captured into the template
 
     // 2. VIEW another page: a DIFFERENT page (its own instanceId) forward-merges the
     // UPDATED template and must show the edit — this is integration :866's assertion.
     const page2 = {
       blocks: {
-        'p2-header': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/hf', templateInstanceId: 'inst-2', slotId: 'header', value: [{ text: 'Original Header' }] },
-        'p2-user': { '@type': 'slate', templateId: '/templates/hf', templateInstanceId: 'inst-2', slotId: 'default', value: [{ text: 'Page 2 content' }] },
+        'p2-header': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/hf', instance: 'inst-2', slot: 'header' }, value: [{ text: 'Original Header' }] },
+        'p2-user': { '@type': 'slate', '@template': { '@id': '/templates/hf', instance: 'inst-2', slot: 'default' }, value: [{ text: 'Page 2 content' }] },
       },
       blocks_layout: { items: ['p2-header', 'p2-user'] },
     };
@@ -649,7 +625,7 @@ describe('reverse merge - page to template (for saving)', () => {
       loadTemplate: async () => updatedTemplate,
       uuidGenerator: uuidGen,
     });
-    const p2Header = Object.values(page2Merged.blocks).find((b) => b.slotId === 'header' && b.fixed);
+    const p2Header = Object.values(page2Merged.blocks).find((b) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(p2Header?.value?.[0]?.text).toBe('Edited Header'); // propagated to page 2
   });
 
@@ -661,9 +637,9 @@ describe('reverse merge - page to template (for saving)', () => {
     const template = {
       '@id': '/templates/mixed',
       blocks: {
-        'readonly-header': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/mixed', templateInstanceId: 'inst-1', slotId: 'header', value: [{ text: 'Original ReadOnly Header' }] },
-        'editable-banner': { '@type': 'slate', fixed: true, templateId: '/templates/mixed', templateInstanceId: 'inst-1', slotId: 'banner', value: [{ text: 'Original Editable Banner' }] },
-        'default-slot': { '@type': 'slate', templateId: '/templates/mixed', templateInstanceId: 'inst-1', slotId: 'default', value: [] },
+        'readonly-header': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/mixed', instance: 'inst-1', slot: 'header' }, value: [{ text: 'Original ReadOnly Header' }] },
+        'editable-banner': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/mixed', instance: 'inst-1', slot: 'banner' }, value: [{ text: 'Original Editable Banner' }] },
+        'default-slot': { '@type': 'slate', '@template': { '@id': '/templates/mixed', instance: 'inst-1', slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['readonly-header', 'editable-banner', 'default-slot'] },
     };
@@ -672,27 +648,17 @@ describe('reverse merge - page to template (for saving)', () => {
       blocks: {
         'page-header': {
           '@type': 'slate',
-          fixed: true,
-          readOnly: true,
-          templateId: '/templates/mixed',
-          templateInstanceId: 'inst-1',
-          slotId: 'header',
+          '@template': { fixed: true, readOnly: true, '@id': '/templates/mixed', instance: 'inst-1', slot: 'header' },
           value: [{ text: 'Edited ReadOnly Header' }], // Template edit mode changed this
         },
         'page-banner': {
           '@type': 'slate',
-          fixed: true,
-          // No readOnly - this is editable per-page
-          templateId: '/templates/mixed',
-          templateInstanceId: 'inst-1',
-          slotId: 'banner',
+          '@template': { fixed: true, '@id': '/templates/mixed', instance: 'inst-1', slot: 'banner' },
           value: [{ text: 'Page-specific Banner' }], // Page override - should NOT go to template
         },
         'user-content': {
           '@type': 'slate',
-          templateId: '/templates/mixed',
-          templateInstanceId: 'inst-1',
-          slotId: 'default',
+          '@template': { '@id': '/templates/mixed', instance: 'inst-1', slot: 'default' },
           value: [{ text: 'User content' }],
         },
       },
@@ -708,12 +674,12 @@ describe('reverse merge - page to template (for saving)', () => {
     });
 
     // Fixed+readOnly header should have the edited content (transfers to template)
-    const headerBlock = Object.values(merged.blocks).find(b => b.slotId === 'header' && b.fixed && b.readOnly);
+    const headerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'header' && templateOf(b)?.fixed && templateOf(b)?.readOnly);
     expect(headerBlock).toBeDefined();
     expect(headerBlock.value[0].text).toBe('Edited ReadOnly Header');
 
     // Fixed+editable banner should keep ORIGINAL template content (page edits don't transfer)
-    const bannerBlock = Object.values(merged.blocks).find(b => b.slotId === 'banner' && b.fixed && !b.readOnly);
+    const bannerBlock = Object.values(merged.blocks).find(b => slotOf(b) === 'banner' && templateOf(b)?.fixed && !templateOf(b)?.readOnly);
     expect(bannerBlock).toBeDefined();
     expect(bannerBlock.value[0].text).toBe('Original Editable Banner');
   });
@@ -738,17 +704,12 @@ describe('expandTemplates preserves untouched blocks', () => {
     const blocks = {
       'existing-header-id': {
         '@type': 'slate',
-        fixed: true,
-        templateId: '/templates/test',
-        templateInstanceId: 'inst-123',
-        slotId: 'header',
+        '@template': { fixed: true, '@id': '/templates/test', instance: 'inst-123', slot: 'header' },
         value: [{ type: 'h1', nodeId: '0', children: [{ text: 'Header' }] }],
       },
       'existing-user-id': {
         '@type': 'slate',
-        templateId: '/templates/test',
-        templateInstanceId: 'inst-123',
-        slotId: 'default',
+        '@template': { '@id': '/templates/test', instance: 'inst-123', slot: 'default' },
         value: [{ type: 'p', nodeId: '0', children: [{ text: 'User content' }] }],
       },
     };
@@ -757,8 +718,8 @@ describe('expandTemplates preserves untouched blocks', () => {
     const templateData = {
       '@id': '/templates/test',
       blocks: {
-        'tpl-header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ type: 'h1', children: [{ text: 'Template Header' }] }] },
-        'tpl-default': { '@type': 'slate', slotId: 'default', value: [] },
+        'tpl-header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ type: 'h1', children: [{ text: 'Template Header' }] }] },
+        'tpl-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['tpl-header', 'tpl-default'] },
     };
@@ -790,8 +751,8 @@ describe('sequential layout switching', () => {
     // Source has readOnly header - content should NOT be preserved
     const pageData = {
       blocks: {
-        'old-header': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/templates/old', slotId: 'header', value: [{ text: 'Old ReadOnly Header' }] },
-        'user-block': { '@type': 'slate', templateId: '/templates/old', slotId: 'default', value: [{ text: 'User' }] },
+        'old-header': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/templates/old', slot: 'header' }, value: [{ text: 'Old ReadOnly Header' }] },
+        'user-block': { '@type': 'slate', '@template': { '@id': '/templates/old', slot: 'default' }, value: [{ text: 'User' }] },
       },
       blocks_layout: { items: ['old-header', 'user-block'] },
     };
@@ -799,8 +760,8 @@ describe('sequential layout switching', () => {
     const newTemplateData = {
       '@id': '/templates/new',
       blocks: {
-        'new-header': { '@type': 'slate', fixed: true, readOnly: true, slotId: 'header', value: [{ text: 'New ReadOnly Header' }] },
-        'new-default': { '@type': 'slate', slotId: 'default', value: [] },
+        'new-header': { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'header' }, value: [{ text: 'New ReadOnly Header' }] },
+        'new-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['new-header', 'new-default'] },
     };
@@ -808,7 +769,7 @@ describe('sequential layout switching', () => {
     const result = await applyLayoutTemplate(pageData, newTemplateData, uuidGenerator);
 
     // Header should have NEW template's content (readOnly = don't preserve)
-    const headerBlocks = Object.entries(result.blocks).filter(([_, b]) => b.slotId === 'header' && b.fixed);
+    const headerBlocks = Object.entries(result.blocks).filter(([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlocks.length).toBe(1);
     expect(headerBlocks[0][1].value[0].text).toBe('New ReadOnly Header');
   });
@@ -826,9 +787,9 @@ describe('sequential layout switching', () => {
     const layout1 = {
       '@id': '/templates/header-footer',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Layout Header' }] },
-        'default-slot': { '@type': 'slate', slotId: 'default', value: [] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Layout Footer' }] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Layout Header' }] },
+        'default-slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Layout Footer' }] },
       },
       blocks_layout: { items: ['header', 'default-slot', 'footer'] },
     };
@@ -837,7 +798,7 @@ describe('sequential layout switching', () => {
 
     // Verify first layout applied
     expect(afterFirst.blocks['user-block']).toBeDefined();
-    const headerBlocksAfterFirst = Object.entries(afterFirst.blocks).filter(([_, b]) => b.slotId === 'header' && b.fixed);
+    const headerBlocksAfterFirst = Object.entries(afterFirst.blocks).filter(([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlocksAfterFirst.length).toBe(1);
     expect(headerBlocksAfterFirst[0][1].value[0].text).toBe('Layout Header');
 
@@ -845,8 +806,8 @@ describe('sequential layout switching', () => {
     const layout2 = {
       '@id': '/templates/header-only',
       blocks: {
-        'header2': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header Only' }] },
-        'default2': { '@type': 'slate', slotId: 'default', value: [] },
+        'header2': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header Only' }] },
+        'default2': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['header2', 'default2'] },
     };
@@ -857,17 +818,17 @@ describe('sequential layout switching', () => {
     expect(afterSecond.blocks['user-block']).toBeDefined();
 
     // Header should preserve content from source (fixed + editable = preserve user's potential edits)
-    const headerBlocksAfterSecond = Object.entries(afterSecond.blocks).filter(([_, b]) => b.slotId === 'header' && b.fixed);
+    const headerBlocksAfterSecond = Object.entries(afterSecond.blocks).filter(([_, b]) => slotOf(b) === 'header' && templateOf(b)?.fixed);
     expect(headerBlocksAfterSecond.length).toBe(1);
     expect(headerBlocksAfterSecond[0][1].value[0].text).toBe('Layout Header');
 
     // Old footer should be gone (no footer in new layout)
-    const footerBlocks = Object.entries(afterSecond.blocks).filter(([_, b]) => b.slotId === 'footer');
+    const footerBlocks = Object.entries(afterSecond.blocks).filter(([_, b]) => slotOf(b) === 'footer');
     expect(footerBlocks.length).toBe(0);
 
     // All blocks should have new templateId
     for (const block of Object.values(afterSecond.blocks)) {
-      expect(block.templateId).toBe('/templates/header-only');
+      expect(templateIdOf(block)).toBe('/templates/header-only');
     }
   });
 });
@@ -880,8 +841,8 @@ describe('multiple template instances with shared templateState', () => {
   const mainTemplate = {
     '@id': '/templates/main-layout',
     blocks: {
-      'main-header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Main Header' }] },
-      'main-default': { '@type': 'slate', slotId: 'default', value: [] },
+      'main-header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Main Header' }] },
+      'main-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
     },
     blocks_layout: { items: ['main-header', 'main-default'] },
   };
@@ -889,8 +850,8 @@ describe('multiple template instances with shared templateState', () => {
   const footerTemplate = {
     '@id': '/templates/footer-layout',
     blocks: {
-      'footer-branding': { '@type': 'slate', fixed: true, slotId: 'branding', value: [{ text: 'Footer Branding' }] },
-      'footer-default': { '@type': 'slate', slotId: 'default', value: [] },
+      'footer-branding': { '@type': 'slate', '@template': { fixed: true, slot: 'branding' }, value: [{ text: 'Footer Branding' }] },
+      'footer-default': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
     },
     blocks_layout: { items: ['footer-branding', 'footer-default'] },
   };
@@ -959,10 +920,9 @@ describe('multiple template instances with shared templateState', () => {
       '@id': '/templates/card',
       blocks: {
         'card': {
-          '@type': 'columns', fixed: true, readOnly: true,
-          templateId: '/templates/card', slotId: 'card',
+          '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/templates/card', slot: 'card' },
           blocks: {
-            'card-body': { '@type': 'slate', templateId: '/templates/card', slotId: 'body' },
+            'card-body': { '@type': 'slate', '@template': { '@id': '/templates/card', slot: 'body' } },
           },
           blocks_layout: { items: ['card-body'] },
         },
@@ -974,15 +934,13 @@ describe('multiple template instances with shared templateState', () => {
     const page = {
       blocks: {
         'cardA': {
-          '@type': 'columns', fixed: true, readOnly: true,
-          templateId: '/templates/card', templateInstanceId: 'inst-A', slotId: 'card',
-          blocks: { 'bodyA': { '@type': 'slate', templateId: '/templates/card', templateInstanceId: 'inst-A', slotId: 'body', value: [{ text: 'Body A' }] } },
+          '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/templates/card', instance: 'inst-A', slot: 'card' },
+          blocks: { 'bodyA': { '@type': 'slate', '@template': { '@id': '/templates/card', instance: 'inst-A', slot: 'body' }, value: [{ text: 'Body A' }] } },
           blocks_layout: { items: ['bodyA'] },
         },
         'cardB': {
-          '@type': 'columns', fixed: true, readOnly: true,
-          templateId: '/templates/card', templateInstanceId: 'inst-B', slotId: 'card',
-          blocks: { 'bodyB': { '@type': 'slate', templateId: '/templates/card', templateInstanceId: 'inst-B', slotId: 'body', value: [{ text: 'Body B' }] } },
+          '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/templates/card', instance: 'inst-B', slot: 'card' },
+          blocks: { 'bodyB': { '@type': 'slate', '@template': { '@id': '/templates/card', instance: 'inst-B', slot: 'body' }, value: [{ text: 'Body B' }] } },
           blocks_layout: { items: ['bodyB'] },
         },
       },
@@ -995,18 +953,18 @@ describe('multiple template instances with shared templateState', () => {
       uuidGenerator: (() => { let c = 0; return () => `u-${++c}`; })(),
     });
 
-    const cards = Object.values(merged.blocks).filter((b) => b.slotId === 'card');
+    const cards = Object.values(merged.blocks).filter((b) => slotOf(b) === 'card');
     expect(cards.length).toBe(2); // both instances survive
-    expect(new Set(cards.map((c) => c.templateInstanceId)).size).toBe(2); // distinct
+    expect(new Set(cards.map((c) => instanceOf(c))).size).toBe(2); // distinct
 
     const bodyText = (card) =>
-      Object.values(card.blocks || {}).find((b) => b.slotId === 'body')?.value?.[0]?.text;
+      Object.values(card.blocks || {}).find((b) => slotOf(b) === 'body')?.value?.[0]?.text;
     const cardWith = (text) => cards.find((c) => bodyText(c) === text);
     const cA = cardWith('Body A');
     const cB = cardWith('Body B');
     expect(cA).toBeDefined(); // Body A stayed in its own card
     expect(cB).toBeDefined(); // Body B stayed in its own card
-    expect(cA.templateInstanceId).not.toBe(cB.templateInstanceId);
+    expect(instanceOf(cA)).not.toBe(instanceOf(cB));
   });
 
   test('expandTemplatesSync: blocks field without template passes through unchanged', () => {
@@ -1134,7 +1092,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
   test('nextSlotId is set on fixed block preceding a slot', async () => {
     const pageData = {
       blocks: {
-        'user-1': { '@type': 'slate', value: [{ text: 'User content' }], templateId: '/templates/t1', templateInstanceId: 'inst-1', slotId: 'default' },
+        'user-1': { '@type': 'slate', value: [{ text: 'User content' }], '@template': { '@id': '/templates/t1', instance: 'inst-1', slot: 'default' } },
       },
       blocks_layout: { items: ['user-1'] },
     };
@@ -1142,9 +1100,9 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     const templateData = {
       '@id': '/templates/t1',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'slot': { '@type': 'slate', slotId: 'default', value: [] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
       },
       blocks_layout: { items: ['header', 'slot', 'footer'] },
     };
@@ -1155,14 +1113,14 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
 
     // Header should have nextSlotId: 'default' (the slot after it)
     const headerBlock = blocks[layout[0]];
-    expect(headerBlock.fixed).toBe(true);
-    expect(headerBlock.slotId).toBe('header');
+    expect(templateOf(headerBlock)?.fixed).toBe(true);
+    expect(slotOf(headerBlock)).toBe('header');
     expect(headerBlock.nextSlotId).toBe('default');
 
     // Footer should NOT have nextSlotId (nothing follows it)
     const footerBlock = blocks[layout[layout.length - 1]];
-    expect(footerBlock.fixed).toBe(true);
-    expect(footerBlock.slotId).toBe('footer');
+    expect(templateOf(footerBlock)?.fixed).toBe(true);
+    expect(slotOf(footerBlock)).toBe('footer');
     expect(footerBlock.nextSlotId).toBeUndefined();
   });
 
@@ -1170,7 +1128,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     const page = {
       blocks: {
         intro: {
-          '@type': 'slate', templateId: '/templates/t1', templateInstanceId: 'inst-1', slotId: 'intro', fixed: true,
+          '@type': 'slate', '@template': { '@id': '/templates/t1', instance: 'inst-1', slot: 'intro', fixed: true },
           value: [{ text: 'Page intro' }],
           // Stamped when the template had slots on both sides of it, and a nested one.
           nextSlotId: 'old-after', prevSlotId: 'old-before', childSlotIds: { blocks: 'old-inside' },
@@ -1180,7 +1138,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     };
     const templateData = {
       '@id': '/templates/t1',
-      blocks: { intro: { '@type': 'slate', fixed: true, slotId: 'intro', value: [{ text: 'Template intro' }] } },
+      blocks: { intro: { '@type': 'slate', '@template': { fixed: true, slot: 'intro' }, value: [{ text: 'Template intro' }] } },
       blocks_layout: { items: ['intro'] },
     };
     const result = await applyLayoutTemplate(page, templateData, uuidGenerator);
@@ -1194,20 +1152,20 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     const A = {
       '@id': '/templates/a',
       blocks: {
-        h: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'header', text: 'A head' },
-        e: { '@type': 'slate', fixed: true, slotId: 'intro', text: 'A intro' },
-        n: { '@type': 'slate', fixed: true, slotId: 'note', text: 'A note' },
-        s: { '@type': 'slate', slotId: 'default' },
-        x: { '@type': 'slate', slotId: 'aside' },
+        h: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'header' }, text: 'A head' },
+        e: { '@type': 'slate', '@template': { fixed: true, slot: 'intro' }, text: 'A intro' },
+        n: { '@type': 'slate', '@template': { fixed: true, slot: 'note' }, text: 'A note' },
+        s: { '@type': 'slate', '@template': { slot: 'default' } },
+        x: { '@type': 'slate', '@template': { slot: 'aside' } },
       },
       blocks_layout: { items: ['h', 'e', 'n', 's', 'x'] },
     };
     const B = {
       '@id': '/templates/b',
       blocks: {
-        h: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'header', text: 'B head' },
-        i: { '@type': 'slate', fixed: true, slotId: 'intro', text: 'B intro' },
-        s: { '@type': 'slate', slotId: 'default' },
+        h: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'header' }, text: 'B head' },
+        i: { '@type': 'slate', '@template': { fixed: true, slot: 'intro' }, text: 'B intro' },
+        s: { '@type': 'slate', '@template': { slot: 'default' } },
       },
       blocks_layout: { items: ['h', 'i', 's'] },
     };
@@ -1218,16 +1176,16 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
       loadTemplate, pageBlocksFields: { items: { allowedLayouts: ['/templates/a'] } }, uuidGenerator,
     });
     for (const id of onA.blocks_layout.items) {
-      if (onA.blocks[id].slotId === 'intro') onA.blocks[id].text = 'Page intro';
-      if (onA.blocks[id].slotId === 'note') onA.blocks[id].text = 'Page note';
-      if (onA.blocks[id].slotId === 'aside') onA.blocks[id].text = 'Page aside';
+      if (slotOf(onA.blocks[id]) === 'intro') onA.blocks[id].text = 'Page intro';
+      if (slotOf(onA.blocks[id]) === 'note') onA.blocks[id].text = 'Page note';
+      if (slotOf(onA.blocks[id]) === 'aside') onA.blocks[id].text = 'Page aside';
     }
     const { merged: onB } = await mergeTemplatesIntoPage(onA, {
       idFieldMap: ID_FIELDS,
       loadTemplate, pageBlocksFields: { items: { allowedLayouts: ['/templates/b'] } }, uuidGenerator,
     });
-    const introId = onA.blocks_layout.items.find((id) => onA.blocks[id].slotId === 'intro');
-    expect(onB.blocks_layout.items.map((id) => [onB.blocks[id].slotId, onB.blocks[id].text])).toEqual([
+    const introId = onA.blocks_layout.items.find((id) => slotOf(onA.blocks[id]) === 'intro');
+    expect(onB.blocks_layout.items.map((id) => [slotOf(onB.blocks[id]), onB.blocks[id].text])).toEqual([
       ['header', 'B head'],
       ['intro', 'Page intro'],
       ['default', 'Mine'],
@@ -1236,7 +1194,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     // B has no aside: the page's aside is hidden, kept in its blocks but in no
     // region, until a layout with an aside shows it again.
     const listed = new Set(onB.blocks_layout.items);
-    const hidden = Object.entries(onB.blocks).filter(([id]) => !listed.has(id)).map(([, b]) => [b.slotId, b.text]);
+    const hidden = Object.entries(onB.blocks).filter(([id]) => !listed.has(id)).map(([, b]) => [slotOf(b), b.text]);
     expect(hidden).toEqual([['aside', 'Page aside']]);
   });
 
@@ -1244,15 +1202,15 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     const templateData = {
       '@id': '/templates/t1',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'slot': { '@type': 'slate', slotId: 'default', value: [] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
       },
       blocks_layout: { items: ['header', 'slot', 'footer'] },
     };
     const page = { blocks: { mine: { '@type': 'slate', value: [{ text: 'Mine' }] } }, blocks_layout: { items: ['mine'] } };
     const applied = await applyLayoutTemplate(page, templateData, uuidGenerator);
-    expect(applied.blocks.mine.templateId).toBe('/templates/t1');
+    expect(templateIdOf(applied.blocks.mine)).toBe('/templates/t1');
 
     const { merged } = await mergeTemplatesIntoPage(applied, {
 
@@ -1269,7 +1227,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
   test('nextSlotId not set when next block is another fixed block', async () => {
     const pageData = {
       blocks: {
-        'user-1': { '@type': 'slate', value: [{ text: 'User' }], templateId: '/templates/t1', templateInstanceId: 'inst-1', slotId: 'default' },
+        'user-1': { '@type': 'slate', value: [{ text: 'User' }], '@template': { '@id': '/templates/t1', instance: 'inst-1', slot: 'default' } },
       },
       blocks_layout: { items: ['user-1'] },
     };
@@ -1280,10 +1238,10 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
     const templateData = {
       '@id': '/templates/t1',
       blocks: {
-        'header': { '@type': 'slate', fixed: true, slotId: 'header', value: [{ text: 'Header' }] },
-        'grid': { '@type': 'slate', fixed: true, slotId: 'grid', value: [{ text: 'Grid' }] },
-        'slot': { '@type': 'slate', slotId: 'default', value: [] },
-        'footer': { '@type': 'slate', fixed: true, slotId: 'footer', value: [{ text: 'Footer' }] },
+        'header': { '@type': 'slate', '@template': { fixed: true, slot: 'header' }, value: [{ text: 'Header' }] },
+        'grid': { '@type': 'slate', '@template': { fixed: true, slot: 'grid' }, value: [{ text: 'Grid' }] },
+        'slot': { '@type': 'slate', '@template': { slot: 'default' }, value: [] },
+        'footer': { '@type': 'slate', '@template': { fixed: true, slot: 'footer' }, value: [{ text: 'Footer' }] },
       },
       blocks_layout: { items: ['header', 'grid', 'slot', 'footer'] },
     };
@@ -1312,16 +1270,14 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
       blocks: {
         'container': {
           '@type': 'gridBlock',
-          fixed: true,
-          templateId: '/templates/t1',
-          slotId: 'container',
+          '@template': { fixed: true, '@id': '/templates/t1', slot: 'container' },
           blocks: {
-            'cell-1': { '@type': 'slate', fixed: true, templateId: '/templates/t1', slotId: 'cell-1', value: [{ text: 'Cell 1' }] },
-            'cell-2': { '@type': 'slate', templateId: '/templates/t1', slotId: 'sidebar', value: [{ text: 'Sidebar content' }] },
+            'cell-1': { '@type': 'slate', '@template': { fixed: true, '@id': '/templates/t1', slot: 'cell-1' }, value: [{ text: 'Cell 1' }] },
+            'cell-2': { '@type': 'slate', '@template': { '@id': '/templates/t1', slot: 'sidebar' }, value: [{ text: 'Sidebar content' }] },
           },
           blocks_layout: { items: ['cell-1', 'cell-2'] },
         },
-        'slot': { '@type': 'slate', templateId: '/templates/t1', slotId: 'default', value: [] },
+        'slot': { '@type': 'slate', '@template': { '@id': '/templates/t1', slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['container', 'slot'] },
     };
@@ -1332,7 +1288,7 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
 
     // Container block should have childSlotIds with the first non-fixed slot
     const containerBlock = blocks[layout[0]];
-    expect(containerBlock.fixed).toBe(true);
+    expect(templateOf(containerBlock)?.fixed).toBe(true);
     expect(containerBlock.childSlotIds).toEqual({ blocks: 'sidebar' });
     // Container should also have nextSlotId for the top-level slot
     expect(containerBlock.nextSlotId).toBe('default');
@@ -1350,22 +1306,20 @@ describe('nextSlotId and childSlotIds on fixed blocks', () => {
       blocks: {
         'slider-c': {
           '@type': 'slider',
-          fixed: true,
-          templateId: '/templates/t2',
-          slotId: 'slider-c',
+          '@template': { fixed: true, '@id': '/templates/t2', slot: 'slider-c' },
           slides: [
-            { '@id': 'slide-1', '@type': 'slate', fixed: true, templateId: '/templates/t2', slotId: 'slide-1', value: [{ text: 'Fixed slide' }] },
-            { '@id': 'slide-2', '@type': 'slate', templateId: '/templates/t2', slotId: 'caption', value: [{ text: 'Caption slot' }] },
+            { '@id': 'slide-1', '@type': 'slate', '@template': { fixed: true, '@id': '/templates/t2', slot: 'slide-1' }, value: [{ text: 'Fixed slide' }] },
+            { '@id': 'slide-2', '@type': 'slate', '@template': { '@id': '/templates/t2', slot: 'caption' }, value: [{ text: 'Caption slot' }] },
           ],
         },
-        'slot': { '@type': 'slate', templateId: '/templates/t2', slotId: 'default', value: [] },
+        'slot': { '@type': 'slate', '@template': { '@id': '/templates/t2', slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['slider-c', 'slot'] },
     };
 
     const result = await applyLayoutTemplate(pageData, templateData, uuidGenerator);
     const containerBlock = result.blocks[result.blocks_layout.items[0]];
-    expect(containerBlock.fixed).toBe(true);
+    expect(templateOf(containerBlock)?.fixed).toBe(true);
     // The first non-fixed slot inside the object_list `slides` is captured, keyed by field name.
     expect(containerBlock.childSlotIds).toEqual({ slides: 'caption' });
   });
@@ -1389,9 +1343,9 @@ describe('a layout menu must not re-home a page', () => {
     const page = {
       '@id': '/docs/examples/an-event',
       blocks: {
-        'ev-title': { '@type': 'title', templateId: '/inka-templates/event-view', templateInstanceId: 'tpl-ev', slotId: 'title', readOnly: true, fixed: true },
-        'ev-meta': { '@type': 'eventMetadata', templateId: '/inka-templates/event-view', templateInstanceId: 'tpl-ev', slotId: 'event-metadata', fixed: true },
-        'ev-body': { '@type': 'slate', templateId: '/inka-templates/event-view', templateInstanceId: 'tpl-ev', slotId: 'default', value: [{ type: 'p', children: [{ text: 'Body' }] }] },
+        'ev-title': { '@type': 'title', '@template': { '@id': '/inka-templates/event-view', instance: 'tpl-ev', slot: 'title', readOnly: true, fixed: true } },
+        'ev-meta': { '@type': 'eventMetadata', '@template': { '@id': '/inka-templates/event-view', instance: 'tpl-ev', slot: 'event-metadata', fixed: true } },
+        'ev-body': { '@type': 'slate', '@template': { '@id': '/inka-templates/event-view', instance: 'tpl-ev', slot: 'default' }, value: [{ type: 'p', children: [{ text: 'Body' }] }] },
       },
       blocks_layout: { items: ['ev-title', 'ev-meta', 'ev-body'] },
     };
@@ -1402,9 +1356,9 @@ describe('a layout menu must not re-home a page', () => {
     const eventView = {
       '@id': '/inka-templates/event-view',
       blocks: {
-        't-title': { '@type': 'title', templateId: '/inka-templates/event-view', slotId: 'title', readOnly: true, fixed: true },
-        't-meta': { '@type': 'eventMetadata', templateId: '/inka-templates/event-view', slotId: 'event-metadata', fixed: true },
-        't-content': { '@type': 'slate', templateId: '/inka-templates/event-view', slotId: 'default', value: [] },
+        't-title': { '@type': 'title', '@template': { '@id': '/inka-templates/event-view', slot: 'title', readOnly: true, fixed: true } },
+        't-meta': { '@type': 'eventMetadata', '@template': { '@id': '/inka-templates/event-view', slot: 'event-metadata', fixed: true } },
+        't-content': { '@type': 'slate', '@template': { '@id': '/inka-templates/event-view', slot: 'default' }, value: [] },
       },
       blocks_layout: { items: ['t-title', 't-meta', 't-content'] },
     };

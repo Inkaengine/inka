@@ -1,3 +1,4 @@
+import { instanceOf, templateIdOf } from './templateMembership.js';
 /**
  * Opening a template definition that does not name itself.
  *
@@ -12,22 +13,18 @@ import { mergeTemplatesIntoPage } from './mergeTemplates.js';
 
 const definition = (label) => {
   const withLabel = (block) =>
-    label === undefined ? block : { ...block, templateId: label };
+    label === undefined ? block : { ...block, '@template': { ...block['@template'], '@id': label } };
   return {
     '@id': 'http://localhost:8888/templates/footer',
     UID: 'f00000000000000000000000000000ff',
     blocks: {
       frame: withLabel({
         '@type': 'columns',
-        fixed: true,
-        readOnly: true,
-        slotId: 'frame',
+        '@template': { fixed: true, readOnly: true, slot: 'frame' },
         blocks: {
           brand: withLabel({
             '@type': 'slate',
-            fixed: true,
-            readOnly: false,
-            slotId: 'brand',
+            '@template': { fixed: true, readOnly: false, slot: 'brand' },
             value: [{ text: 'Brand' }],
           }),
         },
@@ -35,9 +32,7 @@ const definition = (label) => {
       }),
       links: withLabel({
         '@type': 'slate',
-        fixed: false,
-        readOnly: false,
-        slotId: 'links',
+        '@template': { fixed: false, readOnly: false, slot: 'links' },
       }),
     },
     blocks_layout: { items: ['frame', 'links'] },
@@ -64,13 +59,13 @@ describe('opening a definition that does not name itself', () => {
       { text: 'Brand' },
     ]);
     // Same unlock wiring as the labelled definition: the page's own path as its id.
-    expect(unlabelled.blocks.frame.templateInstanceId).toBe(
-      labelled.blocks.frame.templateInstanceId,
+    expect(instanceOf(unlabelled.blocks.frame)).toBe(
+      instanceOf(labelled.blocks.frame),
     );
-    expect(unlabelled.blocks.frame.blocks.brand.templateInstanceId).toBe(
-      labelled.blocks.frame.blocks.brand.templateInstanceId,
+    expect(instanceOf(unlabelled.blocks.frame.blocks.brand)).toBe(
+      instanceOf(labelled.blocks.frame.blocks.brand),
     );
-    expect(unlabelled.blocks.frame.templateId).toBe('/templates/footer');
+    expect(templateIdOf(unlabelled.blocks.frame)).toBe('/templates/footer');
   });
 
   test('a page that uses a template is not mistaken for a definition', async () => {

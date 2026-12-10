@@ -7,16 +7,34 @@
   "description": "Third-level page with the context-navigation-layout template inserted — exercises template-merge for a container block whose layout field is `items` (not `blocks_layout`), so findBlocksLayoutField has to find it by shape.",
   "review_state": "published",
   "blocks": {
-    "title-block": { "@type": "title" },
+    "title-block": {
+      "@type": "title"
+    },
     "body": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "templateId": "resolveuid/context-navigation-layout-uid",
-      "templateInstanceId": "page-a-cnav-instance",
-      "slotId": "default",
-      "value": [{ "type": "p", "children": [{ "text": "Body of page A. The contextNavigation should appear above this." }] }]
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Body of page A. The contextNavigation should appear above this."
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/context-navigation-layout-uid",
+        "instance": "page-a-cnav-instance",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     }
   },
-  "blocks_layout": { "items": ["title-block", "body"] }
+  "blocks_layout": {
+    "items": [
+      "title-block",
+      "body"
+    ]
+  }
 }

@@ -308,6 +308,42 @@ test.describe('Bridge.readSlateValueFromDOM()', () => {
 
   // ── Metadata preservation ─────────────────────────────────────────
 
+  // Marks stored on the text itself: Volto's style menu (`style-<class>`) and a
+  // plugin's own (Editor.addMark). Volto's sidebar editor keeps them, so the
+  // canvas must too: a run with marks is drawn as an element with its id.
+  test("typing in a styled run keeps its style", async () => {
+    const body = helper.getIframe().locator('body');
+    await testDomToSlate(body, {
+      id: 'm1',
+      existing: [{ type: 'p', nodeId: '0', children: [
+        { text: 'D', 'style-dropcap': true, nodeId: '0.0' },
+        { text: 'esign' },
+      ]}],
+      dom: '<div data-edit-text="value"><p data-node-id="0"><span class="dropcap" data-node-id="0.0">Dr</span>esign</p></div>',
+      expected: [{ type: 'p', nodeId: '0', children: [
+        { text: 'Dr', 'style-dropcap': true, nodeId: '0.0' },
+        { text: 'esign' },
+      ]}],
+    });
+  });
+
+  test("typing beside a run with a plugin's mark keeps the mark", async () => {
+    const body = helper.getIframe().locator('body');
+    await testDomToSlate(body, {
+      id: 'm2',
+      existing: [{ type: 'p', nodeId: '0', children: [
+        { text: 'kept ', highlight: true, nodeId: '0.0' },
+        { text: 'and kept', underline: true, nodeId: '0.1' },
+      ]}],
+      dom: '<div data-edit-text="value"><p data-node-id="0"><mark data-node-id="0.0">kept </mark><u data-node-id="0.1">and still kept</u></p></div>',
+      expected: [{ type: 'p', nodeId: '0', children: [
+        { text: 'kept ', highlight: true, nodeId: '0.0' },
+        { text: 'and still kept', underline: true, nodeId: '0.1' },
+      ]}],
+    });
+  });
+
+
   test('link data preserved from existing JSON', async () => {
     const body = helper.getIframe().locator('body');
     await testDomToSlate(body, {

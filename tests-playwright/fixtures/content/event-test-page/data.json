@@ -18,31 +18,50 @@
   "blocks": {
     "ev-title-1": {
       "@type": "title",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/tpl-ct-event-view",
-      "templateInstanceId": "tpl-ev-def",
-      "slotId": "title"
+      "@template": {
+        "@id": "resolveuid/tpl-ct-event-view",
+        "instance": "tpl-ev-def",
+        "slot": "title",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "ev-metadata-1": {
       "@type": "eventMetadata",
-      "readOnly": false,
-      "fixed": true,
-      "templateId": "resolveuid/tpl-ct-event-view",
-      "templateInstanceId": "tpl-ev-def",
-      "slotId": "event-metadata"
+      "@template": {
+        "@id": "resolveuid/tpl-ct-event-view",
+        "instance": "tpl-ev-def",
+        "slot": "event-metadata",
+        "fixed": true,
+        "readOnly": false
+      }
     },
     "ev-body-1": {
       "@type": "slate",
-      "fixed": false,
-      "readOnly": false,
-      "value": [{ "type": "p", "children": [{ "text": "Event description goes here." }] }],
-      "templateId": "resolveuid/tpl-ct-event-view",
-      "templateInstanceId": "tpl-ev-def",
-      "slotId": "default"
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Event description goes here."
+            }
+          ]
+        }
+      ],
+      "@template": {
+        "@id": "resolveuid/tpl-ct-event-view",
+        "instance": "tpl-ev-def",
+        "slot": "default",
+        "fixed": false,
+        "readOnly": false
+      }
     }
   },
   "blocks_layout": {
-    "items": ["ev-title-1", "ev-metadata-1", "ev-body-1"]
+    "items": [
+      "ev-title-1",
+      "ev-metadata-1",
+      "ev-body-1"
+    ]
   }
 }

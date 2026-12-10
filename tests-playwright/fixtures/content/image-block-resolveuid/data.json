@@ -9,8 +9,10 @@
   "blocks": {
     "title-1": { "@type": "title" },
     "image-1": {
-      "@type": "image",
-      "url": "resolveuid/test-image-1-uid",
+      "@type": "picture",
+      "url": {
+        "@id": "resolveuid/test-image-1-uid"
+      },
       "alt": "an image referenced by uid",
       "align": "center"
     }

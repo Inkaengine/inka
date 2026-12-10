@@ -134,11 +134,17 @@
         page: {
           schema: {
             properties: {
-              blocks_layout: { title: 'Content', allowedBlocks: ['slate', 'image', 'video', 'teaser', 'title', 'description', 'introduction', 'leadimage', 'dateField', 'hero', 'columns', 'gridBlock', 'accordion', 'slider', 'listing', 'search', 'slateTable', 'heading', 'separator', 'button', 'highlight', 'maps', 'toc', 'form', 'codeExample', 'eventMetadata', 'socialLinks', 'suggest'] },
+              blocks_layout: { title: 'Content', allowedBlocks: ['slate', 'picture', 'video', 'teaser', 'title', 'description', 'introduction', 'leadimage', 'dateField', 'hero', 'columns', 'gridBlock', 'accordion', 'slider', 'listing', 'search', 'slateTable', 'heading', 'separator', 'button', 'highlight', 'maps', 'toc', 'form', 'codeExample', 'eventMetadata', 'socialLinks', 'suggest'] },
             },
           },
         },
         blocks: { ...docBlocksConfig },
+        // What Make template can make, and how it is saved: a Template in /templates.
+        voltoConfig: {
+          settings: {
+            templateKinds: [{ title: 'Template', create: { '@type': 'Template', folder: '/templates' } }],
+          },
+        },
         onEditChange: (data) => {
           const firstBlock = data?.blocks_layout?.items?.[0];
           const firstText = firstBlock && data?.blocks?.[firstBlock]?.value?.[0]?.children?.[0]?.text;

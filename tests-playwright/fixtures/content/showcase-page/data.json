@@ -30,15 +30,17 @@
               "children": [{ "text": "clicking this link" }]
             },
             { "text": " or use the " },
-            { "text": "data-edit-text", "code": true },
+            { "type": "code", "children": [{ "text": "data-edit-text" }] },
             { "text": " attribute on your frontend." }
           ]
         }
       ]
     },
     "image-simple": {
-      "@type": "image",
-      "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Crect width='120' height='80' fill='%23bcd'/%3E%3C/svg%3E",
+      "@type": "picture",
+      "url": {
+        "@id": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Crect width='120' height='80' fill='%23bcd'/%3E%3C/svg%3E"
+      },
       "alt": "A placeholder image"
     },
     "columns-1": {

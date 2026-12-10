@@ -15,6 +15,6 @@
 import { computed } from 'vue';
 import { getImageUrl } from './utils.js';
 const props = defineProps({ block: Object });
-const href = computed(() => props.block.href?.[0]?.['@id'] || props.block.href);
+const href = computed(() => (Array.isArray(props.block.href) ? props.block.href[0] : props.block.href)?.['@id'] || props.block.href);
 const imgSrc = computed(() => getImageUrl(props.block.url));
 </script>

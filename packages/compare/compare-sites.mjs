@@ -66,7 +66,7 @@
  */
 import { describeDivergence, firstDivergence, regionSkeletons } from "./geometry.mjs";
 import fs from "node:fs";
-import { mapLimit, pageSource, parseArgs, slugOf } from "./pages.mjs";
+import { mapLimit, pageSource, pairWithSource, parseArgs, slugOf } from "./pages.mjs";
 import { attributeClusters, dropPrecludedSubtrees, imageFindings, selectorOverlaps, unsettledVerdict } from "./regions.mjs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -74,6 +74,7 @@ import { chromium } from "@playwright/test";
 import { createRequire } from "node:module";
 import { fetchRetrying, Unreachable } from "./fetch.mjs";
 import { COMPARE_JS } from "./pixels.mjs";
+import { likenessFindings, shootAlike } from "./likeness.mjs";
 import { archiveFile, NotRecorded, RedirectArchive, useArchive } from "./source-archive.mjs";
 import { axeOptions, axeRulesKey, summariseAxe, wcagDiff, wcagFailures, wcagTotals } from "./accessibility.mjs";
 
@@ -191,12 +192,18 @@ function exceptionsFor(pagePath) {
   }
   return {
     masks: active.flatMap((e) => e.mask ?? []),
+    // Images hidden from the pixel diff like a mask, and compared instead by
+    // likeness and drawn size (@inka/compare/likeness): one picture drawn from
+    // two different copies, which no pixel diff can call the same.
+    alike: active.flatMap((e) => e.alike ?? []),
     css: active.map((e) => e.css).filter(Boolean),
     // Source-only markup changes an exception names (the settings' normalisers).
     normalise: active.flatMap((e) => e.normalise ?? []),
     // And the ones it names for ours (the settings' oursNormalisers).
     normaliseOurs: active.flatMap((e) => e.normaliseOurs ?? []),
     tolerance: Math.max(DEFAULT_TOLERANCE, ...active.map((e) => e.tolerance ?? 0)),
+    // How much wider than its copy an image may be drawn (imageFindings).
+    imageStretch: Math.max(1, ...active.map((e) => e.imageStretch ?? 1)),
   };
 }
 
@@ -220,7 +227,7 @@ const CONSENT_NAME = settings.consent.name;
 const CONSENT_JSON = settings.consent.json;
 const CONSENT_COOKIE = { name: CONSENT_NAME, value: encodeURIComponent(CONSENT_JSON) };
 
-async function shoot(browser, url, file, { auth, masks, css = [], regions = [], contentArea = false, normalise = [], normalisers: named, side, archive = null }) {
+async function shoot(browser, url, file, { auth, masks, alike = [], css = [], regions = [], contentArea = false, normalise = [], normalisers: named, side, archive = null }) {
   const context = await browser.newContext({
     viewport: { width: WIDTH, height: 900 },
     ...(auth ? { httpCredentials: auth } : {}),
@@ -451,6 +458,21 @@ async function shoot(browser, url, file, { auth, masks, css = [], regions = [], 
       return document.fonts?.ready;
     })
     .catch(() => {});
+  // The images compared by likeness, each shot on its own while it is still
+  // drawn (masks and the exceptions' CSS applied, fonts loaded: what is shot
+  // is what the page shows), then hidden like a mask for everything after.
+  let alikeShots;
+  try {
+    alikeShots = await shootAlike(page, alike, { timeout: SETTLE_TIMEOUT });
+  } catch (error) {
+    await context.close();
+    return { height: 0, error: `the images compared by likeness could not be shot: ${String(error).slice(0, 120)}` };
+  }
+  if (alike.length) {
+    await page.addStyleTag({ content: `${alike.join(", ")} { visibility: hidden !important; }` });
+  }
+  // Hidden from here on, as a mask is: not counted if not compared.
+  masks = [...masks, ...alike];
   let height = 0;
   let html = "";
   let axe;
@@ -667,7 +689,7 @@ async function shoot(browser, url, file, { auth, masks, css = [], regions = [], 
     return { height: 0, error: String(error).slice(0, 120) };
   }
   await context.close();
-  return { height, html, regionBoxes, images, status, settled, unsettled, loadError, axe };
+  return { height, html, regionBoxes, images, alike: alikeShots, status, settled, unsettled, loadError, axe };
 }
 
 let paths;
@@ -680,7 +702,12 @@ else {
       // Replaying, a page the site gained since the recording has none: the
       // sample takes a recorded page showing the same blocks where one exists.
       await samplePages(all, args.sample === true ? Infinity : Number(args.sample), {
-        recorded: RECORD ? () => true : (p) => fs.existsSync(archiveFile(settings.archiveDir, slugOf(p))),
+        recorded: RECORD
+          ? () => true
+          : (p) => {
+              const source = settings.sourcePathFor ? settings.sourcePathFor(p, findings) : p;
+              return source !== null && fs.existsSync(archiveFile(settings.archiveDir, slugOf(source)));
+            },
       })
     : all;
 }
@@ -740,6 +767,21 @@ if (skippedNotPages) {
 }
 paths = comparable;
 if (args.limit) paths = paths.slice(0, Number(args.limit));
+// The source page each is compared with: the same path, or where the settings'
+// `sourcePathFor` says the source has it (a page the conversion moved). A page
+// the source has none of is named here, not failed.
+const { pairs, noSource } = pairWithSource(paths, settings.sourcePathFor, findings);
+if (noSource.length) {
+  console.log(
+    `[visual] ${noSource.length} page(s) the source has no page for — not compared: ${noSource.join(", ")}`,
+  );
+}
+const SOURCE = new Map(pairs.map(({ p, source }) => [p, source]));
+paths = pairs.map(({ p }) => p);
+const elsewhere = pairs.filter(({ p, source }) => p !== source);
+if (elsewhere.length) {
+  console.log(`[visual] ${elsewhere.length} page(s) compared with the source page at another path`);
+}
 console.log(`[visual] ${paths.length} page(s) at ${WIDTH}px: ${OLD} → ${NEW}`);
 
 // Wake our side before the first page. The demo frontend and API auto-suspend,
@@ -844,7 +886,10 @@ async function comparePage(p) {
   if (ONLY_BLOCKS) plan.regions = [];
   plan.regions = [...plan.regions, ...blockRegions, ...partRegions];
   const slug = slugOf(p);
-  const { masks, css, normalise, normaliseOurs, tolerance } = exceptionsFor(p);
+  // The source page this one is compared with: its own path, unless the
+  // conversion moved it (see SOURCE). Its recording is the source path's.
+  const source = SOURCE.get(p);
+  const { masks, alike, css, normalise, normaliseOurs, tolerance, imageStretch } = exceptionsFor(p);
   const oldFile = path.join(BASELINE_DIR, `${slug}.png`);
   const newFile = path.join(OUT, `${slug}--ours.png`);
   // The masks are part of the baseline's identity: hiding a different set of
@@ -852,7 +897,7 @@ async function comparePage(p) {
   // report the mask as a change in OUR site.
   // Hashed: an exception's CSS can be large (inlined font files), and this
   // key is stored with every page's baseline.
-  const masksKey = createHash("sha256").update([...masks, ...css, ...normalise.map((n) => `normalise:${n}`)].sort().join("|")).digest("hex");
+  const masksKey = createHash("sha256").update([...masks, ...alike.map((a) => `alike:${a}`), ...css, ...normalise.map((n) => `normalise:${n}`)].sort().join("|")).digest("hex");
   // So are the SELECTORS measured on it. The region boxes are cached with the
   // shot; a region added to the map since has no box in that cache, and read
   // back it says "only on ours" — which is what the content-block pictogram
@@ -887,6 +932,10 @@ async function comparePage(p) {
     !REFRESH &&
     !RECORD &&
     cached &&
+    // Captured from the same source page: a page paired anew (the conversion
+    // moved it) is re-captured. A baseline from before pairing names only its
+    // path, which was its source.
+    (cached.source ?? cached.path) === source &&
     cached.masks === masksKey &&
     cached.regions === regionsKey &&
     cached.markdown &&
@@ -897,6 +946,9 @@ async function comparePage(p) {
       ([name, r]) => name.startsWith("__") || !r || r.boxes.every((box) => "skel" in box),
     ) &&
     Array.isArray(cached.images) &&
+    // The likeness hashes, from the same render: a baseline from before them
+    // is re-captured once rather than compared without them.
+    Array.isArray(cached.alike) &&
     // Lists read by an older chromeLists are re-read, not trusted.
     cached.chromeVersion === CHROME_VERSION &&
     // A capture that never settled is not a baseline: reused, one slow load
@@ -914,16 +966,18 @@ async function comparePage(p) {
         markdown: cached.markdown,
         regionBoxes: cached.regionBoxes,
         images: cached.images,
+        alike: cached.alike,
         chrome: cached.chrome,
         settled: cached.settled,
         unsettled: cached.unsettled ?? [],
         status: cached.status,
         axe: cached.wcag,
       }
-    : await shoot(browser, `${OLD}${p}`, oldFile, {
-        archive: { file: archiveFile(settings.archiveDir, slug), record: RECORD },
+    : await shoot(browser, `${OLD}${source}`, oldFile, {
+        archive: { file: archiveFile(settings.archiveDir, slugOf(source)), record: RECORD },
         auth: AUTH,
         masks,
+        alike,
         css,
         normalise,
         normalisers: SOURCE_NORMALISERS,
@@ -940,6 +994,7 @@ async function comparePage(p) {
   if (!usable && o.height) {
     baseline[slug] = {
       path: p,
+      source,
       masks: masksKey,
       regions: regionsKey,
       height: o.height,
@@ -947,11 +1002,12 @@ async function comparePage(p) {
       // the source site WAS at capture time. Re-deriving it later would mean
       // loading the source again — the cost the cache exists to avoid — and
       // would compare today's source against yesterday's screenshot.
-      markdown: pageMarkdown(o.html, { origins: [OLD, NEW], page: p }),
+      markdown: pageMarkdown(o.html, { origins: [OLD, NEW], page: source }),
       // The rest of that same measurement, so a cache hit is the same verdict
       // as the capture rather than a degraded one.
       regionBoxes: o.regionBoxes,
       images: o.images,
+      alike: o.alike,
       // The chrome's lists (nav, breadcrumbs, footer), from the same render:
       // the text half reads only `<main>`.
       chrome: chromeLists(o.html),
@@ -969,6 +1025,7 @@ async function comparePage(p) {
     contentArea: true,
     auth: NEW_AUTH,
     masks,
+    alike,
     css,
     normalise: normaliseOurs,
     normalisers: OURS_NORMALISERS,
@@ -980,7 +1037,7 @@ async function comparePage(p) {
     })),
   });
   if (o.error || n.error || !o.height || !n.height)
-    return { p, slug, fatal: o.error ?? n.error ?? "blank page", tolerance };
+    return { p, source, slug, fatal: o.error ?? n.error ?? "blank page", tolerance };
   // Not public on one or both sides. Reported as its own thing rather than
   // compared: a login page has a header and a footer like any other, so every
   // region "works" and every verdict is about content nobody can see.
@@ -992,6 +1049,7 @@ async function comparePage(p) {
   if (!o.settled || !n.settled)
     return {
       p,
+      source,
       slug,
       fatal: unsettledVerdict(o, n, SETTLE_TIMEOUT),
       tolerance,
@@ -999,6 +1057,7 @@ async function comparePage(p) {
   if ((o.status && o.status !== 200) || (n.status && n.status !== 200))
     return {
       p,
+      source,
       slug,
       // A 401 on our side with no credentials set is not a conversion defect,
       // it is a missing environment variable — say so here rather than leaving
@@ -1029,7 +1088,7 @@ async function comparePage(p) {
         .filter((r) => r.a && r.b),
     });
   } catch (error) {
-    return { p, slug, fatal: `compare failed: ${String(error).slice(0, 120)}`, tolerance };
+    return { p, source, slug, fatal: `compare failed: ${String(error).slice(0, 120)}`, tolerance };
   }
   fs.writeFileSync(
     path.join(OUT, `${slug}--diff.png`),
@@ -1047,7 +1106,7 @@ async function comparePage(p) {
   // that document (words, and where the links, images and videos point), never
   // the HTML it was read out of.
   const oldMarkdown =
-    o.markdown ?? (o.html ? pageMarkdown(o.html, { origins: [OLD, NEW], page: p }) : null);
+    o.markdown ?? (o.html ? pageMarkdown(o.html, { origins: [OLD, NEW], page: source }) : null);
   let struct =
     oldMarkdown && n.html
       ? markdownDiff(oldMarkdown, pageMarkdown(n.html, { origins: [OLD, NEW], page: p }))
@@ -1268,6 +1327,7 @@ async function comparePage(p) {
       block: img.inCard ? "card image" : img.where !== "main" ? `${img.where} image` : null,
     })),
     o.images ?? [],
+    { stretch: imageStretch },
   ).filter(
     // The one image difference a settled rule explains: a reviewed lone card
     // drawn the row's width stretches its image with it. Every other image
@@ -1301,6 +1361,8 @@ async function comparePage(p) {
   const localised = [
     ...localise([...flatFindings, ...visual], parentOf),
     ...oversized,
+    // The images compared by likeness: the same picture, drawn the same size.
+    ...likenessFindings(n.alike, o.alike),
     ...chrome,
     ...overlaps,
   ];
@@ -1362,6 +1424,7 @@ async function comparePage(p) {
   }
   return {
     p,
+    source,
     slug,
     // The same sentence the run printed, so the json answers the question
     // rather than supplying parts to rebuild the answer from.
@@ -1409,6 +1472,7 @@ const LOAD_FAILURE = /did not load|never appeared in|never finished hydrating|to
 const PAGE_LIMIT = Number(args["page-limit"] ?? 300000);
 const pageFailure = (p, fatal) => ({
   p,
+  source: SOURCE.get(p),
   slug: slugOf(p),
   fatal,
 });
@@ -1520,12 +1584,14 @@ function docDiff(md) {
   );
 }
 
+// A page compared with the source page at another path says which.
+const pageCell = (r) => (r.source && r.source !== r.p ? `${r.p}<br><small>source: ${r.source}</small>` : r.p);
 const rows = scored
   .map((r) =>
     r.fatal
-      ? `<tr class="fatal"><td>${r.p}</td><td colspan="3">DID NOT LOAD — ${r.fatal}</td></tr>`
+      ? `<tr class="fatal"><td>${pageCell(r)}</td><td colspan="3">DID NOT LOAD — ${r.fatal}</td></tr>`
       : `<tr class="${r.failed ? "diff" : "ok"}">
-  <td>${r.p}<br><small>${(r.ratio * 100).toFixed(2)}% of pixels differ
+  <td>${pageCell(r)}<br><small>${(r.ratio * 100).toFixed(2)}% of pixels differ
   (tolerance ${(r.tolerance * 100).toFixed(2)}%)<br>
   height ${r.heights.old} vs ${r.heights.new}${r.heightSkew > 0.02 ? " ← PAGE HEIGHT DIFFERS" : ""}<br>
   baseline ${(r.baselineCapturedAt ?? "?").slice(0, 10)}<br>

@@ -24,21 +24,21 @@ subjects:
   - editing
 title: How Inka Works
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="separator" _="${hr}" styles={"align":"full"} />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="separator" _="${hr}" :styles='{"align":"full"}' />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 blocks-tagged: |
-  <block type="slateTable">
+  <block is="slateTable">
     <region name="table.rows" idField="key">
-      <block type="row" _="${tr}">
+      <block is="row" _="${tr}">
         <region name="cells" idField="key" typeField="type">
-          <block type="header" value="${th/slate}" />
-          <block type="data" value="${td/slate}" />
+          <block is="header" value="${th/slate}" />
+          <block is="data" value="${td/slate}" />
         </region>
       </block>
     </region>
@@ -49,7 +49,7 @@ blocks-tagged: |
 
 Inka is the page-building and governance layer between your CMS and your front ends. Content stays in the CMS, rules come from your design system, and front ends in any framework render the result. Editing is private; publishing is public.
 
-<block type="separator" />
+<block is="separator" />
 
 ## Your design system as blocks and rules
 
@@ -175,7 +175,7 @@ See [Build a frontend](./frontend-guide/build-a-frontend.md) for the full step-b
 
 Inka is **additive**: each layer below works on its own, and each next row enhances editing without breaking what came before. You can ship at any row, mix rows on the same site, and add the next layer when you're ready.
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Step | What you wire up | What editors get |
 | --- | --- | --- |
@@ -211,20 +211,20 @@ This re-entry was removed once (2026-07, "use only the public merge — remove r
 
 ### Template membership (edit-side slot assignment)
 
-A block's template membership — `templateId`, `templateInstanceId`, `slotId`, `fixed`, `readOnly` — is not intrinsic to the block; the admin **assigns** it at edit time. The [merge](./frontend-guide/templates.md#how-the-merge-works) reads these fields to place content at render time.
+A block's template membership — its `@template`: the template (`@id`), `instance`, `slot`, `fixed`, `readOnly`, read and written through `templateMembership.js` — is not intrinsic to the block; the admin **assigns** it at edit time. The [merge](./frontend-guide/templates.md#how-the-merge-works) reads these fields to place content at render time.
 
 **One rule, one implementation.** Every way an author places a block — **adding** it, **pasting** it, **moving** it (drag and drop, cut and paste) — gives it its membership the same way: `applyMembershipWhereLanded` in `blockSync.js`, reached through `settleBlockStructure` after the block is inserted. The insert itself (`insertBlockInContainer`) only inserts. Change the rule there and here together.
 
-1. **It keeps its membership** when it is a template's own fixed block staying in its template, or when it moves *inside* the template being edited. In template edit mode the `slotId` is **explicit** — there's a `slotId` field, and the author renames slots rather than changing them by dragging — so a move that stays inside the template keeps its `slotId` (the lock's check, not the drag, is what refuses an invalid arrangement). Fixed template blocks are only movable in template edit mode, and their slot and `fixed` *are* the template.
+1. **It keeps its membership** when it is a template's own fixed block staying in its template, or when it moves *inside* the template being edited. In template edit mode the slot is **explicit** — there's a Slot ID field, and the author renames slots rather than changing them by dragging — so a move that stays inside the template keeps its slot (the lock's check, not the drag, is what refuses an invalid arrangement). Fixed template blocks are only movable in template edit mode, and their slot and `fixed` *are* the template.
 2. **Otherwise where it came from is discarded.** A block from another template — the page's layout, another snippet — lands exactly as a block with no template at all would. A paste is a new block, so it never keeps a template block's identity.
 3. **The add rules for where it landed decide** (`getTemplateInfoFromNeighbors`, via `applyBlockDefaultsWithContext`). They inspect the immediate neighbours and ask whether a slot *faces the gap*, in this order:
 
-   - a **non-fixed slot neighbour** on either side → join its `slotId`;
+   - a **non-fixed slot neighbour** on either side → join its slot;
    - a **fixed anchor** whose slot region faces the gap — the block *before* the gap via its `nextSlotId` (a trailing slot), or the block *after* it via its `prevSlotId` (a leading slot). The merge stamps `nextSlotId`/`prevSlotId` on a fixed block when the template has a slot region beside it, so an *empty* slot can still be joined;
-   - otherwise, if the **container itself is a template instance** (e.g. a `columns` block carrying a `templateId`), the block joins that instance with a **freshly generated `slotId`** — the only time a slot is invented. The author can rename it.
+   - otherwise, if the **container itself is a template instance** (e.g. a `columns` block whose `@template` names one), the block joins that instance with a **freshly generated slot** — the only time a slot is invented. The author can rename it.
 
    If none apply, the position is **outside every template** — plain page content. A block joining a slot is a slot member, never fixed. Inside a template *container* it is template content: `fixed` and `readOnly` like the block it lands beside, else like the container.
-4. **Its contents go with it.** Every descendant takes the block's membership — its template, instance, `fixed` and `readOnly` — and a slot, but **never the block's own**: a slot is one place at every depth, and a block sharing its slot with a block inside it is found by the merge as content of its own slot. Each region of the block is a slot of its own, named from the block's slot and the region (`regionSlotId`: `primary-items`); open blocks in it share that slot, and a fixed one, matched by its slot, gets one of its own (`primary-items-1`). Every block of a template has a slot, nested ones included ([Templates](./frontend-guide/templates.md)). The exception is a **nested template instance** of its own (a snippet placed inside the block): its blocks keep their own template, instance and slots. Descendants are walked through the container API, so `blocks_layout` and `object_list` regions alike.
+4. **Its contents go with it.** Every descendant takes the block's membership: its template, instance, slot, `fixed` and `readOnly`. Every block of a template has a slot, nested ones included ([Templates](./frontend-guide/templates.md)), and slot names are the author's, so a descendant takes the block's; none is made up from a region. A block and what is inside it share that slot: they are one place. (An open block inside a fixed one is a place of its own, with its own slot: the author names it in template edit mode; see [Templates](./frontend-guide/templates.md).) The exception is a **nested template instance** of its own (a snippet placed inside the block): its blocks keep their own template, instance and slots. Descendants are walked through the container API, so `blocks_layout` and `object_list` regions alike.
 
 The caller passes the block's membership **as it was before the insert** (`sourceById`): that is how a placed block's own children are told apart from a nested snippet, and how rule 1 knows where the block came from. A paste passes the instance it was copied from (never `fixed`); an add passes nothing.
 

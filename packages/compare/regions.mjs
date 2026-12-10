@@ -36,6 +36,20 @@ function need(mapping, fn) {
 }
 
 /**
+ * Every rule that applies to a page: the ones the conversion recorded, the
+ * ones its settled review-list kinds bring, and the ones the page was decided
+ * by name. Both the regions and the blocks are planned from this one list, so
+ * a rule means the same wherever it came from.
+ */
+function appliedRules(path, entry, { reviewRules, decidedPages }) {
+  return [
+    ...(entry?.rules ?? []),
+    ...new Set((entry?.review ?? []).map((r) => reviewRules[r.kind]).filter(Boolean)),
+    ...(decidedPages[path] ?? []),
+  ];
+}
+
+/**
  * The regions to compare for one page, and the rules that removed the rest.
  *
  * Throws on a rule this file does not know. That is the point of naming rules
@@ -43,7 +57,7 @@ function need(mapping, fn) {
  * question, loudly, instead of being compared as if it had not happened.
  */
 export function regionsFor(path, findings, mapping) {
-  const { regions: REGIONS, rules: RULES, reviewRules: REVIEW_RULES, decidedPages: DECIDED_PAGES } = need(mapping, "regionsFor");
+  const { regions: REGIONS, rules: RULES } = need(mapping, "regionsFor");
   const entry = findings?.pages?.[path];
   if (!entry) {
     throw new Error(
@@ -52,11 +66,7 @@ export function regionsFor(path, findings, mapping) {
         `as a defect. Re-run the conversion, or drop the page from the worklist.`,
     );
   }
-  const applied = [
-    ...(entry.rules ?? []),
-    ...new Set((entry.review ?? []).map((r) => REVIEW_RULES[r.kind]).filter(Boolean)),
-    ...(DECIDED_PAGES[path] ?? []),
-  ];
+  const applied = appliedRules(path, entry, mapping);
   const unknown = applied.filter((rule) => !RULES[rule]);
   if (unknown.length) {
     throw new Error(
@@ -104,7 +114,7 @@ export function blockRegionsFor(path, findings, mapping, only = null) {
   // draws). A rule that only REFLOWS a page keeps waiting:
   // its blocks are on the source, and the wait is what makes them measured
   // once loaded.
-  const rules = findings?.pages?.[path]?.rules ?? [];
+  const rules = appliedRules(path, findings?.pages?.[path], mapping);
   const restructured = rules.some((rule) => RULES[rule]?.blocksAreOurs);
   // Block types a rule made from something else (`blocksMade`): the source
   // has none of them to wait for, while the rest of the page's blocks it has.
@@ -392,8 +402,13 @@ export function oversizedImages(images) {
  *
  * Each says what the SOURCE loads for the same file (`key`: the path before
  * `/@@images/`), so the finding carries the other half of the comparison.
+ *
+ * `stretch` is how many times wider than its copy an approved exception lets
+ * an image be drawn before it counts as stretched: one that widens a column
+ * on ours only, after the browser chose the copy for the narrower one. 1 (the
+ * default) excuses nothing.
  */
-export function imageFindings(ours, source) {
+export function imageFindings(ours, source, { stretch = 1 } = {}) {
   const sourceByKey = new Map(source.map((s) => [s.key, s]));
   return ours
     .filter((img) => img.broken || img.drawn.w > 0)
@@ -415,7 +430,7 @@ export function imageFindings(ours, source) {
             `(${Math.round(img.natural.w / img.drawn.w)}x) ${img.src}${beside}`,
           oversized: true,
         }];
-      if (img.natural.w < img.drawn.w - 1 && img.largest > img.natural.w)
+      if (img.natural.w * stretch < img.drawn.w - 1 && img.largest > img.natural.w)
         return [{
           name,
           verdict:

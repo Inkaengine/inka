@@ -1,3 +1,4 @@
+import { instanceOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, test, expect } from 'vitest';
 import { expandTemplatesSync } from '@volto-hydra/helpers';
 
@@ -78,11 +79,11 @@ const footerTemplate = {
   '@id': '/t/footer',
   blocks: {
     cols: {
-      '@type': 'columns', fixed: true, readOnly: true, templateId: '/t/footer', slotId: 'cols',
+      '@type': 'columns', '@template': { fixed: true, readOnly: true, '@id': '/t/footer', slot: 'cols' },
       blocks: {
         'col-1': {
-          '@type': 'column', fixed: true, readOnly: true, templateId: '/t/footer', slotId: 'col-1',
-          blocks: { 'txt-1': { '@type': 'slate', fixed: true, readOnly: true, templateId: '/t/footer', slotId: 'txt-1', value: [{ text: 'Footer text' }] } },
+          '@type': 'column', '@template': { fixed: true, readOnly: true, '@id': '/t/footer', slot: 'col-1' },
+          blocks: { 'txt-1': { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/footer', slot: 'txt-1' }, value: [{ text: 'Footer text' }] } },
           blocks_layout: { items: ['txt-1'] },
         },
       },
@@ -96,9 +97,9 @@ const footerTemplate = {
 const flatTemplate = {
   '@id': '/t/flat',
   blocks: {
-    h: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'header', value: [{ text: 'H' }] },
-    d: { '@type': 'slate', slotId: 'default' },
-    f: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'footer', value: [{ text: 'F' }] },
+    h: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'header' }, value: [{ text: 'H' }] },
+    d: { '@type': 'slate', '@template': { slot: 'default' } },
+    f: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'footer' }, value: [{ text: 'F' }] },
   },
   blocks_layout: { items: ['h', 'd', 'f'] },
 };
@@ -113,14 +114,14 @@ const deepSlotTemplate = {
   '@id': '/t/deepslot',
   blocks: {
     cols: {
-      '@type': 'columns', fixed: true, templateId: '/t/deepslot', slotId: 'cols',
+      '@type': 'columns', '@template': { fixed: true, '@id': '/t/deepslot', slot: 'cols' },
       blocks: {
         col: {
-          '@type': 'column', fixed: true, templateId: '/t/deepslot', slotId: 'col',
+          '@type': 'column', '@template': { fixed: true, '@id': '/t/deepslot', slot: 'col' },
           blocks: {
-            h: { '@type': 'slate', fixed: true, readOnly: true, templateId: '/t/deepslot', slotId: 'ch', value: [{ text: 'H' }] },
-            d: { '@type': 'slate', templateId: '/t/deepslot', slotId: 'default' },
-            f: { '@type': 'slate', fixed: true, readOnly: true, templateId: '/t/deepslot', slotId: 'cf', value: [{ text: 'F' }] },
+            h: { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/deepslot', slot: 'ch' }, value: [{ text: 'H' }] },
+            d: { '@type': 'slate', '@template': { '@id': '/t/deepslot', slot: 'default' } },
+            f: { '@type': 'slate', '@template': { fixed: true, readOnly: true, '@id': '/t/deepslot', slot: 'cf' }, value: [{ text: 'F' }] },
           },
           blocks_layout: { items: ['h', 'd', 'f'] },
         },
@@ -136,15 +137,14 @@ const deepSlotTemplate = {
 // header/footer.
 const deepSlotPageBlocks = {
   pc: {
-    '@type': 'columns', fixed: true, slotId: 'cols',
-    templateId: '/t/deepslot', templateInstanceId: 'inst-1',
+    '@type': 'columns', '@template': { fixed: true, slot: 'cols', '@id': '/t/deepslot', instance: 'inst-1' },
     blocks: {
       pcol: {
-        '@type': 'column', fixed: true, slotId: 'col', templateInstanceId: 'inst-1',
+        '@type': 'column', '@template': { fixed: true, slot: 'col', instance: 'inst-1' },
         blocks: {
-          ph: { '@type': 'slate', slotId: 'ch', templateInstanceId: 'inst-1', value: [{ text: 'old H' }] },
-          puser: { '@type': 'slate', slotId: 'default', templateInstanceId: 'inst-1', value: [{ text: 'USER' }] },
-          pf: { '@type': 'slate', slotId: 'cf', templateInstanceId: 'inst-1', value: [{ text: 'old F' }] },
+          ph: { '@type': 'slate', '@template': { slot: 'ch', instance: 'inst-1' }, value: [{ text: 'old H' }] },
+          puser: { '@type': 'slate', '@template': { slot: 'default', instance: 'inst-1' }, value: [{ text: 'USER' }] },
+          pf: { '@type': 'slate', '@template': { slot: 'cf', instance: 'inst-1' }, value: [{ text: 'old F' }] },
         },
         blocks_layout: { items: ['ph', 'puser', 'pf'] },
       },
@@ -162,12 +162,12 @@ const fixedEditableTemplate = {
   '@id': '/t/fixededit',
   blocks: {
     cols: {
-      '@type': 'columns', fixed: true, templateId: '/t/fixededit', slotId: 'cols',
+      '@type': 'columns', '@template': { fixed: true, '@id': '/t/fixededit', slot: 'cols' },
       blocks: {
         col: {
-          '@type': 'column', fixed: true, templateId: '/t/fixededit', slotId: 'col',
+          '@type': 'column', '@template': { fixed: true, '@id': '/t/fixededit', slot: 'col' },
           blocks: {
-            h: { '@type': 'slate', fixed: true, templateId: '/t/fixededit', slotId: 'ch', value: [{ text: 'TEMPLATE H' }] },
+            h: { '@type': 'slate', '@template': { fixed: true, '@id': '/t/fixededit', slot: 'ch' }, value: [{ text: 'TEMPLATE H' }] },
           },
           blocks_layout: { items: ['h'] },
         },
@@ -180,13 +180,12 @@ const fixedEditableTemplate = {
 
 const fixedEditablePageBlocks = {
   pc: {
-    '@type': 'columns', fixed: true, slotId: 'cols',
-    templateId: '/t/fixededit', templateInstanceId: 'fe-1',
+    '@type': 'columns', '@template': { fixed: true, slot: 'cols', '@id': '/t/fixededit', instance: 'fe-1' },
     blocks: {
       pcol: {
-        '@type': 'column', fixed: true, slotId: 'col', templateInstanceId: 'fe-1',
+        '@type': 'column', '@template': { fixed: true, slot: 'col', instance: 'fe-1' },
         blocks: {
-          ph: { '@type': 'slate', fixed: true, slotId: 'ch', templateInstanceId: 'fe-1', value: [{ text: 'PAGE H EDITED' }] },
+          ph: { '@type': 'slate', '@template': { fixed: true, slot: 'ch', instance: 'fe-1' }, value: [{ text: 'PAGE H EDITED' }] },
         },
         blocks_layout: { items: ['ph'] },
       },
@@ -215,11 +214,11 @@ const cases = [
       // the instance's templateId + instanceId at every depth). Recognition of an
       // already-expanded re-entry is via the shared templateState, not the absence
       // of templateId.
-      expect(cols.templateId).toBe('/t/footer');
-      expect(col1.templateId).toBe('/t/footer');
-      expect(txt1.templateId).toBe('/t/footer');
-      expect(col1.templateInstanceId).toBe(cols.templateInstanceId);
-      expect(txt1.templateInstanceId).toBe(cols.templateInstanceId);
+      expect(templateIdOf(cols)).toBe('/t/footer');
+      expect(templateIdOf(col1)).toBe('/t/footer');
+      expect(templateIdOf(txt1)).toBe('/t/footer');
+      expect(instanceOf(col1)).toBe(instanceOf(cols));
+      expect(instanceOf(txt1)).toBe(instanceOf(cols));
     },
   },
   {
@@ -273,16 +272,15 @@ const cases = [
     layout: ['pc'],
     blocks: {
       pc: {
-        '@type': 'columns', fixed: true, slotId: 'cols',
-        templateId: '/t/deepslot', templateInstanceId: 'm-1',
+        '@type': 'columns', '@template': { fixed: true, slot: 'cols', '@id': '/t/deepslot', instance: 'm-1' },
         blocks: {
           pcol: {
-            '@type': 'column', fixed: true, slotId: 'col', templateInstanceId: 'm-1',
+            '@type': 'column', '@template': { fixed: true, slot: 'col', instance: 'm-1' },
             blocks: {
-              ph: { '@type': 'slate', slotId: 'ch', templateInstanceId: 'm-1', value: [{ text: 'old H' }] },
-              pu1: { '@type': 'slate', slotId: 'default', templateInstanceId: 'm-1', value: [{ text: 'U1' }] },
-              pu2: { '@type': 'slate', slotId: 'default', templateInstanceId: 'm-1', value: [{ text: 'U2' }] },
-              pf: { '@type': 'slate', slotId: 'cf', templateInstanceId: 'm-1', value: [{ text: 'old F' }] },
+              ph: { '@type': 'slate', '@template': { slot: 'ch', instance: 'm-1' }, value: [{ text: 'old H' }] },
+              pu1: { '@type': 'slate', '@template': { slot: 'default', instance: 'm-1' }, value: [{ text: 'U1' }] },
+              pu2: { '@type': 'slate', '@template': { slot: 'default', instance: 'm-1' }, value: [{ text: 'U2' }] },
+              pf: { '@type': 'slate', '@template': { slot: 'cf', instance: 'm-1' }, value: [{ text: 'old F' }] },
             },
             blocks_layout: { items: ['ph', 'pu1', 'pu2', 'pf'] },
           },

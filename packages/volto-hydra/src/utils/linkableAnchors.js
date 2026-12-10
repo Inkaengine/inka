@@ -1,4 +1,5 @@
 import { buildBlockPathMap, getBlockById } from './blockPath';
+import { isReadOnly } from '@volto-hydra/helpers/templateMembership.js';
 
 /**
  * Collect a content item's linkable anchors in document order.
@@ -44,7 +45,7 @@ export function mergeAnchorsIntoContent(content, anchorsMap, blocksConfig, intl 
     // Never write anchors onto readonly blocks — that content is owned by the
     // template. A fixed-but-editable block (fixed:true, readOnly:false) is still
     // editable, so its anchors DO belong to the instance — don't skip it.
-    if (block.readOnly) continue;
+    if (isReadOnly(block)) continue;
     const want = anchorsMap?.[uid];
     if (want && want.length) block._linkableAnchors = want;
     else delete block._linkableAnchors;

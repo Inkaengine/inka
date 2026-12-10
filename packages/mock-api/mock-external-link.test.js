@@ -1,11 +1,13 @@
 /**
- * A block's link to another site is served as stored.
+ * A block's link is served as stored, as Plone serves it.
  *
- * The mock resolves a bare object-browser link (`[{ '@id': … }]`) into a
- * summary of the page it names. An absolute URL was cut down to its path
- * whatever its host, so a link to https://example.com became `/`, served as
- * the site root: the editor showed the image linking home, and saving the
- * page would have stored that. Only a URL on this site names one of its pages.
+ * Plone keeps the summary Volto snapshots when a link is picked and never
+ * fills one in when serving. The mock used to: it resolved a bare link
+ * (`[{ '@id': … }]`) into a summary of the page it names on every request,
+ * and cut an absolute URL down to its path whatever its host, so a link to
+ * https://example.com was served as the site root. A bare link is now served
+ * bare, to this site or another. (Content loaded from Markdown gets the
+ * summary Volto would have stored when it is loaded: resolveLinkSummaries.)
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -73,15 +75,15 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-describe("a block's link to another site", () => {
+describe("a block's link", () => {
   it('is served as stored, not as this site\'s page at the same path', async () => {
     const { blocks } = await getPage();
     assert.deepEqual(blocks.away.href, [{ '@id': 'https://example.com' }]);
     assert.deepEqual(blocks.awayDeep.href, [{ '@id': 'https://example.com/target' }]);
   });
 
-  it("while a link to this site's page is resolved to it", async () => {
+  it("and so is a bare link to this site's page: Plone fills in nothing", async () => {
     const { blocks } = await getPage();
-    assert.equal(blocks.here.href[0].title, 'The target');
+    assert.deepEqual(blocks.here.href, [{ '@id': '/target' }]);
   });
 });

@@ -24,14 +24,14 @@ function markdownMount() {
     'UID: md-search-root-0001',
     'title: Site',
     'blocks-matched: |',
-    '  <block type="slate" value="${p,strong/slate}" />',
+    '  <block is="slate" value="${p,strong/slate}" />',
     'blocks-tagged: |',
-    '  <block type="card" title="${h2/text}" />',
+    '  <block is="card" title="${h2/text}" />',
     '---',
     '',
     'Found by **these** words.',
     '',
-    '<block type="card">',
+    '<block is="card">',
     '',
     '## A card title',
     '',
@@ -81,6 +81,17 @@ describe('@export of markdown writes search text', () => {
     const root = exportRoot({ CONTENT_MOUNTS: `/:${markdownMount()}`, CONTENT_SCHEMAS: schemasFile() });
     const texts = root.blocks_layout.items.map((id) => root.blocks[id].searchableText);
     assert.deepEqual(texts, ['Found by these words.', 'A card title']);
+  });
+
+  it('in HTML that marks each field when the frontend writes it (SEARCHABLE_TEXT_FORMAT=html)', () => {
+    const root = exportRoot({
+      CONTENT_MOUNTS: `/:${markdownMount()}`, CONTENT_SCHEMAS: schemasFile(), SEARCHABLE_TEXT_FORMAT: 'html',
+    });
+    const texts = root.blocks_layout.items.map((id) => root.blocks[id].searchableText);
+    assert.deepEqual(texts, [
+      '<div data-field="value" data-format="slate"><p data-slate="0">Found by <strong data-slate="1">these</strong> words.</p></div>',
+      '<div data-field="title">A card title</div>',
+    ]);
   });
 
   it('without the block config, exports the markdown as it is', () => {

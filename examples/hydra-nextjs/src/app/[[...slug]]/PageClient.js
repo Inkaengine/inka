@@ -31,6 +31,19 @@ export default function PageClient({ initialData, apiUrl }) {
       // use these, so the example frontends that run block-sanity declare them.
       voltoConfig: {
         settings: {
+          // What Make template can make, and how each is saved (templateKinds):
+          // this front end's choice. A Template in /templates; the fixture pages
+          // for kinds offer two, or none.
+          ...(/\/no-template-kinds-page(\/|$)/.test(pathname)
+            ? {}
+            : {
+                templateKinds: /\/template-kinds-page(\/|$)/.test(pathname)
+                  ? [
+                      { title: 'Layout', create: { '@type': 'Document', folder: '/templates' } },
+                      { title: 'Snippet', create: { '@type': 'Template', folder: '/templates', exclude_from_nav: true } },
+                    ]
+                  : [{ title: 'Template', create: { '@type': 'Template', folder: '/templates' } }],
+              }),
           slate: {
             styleMenu: {
               blockStyles: [
@@ -52,10 +65,10 @@ export default function PageClient({ initialData, apiUrl }) {
             // found nothing, and skipped the region: no path map for the page's
             // own blocks and no template merge, so definition blocks never got
             // the instance id that makes them unlockable.
-            items: { title: 'Content', widget: 'blocks_layout', allowedBlocks: ['slate', 'image', 'video', 'teaser', 'title', 'description', 'introduction', 'leadimage', 'dateField', 'hero', 'columns', 'gridBlock', 'accordion', 'slider', 'listing', 'search', 'slateTable', 'heading', 'separator', 'button', 'highlight', 'maps', 'toc', 'form', 'codeExample', 'eventMetadata', 'socialLinks', 'suggest', 'contextNavigation', 'section'] },
+            items: { title: 'Content', widget: 'blocks_layout', allowedBlocks: ['slate', 'picture', 'video', 'teaser', 'title', 'description', 'introduction', 'leadimage', 'dateField', 'hero', 'columns', 'gridBlock', 'accordion', 'slider', 'listing', 'search', 'slateTable', 'heading', 'separator', 'button', 'highlight', 'maps', 'toc', 'form', 'codeExample', 'eventMetadata', 'socialLinks', 'suggest', 'contextNavigation', 'section'] },
             // A second page region, like every example frontend's: blocks in
             // formData.blocks_layout.footer, drawn in the page footer.
-            footer: { title: 'Footer', widget: 'blocks_layout', allowedBlocks: ['slate', 'image'] },
+            footer: { title: 'Footer', widget: 'blocks_layout', allowedBlocks: ['slate', 'picture'] },
           },
         },
       },

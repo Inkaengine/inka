@@ -1,3 +1,4 @@
+import { isFixed, isReadOnly, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * inka#705: editing a page changed the templates it uses, though the author
  * never meant to. A template is written by its own commit ("Change on all
@@ -84,18 +85,18 @@ async function freshTemplatePage(token: string, { emptySection = false, framed =
   const template = await post('/_test_data/templates', {
     '@type': 'Document', id, title: 'A template of its own',
     blocks: {
-      head: { '@type': 'slate', templateId: `/_test_data/templates/${id}`, slotId: 'head', fixed: true, readOnly: true,
+      head: { '@type': 'slate', '@template': { '@id': `/_test_data/templates/${id}`, slot: 'head', fixed: true, readOnly: true },
         value: [{ type: 'p', children: [{ text: 'Its own heading' }] }] },
-      body: { '@type': 'slate', templateId: `/_test_data/templates/${id}`, slotId: 'default',
+      body: { '@type': 'slate', '@template': { '@id': `/_test_data/templates/${id}`, slot: 'default' },
         value: [{ type: 'p', children: [{ text: 'Its slot' }] }] },
       // A locked section with nothing in it yet: its one slot, empty, as a
       // template stores a slot nobody has filled (inka#708). A page stores none.
-      ...(emptySection && { aside: { '@type': 'section', templateId: `/_test_data/templates/${id}`, slotId: 'aside', fixed: true, readOnly: true,
-        blocks: { 'aside-slot': { '@type': 'empty', templateId: `/_test_data/templates/${id}`, slotId: 'aside-body', fixed: false } },
+      ...(emptySection && { aside: { '@type': 'section', '@template': { '@id': `/_test_data/templates/${id}`, slot: 'aside', fixed: true, readOnly: true },
+        blocks: { 'aside-slot': { '@type': 'empty', '@template': { '@id': `/_test_data/templates/${id}`, slot: 'aside-body', fixed: false } } },
         blocks_layout: { items: ['aside-slot'] } } }),
       // A locked section holding a fixed heading of its own, as a layout's hero holds its title.
-      ...(framed && { frame: { '@type': 'section', templateId: `/_test_data/templates/${id}`, slotId: 'frame', fixed: true, readOnly: true,
-        blocks: { framed: { '@type': 'slate', templateId: `/_test_data/templates/${id}`, slotId: 'framed', fixed: true, readOnly: true,
+      ...(framed && { frame: { '@type': 'section', '@template': { '@id': `/_test_data/templates/${id}`, slot: 'frame', fixed: true, readOnly: true },
+        blocks: { framed: { '@type': 'slate', '@template': { '@id': `/_test_data/templates/${id}`, slot: 'framed', fixed: true, readOnly: true },
           value: [{ type: 'p', children: [{ text: 'Framed heading' }] }] } },
         blocks_layout: { items: ['framed'] } } }),
     },
@@ -105,15 +106,15 @@ async function freshTemplatePage(token: string, { emptySection = false, framed =
   const page = await post('/_test_data', {
     '@type': 'Document', id: `own-page-${randomUUID()}`, title: 'A page using it',
     blocks: {
-      h: { '@type': 'slate', templateId: template, templateInstanceId: instance, slotId: 'head', fixed: true, readOnly: true,
+      h: { '@type': 'slate', '@template': { '@id': template, instance: instance, slot: 'head', fixed: true, readOnly: true },
         value: [{ type: 'p', children: [{ text: 'Its own heading' }] }] },
-      b: { '@type': 'slate', templateId: template, templateInstanceId: instance, slotId: 'default',
+      b: { '@type': 'slate', '@template': { '@id': template, instance: instance, slot: 'default' },
         value: [{ type: 'p', children: [{ text: 'Page text' }] }] },
-      ...(emptySection && { s: { '@type': 'section', templateId: template, templateInstanceId: instance, slotId: 'aside', fixed: true, readOnly: true,
+      ...(emptySection && { s: { '@type': 'section', '@template': { '@id': template, instance: instance, slot: 'aside', fixed: true, readOnly: true },
         blocks: {}, blocks_layout: { items: [] } } }),
       ...(framed && {
-        f: { '@type': 'section', templateId: template, templateInstanceId: instance, slotId: 'frame', fixed: true, readOnly: true,
-          blocks: { fh: { '@type': 'slate', templateId: template, templateInstanceId: instance, slotId: 'framed', fixed: true, readOnly: true,
+        f: { '@type': 'section', '@template': { '@id': template, instance: instance, slot: 'frame', fixed: true, readOnly: true },
+          blocks: { fh: { '@type': 'slate', '@template': { '@id': template, instance: instance, slot: 'framed', fixed: true, readOnly: true },
             value: [{ type: 'p', children: [{ text: 'Framed heading' }] }] } },
           blocks_layout: { items: ['fh'] } },
         // The page's own, outside the template.
@@ -308,7 +309,7 @@ test.describe("a commit stores the author's change and nothing the editor made",
       .toContain('Its own heading changed');
     const saved = await stored(template, helper.authToken);
     const aside = Object.values(saved.blocks).find((b: any) => b['@type'] === 'section') as any;
-    const kept = aside.blocks_layout.items.map((id: string) => [aside.blocks[id]['@type'], aside.blocks[id].slotId]);
+    const kept = aside.blocks_layout.items.map((id: string) => [aside.blocks[id]['@type'], slotOf(aside.blocks[id])]);
     expect(kept, "the section keeps its empty slot, and nothing the editor made").toEqual([['empty', 'aside-body']]);
     expect(JSON.stringify(saved).match(/"@type":"empty"/g), 'no other placeholder is stored').toHaveLength(1);
   });
@@ -337,7 +338,7 @@ test.describe("a block the author adds in a template's empty region", () => {
     await expect.poll(async () => {
       const saved = await stored(template, helper.authToken);
       const aside = Object.values(saved.blocks).find((b: any) => b['@type'] === 'section') as any;
-      return aside.blocks_layout.items.map((id: string) => aside.blocks[id]).map((b: any) => [b['@type'], !!b.fixed, !!b.readOnly]);
+      return aside.blocks_layout.items.map((id: string) => aside.blocks[id]).map((b: any) => [b['@type'], isFixed(b), isReadOnly(b)]);
     }, { message: 'the section holds the added block alone, editable' }).toEqual([['slate', false, false]]);
   });
 });
@@ -367,7 +368,7 @@ test.describe("a commit is checked as a page save is", () => {
     await expect(page.locator('.Toastify'), 'the author is told why').toContainText(/image|required/i);
     await expect(page.locator('.quanta-toolbar .template-lock-toggle'), 'it stays unlocked to fix').toHaveAttribute('aria-pressed', 'true');
     expect(templateWrites(writes), 'the template is not written').toEqual([]);
-    expect(JSON.stringify((await stored(template, helper.authToken)).blocks)).not.toContain('"@type":"image"');
+    expect(JSON.stringify((await stored(template, helper.authToken)).blocks)).not.toContain('"@type":"picture"');
   });
 });
 
@@ -457,8 +458,8 @@ test.describe("a page's own field drawn in a locked template block", () => {
     const template = await post('/_test_data/templates', {
       '@type': 'Document', id, title: 'A titled template',
       blocks: {
-        heading: { '@type': 'title', templateId: templatePath, slotId: 'heading', fixed: true, readOnly: true },
-        body: { '@type': 'slate', templateId: templatePath, slotId: 'default',
+        heading: { '@type': 'title', '@template': { '@id': templatePath, slot: 'heading', fixed: true, readOnly: true } },
+        body: { '@type': 'slate', '@template': { '@id': templatePath, slot: 'default' },
           value: [{ type: 'p', children: [{ text: 'Its slot' }] }] },
       },
       blocks_layout: { items: ['heading', 'body'] },
@@ -467,8 +468,8 @@ test.describe("a page's own field drawn in a locked template block", () => {
     const path = await post('/_test_data', {
       '@type': 'Document', id: `titled-page-${randomUUID()}`, title: 'Old name',
       blocks: {
-        t: { '@type': 'title', templateId: template, templateInstanceId: instance, slotId: 'heading', fixed: true, readOnly: true },
-        b: { '@type': 'slate', templateId: template, templateInstanceId: instance, slotId: 'default',
+        t: { '@type': 'title', '@template': { '@id': template, instance: instance, slot: 'heading', fixed: true, readOnly: true } },
+        b: { '@type': 'slate', '@template': { '@id': template, instance: instance, slot: 'default' },
           value: [{ type: 'p', children: [{ text: 'Page text' }] }] },
       },
       blocks_layout: { items: ['t', 'b'] },
