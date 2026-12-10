@@ -356,7 +356,11 @@ export async function getTransitions(site, { path }) {
   const [{ state, transitions }, forms, { version, lockedBy }] = await Promise.all([
     site.state(path), site.stateForms(path), site.status(draft?.path ?? path),
   ]);
-  const update = forms.update ? [{ id: 'update', label: `Update — stays ${state.label}` }] : [];
+  // A page with no workflow (a site root) has no state to stay in, so the
+  // label says only what the transition does.
+  const update = forms.update
+    ? [{ id: 'update', label: state ? `Update — stays ${state.label}` : 'Update' }]
+    : [];
   return {
     path,
     version,

@@ -633,6 +633,20 @@ describe('transitions', () => {
     };
   };
 
+  // A site root has no workflow chain, so contentState answers `state: null`.
+  // get_transitions then built "Update — stays ${state.label}" from it and
+  // threw "Cannot read properties of null (reading 'label')" — the same call
+  // failing one layer further up than before.
+  it('answers for a page with no workflow, where there is no state to stay in', async () => {
+    const root = site({
+      state: async () => ({ state: null, transitions: [], effective: { canPublish: false } }),
+      stateForms: async () => ({ update: { schema: { properties: {} }, data: {} } }),
+    });
+    const got = await getTransitions(root, { path: '/' });
+    expect(got.state).toBe(null);
+    expect(got.transitions).toEqual([{ id: 'update', label: 'Update', takes: {}, current: {} }]);
+  });
+
   it('lists each with what it can set, and sharing as staying in the same state', async () => {
     const got = await getTransitions(site(), { path: '/news' });
     expect(got).toMatchObject({ path: '/news', version: 'v1', state: { name: 'private' } });
