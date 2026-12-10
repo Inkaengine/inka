@@ -33,6 +33,65 @@ describe('agent API before the editor has its page', () => {
   });
 });
 
+describe('the editor on one page still holding another', () => {
+  let unregister;
+  afterEach(() => {
+    unregister?.();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('is not loaded until the content it holds IS the page the route names', () => {
+    // The route changes first and the content follows. In between, the form
+    // still holds the page the admin was on — and `loaded()` meant "there is
+    // some content", so every caller that then asked got the OTHER page.
+    //
+    // view_page rendered the site root for /_test_data/test-page exactly this
+    // way: the MCP waited for `loaded()` and `getPage().path === target`, and
+    // both were true — the path comes from the URL, the content from the form —
+    // so the screenshot was of the root, under the right path, with no error
+    // anywhere.
+    window.history.pushState({}, '', '/_test_data/test-page/edit');
+    const live = {
+      current: {
+        properties: { '@id': 'http://cms', '@type': 'Plone Site', title: 'Inka' },
+        blockPathMap: {},
+      },
+    };
+    unregister = registerAgentApi(live);
+    expect(window.__inkaAgent.loaded()).toBe(false);
+    expect(() => window.__inkaAgent.getPage()).toThrow(/\/_test_data\/test-page/);
+
+    live.current = {
+      properties: {
+        '@id': 'http://cms/_test_data/test-page',
+        '@type': 'Document',
+        title: 'Test Page',
+      },
+      blockPathMap: {},
+    };
+    expect(window.__inkaAgent.loaded()).toBe(true);
+    expect(window.__inkaAgent.getPage().formData.title).toBe('Test Page');
+  });
+
+  it('takes an app-relative @id, which is how the admin stores one', () => {
+    window.history.pushState({}, '', '/news/first/edit');
+    unregister = registerAgentApi({
+      current: { properties: { '@id': '/news/first', '@type': 'Document' }, blockPathMap: {} },
+    });
+    expect(window.__inkaAgent.loaded()).toBe(true);
+  });
+
+  it('is loaded for a page being added, which has no @id yet', () => {
+    // Not a fallback: an unsaved page HAS no identity to compare, and its
+    // editor is correctly loaded. withNewPage is the caller.
+    window.history.pushState({}, '', '/news/add?type=Document');
+    unregister = registerAgentApi({
+      current: { properties: { '@type': 'Document', title: 'Untitled' }, blockPathMap: {} },
+    });
+    expect(window.__inkaAgent.loaded()).toBe(true);
+  });
+});
+
 describe('what a block says about rules that depend on the data', () => {
   let unregister;
   afterEach(() => unregister?.());

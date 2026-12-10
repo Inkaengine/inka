@@ -42,7 +42,7 @@
  * care what the number is.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -98,6 +98,8 @@ const ALLOWED: Record<string, string> = {
     'vocabulary term urls as the widget receives them',
   'tests-playwright/fixtures/nuxt-starter-config.test.cjs':
     'pins the env it passes IN, to assert what nuxt.config derives from it',
+  'packages/testing/ports.test.ts':
+    'sets the base and asserts the addresses derived from it: HOST included, since localhost and 127.0.0.1 are the same server and not the same origin',
 
   // The one place a port number is meant to be written: where CI says where
   // this run's block starts. Everything else derives from it.
@@ -338,6 +340,111 @@ describe('a test is handed its urls', () => {
         'should not have to know that ports are configurable at all.',
     ).toEqual([]);
   }, SCAN_TIMEOUT);
+});
+
+/**
+ * The names of the ports there ARE, read from the two files that declare them:
+ * the harness's offsets (@inka/testing/ports) and this suite's own block
+ * (tests-playwright/ports.ts). Textually, like the rest of this guard, so that
+ * naming the keys needs no HYDRA_PORT_BASE.
+ */
+function declaredPortNames(): Set<string> {
+  const declaring = [
+    'packages/testing/ports.ts',
+    'tests-playwright/ports.ts',
+  ];
+  const names = new Set<string>();
+  for (const file of declaring) {
+    const source = code(readFileSync(path.join(REPO, file), 'utf8'));
+    // `voltoSsr: 3,` and `strapi: { offset: 17, host: '127.0.0.1' },`
+    for (const m of source.matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*):\s*(?:\d+|\{)/gm)) {
+      names.add(m[1]);
+    }
+  }
+  return names;
+}
+
+/** Every `PORTS.x` / `URLS.x` in the repo whose `x` is not a port. */
+function unknownPortNames(): string[] {
+  const known = declaredPortNames();
+  const files = execFileSync('git', ['ls-files'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split('\n')
+    .filter((f) => f && /\.(m|c)?(ts|js)x?$/.test(f))
+    .filter((f) => !SKIPPED.some((skip) => f.startsWith(skip)))
+    // The block's own test calls definePorts with blocks of its own
+    // (`plain`, `byAddress`), so its names are declared in the test rather
+    // than in either block file. It is the one file where that is true.
+    .filter((f) => f !== 'packages/testing/ports.test.ts');
+
+  const found: string[] = [];
+  for (const file of files) {
+    const source = code(readFileSync(path.join(REPO, file), 'utf8'));
+    for (const m of source.matchAll(/\b(?:PORTS|URLS)\.([A-Za-z0-9_]+)/g)) {
+      if (!known.has(m[1])) found.push(`${file}: ${m[0]}`);
+    }
+  }
+  return [...new Set(found)];
+}
+
+/**
+ * A port name that does not exist is `undefined`, not an error.
+ *
+ * `playwright.config.mts` asked for `PORTS.plonSeeded` where the block calls it
+ * `ploneSeeded`, and TypeScript never saw it: playwright transpiles its config
+ * without typechecking. So the seeded mock was started with `PORT=undefined`
+ * and its health check was the string "undefined/health", which Playwright
+ * reports as `TypeError: Invalid URL` with no file, no line and no mention of
+ * a port — one letter costing every journey leg before a single test ran.
+ *
+ * Same shape as the rules above: the mistake is invisible where the key is
+ * never read, and the reader who finds out is the one who can least tell why.
+ */
+describe('a port is asked for by a name that exists', () => {
+  it('every PORTS./URLS. name is one the block declares', () => {
+    expect(
+      unknownPortNames(),
+      'these read as undefined at run time — check the spelling against ' +
+        'tests-playwright/ports.ts and packages/testing/ports.ts',
+    ).toEqual([]);
+  }, SCAN_TIMEOUT);
+});
+
+/**
+ * The repo files a webServer command names, and whether they are there.
+ *
+ * Same silence as a mistyped port name, one layer out: the seeded Plone mock
+ * was still started from `tests-playwright/fixtures/mock-api-server.cjs` and
+ * the Drupal mock from `mock-drupal-api.cjs`, long after the first moved to
+ * packages/mock-api and the second became `.mjs`. Nothing reads these paths
+ * until Playwright spawns the command, and then the only word for it is
+ * "Process from config.webServer was not able to start. Exit code: 1".
+ *
+ * Generated files are exempt: a storageState is written by a setup project at
+ * run time and is correctly absent in a clean checkout.
+ */
+function missingServerFiles(): string[] {
+  const source = readFileSync(path.join(REPO, 'playwright.config.mts'), 'utf8');
+  const named = new Set<string>();
+  for (const m of source.matchAll(
+    /\b(?:tests-adapters|tests-playwright|packages|scripts|examples|docs)\/[A-Za-z0-9._/-]+\.(?:cjs|mjs|js|ts|json)\b/g,
+  )) {
+    if (!m[0].includes('.generated/')) named.add(m[0]);
+  }
+  return [...named].filter((file) => !existsSync(path.join(REPO, file)));
+}
+
+describe('a server is started from a file that is there', () => {
+  it('every repo path the playwright config names exists', () => {
+    expect(
+      missingServerFiles(),
+      'playwright spawns these without checking; a stale path reads as ' +
+        '"Process from config.webServer was not able to start"',
+    ).toEqual([]);
+  });
 });
 
 describe('no code names a port, and nothing defaults one', () => {

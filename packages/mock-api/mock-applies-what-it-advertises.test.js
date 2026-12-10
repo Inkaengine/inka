@@ -112,3 +112,36 @@ describe('@querystring-search applies', () => {
     assert.deepEqual(refused, [], `${refused.length} advertised operations refused`);
   });
 });
+
+// The other half of the same promise: an index that names a VOCABULARY.
+//
+// The sidebar fills a selection facet from it — `Creator` points at
+// plone.app.vocabularies.Users, `Subject` at Keywords — so a vocabulary named
+// and not served is a facet that offers an editor nothing to tick. It fails
+// loudly rather than emptily, which is how this surfaced: the adapter contract
+// suite asked for the Users vocabulary and got a 404, from a mock that lists
+// that very name among the ones it closes to anonymous callers.
+describe('@querystring points only at vocabularies that answer', () => {
+  it('every vocabulary an index names', async () => {
+    const named = Object.entries(advertised)
+      .filter(([, index]) => index.enabled !== false && index.vocabulary)
+      .map(([name, index]) => [name, index.vocabulary]);
+    assert.ok(named.length > 0, 'some index names a vocabulary');
+
+    const empty = [];
+    for (const [name, vocabulary] of named) {
+      const res = await fetch(`${baseUrl}/@vocabularies/${vocabulary}?b_size=1`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      });
+      if (res.status !== 200) {
+        empty.push(`${name} -> ${vocabulary}: ${res.status}`);
+        continue;
+      }
+      // A vocabulary that answers with nothing is its own failure: the facet
+      // would offer an empty type-ahead.
+      const body = await res.json();
+      if (!body.items?.length) empty.push(`${name} -> ${vocabulary}: no terms`);
+    }
+    assert.deepEqual(empty, [], `${empty.length} advertised vocabularies answer nothing`);
+  });
+});

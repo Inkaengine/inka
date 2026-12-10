@@ -116,6 +116,19 @@ const EXTRA_VOCABULARIES = {
     title: g.title,
   })),
   'plone.app.vocabularies.Roles': ROLES.map((r) => ({ token: r, title: r })),
+  // The users a `Creator` facet picks from. @querystring points `Creator` at
+  // this name, so without it the sidebar's "created by" facet has nothing to
+  // offer — and the mock was already naming it among the vocabularies it
+  // closes to an anonymous caller, so an authenticated one got a 404 from a
+  // vocabulary the site claimed to have.
+  //
+  // From the same USERS this module serves at @users, titled as
+  // plone.app.vocabularies' own UsersFactory titles them: the fullname, or the
+  // id when there is none.
+  'plone.app.vocabularies.Users': USERS.map((u) => ({
+    token: u.id,
+    title: u.fullname || u.id,
+  })),
 };
 
 // Registry-backed panels: their settings, as a form schema of switches. The
