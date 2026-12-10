@@ -66,12 +66,16 @@ afterEach(async () => {
   await Promise.all(running.splice(0).map(({ listening, close }) => close().then(() => new Promise((done) => listening.close(done)))));
 });
 
-/** Instances of the server, each on a port of its own, made by `make(port)`, all reached at `public` by clients. */
-async function instances(count, make) {
+/**
+ * Instances of the server, each on a port of its own, made by `make(port)`,
+ * all reached at `public` by clients. `path`: the path the public URL names,
+ * for a server behind something that routes one to it.
+ */
+async function instances(count, make, { path = '' } = {}) {
   const ports = await Promise.all(Array.from({ length: count }, () => new Promise((done) => {
     const probe = createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => done(port)); });
   })));
-  const publicUrl = `http://127.0.0.1:${ports[0]}`;
+  const publicUrl = `http://127.0.0.1:${ports[0]}${path}`;
   return ports.map((port) => {
     const { app, close } = hostedServer({ adminUrl: ADMIN, publicUrl, poolSize: 1, pageIdleMs: 60_000, reporting: null, ...make(port) });
     const listening = createServer(app).listen(port, '127.0.0.1');
@@ -493,5 +497,77 @@ describe('INKA_MCP_CODES', () => {
   it('routes only codes held in memory', async () => {
     const route = { instance: 'm-1', send: forwardTo('http://{instance}') };
     await expect(codesFrom({ INKA_MCP_CODES: 'sealed' }, secret, { route })).rejects.toThrow(/routes codes held in memory/);
+  });
+});
+
+// A deployment can put the server under a path of a site it shares a host
+// with (https://inka.sh/@mcp), where a CDN routes that path to it. The public
+// URL then names the MCP endpoint itself, and everything a client asks for
+// hangs under it -- except the two discovery documents, which RFC 8414 and
+// RFC 9728 put at the host's root, under the path.
+describe('a public URL that names a path', () => {
+  const PATH = '/@mcp';
+
+  /** A fresh instance under PATH: the host it is on, and the base a client is given. */
+  async function underAPath() {
+    const secret = randomBytes(32).toString('base64');
+    const [origin] = await instances(
+      1,
+      () => ({ secret, codes: sealedCodes({ box: sealer(secret) }), pictures: null, media: null }),
+      { path: PATH },
+    );
+    return { origin, base: `${origin}${PATH}` };
+  }
+
+  /** A JSON-RPC request to `endpoint`, signed in with `token`: its result. */
+  async function rpc(endpoint, token, method) {
+    const answer = await call(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-06-18',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} }),
+    });
+    const text = await answer.text();
+    const data = text.split('\n').find((line) => line.startsWith('data: '));
+    return { status: answer.status, headers: answer.headers, message: data ? JSON.parse(data.slice(6)) : JSON.parse(text) };
+  }
+
+  it('signs a client in under the path, and answers its calls at the path itself', async () => {
+    const { base } = await underAPath();
+    const token = await (await exchange(base, await signIn(base))).json();
+    expect(token).toHaveProperty('access_token');
+    const { status, message } = await rpc(base, token.access_token, 'tools/list');
+    expect(status).toBe(200);
+    expect(message.error).toBeUndefined();
+    expect(message.result.tools.length).toBeGreaterThan(0);
+  });
+
+  it('tells a client where to sign in, naming the paths under it', async () => {
+    const { origin, base } = await underAPath();
+    // The resource's metadata: RFC 9728 puts it at the root, the resource's
+    // path appended, which is where the refusal points.
+    const refused = await call(base, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: '{}' });
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get('www-authenticate')).toContain(`${origin}/.well-known/oauth-protected-resource${PATH}`);
+    const resource = await (await call(`${origin}/.well-known/oauth-protected-resource${PATH}`)).json();
+    expect(resource.resource).toBe(base);
+    expect(resource.authorization_servers).toEqual([`${base}`]);
+    // The authorization server's metadata: RFC 8414 inserts the path too.
+    const server = await (await call(`${origin}/.well-known/oauth-authorization-server${PATH}`)).json();
+    expect(server.issuer).toBe(base);
+    expect(server.authorization_endpoint).toBe(`${base}/authorize`);
+    expect(server.token_endpoint).toBe(`${base}/token`);
+    expect(server.registration_endpoint).toBe(`${base}/register`);
+  });
+
+  it('serves nothing at the host root, which is the site it shares the host with', async () => {
+    const { origin } = await underAPath();
+    for (const path of ['/mcp', '/authorize', '/token', '/register', '/oauth/callback']) {
+      expect((await call(`${origin}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status).toBe(404);
+    }
   });
 });

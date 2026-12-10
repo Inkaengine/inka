@@ -49,7 +49,9 @@ To let editors' AI assistants [work on the site](./editor-guide/ai-agents.md), r
 Settings, as environment variables:
 
 - `INKA_ADMIN_URL`: the Inka editor it drives.
-- `INKA_MCP_PUBLIC_URL`: where assistants reach it. Set the editor's `RAZZLE_INKA_MCP_URL` to the same address, so the editor's connect page sends sign-ins there.
+- `INKA_MCP_PUBLIC_URL`: the address assistants connect to. Set the editor's `RAZZLE_INKA_MCP_URL` to the same address, so the editor's connect page sends sign-ins there.
+
+  A host of its own (`https://mcp.example.org`) serves the endpoint at `/mcp`, as it always did. The address may instead name a path on a site's own host (`https://example.org/@mcp`), for a deployment that routes that path here at its CDN; that path is then the endpoint itself, and the sign-in paths hang under it (`/@mcp/authorize`, `/@mcp/token`, `/@mcp/register`). Two paths stay at the host's root, because that is where a client looks for them: `/.well-known/oauth-protected-resource/@mcp` and `/.well-known/oauth-authorization-server/@mcp`. So the CDN routes two patterns here — the path itself and `/.well-known/oauth-*` — and the rest of the host stays the site's.
 - `INKA_MCP_SECRET`: 32 random bytes, base64. It seals every token the server hands out, so keep it secret, and give every instance the same one.
 - `INKA_MCP_POOL_SIZE`: at most how many editor pages it keeps open, so how many calls run at once. It keeps as many as fit in its memory (the container's limit, or the machine's), up to this: about 250 MB for the system, the browser and the server, and 300 MB for each page. A 1 GB machine holds two. It says how many it chose when it starts.
 - `INKA_MCP_PAGE_IDLE_SECONDS`: how long a page may sit unused before it is loaded afresh, in case the editor has been redeployed.
