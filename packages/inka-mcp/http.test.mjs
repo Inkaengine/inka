@@ -564,6 +564,22 @@ describe('a public URL that names a path', () => {
     expect(server.registration_endpoint).toBe(`${base}/register`);
   });
 
+  // What a path must NOT change: at a host of its own the server's identity
+  // is the host, and its metadata is at the root. tests-playwright's
+  // mcp-hosted.spec.ts asserts this of the deployed shape; this says it here
+  // too, where it runs in a second.
+  it('leaves a server at a host root naming the host, not a path under it', async () => {
+    const secret = randomBytes(32).toString('base64');
+    const [origin] = await instances(1, () => ({ secret, codes: sealedCodes({ box: sealer(secret) }), pictures: null, media: null }));
+    const resource = await (await call(`${origin}/.well-known/oauth-protected-resource/mcp`)).json();
+    expect(resource.resource).toBe(`${origin}/mcp`);
+    expect(resource.authorization_servers).toEqual([`${origin}/`]);
+    expect(await (await call(`${origin}/.well-known/oauth-protected-resource`)).json()).toEqual(resource);
+    const server = await (await call(`${origin}/.well-known/oauth-authorization-server`)).json();
+    expect(server.issuer).toBe(`${origin}/`);
+    expect(server.registration_endpoint).toBe(`${origin}/register`);
+  });
+
   it('serves nothing at the host root, which is the site it shares the host with', async () => {
     const { origin } = await underAPath();
     for (const path of ['/mcp', '/authorize', '/token', '/register', '/oauth/callback']) {

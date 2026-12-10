@@ -208,6 +208,12 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
   const base = new URL(publicUrl);
   const prefix = base.pathname.replace(/\/+$/, '');
   const mcpUrl = new URL(prefix || '/mcp', base.origin);
+  // The authorization server is the server itself, so a path makes it the
+  // issuer: that is what puts its metadata under the path at the root
+  // (/.well-known/oauth-authorization-server/@mcp, RFC 8414) rather than at
+  // the root itself, which is the site's. At a host of its own the issuer is
+  // the host, as it was.
+  const issuerUrl = new URL(prefix || '/', base.origin);
   // A path of this server's own, under the prefix.
   const at = (path) => `${prefix}${path}`;
   const admin = adminUrl.replace(/\/$/, '');
@@ -286,7 +292,7 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
   // The authorization server's own metadata, with its endpoints under the
   // prefix (the SDK builds them from the host's root; everything else in the
   // document is as it makes it, so nothing drifts from the handlers below).
-  const metadata = createOAuthMetadata({ provider, issuerUrl: mcpUrl });
+  const metadata = createOAuthMetadata({ provider, issuerUrl });
   const under = (href) => new URL(at(new URL(href).pathname), base.origin).href;
   for (const endpoint of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint']) {
     if (metadata[endpoint]) metadata[endpoint] = under(metadata[endpoint]);
