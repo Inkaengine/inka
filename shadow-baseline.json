@@ -32,6 +32,11 @@
       "hash": "58d6878852a802c683791a02e75e4cd97253bd65cf002d24e2aa939a328b726c",
       "why": "Fixes cursor placement after an autoformat wrap: upstream leaves the cursor INSIDE the new inline, so the trigger space lands inside <strong>/<em> instead of after it. Moves to the point after the inline, inserting an empty text node when the inline is the last child. Pure addition — upstream's logic above it is unchanged."
     },
+    "@plone/volto-slate/editor/plugins/Markdown/utils.js": {
+      "upstream": "core/packages/volto-slate/src/editor/plugins/Markdown/utils.js",
+      "hash": "90916c99e7bf2430fe0bc6e7d7388f45429c13abcd995e278915cd69eec59c1c",
+      "why": "toggleList (the Markdown list shortcut) wraps paragraphs in a list and then makes each a list item, normalizing in between. With the list rule normalizeNode.js makes fire, the paragraph was lifted back out between the two steps, leaving a list item outside any list, so Enter in it split the block. Runs toggleList as one step (Editor.withoutNormalizing); upstream's code is otherwise unchanged. Retire when upstream's toggleList does the same."
+    },
     "@plone/volto-slate/elementEditor/utils.js": {
       "upstream": "core/packages/volto-slate/src/elementEditor/utils.js",
       "hash": "302874b0b1d1935ff47ddc19a18f6d3800237f61a784e3cd2734a4d6efe67c8e",

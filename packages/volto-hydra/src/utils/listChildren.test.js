@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from 'slate';
 import { makeEditor } from '@plone/volto-slate/utils';
 import { toggleBlock } from '@plone/volto-slate/utils/blocks';
+import { localToggleList } from '@plone/volto-slate/editor/plugins/Markdown/constants';
 
 const li = (text) => ({ type: 'li', children: [{ text }] });
 
@@ -33,6 +34,17 @@ describe('a list holds only list items and sub-lists', () => {
       { type: 'ul', children: [li('one')] },
       { type: 'p', children: [{ text: '' }] },
     ]);
+  });
+
+  it('the Markdown list shortcut ("- ") makes a list of list items', () => {
+    // toggleList wraps the paragraph in a list, then makes it a list item: the
+    // list rule must not lift the paragraph out in between, or the item is
+    // left outside any list, and Enter in it splits the block.
+    const editor = makeEditor();
+    editor.children = [{ type: 'p', children: [{ text: 'First item' }] }];
+    editor.selection = { anchor: { path: [0, 0], offset: 10 }, focus: { path: [0, 0], offset: 10 } };
+    localToggleList(editor, 'ul');
+    expect(editor.children).toEqual([{ type: 'ul', children: [li('First item')] }]);
   });
 
   it('leaves list items and sub-lists where they are', () => {
