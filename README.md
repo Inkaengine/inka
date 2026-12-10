@@ -1,10 +1,10 @@
 # Inka
 
-**A headless page builder that keeps your CMS and your design system.**
+**An open-source headless page builder.**
 
-Editors build pages visually, on the real page of your front end, from your design system's components. Developers write the design system's rules into the block schemas: which blocks go in each region and how many, which text styles are allowed, which template parts are locked, which values stop a save and which only warn. Editors, and AI agents working over MCP, can then only build pages that follow the design system.
+Editors build pages visually, on the real page of your own front end. Content, users and workflow stay in the CMS you already run, which connects through an adapter and stays standard. Your front end stays yours: Next.js, Nuxt, SvelteKit, Astro, plain HTML, or server-rendered PHP, Django or Rails. The public site never loads Inka.
 
-Inka is not a CMS. Content, users and workflow stay in your CMS, which connects through an adapter, and the CMS itself stays standard. Your front end stays yours: Next.js, Nuxt, SvelteKit, Astro, plain HTML, or server-rendered PHP, Django or Rails. The public site never loads Inka.
+**It follows your design system.** Pages are built from your design system's components, and developers write its rules into the block schemas: which blocks go in each region and how many, which text styles are allowed, which template parts are locked, which values stop a save and which only warn. Editors, and AI agents working over MCP, can then only build pages that follow the design system.
 
 Open source under the [MIT licence](./LICENSE). In production on NSW Government sites ([case studies](https://inka.sh/case-studies)), with front ends built for the GOV.UK and [NSW](https://digitalnsw.pretagov.com.au) design systems.
 
