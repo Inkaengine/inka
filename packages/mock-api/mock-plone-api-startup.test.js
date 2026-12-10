@@ -350,6 +350,85 @@ describe('inka-mock-api --check', () => {
 });
 
 /**
+ * CONTENT_PROFILE: the site's GenericSetup profile folder, whose types.xml says
+ * which types the site adds to Plone's own. Content of a type the site doesn't
+ * have imports into nothing, so the check fails it here, not on the site.
+ */
+describe('inka-mock-api --check with CONTENT_PROFILE', () => {
+  const SERVER = path.join(import.meta.dirname, 'mock-api-server.js');
+  const profile = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-profile-'));
+    fs.writeFileSync(
+      path.join(dir, 'types.xml'),
+      `<?xml version="1.0" encoding="utf-8"?>
+<object name="portal_types">
+  <object meta_type="Dexterity FTI" name="Template" />
+  <object name="Document" meta_type="Dexterity FTI" />
+</object>
+`,
+    );
+    return dir;
+  };
+  const checked = (extra, env) =>
+    spawnSync(process.execPath, [SERVER, '--check'], {
+      env: { ...process.env, CONTENT_MOUNTS: `/:${jsonMount(extra)}`, ...env },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+
+  it('fails an item of a type neither Plone nor the profile has', () => {
+    const run = checked({ '@type': 'Bogus' }, { CONTENT_PROFILE: profile() });
+    assert.equal(run.status, 1, run.stderr.slice(-2000));
+    assert.match(run.stderr, /\/page: @type "Bogus" is no type the site has/);
+  });
+
+  it("passes an item of the profile's own type", () => {
+    const run = checked({ '@type': 'Template' }, { CONTENT_PROFILE: profile() });
+    assert.equal(run.status, 0, run.stderr.slice(-2000));
+  });
+
+  it("passes an item of one of Plone's own types", () => {
+    const run = checked({ '@type': 'News Item' }, { CONTENT_PROFILE: profile() });
+    assert.equal(run.status, 0, run.stderr.slice(-2000));
+  });
+
+  it("serves @types for the profile's types, and 404s the rest", () => {
+    const run = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', `
+        const { app, ready } = await import(${JSON.stringify(MODULE)});
+        const { mintToken } = await import(${JSON.stringify(path.join(import.meta.dirname, 'mock-tokens.js'))});
+        await ready;
+        const server = app.listen(0);
+        await new Promise((r) => server.once('listening', r));
+        const base = 'http://localhost:' + server.address().port;
+        const status = async (t) => (await fetch(base + '/@types/' + t, { headers: { Authorization: 'Bearer ' + mintToken('admin') } })).status;
+        console.log(JSON.stringify([await status('Template'), await status('Bogus')]));
+        server.close();
+        process.exit(0);`],
+      {
+        env: { ...process.env, CONTENT_MOUNTS: `/:${jsonMount({})}`, CONTENT_PROFILE: profile(), PORT: '0' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      },
+    );
+    assert.equal(run.status, 0, run.stderr.slice(-2000));
+    assert.deepEqual(JSON.parse(run.stdout.trim().split('\n').pop()), [200, 404]);
+  });
+
+  it('checks no type without a profile', () => {
+    const run = checked({ '@type': 'Bogus' }, {});
+    assert.equal(run.status, 0, run.stderr.slice(-2000));
+  });
+
+  it('fails to start on a profile folder with no types.xml', () => {
+    const run = checked({}, { CONTENT_PROFILE: fs.mkdtempSync(path.join(os.tmpdir(), 'mock-noprofile-')) });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /mock-noprofile-\w+: no types\.xml/);
+  });
+});
+
+/**
  * The content is checked against what the editor's save refuses (checkEditorRules):
  * a required field left empty, a value its widget doesn't write, a block where its
  * region doesn't allow it. This check was only in `plone-content schema`; the mock's
@@ -369,7 +448,7 @@ describe('mock API startup: the rules the editor saves by', () => {
     const run = loadAndAwaitReady(`/:${cardPage('/page')}`, { CONTENT_SCHEMAS: schemas() });
     assert.equal(run.status, 3, run.stderr.slice(-2000));
     assert.match(run.stderr, /card/);
-    assert.match(run.stderr, /\[\{"@id"/);
+    assert.match(run.stderr, /\{"@id"/);
   });
 
   it('starts on content the save accepts', () => {

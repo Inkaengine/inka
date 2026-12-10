@@ -1,3 +1,5 @@
+import { templateOf } from '@volto-hydra/helpers/templateMembership.js';
+import { instanceOf, slotOf, templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Repro: an EMPTY forced-layout region (allowedLayouts) — the NSW site
  * announcement — must seed a TYPED placeholder when empty, not a typeless
@@ -203,7 +205,7 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
   // The walk SyncedSlateToolbar does to decide whether to draw the lock: from the
   // selected block, up through parentId, looking for a top-level template
   // instance. Null means no lock control — on the toolbar OR in the sidebar.
-  function instanceOf(map, blockId) {
+  function lockInstanceOf(map, blockId) {
     let instanceId = null;
     let cur = blockId;
     while (cur) {
@@ -220,14 +222,14 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
   // refused on save (inka#708), and every page save would be.
   test('the seeded empty names the slot it stands in for, so the page saves', async () => {
     const { seed, seeded } = await seedForcedEmpty();
-    expect(seed?.slotId).toBe('default');
+    expect(slotOf(seed)).toBe('default');
     expect(validateTemplatePlaceholders(seeded).valid).toBe(true);
   });
 
   test('the seeded empty is a template member (has a templateInstanceId)', async () => {
     const { seed } = await seedForcedEmpty();
     expect(
-      seed?.templateInstanceId,
+      instanceOf(seed),
       'a forced-layout empty must belong to the template instance',
     ).toBeTruthy();
   });
@@ -235,12 +237,12 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
   test('the seeded empty is fixed + read-only (locked) — chrome, not per-page content', async () => {
     const { seed } = await seedForcedEmpty();
     // fixed: it's template chrome — can't be moved or deleted in normal mode.
-    expect(seed?.fixed, 'a forced-layout empty must be fixed (template chrome)').toBe(
+    expect(templateOf(seed)?.fixed, 'a forced-layout empty must be fixed (template chrome)').toBe(
       true,
     );
     // readOnly: locked — can't be edited/filled until the template is unlocked.
     expect(
-      seed?.readOnly,
+      templateOf(seed)?.readOnly,
       'a forced-layout empty must be locked until the template is unlocked',
     ).toBe(true);
   });
@@ -258,9 +260,9 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
   test('the walk that draws the lock reaches the instance from the seeded empty', async () => {
     const { map, id, seed } = await seedForcedEmpty();
     expect(
-      instanceOf(map, id),
+      lockInstanceOf(map, id),
       'no template instance above the seeded empty — nothing would draw a lock',
-    ).toBe(seed.templateInstanceId);
+    ).toBe(instanceOf(seed));
   });
 
   test('a block that REPLACES the empty is still inside the instance', async () => {
@@ -274,20 +276,16 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
         ...seeded.blocks,
         [id]: {
           '@type': 'globalAlert',
-          templateId: seed.templateId,
-          templateInstanceId: seed.templateInstanceId,
-          slotId: seed.slotId,
-          fixed: seed.fixed,
-          readOnly: seed.readOnly,
+          '@template': { '@id': templateIdOf(seed), instance: instanceOf(seed), slot: slotOf(seed), fixed: templateOf(seed)?.fixed, readOnly: templateOf(seed)?.readOnly },
         },
       },
     };
-    expect(instanceOf(seedMap, id)).toBe(seed.templateInstanceId);
+    expect(lockInstanceOf(seedMap, id)).toBe(instanceOf(seed));
     const map = buildBlockPathMap(filled, cfg, intl);
     expect(
-      instanceOf(map, id),
+      lockInstanceOf(map, id),
       'the filled block lost the instance the empty belonged to — the lock disappears',
-    ).toBe(seed.templateInstanceId);
+    ).toBe(instanceOf(seed));
   });
 
   // The docs-site flow that lost its lock does not start from an empty region: it
@@ -317,11 +315,11 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
     const newId = reseeded.blocks_layout.announcement[0];
     expect(newId, 'the region was not re-seeded at all').toBeTruthy();
     expect(
-      reseeded.blocks[newId]?.templateInstanceId,
+      instanceOf(reseeded.blocks[newId]),
       'the re-seeded empty lost the template instance — nothing to lock',
-    ).toBe(seed.templateInstanceId);
-    expect(instanceOf(buildBlockPathMap(reseeded, cfg, intl), newId)).toBe(
-      seed.templateInstanceId,
+    ).toBe(instanceOf(seed));
+    expect(lockInstanceOf(buildBlockPathMap(reseeded, cfg, intl), newId)).toBe(
+      instanceOf(seed),
     );
   });
 
@@ -343,14 +341,14 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
       blocksConfig: cfg,
       intl,
       uuidGenerator: () => `re-seed-${(n += 1)}`,
-      templateEditMode: [seed.templateInstanceId],
+      templateEditMode: [instanceOf(seed)],
     });
     const region = after.blocks_layout.announcement;
     expect(region.length, 'the forced region was emptied into nothing').toBe(1);
     expect(
-      after.blocks[region[0]]?.templateInstanceId,
+      instanceOf(after.blocks[region[0]]),
       'the re-seeded placeholder is not the template\'s — nothing to lock',
-    ).toBe(seed.templateInstanceId);
+    ).toBe(instanceOf(seed));
   });
 
   test('locked outside template-edit-mode, replaceable once the template is unlocked', async () => {
@@ -361,7 +359,7 @@ describe('forced empty layout is empty but LOCKED until the template is unlocked
     // Unlocked (the empty's instance is in the set of unlocked templates) →
     // fillable. templateEditMode is an ARRAY of unlocked instance ids (v2).
     expect(
-      getBlockAddability(id, map, seed, [seed.templateInstanceId]).canReplace,
+      getBlockAddability(id, map, seed, [instanceOf(seed)]).canReplace,
     ).toBe(true);
   });
 });
@@ -388,7 +386,7 @@ describe('removing the only member of a forced region keeps its slot', () => {
     '@type': 'Document',
     // As the real template stores it: one fixed, read-only member in slot alert0.
     blocks: {
-      alert0: { '@type': 'globalAlert', slotId: 'alert0', fixed: true, readOnly: true },
+      alert0: { '@type': 'globalAlert', '@template': { slot: 'alert0', fixed: true, readOnly: true } },
     },
     blocks_layout: { items: ['alert0'] },
   };
@@ -417,7 +415,7 @@ describe('removing the only member of a forced region keeps its slot', () => {
 
   test('the placeholder that replaces it carries its slotId', async () => {
     const { merged, alertId, alert } = await pageWithAnnouncement();
-    expect(alert.slotId, 'precondition: the merged alert is in slot alert0').toBe('alert0');
+    expect(slotOf(alert), 'precondition: the merged alert is in slot alert0').toBe('alert0');
     const { formData: after } = deleteBlocks(
       merged,
       buildBlockPathMap(merged, cfg, intl),
@@ -426,7 +424,7 @@ describe('removing the only member of a forced region keeps its slot', () => {
         blocksConfig: cfg,
         intl,
         uuidGenerator: () => 're-seed',
-        templateEditMode: [alert.templateInstanceId],
+        templateEditMode: [instanceOf(alert)],
       },
     );
     const region = after.blocks_layout.announcement;
@@ -434,9 +432,9 @@ describe('removing the only member of a forced region keeps its slot', () => {
     const placeholder = after.blocks[region[0]];
     expect(placeholder['@type']).toBe('empty');
     expect(
-      placeholder.slotId,
+      slotOf(placeholder),
       'the placeholder stands in for alert0 — without its slot, a block added in its place is dropped',
     ).toBe('alert0');
-    expect(placeholder.templateId, 'still the announcement template').toBe(alert.templateId);
+    expect(templateIdOf(placeholder), 'still the announcement template').toBe(templateIdOf(alert));
   });
 });

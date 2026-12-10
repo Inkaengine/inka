@@ -6,14 +6,13 @@ import {
   isSlateFieldType,
   isTextareaFieldType,
   loadTemplates,
+  templateSearchParams,
 } from './index.js';
 
 // Unit tests for buildQuerystringSearchBody — the pure builder that turns a
 // listing's queryConfig + paging + extraCriteria into the @querystring-search
-// request body. Focus: the facet → Plone query-operation mapping, including the
-// DATE-RANGE facets (a `facet.<field>.after` / `.before` key → the scalar date
-// operations largerThan / lessThan, so a "from" and a "to" facet on the same
-// index build a range).
+// request body: the search text, sort and paging, and the facets' criteria the
+// frontend built, merged with the listing's own query.
 
 const criterion = (body, i) => body.query.find((q) => q.i === i);
 const criteria = (body, i) => body.query.filter((q) => q.i === i);
@@ -213,172 +212,83 @@ describe('buildQuerystringSearchBody — queryType (Standard vs Advanced)', () =
   });
 });
 
-describe('buildQuerystringSearchBody — discrete (value) facets', () => {
-  test('facet.<field> array → selection.any with the array', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.portal_type': ['Document', 'News Item'],
-    });
-    const q = criterion(body, 'portal_type');
-    expect(q.o).toBe('plone.app.querystring.operation.selection.any');
-    expect(q.v).toEqual(['Document', 'News Item']);
-  });
+// A search block's facets come as the criteria the frontend built from them
+// (`extraCriteria.criteria`, Plone's {i, o, v}). The frontend knows each
+// facet's kind and is built for its backend, so it picks the operation: a value
+// facet's selection.any, a text facet's string.contains, a date range's
+// largerThan / lessThan. The builder merges them with the listing's own query.
+const P = 'plone.app.querystring.operation.';
 
-  test('a scalar facet value is wrapped in an array', () => {
+describe('buildQuerystringSearchBody — the criteria the frontend built', () => {
+  test('a value facet is sent as built', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.review_state': 'published',
+      criteria: [{ i: 'portal_type', o: `${P}selection.any`, v: ['Document', 'News Item'] }],
     });
-    expect(criterion(body, 'review_state').v).toEqual(['published']);
-  });
-});
-
-describe('buildQuerystringSearchBody — date-range facets', () => {
-  test("'after' → date.largerThan on the bare index, scalar value", () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': '2024-01-02',
-    });
-    const q = criterion(body, 'created');
-    expect(q.o).toBe('plone.app.querystring.operation.date.largerThan');
-    expect(q.v).toBe('2024-01-02');
-    // The index is `created`, never `created.after`.
-    expect(criterion(body, 'created.after')).toBeUndefined();
-  });
-
-  test("'before' → date.lessThan on the bare index, scalar value", () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.before': '2024-01-28',
-    });
-    const q = criterion(body, 'created');
-    expect(q.o).toBe('plone.app.querystring.operation.date.lessThan');
-    expect(q.v).toBe('2024-01-28');
-  });
-
-  test('combined after + before → BOTH date criteria on the same index (a range)', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': '2024-01-02',
-      'facet.created.before': '2024-01-28',
-    });
-    const cs = criteria(body, 'created');
-    expect(cs).toHaveLength(2);
-    expect(cs.map((q) => q.o).sort()).toEqual([
-      'plone.app.querystring.operation.date.largerThan',
-      'plone.app.querystring.operation.date.lessThan',
+    expect(criteria(body, 'portal_type')).toEqual([
+      { i: 'portal_type', o: `${P}selection.any`, v: ['Document', 'News Item'] },
     ]);
-    expect(
-      cs.find((q) => q.o.endsWith('largerThan')).v,
-    ).toBe('2024-01-02');
-    expect(cs.find((q) => q.o.endsWith('lessThan')).v).toBe('2024-01-28');
   });
 
-  test('an array-wrapped date value uses the first element (scalar op)', () => {
+  test('a text facet on Title is one string criterion', () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': ['2024-01-02'],
+      criteria: [{ i: 'Title', o: `${P}string.contains`, v: 'annual report' }],
     });
-    expect(criterion(body, 'created').v).toBe('2024-01-02');
+    expect(criteria(body, 'Title')).toEqual([
+      { i: 'Title', o: `${P}string.contains`, v: 'annual report' },
+    ]);
   });
 
-  test('a date facet and a discrete facet coexist correctly', () => {
+  test("is not joined to the search box's text", () => {
     const body = buildQuerystringSearchBody({}, {}, {
-      'facet.portal_type': ['Event'],
-      'facet.created.after': '2024-01-02',
+      SearchableText: 'dog',
+      criteria: [{ i: 'Title', o: `${P}string.contains`, v: 'cat' }],
     });
-    expect(criterion(body, 'portal_type').o).toBe(
-      'plone.app.querystring.operation.selection.any',
-    );
-    expect(criterion(body, 'created').o).toBe(
-      'plone.app.querystring.operation.date.largerThan',
-    );
+    expect(criterion(body, 'SearchableText').v).toBe('dog');
+    expect(criterion(body, 'Title').v).toBe('cat');
+  });
+
+  test('a date range: both bounds on the one index', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      criteria: [
+        { i: 'created', o: `${P}date.largerThan`, v: '2024-01-02' },
+        { i: 'created', o: `${P}date.lessThan`, v: '2024-01-28' },
+      ],
+    });
+    expect(criteria(body, 'created')).toEqual([
+      { i: 'created', o: `${P}date.largerThan`, v: '2024-01-02' },
+      { i: 'created', o: `${P}date.lessThan`, v: '2024-01-28' },
+    ]);
+  });
+
+  test('facets on different indexes are all kept', () => {
+    const body = buildQuerystringSearchBody({}, {}, {
+      criteria: [
+        { i: 'portal_type', o: `${P}selection.any`, v: ['Event'] },
+        { i: 'created', o: `${P}date.largerThan`, v: '2024-01-02' },
+      ],
+    });
+    expect(criterion(body, 'portal_type').o).toBe(`${P}selection.any`);
+    expect(criterion(body, 'created').o).toBe(`${P}date.largerThan`);
+  });
+
+  test('are not changed by the builder', () => {
+    const built = [{ i: 'portal_type', o: `${P}selection.any`, v: ['Document'] }];
+    buildQuerystringSearchBody({ query: [{ i: 'portal_type', o: `${P}selection.any`, v: ['Document', 'Image'] }] }, {}, { criteria: built });
+    expect(built).toEqual([{ i: 'portal_type', o: `${P}selection.any`, v: ['Document'] }]);
   });
 });
 
-describe('buildQuerystringSearchBody — date-facet edge cases', () => {
-  // A cleared date input legitimately means "no filter", so an empty value must
-  // drop the criterion rather than send an empty `v` the catalog would choke on.
-  // Pinned because the `if (v)` guard is otherwise invisible: the criterion just
-  // silently isn't there.
-  test.each([
-    ['empty string', ''],
-    ['empty array', []],
-    ['undefined', undefined],
-    ['null', null],
-  ])('a %s date value adds no criterion at all', (_label, value) => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': value,
-    });
-    expect(criteria(body, 'created')).toHaveLength(0);
-    expect(criteria(body, 'created.after')).toHaveLength(0);
+describe('buildQuerystringSearchBody — facet keys are gone', () => {
+  test('a facet.* key fails, saying to pass the criteria', () => {
+    expect(() =>
+      buildQuerystringSearchBody({}, {}, { 'facet.portal_type': ['Document'] }),
+    ).toThrow(/facet\.portal_type.*extraCriteria\.criteria/);
   });
 
-  test('an empty "after" still lets a populated "before" through', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': '',
-      'facet.created.before': '2024-01-28',
-    });
-    const cs = criteria(body, 'created');
-    expect(cs).toHaveLength(1);
-    expect(cs[0].o).toBe('plone.app.querystring.operation.date.lessThan');
-    expect(cs[0].v).toBe('2024-01-28');
-  });
-
-  // Only a trailing `.after`/`.before` marks a date facet. Any other dotted
-  // field stays a discrete facet on the WHOLE dotted name — so tightening or
-  // loosening the regex can't silently reroute normal facets.
-  test.each([
-    'facet.foo.bar',
-    'facet.created.between',
-    'facet.after.something',
-  ])('%s stays a discrete selection.any facet', (key) => {
-    const body = buildQuerystringSearchBody({}, {}, { [key]: ['x'] });
-    const field = key.slice('facet.'.length);
-    const q = criterion(body, field);
-    expect(q).toBeTruthy();
-    expect(q.o).toBe('plone.app.querystring.operation.selection.any');
-    expect(q.v).toEqual(['x']);
-  });
-
-  // `^(.+)\.(after|before)$` is greedy, so only the LAST segment is read as the
-  // direction and everything before it is the index verbatim. Documents the
-  // behaviour for a malformed key rather than leaving it to chance.
-  test('a doubled direction suffix takes only the last segment as the direction', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after.before': '2024-01-02',
-    });
-    const q = criterion(body, 'created.after');
-    expect(q.o).toBe('plone.app.querystring.operation.date.lessThan');
-    expect(criterion(body, 'created')).toBeUndefined();
-  });
-
-  // A bare `facet.after` has no index before the direction, so the regex can't
-  // match (`(.+)` needs at least one character) and it stays discrete.
-  test('a bare direction with no index stays a discrete facet', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'facet.after': '2024-01-02' });
-    const q = criterion(body, 'after');
-    expect(q.o).toBe('plone.app.querystring.operation.selection.any');
-    expect(q.v).toEqual(['2024-01-02']);
-  });
-
-  // The value is passed through verbatim — no date parsing or validation here.
-  // Pinned so that if validation is ever added, this test is the one that fails
-  // and forces the decision to be explicit.
-  test('a non-date value is passed through unvalidated', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': 'banana',
-    });
-    expect(criterion(body, 'created').v).toBe('banana');
-  });
-
-  test('extra array elements are ignored — the op takes a single scalar', () => {
-    const body = buildQuerystringSearchBody({}, {}, {
-      'facet.created.after': ['2024-01-02', '2024-06-01'],
-    });
-    const cs = criteria(body, 'created');
-    expect(cs).toHaveLength(1);
-    expect(cs[0].v).toBe('2024-01-02');
-  });
-
-  test('a non-facet key is left out of the query entirely', () => {
-    const body = buildQuerystringSearchBody({}, {}, { 'created.after': '2024-01-02' });
-    expect(criteria(body, 'created')).toHaveLength(0);
-    expect(criteria(body, 'created.after')).toHaveLength(0);
+  test('a criterion without an index or an operation fails', () => {
+    expect(() =>
+      buildQuerystringSearchBody({}, {}, { criteria: [{ i: 'Title', v: 'x' }] }),
+    ).toThrow(/criteria\[0\]/);
   });
 });
 
@@ -466,7 +376,7 @@ describe('buildQuerystringSearchBody — depth', () => {
 });
 
 describe('loadTemplates — the per-template timeout', () => {
-  const page = { blocks: { b1: { templateId: '/templates/one' } } };
+  const page = { blocks: { b1: { '@template': { '@id': '/templates/one' } } } };
   const template = { blocks: {}, blocks_layout: { items: [] } };
 
   afterEach(() => {
@@ -517,18 +427,40 @@ describe('loadTemplates — the per-template timeout', () => {
   });
 });
 
-describe('loadTemplates — uses the templates the page response already carries', () => {
-  // A backend with the @templates addon returns every template a page needs inside the
-  // page response (`?expand=templates`). The helper must use those instead of requesting
-  // each one again — and still fetch whatever the response lacks, so a backend WITHOUT the
-  // addon (no component, or an unexpanded @id stub) keeps working exactly as before.
-  const template = (refs = []) => ({
-    blocks: Object.fromEntries(refs.map((id, i) => [`b${i}`, { templateId: id }])),
+describe('loadTemplates — a response that carries no templates', () => {
+  it('fetches every template the page references', async () => {
+    const page = {
+      blocks: { b0: { '@template': { '@id': '/templates/one' } } },
+      blocks_layout: { items: ['b0'] },
+    };
+    const one = { blocks: {}, blocks_layout: { items: [] } };
+    const calls = [];
+    const load = async (id) => {
+      calls.push(id);
+      return one;
+    };
+
+    const { templates } = await loadTemplates(page, load);
+
+    expect(calls).toEqual(['/templates/one']);
+    expect(templates['/templates/one']).toBe(one);
+  });
+});
+
+describe('loadTemplates — uses the templates a search expansion carries', () => {
+  // A frontend knows its forced templates before it asks for a page, so it asks for them
+  // in the same request (collective.restapi.searchexpansion: `expand=search` with the
+  // templates' paths). They arrive as search results under @components.search, keyed by
+  // nothing but their @id, a URL whose path ends with the template id.
+  const template = (refs = [], title = 'T') => ({
+    title,
+    blocks: Object.fromEntries(refs.map((id, i) => [`b${i}`, { '@template': { '@id': id } }])),
     blocks_layout: { items: refs.map((_, i) => `b${i}`) },
   });
-  const pageWith = (component, refs = ['/templates/one']) => ({
+  const result = (url, t) => ({ '@id': url, ...t });
+  const pageWith = (items, refs = []) => ({
     ...template(refs),
-    '@components': { templates: component },
+    '@components': { search: { items } },
   });
   const recordingLoader = (available = {}) => {
     const calls = [];
@@ -540,95 +472,64 @@ describe('loadTemplates — uses the templates the page response already carries
     return { load, calls };
   };
 
-  it('makes no request for a template the response carries', async () => {
-    const one = template();
-    const page = pageWith({ templates: { '/templates/one': one } });
+  it('makes no request for a forced template the search carries', async () => {
+    const page = pageWith([result('https://site.example/templates/footer', template([], 'Footer'))]);
     const { load, calls } = recordingLoader();
 
-    const { templates, errors } = await loadTemplates(page, load);
+    const { templates, errors } = await loadTemplates(page, load, {}, ['/templates/footer']);
 
     expect(calls).toEqual([]);
-    expect(templates['/templates/one']).toBe(one);
+    expect(templates['/templates/footer'].title).toBe('Footer');
     expect(errors).toEqual([]);
   });
 
-  it('fetches only what the response lacks', async () => {
-    const page = pageWith({ templates: { '/templates/one': template() } });
-    const footer = template();
-    const { load, calls } = recordingLoader({ '/templates/footer': footer });
+  it('matches by path whatever the site is mounted under', async () => {
+    const page = pageWith(
+      [result('https://host.example/Plone/templates/one', template([], 'One'))],
+      ['/templates/one'],
+    );
+    const { load, calls } = recordingLoader();
 
-    const { templates } = await loadTemplates(page, load, {}, ['/templates/footer']);
+    const { templates } = await loadTemplates(page, load);
 
-    expect(calls).toEqual(['/templates/footer']);
-    expect(templates['/templates/footer']).toBe(footer);
+    expect(calls).toEqual([]);
+    expect(templates['/templates/one'].title).toBe('One');
   });
 
-  it('follows a nested reference the response lacks', async () => {
-    // The endpoint resolves nested references itself, so this only happens with a
-    // response that is incomplete — but the helper must not silently drop it.
-    const two = template();
-    const page = pageWith({ templates: { '/templates/one': template(['/templates/two']) } });
-    const { load, calls } = recordingLoader({ '/templates/two': two });
+  it('fetches what the search lacks, nested templates included', async () => {
+    const page = pageWith(
+      [result('https://site.example/templates/one', template(['/templates/two'], 'One'))],
+      ['/templates/one'],
+    );
+    const { load, calls } = recordingLoader({ '/templates/two': template([], 'Two') });
 
     const { templates } = await loadTemplates(page, load);
 
     expect(calls).toEqual(['/templates/two']);
-    expect(templates['/templates/two']).toBe(two);
+    expect(templates['/templates/two'].title).toBe('Two');
   });
 
-  it('does not request again a template the backend already reported as failed', async () => {
-    // e.g. a private template an anonymous visitor cannot view: asking again would only
-    // fail the same way, one request later.
-    const page = pageWith(
-      {
-        templates: {},
-        errors: [{ templateId: '/templates/one', error: 'unauthorized: /templates/one' }],
-      },
-      ['/templates/one'],
-    );
-    const { load, calls } = recordingLoader({ '/templates/one': template() });
+  it("takes the search's copy over the caller's cache: it came with this response", async () => {
+    const page = pageWith([result('https://site.example/templates/one', template([], 'Fresh'))], ['/templates/one']);
+    const cache = { '/templates/one': template([], 'Stale') };
 
-    const { templates, errors } = await loadTemplates(page, load);
+    const { templates } = await loadTemplates(page, recordingLoader().load, cache);
 
-    expect(calls).toEqual([]);
-    expect(templates).not.toHaveProperty(['/templates/one']);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].templateId).toBe('/templates/one');
-    // The same shape as a failed fetch: an Error, whose message is the backend's.
-    expect(errors[0].error).toBeInstanceOf(Error);
-    expect(errors[0].error.message).toBe('unauthorized: /templates/one');
+    expect(templates['/templates/one'].title).toBe('Fresh');
+    expect(cache['/templates/one'].title).toBe('Fresh');
   });
 
-  it('fetches as before when the component is only an unexpanded @id stub', async () => {
-    const page = pageWith({ '@id': 'http://example.com/page/@templates' });
-    const one = template();
-    const { load, calls } = recordingLoader({ '/templates/one': one });
-
-    const { templates } = await loadTemplates(page, load);
-
-    expect(calls).toEqual(['/templates/one']);
-    expect(templates['/templates/one']).toBe(one);
-  });
-
-  it('fetches as before when the response has no @components at all', async () => {
-    const page = template(['/templates/one']);
-    const { load, calls } = recordingLoader({ '/templates/one': template() });
-
-    await loadTemplates(page, load);
-
-    expect(calls).toEqual(['/templates/one']);
-  });
-
-  it("writes the response's templates back to the caller's cache, like fetched ones", async () => {
-    const one = template();
-    const page = pageWith({ templates: { '/templates/one': one } });
-    const cache = {};
-
-    await loadTemplates(page, recordingLoader().load, cache);
-
-    expect(cache['/templates/one']).toBe(one);
+  it('builds the request parameters for a set of template paths', () => {
+    expect(templateSearchParams(['/templates/a', '/templates/b'])).toEqual([
+      ['expand.search.path.query', '/templates/a'],
+      ['expand.search.path.query', '/templates/b'],
+      ['expand.search.path.depth', '0'],
+      ['expand.search.fullobjects', '1'],
+      ['expand.search.b_size', '2'],
+    ]);
   });
 });
+
 
 // ---------------------------------------------------------------------------
 

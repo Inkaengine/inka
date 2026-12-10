@@ -2,11 +2,38 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { resolveLiteralIncludes, readTree, resolveMarkdownLink, resolveMediaUrl, resolveMarkdownLinksInBlocks, isMarkdownTree, resolveCodeExampleSources, decodeAuto, normalizeNestedUids } from './markdown-mount.mjs';
+import { dimensions, resolveLiteralIncludes, readTree, resolveMarkdownLink, resolveMediaUrl, resolveMarkdownLinksInBlocks, isMarkdownTree, resolveCodeExampleSources, decodeAuto, normalizeNestedUids } from './markdown-mount.mjs';
 
 // The site says which types are folderish; these tests stand in for it as
 // Plone 6 with plone.volto does.
 const isFolderish = (type) => !['Image', 'File', 'Link', 'Collection'].includes(type);
+
+// An image's size is read from its file. An SVG's attributes may be quoted
+// either way: the NSW design system's pictograms write `viewBox='0 0 48 48'`.
+describe('dimensions', () => {
+  let dir;
+  beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'dims-')); });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const svg = (name, attrs) => {
+    writeFileSync(join(dir, name), `<svg xmlns='http://www.w3.org/2000/svg' ${attrs}><g/></svg>`);
+    return join(dir, name);
+  };
+
+  it.each([
+    ['a double-quoted viewBox', 'viewBox="0 0 48 32"'],
+    ['a single-quoted viewBox', "viewBox='0 0 48 32'"],
+    ['double-quoted width and height', 'width="48" height="32"'],
+    ['single-quoted width and height', "width='48' height='32'"],
+  ])('reads an SVG with %s', (_, attrs) => {
+    expect(dimensions(svg(`${attrs.length}-${attrs.charCodeAt(0)}.svg`, attrs))).toEqual({ width: 48, height: 32 });
+  });
+
+  it("takes the root element's size, not a child's stroke-width", () => {
+    const file = join(dir, 'stroke.svg');
+    writeFileSync(file, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><path stroke-width="2" height="9"/></svg>`);
+    expect(dimensions(file)).toEqual({ width: 48, height: 32 });
+  });
+});
 
 describe('resolveLiteralIncludes', () => {
   let dir;
@@ -77,7 +104,7 @@ describe('resolveLiteralIncludes', () => {
         '---',
         'title: Example',
         'blocks-matched: |',
-        '  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em/slate}" />',
+        '  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em/slate}" />',
         '---',
         '',
         '# Heading above',
@@ -109,14 +136,14 @@ describe('resolveLiteralIncludes', () => {
       const docs = join(mdDir, 'docs', 'examples');
       mkdirSync(docs, { recursive: true });
       writeFileSync(join(docs, 'teaser.md'), [
-        '---', 'title: T', 'blocks-tagged: |', '  <block type="teaser" title="${h/text}" href="${h/link}" />', '---', '',
-        '<block type="teaser">', '', '## [Go](./content-types/page.md)', '', '</block>', '',
+        '---', 'title: T', 'blocks-tagged: |', '  <block is="teaser" title="${h/text}" href="${h/link}" />', '---', '',
+        '<block is="teaser">', '', '## [Go](./content-types/page.md)', '', '</block>', '',
       ].join('\n'));
       const directive = '```{literalinclude} ./teaser.md\n:block: teaser\n:as: json\n```';
       const served = parseFence(resolveLiteralIncludes(directive, docs, { root: join(mdDir, 'docs'), prefix: '/docs' }));
-      expect(served.href).toEqual([{ '@id': '/docs/examples/content-types/page' }]);
+      expect(served.href).toEqual({ '@id': '/docs/examples/content-types/page' });
       // Without a mount, the link is shown as authored.
-      expect(parseFence(resolveLiteralIncludes(directive, docs)).href).toEqual([{ '@id': './content-types/page.md' }]);
+      expect(parseFence(resolveLiteralIncludes(directive, docs)).href).toEqual({ '@id': './content-types/page.md' });
     });
 
     it('a .md include WITHOUT :as: json still inlines the raw markdown text', () => {
@@ -140,12 +167,12 @@ describe('resolveLiteralIncludes', () => {
           '---',
           'title: Sel',
           'blocks-matched: |',
-          '  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em/slate}" />',
+          '  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em/slate}" />',
           '---',
           '',
           'A paragraph before.',
           '',
-          `<block type="card" data-json='{"title":"Hi","href":"/x"}' />`,
+          `<block is="card" data-json='{"title":"Hi","href":"/x"}' />`,
           '',
           'A paragraph after.',
         ].join('\n'));
@@ -193,6 +220,27 @@ describe('resolveMarkdownLink', () => {
     expect(resolveMarkdownLink('index.md', '', '/docs')).toBe('/docs');
     expect(resolveMarkdownLink('foo.md', '', '')).toBe('/foo'); // '/' mount unchanged
   });
+  // A link field holds ONE reference where its picker selects one thing, and a
+  // list where it selects several. The walk matched only the LIST, so a
+  // hand-authored relative address in a single reference was served as written
+  // and 404'd, while the same address in a list of one resolved.
+  it('rewrites a relative @id in one reference, as it does in a list', () => {
+    const blocks = {
+      'b-1': { '@type': 'button', href: { '@id': 'other.md', title: 'Other' } },
+      'b-2': { '@type': 'button', href: [{ '@id': 'other.md' }] },
+      'b-3': { '@type': 'button', href: { '@id': 'https://keep.me' } },
+      // An object_list item's own id is not a path (isRelativePath), so it is
+      // left alone -- the thing a widened match must not touch.
+      's-1': { '@type': 'slider', slides: [{ '@id': 'slide-1', '@type': 'slide' }] },
+    };
+    resolveMarkdownLinksInBlocks(blocks, 'docs');
+    expect(blocks['b-1'].href['@id']).toBe('/docs/other');
+    expect(blocks['b-1'].href.title).toBe('Other');
+    expect(blocks['b-2'].href[0]['@id']).toBe('/docs/other');
+    expect(blocks['b-3'].href['@id']).toBe('https://keep.me');
+    expect(blocks['s-1'].slides[0]['@id']).toBe('slide-1');
+  });
+
   it('rewrites only slate link nodes when walking blocks', () => {
     const blocks = { 's-1': { '@type': 'slate', value: [
       { type: 'link', data: { url: 'other.md' }, children: [{ text: 'x' }] },
@@ -217,14 +265,20 @@ describe('resolveMediaUrl', () => {
     for (const u of ['https://x.io/a.png', 'data:image/svg+xml,<svg/>', '/architecture.svg', '/docs/static/demo.mp4'])
       expect(resolveMediaUrl(u, 'examples', '/docs')).toBe(u);
   });
-  it('rewrites image block urls when walking blocks', () => {
+  it('rewrites a plain address under a name Plone resolves, on any block', () => {
+    // url, href and preview_image: the names Plone resolves a string under, on
+    // any block, so the block's type plays no part.
     const blocks = {
-      'i-1': { '@type': 'image', url: '/architecture.svg' },
-      'i-2': { '@type': 'image', url: 'shot.png' },
+      'i-1': { '@type': 'anyBlock', url: '/architecture.svg' },
+      'i-2': { '@type': 'anyBlock', url: 'shot.png' },
+      'i-3': { '@type': 'other', href: '../page.md', preview_image: './p.jpg', caption: 'shot.png' },
     };
-    resolveMarkdownLinksInBlocks(blocks, '');
+    resolveMarkdownLinksInBlocks(blocks, 'docs');
     expect(blocks['i-1'].url).toBe('/architecture.svg'); // absolute untouched
-    expect(blocks['i-2'].url).toBe('/shot.png');
+    expect(blocks['i-2'].url).toBe('/docs/shot.png');
+    expect(blocks['i-3'].href).toBe('/page');
+    expect(blocks['i-3'].preview_image).toBe('/docs/p.jpg');
+    expect(blocks['i-3'].caption).toBe('shot.png'); // not an address field
   });
   it('rewrites a relative link in any link list, whatever block or field holds it', () => {
     // A link field holds [{'@id'}]; the reader goes by that shape, not by the
@@ -311,8 +365,8 @@ describe('resolveCodeExampleSources: a codeExample shows a block from the same p
   const page = () => ({
     blocks: {
       'accordion-4': { '@type': 'accordion', panels: [{ '@id': 'p1', title: 'FAQ' }], right_arrows: true },
-      'ce-json': { '@type': 'codeExample', slotId: 'json-data', source: 'accordion', format: 'json' },
-      'ce-schema': { '@type': 'codeExample', slotId: 'schema', source: 'accordion', format: 'schema' },
+      'ce-json': { '@type': 'codeExample', '@template': { slot: 'json-data' }, source: 'accordion', format: 'json' },
+      'ce-schema': { '@type': 'codeExample', '@template': { slot: 'schema' }, source: 'accordion', format: 'schema' },
     },
     blocks_layout: { items: ['accordion-4', 'ce-json', 'ce-schema'] },
   });

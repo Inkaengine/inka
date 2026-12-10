@@ -21,9 +21,9 @@
      data-edit-text="/description"
      class="text-lg text-gray-500 mb-6">{{ data.description }}</p>
 
-  <div v-else-if="block['@type'] == 'image'" :data-block-uid="block_uid"
+  <div v-else-if="block['@type'] == 'picture'" :data-block-uid="block_uid"
        :class="!contained && ['image-size-' + (block.size || 'l'), 'image-align-' + (block.align || 'center')]">
-    <template v-for="props in [imageProps(block)]">
+    <template v-for="props in [imageProps(block.url)]">
       <template v-if="props.url">
         <a v-if="block.href" :href="getUrl(block.href)" class="image-link" data-edit-link="href">
           <!-- srcset/sizes, not just src: imageProps already derives Plone's
@@ -218,7 +218,7 @@
     <!-- data-edit-link prevents navigation in edit mode, data-edit-media enables image picker overlay -->
     <NuxtLink :to="getUrl(block.href)" v-if="block.preview_image || hrefHasImage(block)" data-edit-link="href">
       <NuxtImg class="rounded-t-lg" data-edit-media="preview_image" v-if="block.preview_image" v-for="props in [imageProps(block.preview_image)]" :src="props.url" alt="" />
-      <NuxtImg class="rounded-t-lg" data-edit-media="preview_image" v-else-if="hrefHasImage(block)" v-for="props in [imageProps(block.href[0])]" :src="props.url" alt="" />
+      <NuxtImg class="rounded-t-lg" data-edit-media="preview_image" v-else-if="hrefHasImage(block)" v-for="props in [imageProps(refOf(block.href))]" :src="props.url" alt="" />
     </NuxtLink>
     <!-- No image ⇒ no element (#296): the editor reveals an empty image with the
          toolbar toggle; a grey "Click to add image" stand-in showed on published pages. -->
@@ -287,11 +287,11 @@
             <!-- Clickable overlay for editing the slide's image — only when the slide
                  has one (#296: no data ⇒ no element; the reveal toggle adds it). WHICH field that
                  is depends on the slide: a teaser-ish slide carries
-                 preview_image, but a slide that is an image block carries `url`,
+                 preview_image, but a slide that is a picture block carries `url`,
                  and hardcoding preview_image left image slides with no edit
                  target at all — uneditable wherever a slider held one. -->
-            <div v-if="entry.slide['@type'] === 'image' ? entry.slide.url : entry.slide.preview_image"
-                 :data-edit-media="entry.slide['@type'] === 'image' ? 'url' : 'preview_image'"
+            <div v-if="entry.slide['@type'] === 'picture' ? entry.slide.url : entry.slide.preview_image"
+                 :data-edit-media="entry.slide['@type'] === 'picture' ? 'url' : 'preview_image'"
                  class="absolute inset-0 cursor-pointer" style="z-index: 1;"></div>
             <div
               class="max-w-sm p-6 bg-slate-200/90 border border-gray-200 m-12 rounded-lg shadow dark:bg-gray-800 dark:border-gray-700 absolute"
@@ -310,7 +310,7 @@
                 {{ entry.slide.title }}</h5>
               <p class="mb-3 font-normal text-gray-700 dark:text-gray-400" data-edit-text="description">
                 {{ entry.slide.description }}</p>
-              <NuxtLink v-if="entry.slide.href" :to="getUrl(entry.slide.href[0])" data-edit-text="buttonText" data-edit-link="href"
+              <NuxtLink v-if="entry.slide.href" :to="getUrl(refOf(entry.slide.href))" data-edit-text="buttonText" data-edit-link="href"
                 class="inline-flex items-center px-3 py-2 text-sm font-medium text-center text-white bg-blue-700 rounded-lg hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
                 :aria-describedby="`heading-${entry.slide['@uid']}`">
                 {{ entry.slide.buttonText }}</NuxtLink>
@@ -438,7 +438,7 @@
       <div v-if="block.facets?.length" class="search-facets mb-4 p-4 bg-gray-50 rounded-lg flex flex-wrap gap-4">
         <template v-for="(facet, idx) in expand(block.facets, null, '@id')" :key="facet['@uid'] || idx">
           <!-- Non-facet types (slate, image) rendered as generic blocks -->
-          <template v-if="facet.type === 'slate' || facet.type === 'image'">
+          <template v-if="facet.type === 'slate' || facet.type === 'picture'">
             <div :data-block-uid="facet['@uid']" data-block-add="bottom" class="p-3 border border-gray-200 rounded min-w-48">
               <Block :block="facet" :block_uid="facet['@uid']" :data="data" :api-url="effectiveApiUrl" />
             </div>
@@ -513,7 +513,7 @@
             <h3 v-if="block.facetsTitle" data-edit-text="facetsTitle" class="font-semibold mb-3 text-gray-700">{{ block.facetsTitle }}</h3>
             <template v-for="(facet, idx) in expand(block.facets, null, '@id')" :key="facet['@uid'] || idx">
               <!-- Non-facet types (slate, image) rendered as generic blocks -->
-              <template v-if="facet.type === 'slate' || facet.type === 'image'">
+              <template v-if="facet.type === 'slate' || facet.type === 'picture'">
                 <div :data-block-uid="facet['@uid']" data-block-add="bottom"
                      class="mb-4 pb-4 border-b border-gray-200 last:border-0 last:mb-0 last:pb-0">
                   <Block :block="facet" :block_uid="facet['@uid']" :data="data" :api-url="effectiveApiUrl" />
@@ -988,9 +988,17 @@
 
 </template>
 <script setup>
-import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, onMounted, unref } from 'vue';
+import { ref, reactive, watch, watchEffect, nextTick, computed, toRefs, inject, provide, onMounted, unref } from 'vue';
 import { isEditMode, getAuthHeaders } from '@hydra-js/hydra.js';
 import { staticBlocks, expandTemplatesSync, isEmptySlate, hasSearchKeyword, keepsChosenSort } from '@hydra-js/helpers';
+
+/**
+ * The reference a link/image field names, or undefined: ONE object where the
+ * field's picker selects one thing, the first of the list where it selects
+ * several. Taking `[0]` alone reads a single reference as absent.
+ */
+const refOf = (value) => (Array.isArray(value) ? value[0] : value) || undefined;
+
 import RichText from './richtext.vue';
 
 // Inject page-level context for nested components
@@ -1143,6 +1151,13 @@ const expand = (layout, blocks, idField) => expandTemplatesSync(layout, {
   blocks, templateState, templates: unref(injectedTemplates),
   ...(idField && { idField }),
 });
+
+// A search block's facets, for the listing inside it: it builds their criteria
+// from the URL (ListingBlock). Provided by the search block only, so a listing
+// elsewhere on the page has no facets.
+if (props.block?.['@type'] === 'search') {
+  provide('searchFacets', computed(() => props.block.facets || []));
+}
 
 // Grid block: combined paging across all children (mirrors README Grid pattern)
 // Reactive so ListingBlock can update totalPages etc. via Object.assign
@@ -1495,7 +1510,7 @@ const highlightGradient = (colorClass) => {
 // This ensures listing-expanded teasers (which have block data but empty hrefObj) display correctly
 // When overwrite is enabled but custom value not set yet, fall back to href value for editing
 const getTeaserTitle = (block) => {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) {
@@ -1511,13 +1526,13 @@ const getTeaserTitle = (block) => {
 // an <img> for a nonexistent /@@images/preview_image, which 404s and fails the
 // strict SSG prerender. image_scales is the real signal.
 const hrefHasImage = (block) => {
-  const h = block?.href?.[0];
+  const h = refOf(block?.href);
   const field = h?.image_field;
   return !!(h && field && h.image_scales?.[field]?.[0]);
 };
 
 const getTeaserDescription = (block) => {
-  const hrefObj = block.href?.[0];
+  const hrefObj = refOf(block.href);
   const hrefObjHasContentData = hrefObj?.title !== undefined;
   const useBlockData = block.overwrite || !hrefObjHasContentData;
   if (useBlockData) {

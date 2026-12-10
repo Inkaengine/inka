@@ -19,8 +19,8 @@ describe('isUnlabelledDefinition', () => {
     expect(
       isUnlabelledDefinition(
         doc({
-          head: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'head' },
-          body: { '@type': 'slate', slotId: 'body' },
+          head: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'head' } },
+          body: { '@type': 'slate', '@template': { slot: 'body' } },
         }),
       ),
     ).toBe(true);
@@ -30,8 +30,8 @@ describe('isUnlabelledDefinition', () => {
     expect(
       isUnlabelledDefinition(
         doc({
-          f: { '@type': 'slate', templateId: '/templates/frame', slotId: 'body' },
-          other: { '@type': 'slate', slotId: 'body' },
+          f: { '@type': 'slate', '@template': { '@id': '/templates/frame', slot: 'body' } },
+          other: { '@type': 'slate', '@template': { slot: 'body' } },
         }),
       ),
     ).toBe(false);
@@ -48,7 +48,7 @@ describe('isUnlabelledDefinition', () => {
         doc({
           cols: {
             '@type': 'columns',
-            blocks: { c: { '@type': 'slate', slotId: 'inner' } },
+            blocks: { c: { '@type': 'slate', '@template': { slot: 'inner' } } },
             blocks_layout: { items: ['c'] },
           },
         }),
@@ -60,7 +60,7 @@ describe('isUnlabelledDefinition', () => {
     expect(
       isUnlabelledDefinition(
         doc(
-          { foot: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'foot' } },
+          { foot: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'foot' } } },
           { items: [], footer: ['foot'] },
         ),
       ),

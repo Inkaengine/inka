@@ -3,9 +3,9 @@
 </script>
 
 <div data-block-uid={block['@uid']} class="maps-block">
-  {#if block.url?.[0]?.['@id']}
+  {#if (Array.isArray(block.url) ? block.url[0] : block.url)?.['@id']}
     <iframe
-      src={block.url?.[0]?.['@id']}
+      src={(Array.isArray(block.url) ? block.url[0] : block.url)?.['@id']}
       title={block.title || 'Map'}
       allowfullscreen
       loading="lazy"

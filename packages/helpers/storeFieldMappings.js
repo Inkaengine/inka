@@ -58,7 +58,7 @@ function blockWithMappings(block, id, blocksConfig, intl, site) {
       }
       const { kind, problem } = sources[source] ? { kind: sourceKind(source, sources[source]) } : columnKind(source, site);
       if (!kind) throw new Error(`Block ${id}: ${problem}`);
-      const type = conversionFor(kind, itemProps[field]);
+      const type = conversionFor(kind, itemProps[field], field);
       if (type === undefined) {
         throw new Error(`Block ${id}: "${key}" → "${field}" — a ${kind} can't become what ${itemType}'s "${field}" holds.`);
       }

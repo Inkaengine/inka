@@ -45,7 +45,6 @@ describe('targetKind', () => {
     ['textarea', 'textarea'],
     ['slate', 'slate'],
     ['link', 'link'],
-    ['url', 'link'],
     ['imageLink', 'image_link'],
     ['image', 'image'],
     ['date', 'date'],
@@ -76,12 +75,39 @@ describe('widgetToTargetType', () => {
     ['link', 'link'],
     ['url', 'link'],
     ['imageLink', 'image_link'],
-    ['image', 'image'],
+    ['image', 'image_link'],
     ['slate', 'slate'],
     ['textarea', 'textarea'],
     ['text', null],
     ['date', null],
-  ])('%s → %s', (field, type) => expect(widgetToTargetType(f[field].widget, f[field])).toBe(type));
+  ])('%s → %s', (field, type) => expect(widgetToTargetType(f[field].widget, f[field], field)).toBe(type));
+
+  // An image widget's value follows storedImageShape, as the editor writes
+  // it: ONE image reference whatever the field is called, a plain url only
+  // where `return: 'string'` asks. A conversion has to build the same, or
+  // converting a card to a Feature stores a shape its own check refuses.
+  test.each(['url', 'href', 'preview_image', 'image', 'coBrandImage'])(
+    'an image widget named %s → image_link', (name) =>
+      expect(widgetToTargetType('image', f.image, name)).toBe('image_link'));
+
+  test('return: "string" says so outright, whatever the name', () =>
+    expect(widgetToTargetType('image', { widget: 'image', return: 'string' }, 'image')).toBe('image'));
+
+  // `return` is what Volto's ObjectBrowserWidget stores by (:214-218), and
+  // storedLinkShape already lets it beat the mode. A teaser's href declares
+  // return: 'multiple' because plone.restapi's teaser serializer reads
+  // href[0]; a conversion giving it ONE reference crashes the page (KeyError 0).
+  test('a link picker with return: "multiple" stores a list', () => {
+    const def = { widget: 'object_browser', mode: 'link', return: 'multiple' };
+    expect(widgetToTargetType(def.widget, def, 'href')).toBe('links');
+    expect(targetKind(def)).toBe('links');
+  });
+
+  test('a multi picker with return: "single" stores one', () => {
+    const def = { widget: 'object_browser', mode: 'multiple', return: 'single' };
+    expect(widgetToTargetType(def.widget, def, 'href')).toBe('link');
+    expect(targetKind(def)).toBe('link');
+  });
 });
 
 // Every stored entry carries its conversion: the listing renderer has no
@@ -105,7 +131,7 @@ describe('conversionFor: the conversion the widget offers with and stores', () =
     ['list', 'textarea', 'textarea'],
     ['boolean', 'bool', 'boolean'],
   ])('%s onto a %s field', (kind, field, expected) => {
-    expect(conversionFor(kind, f[field])).toBe(expected);
+    expect(conversionFor(kind, f[field], field)).toBe(expected);
   });
 
   test.each([
@@ -119,11 +145,13 @@ describe('conversionFor: the conversion the widget offers with and stores', () =
     ['address', 'image'],
     ['text', 'choice'],
   ])('%s onto a %s field: not offered', (kind, field) => {
-    expect(conversionFor(kind, f[field])).toBeUndefined();
+    expect(conversionFor(kind, f[field], field)).toBeUndefined();
   });
 
   // An image keeps its scales: `image` would reduce the result's image object
-  // to its `@id`, the page's address.
+  // to its `@id`, the page's address. So a listing's image is image_link into
+  // every image field, even one named `url` or `preview_image`, where a block
+  // conversion gives the image's own plain url (widgetToTargetType).
   test('an image is never converted as image, nor as a plain link', () => {
     expect(isAccepted('image', f.image, 'image')).toBe(false);
     expect(isAccepted('image', f.url, 'link')).toBe(false);

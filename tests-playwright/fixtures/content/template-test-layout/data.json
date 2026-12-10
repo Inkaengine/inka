@@ -8,70 +8,120 @@
   "blocks": {
     "header-block": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "test-layout-def-instance",
-      "slotId": "header",
       "value": [
         {
           "type": "h1",
-          "children": [{ "text": "Template Header - From Template" }]
+          "children": [
+            {
+              "text": "Template Header - From Template"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "test-layout-def-instance",
+        "slot": "header",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "grid-block": {
       "@type": "gridBlock",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "test-layout-def-instance",
-      "slotId": "grid",
       "blocks": {
         "tpl-grid-cell-1": {
           "@type": "slate",
-          "fixed": true,
-          "readOnly": true,
-          "templateId": "resolveuid/test-layout-template-uid",
-          "templateInstanceId": "test-layout-def-instance",
-          "slotId": "grid-cell-1",
-          "value": [{ "type": "p", "children": [{ "text": "Template Grid Cell 1" }] }]
+          "value": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "Template Grid Cell 1"
+                }
+              ]
+            }
+          ],
+          "@template": {
+            "@id": "resolveuid/test-layout-template-uid",
+            "instance": "test-layout-def-instance",
+            "slot": "grid-cell-1",
+            "fixed": true,
+            "readOnly": true
+          }
         },
         "tpl-grid-cell-2": {
           "@type": "slate",
-          "value": [{ "type": "p", "children": [{ "text": "Template Grid Cell 2" }] }]
+          "value": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "Template Grid Cell 2"
+                }
+              ]
+            }
+          ]
         }
       },
-      "blocks_layout": { "items": ["tpl-grid-cell-1", "tpl-grid-cell-2"] }
+      "blocks_layout": {
+        "items": [
+          "tpl-grid-cell-1",
+          "tpl-grid-cell-2"
+        ]
+      },
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "test-layout-def-instance",
+        "slot": "grid",
+        "fixed": true,
+        "readOnly": true
+      }
     },
     "main-placeholder": {
       "@type": "slate",
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "test-layout-def-instance",
-      "slotId": "default",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "Default placeholder content" }]
+          "children": [
+            {
+              "text": "Default placeholder content"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "test-layout-def-instance",
+        "slot": "default"
+      }
     },
     "footer-block": {
       "@type": "slate",
-      "fixed": true,
-      "readOnly": true,
-      "templateId": "resolveuid/test-layout-template-uid",
-      "templateInstanceId": "test-layout-def-instance",
-      "slotId": "footer",
       "value": [
         {
           "type": "p",
-          "children": [{ "text": "Template Footer - From Template" }]
+          "children": [
+            {
+              "text": "Template Footer - From Template"
+            }
+          ]
         }
-      ]
+      ],
+      "@template": {
+        "@id": "resolveuid/test-layout-template-uid",
+        "instance": "test-layout-def-instance",
+        "slot": "footer",
+        "fixed": true,
+        "readOnly": true
+      }
     }
   },
   "blocks_layout": {
-    "items": ["header-block", "grid-block", "main-placeholder", "footer-block"]
+    "items": [
+      "header-block",
+      "grid-block",
+      "main-placeholder",
+      "footer-block"
+    ]
   }
 }

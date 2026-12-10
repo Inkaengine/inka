@@ -48,7 +48,7 @@ const ListingItemBlock = {
 const typeMap = {
   slate: SlateBlock,
   introduction: IntroductionBlock,
-  image: ImageBlock,
+  picture: ImageBlock,
   hero: HeroBlock,
   teaser: TeaserBlock,
   slateTable: TableBlock,

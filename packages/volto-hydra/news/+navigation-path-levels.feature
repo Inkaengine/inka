@@ -1,0 +1,1 @@
+A listing location can count its levels from the page's language folder: `/*/` as a Navigation path is the section of the page's language, where a Relative path's `/*/` is the language folder itself. The location picker offers "2nd/3rd/4th level of the language" on a multilingual site.

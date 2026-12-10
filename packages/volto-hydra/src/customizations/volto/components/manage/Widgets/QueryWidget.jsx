@@ -36,6 +36,11 @@ import {
 import clearSVG from '@plone/volto/icons/clear.svg';
 import { parseLocation, formatLocation } from '../../../../../utils/location';
 
+const RELATIVE_PATH = 'plone.app.querystring.operation.string.relativePath';
+const NAVIGATION_PATH = 'plone.app.querystring.operation.string.path';
+/** A place counted in levels: `/*`, `/*\/*`, … */
+const isLevel = (base) => /^(\/\*)+$/.test(base);
+
 const messages = defineMessages({
   Criteria: {
     id: 'Criteria',
@@ -54,6 +59,20 @@ const messages = defineMessages({
   level2: { id: 'query-widget-level2', defaultMessage: '2nd level' },
   level3: { id: 'query-widget-level3', defaultMessage: '3rd level' },
   level4: { id: 'query-widget-level4', defaultMessage: '4th level' },
+  // Inka: the same levels counted from the page's language folder (a
+  // Navigation path), offered on a multilingual site only.
+  languageLevel2: {
+    id: 'query-widget-languageLevel2',
+    defaultMessage: '2nd level of the language',
+  },
+  languageLevel3: {
+    id: 'query-widget-languageLevel3',
+    defaultMessage: '3rd level of the language',
+  },
+  languageLevel4: {
+    id: 'query-widget-languageLevel4',
+    defaultMessage: '4th level of the language',
+  },
   parent: { id: 'query-widget-parent', defaultMessage: 'Parent' },
   here: { id: 'query-widget-here', defaultMessage: 'Here' },
   childrenOnly: {
@@ -170,8 +189,14 @@ export class QuerystringWidgetComponent extends Component {
     };
     const values = this.props.indexes[row.i].values;
     const operator = this.props.indexes[row.i].operators[row.o];
+    // A Navigation path counted in levels (`/*`) is a level of the language,
+    // picked where the site's levels are.
+    const widget =
+      row.o === NAVIGATION_PATH && isLevel(parseLocation(row.v).base)
+        ? 'RelativePathWidget'
+        : operator.widget;
 
-    switch (operator.widget) {
+    switch (widget) {
       case null:
         return <span />;
       case 'DateWidget':
@@ -331,21 +356,62 @@ export class QuerystringWidgetComponent extends Component {
         // section it is in at the 2nd, 3rd or 4th level of the site -- with a
         // depth beside it, as the absolute path has one, and whether the place
         // itself is listed. A place the menu does not offer is shown as it is.
+        // On a multilingual site the levels may count from the page's
+        // language folder instead (a Navigation path): an option is its place
+        // and the operation it is stored with.
         const location = parseLocation(props.value);
         const relativePathOptions = [
-          { label: intl.formatMessage(messages.level2), value: '/*' },
-          { label: intl.formatMessage(messages.level3), value: '/*/*' },
-          { label: intl.formatMessage(messages.level4), value: '/*/*/*' },
-          { label: intl.formatMessage(messages.parent), value: '..' },
-          { label: intl.formatMessage(messages.here), value: '.' },
+          {
+            label: intl.formatMessage(messages.level2),
+            value: '/*',
+            o: RELATIVE_PATH,
+          },
+          {
+            label: intl.formatMessage(messages.level3),
+            value: '/*/*',
+            o: RELATIVE_PATH,
+          },
+          {
+            label: intl.formatMessage(messages.level4),
+            value: '/*/*/*',
+            o: RELATIVE_PATH,
+          },
+          ...(this.props.multilingual
+            ? [
+                {
+                  label: intl.formatMessage(messages.languageLevel2),
+                  value: '/*',
+                  o: NAVIGATION_PATH,
+                },
+                {
+                  label: intl.formatMessage(messages.languageLevel3),
+                  value: '/*/*',
+                  o: NAVIGATION_PATH,
+                },
+                {
+                  label: intl.formatMessage(messages.languageLevel4),
+                  value: '/*/*/*',
+                  o: NAVIGATION_PATH,
+                },
+              ]
+            : []),
+          {
+            label: intl.formatMessage(messages.parent),
+            value: '..',
+            o: RELATIVE_PATH,
+          },
+          {
+            label: intl.formatMessage(messages.here),
+            value: '.',
+            o: RELATIVE_PATH,
+          },
         ];
-        if (
-          location.base &&
-          !relativePathOptions.some((p) => p.value === location.base)
-        ) {
+        const chosen = (p) => p.value === location.base && p.o === row.o;
+        if (location.base && !relativePathOptions.some(chosen)) {
           relativePathOptions.push({
             label: location.base,
             value: location.base,
+            o: row.o,
           });
         }
         return (
@@ -364,12 +430,11 @@ export class QuerystringWidgetComponent extends Component {
                   this.onChangeValue(
                     index,
                     formatLocation({ ...location, base: data.value }),
+                    data.o,
                   );
                 }}
                 isMulti={false}
-                value={relativePathOptions.find(
-                  (p) => p.value === location.base,
-                )}
+                value={relativePathOptions.find(chosen)}
               />
             </Form.Field>
             {location.base && (
@@ -453,13 +518,14 @@ export class QuerystringWidgetComponent extends Component {
    * @param {String|Array} value Value of the row.
    * @returns {undefined}
    */
-  onChangeValue(index, value) {
+  onChangeValue(index, value, operation) {
     this.props.onChange(
       this.props.id,
       map(this.props.value, (row, i) =>
         index === i
           ? {
               ...row,
+              ...(operation ? { o: operation } : {}),
               v: value,
             }
           : row,
@@ -736,6 +802,8 @@ export default compose(
     (state, props) => ({
       indexes: offeringThisPage(state.querystring.indexes),
       reference: state.querystringsearch.subrequests,
+      // plone.app.multilingual: the levels of the language are offered.
+      multilingual: !!state.site?.data?.features?.multilingual,
     }),
     { getQuerystring, getQueryStringResults },
   ),

@@ -191,9 +191,7 @@ describe('blocks from a template', () => {
   // has no place in any layout. Reading order is still the page's layout.
   const fromTemplate = (block, slotId) => ({
     ...block,
-    templateId: '/templates/doc',
-    templateInstanceId: 'doc-1',
-    slotId,
+    '@template': { ...block['@template'], '@id': '/templates/doc', instance: 'doc-1', slot: slotId },
   });
   const templated = {
     '@type': 'Document',

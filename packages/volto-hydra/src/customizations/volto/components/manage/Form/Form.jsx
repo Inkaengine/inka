@@ -45,7 +45,10 @@ import {
 } from 'semantic-ui-react';
 import { v4 as uuid } from 'uuid';
 import { toast } from 'react-toastify';
-import { stripEmptyBlocks } from '../../../../../utils/blockPath';
+import {
+  stripEmptyBlocks,
+  stripForcedLayoutCopies,
+} from '../../../../../utils/blockPath';
 import {
   stripFixedInsideSlots,
   inheritedLanguageFields,
@@ -70,6 +73,7 @@ import {
   searchTextOptions,
   withSearchableText,
 } from '@volto-hydra/helpers/searchableText.js';
+import { withPageSearchText } from '../../../../../utils/pageSearchText';
 import { normalizeSlateStylesForSave } from '../../../../../utils/blockSync';
 import { buildBlockPathMap } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import { withoutHiddenBlocks } from '@volto-hydra/helpers/mergeTemplates.js';
@@ -844,12 +848,6 @@ class Form extends Component {
       // already ride in formData (merged in as they're harvested), so there's
       // nothing extra to fold in at save.
       let pageFormData = this.state.formData;
-      // A translator who rewrites a block has caught it up with the original,
-      // so the copy records the source it is now level with and the "the
-      // original changed" marker clears. Only the blocks whose WORDS changed:
-      // restyling one is no evidence anyone read the English that changed, and
-      // clearing the marker on that loses the drift it exists to catch.
-      pageFormData = await this.restampTranslation(pageFormData);
       // Images held until save (a front end that sets deferImageUploads):
       // uploaded now, beside the page as ImageWidget would have at drop time,
       // and put in place of their references. A failed upload refuses the save.
@@ -875,11 +873,22 @@ class Form extends Component {
         config.blocks.blocksConfig,
         this.props.intl,
       );
-      // What the page is found by, from the blocks as they are saved (Inka #634).
+      // What the page is found by, from the blocks as they are saved (Inka #634), in the
+      // format the frontend asks for (`searchableTextFormat`: plain text unless 'html').
       pageFormData = withSearchableText(
         pageFormData,
-        searchTextOptions(config.blocks.blocksConfig, this.props.intl, pageFormData),
+        searchTextOptions(config.blocks.blocksConfig, this.props.intl, pageFormData, {
+          format: config.settings.searchableTextFormat,
+        }),
       );
+      // A translator who rewrites a block has caught it up with the original,
+      // so the copy records the source it is now level with and the "the
+      // original changed" marker clears, and the block's words are a person's
+      // (`@translation.by`). Only the blocks whose WORDS changed: restyling one
+      // is no evidence anyone read the English that changed, and clearing the
+      // marker on that loses the drift it exists to catch. After the search
+      // text, which is what the words are compared by (sourceFingerprint).
+      pageFormData = await this.restampTranslation(pageFormData);
       if (this.props.isEditForm) {
         this.props.onSubmit(this.getOnlyFormModifiedValues(pageFormData));
       } else {
@@ -946,23 +955,19 @@ class Form extends Component {
       Promise.resolve(null));
     if (!source) return pageFormData;
 
+    // The page as it was loaded and the original, each with its search text
+    // as this save writes it, so words compare like for like (`pageFormData`
+    // has its own already).
     const blocks = restampTranslatedBlocks(
       pageFormData?.blocks,
-      this.state.initialFormData?.blocks,
-      source?.blocks,
+      withPageSearchText(this.state.initialFormData, this.props.intl)?.blocks,
+      withPageSearchText(source, this.props.intl)?.blocks,
       {
         idFieldMap: buildIdFieldMap(
           config.blocks.blocksConfig,
           this.props.intl,
         ),
-        fingerprintOf: (block, id, type) => {
-          const schema = getBlockTypeSchema(
-            type,
-            this.props.intl,
-            config.blocks.blocksConfig,
-          );
-          return schema ? sourceFingerprint(block, schema) : null;
-        },
+        fingerprintOf: (block) => sourceFingerprint(block),
       },
     );
     return { ...pageFormData, blocks };
@@ -987,9 +992,15 @@ class Form extends Component {
     // finalized page data so those rewritten references reach the PATCH.
     // Content a layout switch hid (a slot the layout lacks) is kept only while
     // the page is edited, as a converted block's unmapped fields are.
+    // A forced layout's locked copy isn't stored: every renderer applies it to
+    // its empty region from the template (stripForcedLayoutCopies).
     const formData = stripFixedInsideSlots(
-      stripEmptyBlocks(
-        withoutHiddenBlocks(sourceFormData),
+      stripForcedLayoutCopies(
+        stripEmptyBlocks(
+          withoutHiddenBlocks(sourceFormData),
+          config.blocks.blocksConfig,
+          this.props.intl,
+        ),
         config.blocks.blocksConfig,
         this.props.intl,
       ),

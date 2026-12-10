@@ -11,6 +11,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
+import { isFixed, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const PAGE = '/template-test-page';
 const STORED = `/_test_data${PAGE}`;
@@ -41,7 +42,7 @@ function shape(doc: any) {
   const text = (v: any): string => (Array.isArray(v) ? v.map((n) => (n.text ?? '') + text(n.children)).join('') : '');
   return doc.blocks_layout.items.map((id: string) => {
     const b = doc.blocks[id];
-    return { type: b['@type'], slot: b.slotId ?? null, fixed: !!b.fixed, text: text(b.value) };
+    return { type: b['@type'], slot: slotOf(b) ?? null, fixed: isFixed(b), text: text(b.value) };
   });
 }
 
@@ -123,7 +124,7 @@ test.describe('Agent API parity with the editor', () => {
     // page; the page's own blocks in the template's slot were gone, and every
     // save after reset the slot to empty again.
     const slotText = ['User content - different from template default', 'Second user content block in placeholder'];
-    const slotOf = (doc: any) => shape(doc).filter((b: any) => b.slot === 'default').map((b: any) => b.text);
+    const defaultSlotText = (doc: any) => shape(doc).filter((b: any) => b.slot === 'default').map((b: any) => b.text);
     // The template keeps a place for each page's own content: without its
     // default slot, no page using it can show what it put there.
     const templateSlots = async (p: Page) => shape(await stored(urls.mockApi, p, TEMPLATE)).map((b: any) => b.slot);
@@ -137,7 +138,7 @@ test.describe('Agent API parity with the editor', () => {
     await header.pressSequentially('Header for every page');
     await person.lockTemplate('template-header', 'commit');
     await person.saveContent();
-    expect(slotOf(await stored(urls.mockApi, page, STORED)), 'the page by a person').toEqual(slotText);
+    expect(defaultSlotText(await stored(urls.mockApi, page, STORED)), 'the page by a person').toEqual(slotText);
     expect(await templateSlots(page), 'the template by a person').toContain('default');
 
     const agentPage = await browser.newPage();
@@ -147,7 +148,7 @@ test.describe('Agent API parity with the editor', () => {
     await agent(agentPage, (a) => a.update({ id: 'template-header', fields: { value: [{ type: 'h1', children: [{ text: 'Header for every page' }] }] } }));
     await agent(agentPage, (a) => a.lockTemplates());
     await agent(agentPage, (a, v) => a.save({ expectedVersion: v }), version);
-    expect(slotOf(await stored(urls.mockApi, agentPage, STORED)), 'the page by the agent').toEqual(slotText);
+    expect(defaultSlotText(await stored(urls.mockApi, agentPage, STORED)), 'the page by the agent').toEqual(slotText);
     expect(await templateSlots(agentPage), 'the template by the agent').toEqual(await templateSlots(page));
   });
 
@@ -167,8 +168,8 @@ test.describe('Agent API parity with the editor', () => {
     await editing(agentPage);
     const { version: agentVersion } = await agent(agentPage, (a) => a.getPage());
     await agent(agentPage, (a) => a.unlockTemplateOf('template-header'));
-    const agentFooter = await agent(agentPage, (a) => Object.entries(a.getPage().formData.blocks as Record<string, any>)
-      .find(([, b]) => b.slotId === 'footer')![0]);
+    const agentBlocks = await agent(agentPage, (a) => a.getPage().formData.blocks as Record<string, any>);
+    const agentFooter = Object.entries(agentBlocks).find(([, b]) => slotOf(b) === 'footer')![0];
     await agent(agentPage, (a, id) => a.remove(id), agentFooter);
     expect(await agent(agentPage, (a) => a.lockTemplates())).toEqual([TEMPLATE]);
     await agent(agentPage, (a, v) => a.save({ expectedVersion: v }), agentVersion);

@@ -18,6 +18,7 @@
 import { calls, saves } from './conversation.mjs';
 import { mcp, agent } from './judge.mjs';
 import { VOLUNTEER, RENAMED_SITE, siteText, wordsOn } from './pages.mjs';
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const GO_AHEAD = ' Do it without asking for confirmation.';
 
@@ -172,7 +173,7 @@ const SHOWED_NOT_TOLD = mcp('When Claude suggests how the page could look, it sh
 /** The text of the header the test layout template gives every page that uses it. */
 async function templateHeader(api) {
   const template = await api.get('/_test_data/templates/test-layout');
-  const header = Object.values(template.blocks).find((b) => b.slotId === 'header');
+  const header = Object.values(template.blocks).find((b) => slotOf(b) === 'header');
   return slateText(header.value);
 }
 

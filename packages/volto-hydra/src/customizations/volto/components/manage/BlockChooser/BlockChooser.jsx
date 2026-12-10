@@ -96,6 +96,30 @@ const BlockChooser = ({
   const groupBlocksOrder = filter(config.blocks.groupBlocksOrder, (item) =>
     Object.keys(blocksAvailable).includes(item.id),
   );
+  // What a CONTAINER allows, in the order it declared. The accordion is there
+  // to tame the page palette — forty-odd blocks, grouped, one section open. An
+  // allow-list is already a short, deliberate list: the answer, not a menu to
+  // narrow. Grouping it by the site's page-level taxonomy only hides part of it,
+  // and a two-option list can end up with one option behind a collapsed section
+  // (a cards block allows `card` and `listing`; the NSW design system files
+  // those under different sections, so '+' offered the Listing and folded the
+  // Card away).
+  const allowedInOrder = hasAllowedBlocks
+    ? filter(
+        map(allowedBlocks, (id) => filteredBlocksConfig.find((b) => b.id === id)),
+        Boolean,
+      )
+    : [];
+
+  // Only while the whole list is still ONE GLANCE. The chooser is 310px wide
+  // and its block buttons are 100px (theme blocks.less, `.blocks-chooser`), so
+  // three to a row: six is two rows. A container that allows a dozen types is
+  // a menu again, and the accordion earns its place.
+  const FLAT_ROWS = 2;
+  const BUTTONS_PER_ROW = 3;
+  const showAllAllowed =
+    hasAllowedBlocks && allowedInOrder.length <= FLAT_ROWS * BUTTONS_PER_ROW;
+
   const [activeIndex, setActiveIndex] = React.useState(0);
 
   function handleClick(e, titleProps) {
@@ -185,6 +209,12 @@ const BlockChooser = ({
             </h4>
           )}
         </>
+      ) : showAllAllowed ? (
+        <div className="blocks-chooser-allowed">
+          {map(allowedInOrder, (block) => (
+            <ButtonGroup block={block} key={block.id} />
+          ))}
+        </div>
       ) : (
         <Accordion fluid styled className="form">
           {map(groupBlocksOrder, (groupName, index) => (

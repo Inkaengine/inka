@@ -29,14 +29,10 @@ const page = (mainBlocks) => ({
   blocks: {
     frame: {
       '@type': 'frame',
-      templateId: '/t',
-      templateInstanceId: 'i',
-      slotId: 'frame',
-      fixed: true,
-      readOnly: true,
+      '@template': { '@id': '/t', instance: 'i', slot: 'frame', fixed: true, readOnly: true },
       blocks: {
-        h: { '@type': 'title', templateId: '/t', templateInstanceId: 'i', slotId: 'heading', fixed: true },
-        s: { '@type': 'slate', templateId: '/t', templateInstanceId: 'i', slotId: 'side', fixed: true },
+        h: { '@type': 'title', '@template': { '@id': '/t', instance: 'i', slot: 'heading', fixed: true } },
+        s: { '@type': 'slate', '@template': { '@id': '/t', instance: 'i', slot: 'side', fixed: true } },
         ...mainBlocks,
       },
       blocks_layout: { heading: ['h'], side: ['s'], main: Object.keys(mainBlocks) },
@@ -45,7 +41,7 @@ const page = (mainBlocks) => ({
   blocks_layout: { items: ['frame'] },
 });
 
-const content = (id) => ({ '@type': 'slate', templateId: '/t', templateInstanceId: 'i', slotId: 'default' });
+const content = (id) => ({ '@type': 'slate', '@template': { '@id': '/t', instance: 'i', slot: 'default' } });
 
 describe('"+" on a block with no room after it', () => {
   test('adds at the top of the default slot, not the next region (a sidebar)', () => {

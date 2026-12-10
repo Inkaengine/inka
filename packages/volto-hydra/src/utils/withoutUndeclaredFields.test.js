@@ -8,7 +8,10 @@ import { describe, test, expect } from 'vitest';
 import { convertBlockType } from './blockSync.js';
 import { withoutUndeclaredFields } from './withoutUndeclaredFields.js';
 
+// Stored as content holds it (a list of one); converted to what a `link`
+// conversion names (ONE reference), since `mode: 'link'` is a single picker.
 const link = [{ '@id': '/a-page' }];
+const oneRef = { '@id': '/a-page' };
 const blocksConfig = {
   card: {
     id: 'card',
@@ -37,7 +40,7 @@ describe('the save keeps only what each block declares', () => {
     expect(convertBlockType(converted, 'card', blocksConfig).tag).toBe('News');
 
     const saved = withoutUndeclaredFields(page({ c: converted }), { blocksConfig, intl });
-    expect(saved.blocks.c).toEqual({ '@type': 'contentBlock', title: 'T', linkUrl: link });
+    expect(saved.blocks.c).toEqual({ '@type': 'contentBlock', title: 'T', linkUrl: oneRef });
   });
 
   test("a list item's own key and type stay; its stray fields go", () => {
@@ -47,15 +50,15 @@ describe('the save keeps only what each block declares', () => {
   });
 
   test('bookkeeping and template membership stay', () => {
-    const block = { '@type': 'card', title: 'T', templateId: '/t', slotId: 's', fixed: false, searchableText: 'T', '@uid': 'x' };
+    const block = { '@type': 'card', title: 'T', '@template': { '@id': '/t', slot: 's', fixed: false }, searchableText: 'T', '@uid': 'x' };
     const saved = withoutUndeclaredFields(page({ c: block }), { blocksConfig, intl });
     expect(saved.blocks.c).toEqual(block);
   });
 
   test('a template instance, which the editor groups blocks by but nothing stores, is passed over', () => {
-    const block = { '@type': 'card', title: 'T', templateId: '/t', templateInstanceId: 'i1', slotId: 's', fixed: false, stray: 1 };
+    const block = { '@type': 'card', title: 'T', '@template': { '@id': '/t', instance: 'i1', slot: 's', fixed: false }, stray: 1 };
     const saved = withoutUndeclaredFields(page({ a: block }), { blocksConfig, intl });
-    expect(saved.blocks.a).toEqual({ '@type': 'card', title: 'T', templateId: '/t', templateInstanceId: 'i1', slotId: 's', fixed: false });
+    expect(saved.blocks.a).toEqual({ '@type': 'card', title: 'T', '@template': { '@id': '/t', instance: 'i1', slot: 's', fixed: false } });
   });
 
   test("the page's own fields and the input are untouched", () => {

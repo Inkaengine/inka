@@ -35,6 +35,9 @@ export function getFieldType(fieldDef) {
   if (fieldDef.widget === 'object_browser' && fieldDef.mode === 'link') return 'link';
   if (fieldDef.widget === 'url') return 'link';
   if (fieldDef.widget === 'object_browser' && fieldDef.mode === 'image') return 'image';
+  // A multi picker holds several, and said so nowhere: it fell through to the
+  // JSON type (a string), so a pull filled a field holding a list with one.
+  if (fieldDef.widget === 'object_browser') return 'links';
   if (fieldDef.widget === 'image') return 'image';
   return fieldDef.type || 'string';
 }

@@ -35,7 +35,7 @@ test.describe('containment exemptions', () => {
 
   test('a block in a slot the project nominated IS exempt', () => {
     expect(
-      isContainmentExempt(entry(), { '@type': 'header', slotId: 'example' }, {
+      isContainmentExempt(entry(), { '@type': 'header', '@template': { slot: 'example' } }, {
         slots: ['example'],
       }),
     ).toBe(true);
@@ -43,7 +43,7 @@ test.describe('containment exemptions', () => {
 
   test('a slot the project did NOT nominate is still checked', () => {
     expect(
-      isContainmentExempt(entry(), { '@type': 'header', slotId: 'intro' }, {
+      isContainmentExempt(entry(), { '@type': 'header', '@template': { slot: 'intro' } }, {
         slots: ['example'],
       }),
     ).toBe(false);
@@ -51,7 +51,7 @@ test.describe('containment exemptions', () => {
 
   test('no rules configured means nothing extra is exempt', () => {
     expect(
-      isContainmentExempt(entry(), { '@type': 'header', slotId: 'example' }, {
+      isContainmentExempt(entry(), { '@type': 'header', '@template': { slot: 'example' } }, {
         slots: [],
       }),
     ).toBe(false);

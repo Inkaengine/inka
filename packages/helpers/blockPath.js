@@ -19,6 +19,7 @@ import {
   getAtPath,
   ensureMutablePath,
   canContainAll,
+  templateIdsMatch,
 } from './index.js';
 import {
   buildBlockPathMap as _buildBlockPathMap,
@@ -33,6 +34,16 @@ import { isObjectListRegion, regionIdField } from './regionWidgets.js';
 // From the dep-free slateMerge (NOT slateTransforms) so the offline block-path
 // evaluator's esbuild bundle stays free of @plone/volto-slate / registry.
 import { mergeBlockValues } from './slateMerge.js';
+import {
+  instanceOf,
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  templateOf,
+  withTemplate,
+  withoutTemplate,
+} from './templateMembership.js';
 
 /**
  * Extract text content from a React element (JSX).
@@ -469,13 +480,22 @@ export function getContainerFieldConfig(
   }
 
   const schema = getResolvedSchema(blockPathMap[parentId], blockPathMap);
-  const fieldDef = schema?.properties?.[region];
+  // The region's own field. For a region nested in a widget:'object', walk the
+  // schema through the object wrappers (regionPath) first.
+  let regionSchema = schema;
+  for (const key of regionPath) {
+    regionSchema = regionSchema?.properties?.[key]?.schema;
+  }
+  const regionFieldDef = regionSchema?.properties?.[region];
 
   // For object_list items, we already have most info in pathInfo
   if (pathInfo.isObjectListItem) {
     return {
       region,
       parentId,
+      // What the region is refilled with when this empties it: its default, as
+      // when it was first filled (getAllContainerFields).
+      defaultBlocks: regionDefault(regionFieldDef),
       allowedBlocks: pathInfo.allowedSiblingTypes,
       defaultBlockType: pathInfo.blockType,
       maxLength: pathInfo.maxSiblings,
@@ -507,21 +527,17 @@ export function getContainerFieldConfig(
   const parentType = blockPathMap[parentId]?.blockType;
   const parentConfig = blocksConfig?.[parentType];
 
-  // Check schema-defined blocks field (looked up by region = schema field name).
-  // For a blocks_layout nested in a widget:'object', walk the schema through the
-  // object wrappers (regionPath) before the region lookup, and carry regionPath
-  // so the ops navigate to the object's own blocks dict.
+  // Check schema-defined blocks field (looked up by region = schema field name),
+  // and carry regionPath so the ops navigate to the object's own blocks dict.
   if (schema?.properties) {
-    let regionSchema = schema;
-    for (const key of regionPath) {
-      regionSchema = regionSchema?.properties?.[key]?.schema;
-    }
-    const regionFieldDef = regionSchema?.properties?.[region];
     if (regionFieldDef?.widget === 'blocks_layout') {
       return {
         region,
         parentId,
         ...(regionPath.length > 0 && { regionPath }),
+        // What the region is refilled with when a delete empties it: its
+        // default, as when it was first filled (getAllContainerFields).
+        defaultBlocks: regionDefault(regionFieldDef),
         ...resolveRegionConstraints(
           regionFieldDef,
           parentConfig,
@@ -901,16 +917,15 @@ export function insertBlockInContainer(
 // on wrap that becomes the new container (its children would otherwise be
 // collected as the slot's content and pulled back out of it); on unwrap, the
 // promoted children.
-const SLOT_MARKS = ['templateId', 'templateInstanceId', 'slotId'];
-const slotMarksOf = (block) =>
-  Object.fromEntries(
-    SLOT_MARKS.filter((k) => block?.[k] !== undefined).map((k) => [k, block[k]]),
+const SLOT_MARKS = ['id', 'instance', 'slot'];
+const slotMarksOf = (block) => {
+  const membership = templateOf(block) || {};
+  return Object.fromEntries(
+    SLOT_MARKS.filter((k) => membership[k] !== undefined).map((k) => [k, membership[k]]),
   );
-const withoutSlotMarks = (block) => {
-  const out = { ...block };
-  for (const k of SLOT_MARKS) delete out[k];
-  return out;
 };
+const withoutSlotMarks = (block) =>
+  withTemplate(block, Object.fromEntries(SLOT_MARKS.map((k) => [k, undefined])));
 
 /**
  * The block a region adds when it is filled, when it names one and that block
@@ -1170,7 +1185,7 @@ export function wrapBlocksInContainer(
   // Blocks in a layout's slot: the container takes the slot, its children
   // leave it.
   const slotMarks = slotMarksOf(
-    sortedIds.map((id) => nestedBlocks[id]).find((b) => b?.templateInstanceId),
+    sortedIds.map((id) => nestedBlocks[id]).find((b) => instanceOf(b)),
   );
   if (Object.keys(slotMarks).length > 0) {
     for (const id of sortedIds)
@@ -1189,7 +1204,7 @@ export function wrapBlocksInContainer(
   // child field uses — blocks_layout (section, columns) or object_list (a slider's `slides`) —
   // resolved once as a descriptor and written through the funnel, so there is no branch here.
   const newContainerId = uuidGen();
-  const newContainer = { '@type': newContainerType, ...slotMarks };
+  const newContainer = withTemplate({ '@type': newContainerType }, slotMarks);
   let entries = sortedIds.map((id) => ({ id, block: nestedBlocks[id] }));
   if (route.via) {
     const child = { '@type': route.via };
@@ -1351,7 +1366,7 @@ export function unwrapContainer(
         `[HYDRA] unwrapContainer: child id ${id} collides with parent blocks`,
       );
     }
-    newParentBlocks[id] = { ...childData[id], ...slotMarks };
+    newParentBlocks[id] = withTemplate(childData[id], slotMarks);
   }
 
   const updatedParent = setContainerItems(
@@ -1779,6 +1794,76 @@ export function stripEmptyBlocks(formData, blocksConfig, intl) {
 }
 
 /**
+ * Drop the stored copy of a forced layout: a region whose schema forces one
+ * layout (`allowedLayouts` naming one template) is saved empty while all it
+ * holds is that layout's locked content, `fixed` + `readOnly` through and
+ * through. Every renderer applies a forced layout to an empty region from the
+ * template itself, so the copy holds nothing the template doesn't, and a page
+ * opened and saved would otherwise store the whole layout again. A region
+ * holding anything the page owns (a block of its own, a slot it filled, a fixed
+ * block it may edit) is kept as it is.
+ *
+ * @param {Object} formData - The form data
+ * @param {Object} blocksConfig - Block configuration from registry
+ * @param {Object} intl - The intl object from react-intl
+ * @returns {Object} New formData with those regions emptied
+ */
+export function stripForcedLayoutCopies(formData, blocksConfig, intl) {
+  let result = formData;
+  const pathMap = buildBlockPathMap(formData, blocksConfig, intl);
+  const children = (id) =>
+    Object.entries(pathMap)
+      .filter(([, info]) => info.parentId === id)
+      .map(([childId]) => childId);
+  const lockedCopy = (id, layout) => {
+    const block = getBlockById(formData, pathMap, id);
+    return (
+      !!block &&
+      isFixed(block) &&
+      isReadOnly(block) &&
+      templateIdsMatch(templateIdOf(block), layout) &&
+      children(id).every((child) => lockedCopy(child, layout))
+    );
+  };
+  const owners = [
+    PAGE_BLOCK_UID,
+    ...Object.keys(pathMap).filter(
+      (id) => id !== PAGE_BLOCK_UID && pathMap[id].path,
+    ),
+  ];
+  for (const owner of owners) {
+    const fields = getAllContainerFields(owner, pathMap, formData, blocksConfig, intl);
+    for (const field of fields) {
+      if (field.allowedLayouts?.length !== 1 || !field.allowedLayouts[0]) continue;
+      const [layout] = field.allowedLayouts;
+      const node =
+        owner === PAGE_BLOCK_UID ? result : getBlockById(result, pathMap, owner);
+      if (!node) continue;
+      const container = getRegionContainer(node, field.regionPath || []);
+      const ids = container?.blocks_layout?.[field.region];
+      if (!Array.isArray(ids) || ids.length === 0) continue;
+      if (!ids.every((id) => lockedCopy(id, layout))) continue;
+      const blocks = { ...container.blocks };
+      for (const id of ids) delete blocks[id];
+      const emptied = {
+        ...container,
+        blocks,
+        blocks_layout: { ...container.blocks_layout, [field.region]: [] },
+      };
+      const regionPath = field.regionPath || [];
+      const updatedNode = regionPath.length
+        ? setBlockByPath(node, regionPath, emptied)
+        : emptied;
+      result =
+        owner === PAGE_BLOCK_UID
+          ? updatedNode
+          : setBlockByPath(result, pathMap[owner].path, updatedNode);
+    }
+  }
+  return result;
+}
+
+/**
  * Ensure every container block has at least one child.
  * Inverse of stripEmptyBlocks — restores slot blocks on page load
  * for containers that were saved empty (after stripping).
@@ -1877,21 +1962,13 @@ export function removeTemplateInstance(
     }
 
     // Check if this block belongs to the template instance being removed
-    if (block.templateInstanceId === templateInstanceId) {
-      if (block.fixed) {
+    if (instanceOf(block) === templateInstanceId) {
+      if (isFixed(block)) {
         // Fixed blocks are deleted - don't add to newLayout, remove from newBlocks
         delete newBlocks[blockId];
       } else {
         // Non-fixed blocks: strip template fields and keep them
-        const {
-          templateId,
-          templateInstanceId: _,
-          slotId,
-          fixed,
-          readOnly,
-          ...cleanBlock
-        } = block;
-        newBlocks[blockId] = cleanBlock;
+        newBlocks[blockId] = withoutTemplate(block);
         newLayout.push(blockId);
       }
     } else {
@@ -2301,33 +2378,14 @@ export function inheritTemplateMembership(
   sourceBlock,
   { inheritFixed = false } = {},
 ) {
-  if (!sourceBlock?.templateInstanceId) return childBlock;
-  return {
-    ...childBlock,
-    templateInstanceId: sourceBlock.templateInstanceId,
-    ...(sourceBlock.templateId ? { templateId: sourceBlock.templateId } : {}),
+  if (!instanceOf(sourceBlock)) return childBlock;
+  return withTemplate(childBlock, {
+    instance: instanceOf(sourceBlock),
+    ...(templateIdOf(sourceBlock) ? { id: templateIdOf(sourceBlock) } : {}),
     ...(inheritFixed
-      ? {
-          fixed: sourceBlock.fixed || false,
-          readOnly: sourceBlock.readOnly || false,
-        }
+      ? { fixed: isFixed(sourceBlock), readOnly: isReadOnly(sourceBlock) }
       : {}),
-  };
-}
-
-/**
- * The slot of one region inside a template block: named from the block's own
- * slot and the region, as a slot is one place at every depth (inka#708) — a
- * block and a block inside it never share one, or the merge finds the block as
- * content of its own slot. Open blocks in the region share it; a fixed one,
- * which is matched by its slot, takes one of its own (`<region slot>-<n>`).
- *
- * @param {string} blockSlotId - the slot of the block the region is in
- * @param {string} region - the region (a blocks_layout key or a list field)
- * @returns {string}
- */
-export function regionSlotId(blockSlotId, region) {
-  return `${blockSlotId}-${region}`;
+  });
 }
 
 /**
@@ -2338,27 +2396,37 @@ export function regionSlotId(blockSlotId, region) {
  * labelled only the block it was made from, and its children were lost from the
  * template on "Change on all pages" and from every published page (inka#231).
  *
- * A child also gets a slot, unless it names its own: a template's block names
- * its slot, and each region of the block is a slot of its own (regionSlotId),
- * never the block's (inka#708).
+ * A child also gets the block's slot: every block of a template has a slot, and
+ * slot names are the author's, so none is made up. Inside an open block every
+ * child takes it (an open block is example content, taken whole); inside a fixed
+ * one a child that names its own keeps it (an open block there is a place of
+ * its own).
  *
- * Fixed and readOnly are not inherited: each child keeps its own.
+ * Fixed and readOnly are not inherited inside a fixed block: each child keeps its
+ * own. Inside an open block nothing is fixed: its contents are example content
+ * the page replaces whole.
  *
  * @param {Object} block - a block that is in a template (else returned as it is)
  * @param {Object} idFieldMap - { blockType: { field: idField } }, for its lists
  * @returns {Object} a copy, labelled; the input is not changed
  */
 export function inheritTemplateMembershipDeep(block, idFieldMap) {
-  if (!block?.templateInstanceId) return block;
+  if (!instanceOf(block)) return block;
   const out = { ...block };
+  const open = (child) => {
+    if (isFixed(block) || !child) return child;
+    return withTemplate(child, { fixed: undefined, readOnly: undefined });
+  };
   for (const field of getChildFields(block, idFieldMap, { allObjectLists: true })) {
     const entries = getChildBlockEntries(block, field).map(({ id, block: child }) => ({
       id,
       block: inheritTemplateMembershipDeep(
-        {
-          ...inheritTemplateMembership(child, block),
-          ...(!child?.slotId && block.slotId ? { slotId: regionSlotId(block.slotId, field.region) } : {}),
-        },
+        withTemplate(
+          inheritTemplateMembership(open(child), block),
+          // Inside an open block everything takes its slot (example content,
+          // taken whole); inside a fixed one a block without a slot takes it.
+          slotOf(block) && (!isFixed(block) || !slotOf(child)) ? { slot: slotOf(block) } : {},
+        ),
         idFieldMap,
       ),
     }));
@@ -2381,7 +2449,7 @@ export function inheritTemplateMembershipDeep(block, idFieldMap) {
  * @returns {Object} a copy; the input is not changed
  */
 export function freshNestedInstances(block, idFieldMap, uuidGenerator) {
-  const own = block?.templateInstanceId;
+  const own = instanceOf(block);
   const fresh = new Map(); // old instance id -> new
   const visit = (container) => {
     // setChildBlockEntries writes into its argument: its own blocks dict.
@@ -2389,10 +2457,10 @@ export function freshNestedInstances(block, idFieldMap, uuidGenerator) {
     for (const field of getChildFields(container, idFieldMap, { allObjectLists: true })) {
       const entries = getChildBlockEntries(container, field).map(({ id, block: child }) => {
         let next = child;
-        const instance = child?.templateInstanceId;
+        const instance = instanceOf(child);
         if (instance && instance !== own) {
           if (!fresh.has(instance)) fresh.set(instance, uuidGenerator());
-          next = { ...child, templateInstanceId: fresh.get(instance) };
+          next = withTemplate(child, { instance: fresh.get(instance) });
         }
         return { id, block: next ? visit(next) : next };
       });
@@ -2490,14 +2558,14 @@ export function ensureEmptyBlockIfEmpty(
           blocksConfig,
         );
       }
-      return { ...inheritTemplateMembership(emptyBlock, anchor), slotId: slot };
+      return withTemplate(inheritTemplateMembership(emptyBlock, anchor), { slot });
     };
     for (let i = 0; i < items.length; i++) {
       const cur = blocksObj[items[i]];
       // Trailing slot: a fixed block's `nextSlotId` names the slot region AFTER it. If
       // the block after it isn't in that slot, the slot is empty — seed a placeholder.
       const nextSlot = cur?.nextSlotId;
-      if (nextSlot && blocksObj[items[i + 1]]?.slotId !== nextSlot) {
+      if (nextSlot && slotOf(blocksObj[items[i + 1]]) !== nextSlot) {
         const emptyId = uuidGenerator();
         newItems = newItems || [...items];
         newBlocks = newBlocks || { ...blocksObj };
@@ -2508,7 +2576,7 @@ export function ensureEmptyBlockIfEmpty(
       // it — a bottom-anchored layout (slots above a fixed footer). If the block before it
       // isn't in that slot, the leading slot is empty — seed a placeholder in front of it.
       const prevSlot = cur?.prevSlotId;
-      if (prevSlot && blocksObj[items[i - 1]]?.slotId !== prevSlot) {
+      if (prevSlot && slotOf(blocksObj[items[i - 1]]) !== prevSlot) {
         const emptyId = uuidGenerator();
         newItems = newItems || [...items];
         newBlocks = newBlocks || { ...blocksObj };
@@ -2620,7 +2688,7 @@ export function ensureEmptyBlockIfEmpty(
   // block and joins its template by templateId, which a definition's own blocks carry
   // before the merge gives them an instance id: unlocking the template gives it a "+",
   // and a block added in its place is the template's.
-  if (parentBlock.readOnly === true) {
+  if (isReadOnly(parentBlock)) {
     let emptyBlock = { '@type': 'empty' };
     if (intl && blocksConfig) {
       emptyBlock = getApplyBlockDefaults()(
@@ -2628,17 +2696,14 @@ export function ensureEmptyBlockIfEmpty(
         blocksConfig,
       );
     }
-    emptyBlock = {
-      ...emptyBlock,
-      ...(parentBlock.templateId && { templateId: parentBlock.templateId }),
-      ...(parentBlock.templateInstanceId && {
-        templateInstanceId: parentBlock.templateInstanceId,
-      }),
+    emptyBlock = withTemplate(emptyBlock, {
+      ...(templateIdOf(parentBlock) && { id: templateIdOf(parentBlock) }),
+      ...(instanceOf(parentBlock) && { instance: instanceOf(parentBlock) }),
       fixed: true,
       readOnly: true,
-    };
-    if (containerConfig.vacatedSlotId && emptyBlock.templateId) {
-      emptyBlock = { ...emptyBlock, slotId: containerConfig.vacatedSlotId };
+    });
+    if (containerConfig.vacatedSlotId && templateIdOf(emptyBlock)) {
+      emptyBlock = withTemplate(emptyBlock, { slot: containerConfig.vacatedSlotId });
     }
     const blocksObj = { ...parentBlock.blocks, [newBlockId]: emptyBlock };
     return setBlockByPath(
@@ -2662,8 +2727,8 @@ export function ensureEmptyBlockIfEmpty(
         properties,
         inheritFixed: false,
       });
-      if (containerConfig.vacatedSlotId && child.templateInstanceId) {
-        child = { ...child, slotId: containerConfig.vacatedSlotId };
+      if (containerConfig.vacatedSlotId && instanceOf(child)) {
+        child = withTemplate(child, { slot: containerConfig.vacatedSlotId });
       }
       blocksObj[id] = child;
       return id;
@@ -2702,12 +2767,7 @@ export function ensureEmptyBlockIfEmpty(
   if (forcedLayout) {
     blockData = inheritTemplateMembership(
       blockData,
-      {
-        templateInstanceId: forcedLayout,
-        templateId: forcedLayout,
-        fixed: true,
-        readOnly: true,
-      },
+      withTemplate({}, { instance: forcedLayout, id: forcedLayout, fixed: true, readOnly: true }),
       { inheritFixed: true },
     );
   }
@@ -2716,14 +2776,14 @@ export function ensureEmptyBlockIfEmpty(
   // place — converted from the placeholder — is a template member in no slot,
   // which forced-layout expansion drops (the NSW announcement: remove its alert,
   // add a new one, and the new one never rendered as editable).
-  if (containerConfig.vacatedSlotId && blockData.templateInstanceId) {
-    blockData = { ...blockData, slotId: containerConfig.vacatedSlotId };
+  if (containerConfig.vacatedSlotId && instanceOf(blockData)) {
+    blockData = withTemplate(blockData, { slot: containerConfig.vacatedSlotId });
   } else if (forcedLayout) {
     // A forced layout with nothing in it: an empty template has one slot, the
     // one its content goes to. The seed stands in for it, and a template block
     // must name its slot (inka#708); locking the template stores it as the
     // template's empty slot.
-    blockData = { ...blockData, slotId: 'default' };
+    blockData = withTemplate(blockData, { slot: 'default' });
   }
   const blocksObj = { ...parentBlock.blocks, [newBlockId]: blockData };
   const updatedParentBlock = setContainerItems(
@@ -3056,7 +3116,7 @@ function seedTemplateChild(
     });
   }
   childData = inheritTemplateMembership(childData, container, {
-    inheritFixed: inheritFixed ?? !!container?.templateInstanceId,
+    inheritFixed: inheritFixed ?? !!instanceOf(container),
   });
   return initializeContainerBlock(childData, blocksConfig, uuidGenerator, {
     ...options,

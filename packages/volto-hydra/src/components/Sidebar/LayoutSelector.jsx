@@ -19,6 +19,7 @@ import { toast } from 'react-toastify';
 import Toast from '@plone/volto/components/manage/Toast/Toast';
 import Api from '@plone/volto/helpers/Api/Api';
 import config from '@plone/volto/registry';
+import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const messages = defineMessages({
   selectLayout: {
@@ -87,9 +88,9 @@ const detectCurrentLayout = (formData, allowedLayouts) => {
   const blocks = formData?.blocks || {};
   for (const [blockId, block] of Object.entries(blocks)) {
     if (hidden.has(blockId)) continue;
-    if (block.templateId) {
+    if (templateIdOf(block)) {
       // Normalise to pathname so full-URL templateIds match path-based allowedLayouts
-      const blockPath = templateIdToPath(block.templateId);
+      const blockPath = templateIdToPath(templateIdOf(block));
       const match = allowedLayouts.find(l => l !== null && templateIdToPath(l) === blockPath);
       if (match) return match;
     }

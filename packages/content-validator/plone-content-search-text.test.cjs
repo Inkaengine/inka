@@ -35,6 +35,55 @@ describe('plone-content search-text', () => {
     assert.equal('plaintext' in blocks.b, false);
   });
 
+  it('writes HTML that marks each field with --format html', () => {
+    const dir = site({ blocks: { a: { '@type': 'card', title: 'Card text' } }, blocks_layout: { items: ['a'] } });
+    execFileSync('node', [CLI, 'search-text', ...run(dir), '--format', 'html']);
+    const { blocks } = JSON.parse(fs.readFileSync(path.join(dir, 'content', 'page', 'data.json'), 'utf8'));
+    assert.equal(blocks.a.searchableText, '<div data-field="title">Card text</div>');
+  });
+
+  it("gives a template's own blocks their text, and leaves a layout's out of a page while an inserted template's count", () => {
+    // One site: the footer layout, a snippet, and a page using both, every id stored as a uid.
+    const config = {
+      _page: { id: '_page', blockSchema: { properties: { items: { widget: 'blocks_layout', allowedLayouts: ['/en/templates/footer'] } } } },
+      card: { id: 'card', blockSchema: { properties: { title: { type: 'string' } } } },
+    };
+    const locked = (uid, title) => ({
+      '@type': 'card',
+      title,
+      '@template': { '@id': `resolveuid/${uid}`, slot: 's', fixed: true, readOnly: true },
+    });
+    const docs = {
+      footer: { '@id': '/en/templates/footer', UID: 'f00', blocks: { a: locked('f00', 'Footer words') }, blocks_layout: { items: ['a'] } },
+      snippet: { '@id': '/en/templates/snippet', UID: 's00', blocks: { a: locked('s00', 'Snippet words') }, blocks_layout: { items: ['a'] } },
+      about: {
+        '@id': '/en/about',
+        UID: 'ab0',
+        blocks: { a: locked('f00', 'Footer words'), b: locked('s00', 'Snippet words') },
+        blocks_layout: { items: ['a', 'b'] },
+      },
+    };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'search-text-'));
+    for (const [name, doc] of Object.entries(docs)) {
+      fs.mkdirSync(path.join(dir, 'content', name), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'content', name, 'data.json'), JSON.stringify(doc));
+    }
+    fs.writeFileSync(path.join(dir, 'schemas.json'), JSON.stringify(config));
+    execFileSync('node', [CLI, 'search-text', ...run(dir)]);
+    const blocksOf = (name) => JSON.parse(fs.readFileSync(path.join(dir, 'content', name, 'data.json'), 'utf8')).blocks;
+    assert.equal(blocksOf('footer').a.searchableText, 'Footer words');
+    assert.equal(blocksOf('snippet').a.searchableText, 'Snippet words');
+    assert.equal('searchableText' in blocksOf('about').a, false);
+    assert.equal(blocksOf('about').b.searchableText, 'Snippet words');
+  });
+
+  it('refuses a format it does not write', () => {
+    const dir = site({ blocks: { a: { '@type': 'card', title: 'Card text' } }, blocks_layout: { items: ['a'] } });
+    const { status, stderr } = spawnSync('node', [CLI, 'search-text', ...run(dir), '--format', 'markdown'], { encoding: 'utf8' });
+    assert.notEqual(status, 0);
+    assert.match(stderr, /markdown/);
+  });
+
   it('fails on a block type the schemas do not hold', () => {
     const dir = site({ blocks: { a: { '@type': 'unknown' } }, blocks_layout: { items: ['a'] } });
     const { status, stderr } = spawnSync('node', [CLI, 'search-text', ...run(dir)], { encoding: 'utf8' });

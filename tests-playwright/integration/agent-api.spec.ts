@@ -12,6 +12,7 @@
  */
 import { test, expect } from '../fixtures';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 
 const slate = (text: string) => [{ type: 'p', children: [{ text }] }];
 
@@ -115,7 +116,8 @@ test.describe('Agent API', () => {
     expect(uploads).toHaveLength(1);
     // The save says which item the held file became, for the agent to use from then on.
     expect(Object.keys(saved.uploaded)).toEqual([ref]);
-    expect(saved.uploaded[ref]).toMatch(/uploaded-image-\d+$/);
+    // Named after its file, as Plone names an uploaded image.
+    expect(saved.uploaded[ref]).toMatch(/\/agent\.png$/);
     expect(uploads[0].image.filename).toBe('agent.png');
     expect(uploads[0].image.data).toBe(PNG_BASE64);
 
@@ -239,7 +241,7 @@ test.describe('Agent API', () => {
     const template = await (await page.request.get(`${urls.mockApi}/_test_data/templates/test-layout`, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
     })).json();
-    const header = Object.values(template.blocks as Record<string, any>).find((b) => b.slotId === 'header');
+    const header = Object.values(template.blocks as Record<string, any>).find((b) => slotOf(b) === 'header');
     expect(JSON.stringify(header.value)).toContain('Header for every page');
   });
 });

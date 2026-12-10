@@ -1,0 +1,1 @@
+A pasted image becomes whichever block maps from `@img` in its `fieldMappings` (`'@img': { src: 'url', alt: 'alt' }`), converted into that block's field in the field's own shape. Before, Volto's paste made a block of type `image` with a plain `url`, whether or not the frontend had one. An HTML element is a conversion source like a block of another type.

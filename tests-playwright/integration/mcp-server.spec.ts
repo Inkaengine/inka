@@ -1,3 +1,4 @@
+import { slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * The MCP server end to end: an MCP client starts it over stdio, as an agent's
  * host would, and it drives its own headless admin against the mock API.
@@ -231,7 +232,7 @@ test.describe('MCP server', () => {
     test.setTimeout(240000);
     const USES = '/_test_data/template-test-page';
     const ALSO_USES = '/_test_data/template-test-page-2';
-    const headerOf = (page: any) => page.blocks.find((b: any) => b.slotId === 'header').value.md;
+    const headerOf = (page: any) => page.blocks.find((b: any) => slotOf(b) === 'header').value.md;
     const read = (await call('get_page', { path: USES })).json();
     expect(headerOf(read)).toBe('# Template Header - From Template');
     const ops = [{ op: 'update', id: 'template-header', set: { value: { md: '# New header' } } }];
@@ -275,15 +276,15 @@ test.describe('MCP server', () => {
     // placeholder, and stayed lost through every save after.
     test.setTimeout(240000);
     const USES = '/_test_data/template-test-page';
-    const slotOf = (page: any) => page.blocks.filter((b: any) => b.slotId === 'default').map((b: any) => b.value?.md);
+    const defaultSlotText = (page: any) => page.blocks.filter((b: any) => slotOf(b) === 'default').map((b: any) => b.value?.md);
     const read = (await call('get_page', { path: USES })).json();
-    const before = slotOf(read);
+    const before = defaultSlotText(read);
     expect(before).toEqual(['User content - different from template default', 'Second user content block in placeholder']);
     const ops = [{ op: 'update', id: 'template-header', set: { value: { md: '# Welcome to Riverside' } } }];
     (await call('edit_blocks', { path: USES, expectedVersion: read.version, ops, changeTemplates: true, dryRun: true })).json();
     (await call('edit_blocks', { path: USES, expectedVersion: read.version, ops, changeTemplates: true })).json();
     const after = (await call('get_page', { path: USES })).json();
-    expect(slotOf(after)).toEqual(before);
+    expect(defaultSlotText(after)).toEqual(before);
   });
 
   test('get_page opens the home page', async () => {
@@ -349,7 +350,8 @@ test.describe('MCP server', () => {
 
     const saved = (await call('edit_blocks', { path: DEFERRED, expectedVersion: read.version, ops })).json();
     const item = saved.media[added.media];
-    expect(item, 'the save says which item the file became').toMatch(/uploaded-image-\d+$/);
+    // Named after its file, as Plone names an uploaded image.
+    expect(item, 'the save says which item the file became').toMatch(/\/from-the-agent\.(png|jpe?g)$/);
     const stored = await (await fetch(`${urls.mockApi}${DEFERRED}`, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
     })).json();
@@ -365,7 +367,7 @@ test.describe('MCP server', () => {
     // A file no one added is refused, and so is one in a new page, for now.
     const unknown = await call('edit_blocks', { path: DEFERRED, expectedVersion: again.version, ops: [{ op: 'update', id: 'image', set: { url: 'media:made-up' } }] });
     expect(unknown.text).toMatch(/add it again/);
-    const newPage = await call('create_page', { parent: '/_test_data', type: 'Document', title: 'With a file', blocks: [{ '@type': 'image', url: added.media }] });
+    const newPage = await call('create_page', { parent: '/_test_data', type: 'Document', title: 'With a file', blocks: [{ '@type': 'picture', url: added.media }] });
     expect(newPage.isError).toBe(true);
     expect(newPage.text).toMatch(/create the page first/);
   });

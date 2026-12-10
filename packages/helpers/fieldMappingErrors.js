@@ -93,7 +93,7 @@ export function fieldMappingErrors({ schema, blockData, blocksConfig, site }) {
         continue;
       }
       if (!isAccepted(kind, target, entry.type)) {
-        const fix = conversionFor(kind, target);
+        const fix = conversionFor(kind, target, field);
         messages.push(
           `"${source}" → "${field}" as ${entry.type}: a ${kind} can't become what "${field}" holds that way` +
             (fix === undefined ? '; map it onto another field.' : `; use ${fix}.`),

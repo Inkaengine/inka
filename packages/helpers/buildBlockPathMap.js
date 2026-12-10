@@ -23,6 +23,14 @@ import { getBlockType } from './index.js';
 import { foldSlateStyleRules } from './slateStyles.js';
 import { isObjectListRegion, regionIdField } from './regionWidgets.js';
 import { createFieldRulesEnhancer } from './fieldRules.js';
+import {
+  instanceOf,
+  isFixed,
+  isReadOnly,
+  slotOf,
+  templateIdOf,
+  withTemplate,
+} from './templateMembership.js';
 
 // Same value as PAGE_BLOCK_UID in hydra.js — defined locally to avoid
 // importing from @volto-hydra/hydra-js (which would pull in Volto deps).
@@ -430,14 +438,14 @@ function _hashString(str) {
 function markDefaultSlotAnchors(pathMap) {
   const firstDefault = {};
   for (const [id, info] of Object.entries(pathMap)) {
-    if (info?.slotId !== 'default' || info.parentId == null) continue;
+    if (slotOf(info) !== 'default' || info.parentId == null) continue;
     const current = firstDefault[info.parentId];
     if (!current || info.regionIndex < pathMap[current].regionIndex) {
       firstDefault[info.parentId] = id;
     }
   }
   for (const info of Object.values(pathMap)) {
-    if (!info?.slotId || info.slotId === 'default') continue;
+    if (!slotOf(info) || slotOf(info) === 'default') continue;
     const anchor = firstDefault[info.parentId];
     if (anchor) info.defaultSlotAnchor = anchor;
   }
@@ -519,7 +527,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
   // Insert restriction logic for fixed block/item boundaries.
   // Can't insert between two adjacent fixed items, or at container edges next to a fixed item.
   function getInsertRestrictions(item, index, count, prevIsFixed, nextIsFixed) {
-    const isFixed = item.fixed === true;
+    const fixedItem = isFixed(item);
     const atStart = index === 0;
     const atEnd = index === count - 1;
     // A fixed block's slot hints name an empty template slot beside it, which is
@@ -531,8 +539,8 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
     const hasPrevPlaceholder = item.prevSlotId != null;
     return {
       canInsertBefore:
-        !(isFixed && (atStart || prevIsFixed)) || hasPrevPlaceholder,
-      canInsertAfter: !(isFixed && (atEnd || nextIsFixed)) || hasNextPlaceholder,
+        !(fixedItem && (atStart || prevIsFixed)) || hasPrevPlaceholder,
+      canInsertAfter: !(fixedItem && (atEnd || nextIsFixed)) || hasNextPlaceholder,
     };
   }
 
@@ -588,7 +596,9 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
    * before stamping the children — so a region can narrow or widen for its own
    * subtree. Threaded here so the fold is transitive down the whole tree.
    */
-  function processItem(item, itemId, itemPath, schema, inheritedDisallow = null, slateRules = null) {
+  // `owner` is the block that holds `item`: the item itself, or, for an object
+  // wrapper inside a block (#245), the block around it.
+  function processItem(item, itemId, itemPath, schema, inheritedDisallow = null, slateRules = null, owner = item) {
     if (!schema?.properties) return;
 
     const itemType = itemId === PAGE_BLOCK_UID ? '_page' : item?.['@type'];
@@ -608,7 +618,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       // Descend into the nested schema
       if (fieldDef.widget === 'object' && fieldDef.schema?.properties) {
         if (item[fieldName]) {
-          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef.schema, disallow, slateRules);
+          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef.schema, disallow, slateRules, owner);
         }
         return;
       }
@@ -616,14 +626,14 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       // Nested object property (legacy: has properties but no widget/type)
       if (fieldDef.properties && !fieldDef.widget && !fieldDef.type) {
         if (item[fieldName]) {
-          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef, disallow, slateRules);
+          processItem(item[fieldName], itemId, [...itemPath, fieldName], fieldDef, disallow, slateRules, owner);
         }
         return;
       }
 
       // Container field - process its contents
       if (fieldDef.widget === 'blocks_layout') {
-        processBlocksContainer(item, itemId, itemPath, fieldName, fieldDef, disallow, slateRules);
+        processBlocksContainer(item, itemId, itemPath, fieldName, fieldDef, disallow, slateRules, owner);
       } else if (isObjectListRegion(fieldDef)) {
         if (item[fieldName]) {
           processObjectListContainer(item, itemId, itemPath, fieldName, fieldDef, disallow, slateRules);
@@ -641,7 +651,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       processBlocksContainer(item, itemId, itemPath, 'items', {
         allowedBlocks: blockConfig?.allowedBlocks || null,
         maxLength: blockConfig?.maxLength || null,
-      }, disallow, slateRules);
+      }, disallow, slateRules, owner);
     }
   }
 
@@ -649,7 +659,9 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
    * Process a widget: 'blocks_layout' container field.
    * Blocks are in shared parent.blocks dict; layout is parent[fieldName].items.
    */
-  function processBlocksContainer(parent, parentId, parentPath, fieldName, fieldDef, disallow = null, inheritedSlateRules = null) {
+  // `parent` holds the region's blocks; `owner` is the block it belongs to (the
+  // same object unless the region is inside an object wrapper).
+  function processBlocksContainer(parent, parentId, parentPath, fieldName, fieldDef, disallow = null, inheritedSlateRules = null, owner = parent) {
     const blocks = parent.blocks;
     // `fieldName` is a blocks field (a schema field with widget 'blocks_layout');
     // its name is the key under the container's shared `blocks_layout` dict. So
@@ -685,7 +697,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
     layout.forEach(blockId => {
       const block = blocks[blockId];
       if (block) {
-        blockFixedStatus[blockId] = block.fixed === true;
+        blockFixedStatus[blockId] = isFixed(block);
       }
     });
 
@@ -722,8 +734,8 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       const blockSchema = getBlockTypeSchema(blockType, intl, blocksConfig);
 
       // Check Volto's standard block properties
-      const isFixed = block.fixed === true;        // Volto standard: position locked
-      const isReadonly = block.readOnly === true;  // Volto standard: content locked
+      const blockIsFixed = isFixed(block);        // Volto standard: position locked
+      const isReadonly = isReadOnly(block);  // Volto standard: content locked
 
       // Insert restrictions based on fixed block boundaries
       const prevBlockId = layout[index - 1];
@@ -738,12 +750,14 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       // Only FIRST-LEVEL template blocks get the virtual instance as parent
       // Nested blocks (inside containers that are part of the template) keep their actual parent
       let effectiveParentId = parentId;
-      if (block.templateInstanceId) {
-        const instanceId = block.templateInstanceId;
+      if (instanceOf(block)) {
+        const instanceId = instanceOf(block);
 
-        // Check if parent container is also part of this template instance
-        // If so, this is a nested block - keep actual parent
-        const parentInSameInstance = parent.templateInstanceId === instanceId;
+        // Check if the block holding this region is also part of this template
+        // instance. If so, this is a nested block - keep actual parent. The
+        // block, not `parent`: an object wrapper (an accordion's `data`) carries
+        // no membership of its own.
+        const parentInSameInstance = instanceOf(owner) === instanceId;
 
         if (!parentInSameInstance) {
           // First-level template block - create/use virtual instance as parent
@@ -751,12 +765,12 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
             createdTemplateInstances.add(instanceId);
 
             // Derive display name from templateId path (e.g., "/templates/test-layout" -> "test-layout")
-            const templatePath = block.templateId || '';
+            const templatePath = templateIdOf(block) || '';
             const templateName = templatePath.split('/').filter(Boolean).pop() || 'unknown';
 
             // Nested: parent container belongs to the same template (different instanceId
             // because merge assigns new IDs to top-level but children keep original)
-            const isNestedInTemplate = parent.templateId === block.templateId;
+            const isNestedInTemplate = templateIdOf(owner) === templateIdOf(block);
 
             const instanceBlockType = isNestedInTemplate
               ? 'Template blocks'
@@ -768,7 +782,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
               blockType: instanceBlockType, // Virtual type for sidebar display
               isTemplateInstance: true,
               ...(isNestedInTemplate && { isNestedTemplateInstance: true }),
-              templateId: block.templateId,
+              ...withTemplate({}, { id: templateIdOf(block) }),
               // Virtual block data for components that need blockData (e.g., ParentBlocksWidget)
               blockData: { '@type': instanceBlockType, '@uid': instanceId },
               // Template instances can be moved/deleted as a unit (TODO: implement group operations)
@@ -812,13 +826,13 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
         maxSiblings: effectiveMaxLength,
         siblingCount: layout.length, // Total siblings in this container
         emptyRequiredFields: getEmptyRequiredFields(block, blockSchema),
-        ...(isFixed && { isFixed: true }), // Fixed template blocks can't be moved/deleted
+        ...(blockIsFixed && { isFixed: true }), // Fixed template blocks can't be moved/deleted
         ...(isReadonly && { isReadonly: true }), // Readonly template blocks can't be edited
         // Insert restrictions for fixed block boundaries
         ...(!canInsertBefore && { canInsertBefore: false }),
         ...(!canInsertAfter && { canInsertAfter: false }),
         // Its layout slot and position, for markDefaultSlotAnchors.
-        ...(block?.slotId && { slotId: block.slotId, regionIndex: index }),
+        ...(slotOf(block) && { ...withTemplate({}, { slot: slotOf(block) }), regionIndex: index }),
       };
 
       // RECURSE: process this block's container fields. `disallow` is the set
@@ -938,14 +952,14 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
       }
 
       // Check template properties on the item itself (same as regular blocks)
-      const itemIsFixed = item.fixed === true;
-      const itemIsReadonly = item.readOnly === true;
+      const itemIsFixed = isFixed(item);
+      const itemIsReadonly = isReadOnly(item);
 
       // Insert restrictions based on fixed item boundaries
       const { canInsertBefore, canInsertAfter } = getInsertRestrictions(
         item, index, itemsArray.length,
-        itemsArray[index - 1]?.fixed === true,
-        itemsArray[index + 1]?.fixed === true,
+        isFixed(itemsArray[index - 1]),
+        isFixed(itemsArray[index + 1]),
       );
 
       pathMap[itemId] = {

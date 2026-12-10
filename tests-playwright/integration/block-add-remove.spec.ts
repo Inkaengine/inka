@@ -178,7 +178,7 @@ test.describe('Adding Blocks', () => {
     // Select a block and add an Image block
     await helper.clickBlockInIframe('block-1-uuid');
     await helper.clickAddBlockButton();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
 
     await helper.waitForBlockCountToBe(initialCount + 1);
 
@@ -350,7 +350,7 @@ test.describe('Adding Blocks', () => {
 
     // Verify common block types are present - at minimum, Slate/Text and Image blocks should be available
     expect(await helper.isBlockTypeVisible('slate')).toBe(true);
-    expect(await helper.isBlockTypeVisible('image')).toBe(true);
+    expect(await helper.isBlockTypeVisible('picture')).toBe(true);
   });
   test('the block chooser opens at its + and stays put while filtering', async ({ page }) => {
     // The chooser is anchored to where it opened (Inkaengine/inka: the chooser
@@ -627,7 +627,7 @@ test.describe('Add and Remove Combined', () => {
     const remainingBlocks = await helper.getBlockOrder();
     await helper.clickBlockInIframe(remainingBlocks[0]);
     await helper.clickAddBlockButton();
-    await helper.selectBlockType('image');
+    await helper.selectBlockType('picture');
     await helper.waitForBlockCountToBe(initialCount);
 
     // Should be back to original count

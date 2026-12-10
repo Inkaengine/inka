@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * What every structural edit owes afterwards.
  *
@@ -87,7 +88,7 @@ describe('a region a block was taken out of', () => {
     );
     const region = after.blocks_layout.announcement;
     expect(region, 'the forced region was emptied into nothing').toHaveLength(1);
-    expect(after.blocks[region[0]].templateInstanceId).toBe(INSTANCE);
+    expect(instanceOf(after.blocks[region[0]])).toBe(INSTANCE);
   });
 
   test('is re-seeded when a MOVE emptied it', () => {
@@ -99,8 +100,7 @@ describe('a region a block was taken out of', () => {
         one: { '@type': 'slate' },
         alert: {
           '@type': 'slate',
-          templateId: INSTANCE,
-          templateInstanceId: INSTANCE,
+          '@template': { '@id': INSTANCE, instance: INSTANCE },
         },
       },
       blocks_layout: { items: ['one'], announcement: ['alert'] },
@@ -121,12 +121,12 @@ describe('a region a block was taken out of', () => {
       after.blocks_layout.announcement,
       'the forced region was emptied into nothing',
     ).toHaveLength(1);
-    expect(after.blocks[after.blocks_layout.announcement[0]].templateInstanceId).toBe(
+    expect(instanceOf(after.blocks[after.blocks_layout.announcement[0]])).toBe(
       INSTANCE,
     );
     // And the block that left is page content now — it is not in the template
     // any more, so it must not be saved back into it.
-    expect(after.blocks.alert.templateInstanceId).toBeUndefined();
+    expect(instanceOf(after.blocks.alert)).toBeUndefined();
   });
 
   test('is left alone when the delete did NOT empty it', () => {
@@ -155,7 +155,7 @@ describe('a block that landed somewhere new', () => {
       opts(),
     );
     expect(
-      after.blocks.one.templateInstanceId,
+      instanceOf(after.blocks.one),
       'the block does not belong to the region it landed in — nothing to lock',
     ).toBe(INSTANCE);
   });
@@ -191,7 +191,7 @@ describe('a block that landed somewhere new', () => {
       { replacedPlaceholders: [placeholderId], landed: ['one'] },
       opts(),
     );
-    expect(after.blocks.one.templateInstanceId).toBe(INSTANCE);
+    expect(instanceOf(after.blocks.one)).toBe(INSTANCE);
   });
 });
 

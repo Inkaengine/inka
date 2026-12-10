@@ -2,7 +2,7 @@ import { getImageUrl } from './utils.js';
 
 function HeroBlock({ block }) {
   const subheading = (block.subheading || '').replace(/\n/g, '<br>');
-  const buttonLink = block.buttonLink?.[0]?.['@id'] || '';
+  const buttonLink = (Array.isArray(block.buttonLink) ? block.buttonLink[0] : block.buttonLink)?.['@id'] || '';
   const imageSrc = getImageUrl(block.image);
 
   // Data-driven: render a field only when it has data. No data ⇒ no element, so

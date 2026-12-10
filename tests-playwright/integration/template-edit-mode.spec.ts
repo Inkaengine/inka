@@ -1,3 +1,4 @@
+import { isFixed, slotOf } from '@volto-hydra/helpers/templateMembership.js';
 /**
  * Integration tests for template edit mode.
  *
@@ -25,6 +26,69 @@ const USER_CONTENT_2 = 'user-content-2';
 const STANDALONE_BLOCK_1 = 'standalone-block-1';
 const STANDALONE_BLOCK_2 = 'standalone-block-2';
 
+
+test.describe('Template kinds come from the frontend', () => {
+  // What Make template can make, and how each is saved, is the frontend's
+  // (settings.templateKinds): the test frontend offers Layout and Snippet on
+  // /template-kinds-page and nothing on /no-template-kinds-page.
+  test('one Make item per kind the frontend offers', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/template-kinds-page');
+    await helper.clickBlockInIframe('kinds-text');
+    await helper.waitForBlockSelectedInAdmin('kinds-text');
+    await helper.openQuantaToolbarMenu('kinds-text');
+    const labels = await helper.getQuantaToolbarMenuOptions('kinds-text');
+    expect(labels.filter((o) => /^Make /.test(o))).toEqual(['Make Layout', 'Make Snippet']);
+  });
+
+  test('a new template is created as its kind says: type, folder and fields', async ({ page, urls }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/template-kinds-page');
+
+    const contentPosts: Array<{ url: string; body: any }> = [];
+    page.on('request', (req) => {
+      if (req.method() !== 'POST' || !req.url().startsWith(urls.mockApi)) return;
+      let body: any = null;
+      try { body = req.postDataJSON(); } catch { /* not JSON */ }
+      if (body?.['@type']) contentPosts.push({ url: req.url(), body });
+    });
+
+    await helper.clickBlockInIframe('kinds-text');
+    await helper.waitForBlockSelectedInAdmin('kinds-text');
+    await helper.openQuantaToolbarMenu('kinds-text');
+    await page.locator('.volto-hydra-dropdown-menu [data-template-kind="Snippet"]').click();
+    await helper.waitForSidebarOpen();
+
+    const unlockedToggle = page.locator('.edit-template-toggle[aria-pressed="true"]');
+    await unlockedToggle.click();
+    await expect(unlockedToggle).toHaveCount(0);
+    await helper.saveContent();
+
+    // The test frontend saves a Snippet as a Template, a Layout as a Document.
+    const created = contentPosts.filter((r) => r.body['@type'] === 'Template');
+    expect(created, "the Snippet kind creates its kind's type").toHaveLength(1);
+    // Created in the kind's folder (through the API's ++api++ prefix).
+    expect(new URL(created[0].url).pathname.replace(/^\/\+\+api\+\+/, '')).toBe('/templates');
+    expect(created[0].body.exclude_from_nav, "the kind's own fields are set on it").toBe(true);
+    expect(created[0].body.blocks_layout?.items?.length).toBeGreaterThan(0);
+    expect(contentPosts.filter((r) => r.body['@type'] === 'Document')).toHaveLength(0);
+  });
+
+  test('a frontend that offers no kinds has no Make template', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/no-template-kinds-page');
+    await helper.clickBlockInIframe('kinds-text');
+    await helper.waitForBlockSelectedInAdmin('kinds-text');
+    await helper.openQuantaToolbarMenu('kinds-text');
+    const labels = await helper.getQuantaToolbarMenuOptions('kinds-text');
+    // The menu is open and lists the block's other actions, just no Make item.
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.filter((o) => /make/i.test(o))).toEqual([]);
+  });
+});
 
 test.describe('Template Creation', () => {
   test('"Make Template" option appears in toolbar menu for regular blocks', async ({ page }) => {
@@ -110,8 +174,8 @@ test.describe('Template Creation', () => {
   // hand-crafted template fixtures end up with null timestamps.
   //
   // Expected behaviour: on save after make-template, a POST hits the
-  // template's parent folder with the admin's RAZZLE_TEMPLATE_TYPE (Template
-  // here, playwright.config.mts) as its @type and the block payload.
+  // template's parent folder with its kind's type (Template here: the test
+  // frontend's settings.templateKinds) as its @type and the block payload.
   // The folder path comes from the sidebar's 'folder' field, NOT from a
   // hard-coded '/templates/' prefix in the bridge (so consumers can host
   // templates anywhere in the content tree).
@@ -504,7 +568,7 @@ test.describe('Template Edit Mode - Save', () => {
     // template saved without its slot leaves every page using it nowhere to show its own.
     const saved = writes.find((w) => !pageEnds(w.url))!.body;
     const slots = saved.blocks_layout.items.map((id: string) => saved.blocks[id]);
-    expect(slots.filter((b: any) => !b.fixed).map((b: any) => b.slotId)).toEqual(['default']);
+    expect(slots.filter((b: any) => !isFixed(b)).map((b: any) => slotOf(b))).toEqual(['default']);
     expect(JSON.stringify(saved.blocks)).not.toContain('User content - different from template default');
   });
 

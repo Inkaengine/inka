@@ -1,3 +1,4 @@
+import { slotOf } from './templateMembership.js';
 /**
  * inka#705 case 3: a commit ("Change on all pages") moved a layout template's
  * `default` slot into a sidebar the layout doesn't draw, so every page using it
@@ -14,16 +15,15 @@ import { mergeInstanceIntoTemplate } from './mergeTemplates.js';
 
 const T = '/templates/plain';
 const I = 'instance-1';
-const member = { templateId: T, templateInstanceId: I };
+const member = { '@template': { '@id': T, instance: I } };
 
 const template = {
   '@id': T,
   blocks: {
     layout: {
-      '@type': 'contentLayout', templateId: T, slotId: 'layout', fixed: true, readOnly: true,
-      blocks: {
-        title: { '@type': 'title', templateId: T, slotId: 'hero', fixed: true, readOnly: true },
-        body: { '@type': 'slate', templateId: T, slotId: 'default', value: [{ type: 'p', children: [{ text: 'Slot' }] }] },
+      '@type': 'contentLayout', '@template': { '@id': T, slot: 'layout', fixed: true, readOnly: true }, blocks: {
+        title: { '@type': 'title', '@template': { '@id': T, slot: 'hero', fixed: true, readOnly: true } },
+        body: { '@type': 'slate', '@template': { '@id': T, slot: 'default' }, value: [{ type: 'p', children: [{ text: 'Slot' }] }] },
       },
       blocks_layout: { hero: ['title'], main: ['body'], leftSidebar: [], rightSidebar: [] },
     },
@@ -37,13 +37,15 @@ const pageWith = (order, inLeft) => {
   return {
     blocks: {
       layout: {
-        '@type': 'contentLayout', ...member, slotId: 'layout', fixed: true, readOnly: true,
+        '@type': 'contentLayout',
+        ...member,
         blocks: {
-          t: { '@type': 'title', ...member, slotId: 'hero', fixed: true, readOnly: true },
-          c: { '@type': 'slate', ...member, slotId: 'default', value: [{ type: 'p', children: [{ text: 'Page text' }] }] },
+          t: { '@type': 'title', ...member, '@template': { ...member['@template'], slot: 'hero', fixed: true, readOnly: true } },
+          c: { '@type': 'slate', ...member, value: [{ type: 'p', children: [{ text: 'Page text' }] }], '@template': { ...member['@template'], slot: 'default' } },
           ...(inLeft && { e: inLeft }),
         },
         blocks_layout: Object.fromEntries(order.map((region) => [region, regions[region]])),
+        '@template': { ...member['@template'], slot: 'layout', fixed: true, readOnly: true },
       },
     },
     blocks_layout: { items: ['layout'] },
@@ -63,17 +65,17 @@ const MAIN_FIRST = ['hero', 'main', 'leftSidebar', 'rightSidebar'];
 
 describe('a commit leaves a slot where the template has it', () => {
   test('a slot-less placeholder in a region stored before main does not take the default slot', async () => {
-    const placeholder = { '@type': 'empty', ...member, fixed: false };
+    const placeholder = { '@type': 'empty', '@template': { ...member['@template'], fixed: false } };
     expect(await commit(pageWith(SIDEBAR_FIRST, placeholder))).toEqual({ hero: ['title'], main: ['slate'], leftSidebar: [] });
   });
 
   test('nor does one marked as the default slot', async () => {
-    const placeholder = { '@type': 'empty', ...member, slotId: 'default', fixed: false };
+    const placeholder = { '@type': 'empty', ...member, '@template': { ...member['@template'], slot: 'default', fixed: false } };
     expect(await commit(pageWith(SIDEBAR_FIRST, placeholder))).toEqual({ hero: ['title'], main: ['slate'], leftSidebar: [] });
   });
 
   test('the order the page stores its regions in decides nothing', async () => {
-    const placeholder = { '@type': 'empty', ...member, fixed: false };
+    const placeholder = { '@type': 'empty', '@template': { ...member['@template'], fixed: false } };
     expect(await commit(pageWith(SIDEBAR_FIRST, placeholder))).toEqual(await commit(pageWith(MAIN_FIRST, placeholder)));
   });
 });
@@ -85,7 +87,7 @@ describe('a commit leaves a slot where the template has it', () => {
  * an author emptied is still there for every page using the template.
  */
 describe('a commit keeps a slot that is empty', () => {
-  const emptied = (slotId) => ({ '@type': 'empty', ...member, slotId, fixed: false });
+  const emptied = (slotId) => ({ '@type': 'empty', ...member, '@template': { ...member['@template'], slot: slotId, fixed: false } });
 
   // A slot's contents are the page's, never the template's: the template's own
   // block for the slot stays as it was, and the slot with it.
@@ -99,7 +101,7 @@ describe('a commit keeps a slot that is empty', () => {
     const { merged } = await mergeInstanceIntoTemplate(template, page, I, { idFieldMap: {}, uuidGenerator: () => `u${++n}` });
     const stored = Object.values(merged.blocks).find((b) => b['@type'] === 'contentLayout');
     const main = stored.blocks_layout.main.map((id) => stored.blocks[id]);
-    expect(main.map((b) => [b['@type'], b.slotId])).toEqual([['slate', 'default']]);
+    expect(main.map((b) => [b['@type'], slotOf(b)])).toEqual([['slate', 'default']]);
   });
 
   test('a region holding only an empty slot keeps it', async () => {
@@ -121,28 +123,28 @@ describe('filling an empty slot of an unlocked template', () => {
     blocks: {
       layout: {
         ...template.blocks.layout,
-        blocks: { ...template.blocks.layout.blocks, links: { '@type': 'empty', templateId: T, slotId: 'links', fixed: false } },
+        blocks: { ...template.blocks.layout.blocks, links: { '@type': 'empty', '@template': { '@id': T, slot: 'links', fixed: false } } },
         blocks_layout: { ...template.blocks.layout.blocks_layout, leftSidebar: ['links'] },
       },
     },
   };
 
   test("the commit stores the author's block in the slot's place", async () => {
-    const page = pageWith(MAIN_FIRST, { '@type': 'slate', ...member, slotId: 'links', fixed: false, value: [{ type: 'p', children: [{ text: 'A link' }] }] });
+    const page = pageWith(MAIN_FIRST, { '@type': 'slate', ...member, value: [{ type: 'p', children: [{ text: 'A link' }] }], '@template': { ...member['@template'], slot: 'links', fixed: false } });
     let n = 0;
     const { merged } = await mergeInstanceIntoTemplate(withEmptySlot, page, I, { idFieldMap: {}, uuidGenerator: () => `u${++n}` });
     const layout = Object.values(merged.blocks).find((b) => b['@type'] === 'contentLayout');
     const left = layout.blocks_layout.leftSidebar.map((id) => layout.blocks[id]);
-    expect(left.map((b) => [b['@type'], b.slotId])).toEqual([['slate', 'links']]);
+    expect(left.map((b) => [b['@type'], slotOf(b)])).toEqual([['slate', 'links']]);
   });
 
   // The editor's page holds the template's empty slot: the admin's merge puts it there.
   test('an untouched empty slot stays as it is', async () => {
     let n = 0;
-    const untouched = pageWith(MAIN_FIRST, { '@type': 'empty', ...member, slotId: 'links', fixed: false });
+    const untouched = pageWith(MAIN_FIRST, { '@type': 'empty', ...member, '@template': { ...member['@template'], slot: 'links', fixed: false } });
     const { merged } = await mergeInstanceIntoTemplate(withEmptySlot, untouched, I, { idFieldMap: {}, uuidGenerator: () => `u${++n}` });
     const layout = Object.values(merged.blocks).find((b) => b['@type'] === 'contentLayout');
     const left = layout.blocks_layout.leftSidebar.map((id) => layout.blocks[id]);
-    expect(left.map((b) => [b['@type'], b.slotId])).toEqual([['empty', 'links']]);
+    expect(left.map((b) => [b['@type'], slotOf(b)])).toEqual([['empty', 'links']]);
   });
 });

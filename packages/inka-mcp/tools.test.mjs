@@ -1,3 +1,4 @@
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 import { describe, it, expect } from 'vitest';
 import { fillNewPage, describeBlock, getPage, editPage, movePage, renamePage, deletePage, previewLayout, search, listChildren, getTransitions, transitionPage, editTarget, contentTypes, getHistory, revertPage, copyPage, getPageVersion, savedVersion } from './tools.mjs';
 
@@ -85,6 +86,24 @@ describe('a page someone else is editing', () => {
     expect(await getPage(agent)).not.toHaveProperty('lockedBy');
   });
 
+  // A Plone site root has no modification date, so the editor holds no version
+  // for the homepage and a save refused with "read at 0, now undefined". The
+  // site API computes the fallback token from the same answer the save is
+  // checked against, so the read and the check cannot disagree.
+  it('get_page takes the version from the site when the editor has none', async () => {
+    const rootless = { getPage: async () => ({ path: '/', formData, lockedBy: null }), getBlockSchemas: docSchemas };
+    const site = { status: async (path) => ({ version: `sha256:abc123${path === '/' ? '' : '!'}`, lockedBy: null }) };
+    expect((await getPage(rootless, { site })).version).toBe('sha256:abc123');
+  });
+
+  it('get_page keeps the editor version when there is one, asking the site nothing', async () => {
+    let asked = false;
+    const site = { status: async () => { asked = true; return { version: 'other' }; } };
+    const dated = { getPage: async () => ({ path: '/news', version: 'v1', formData, lockedBy: null }), getBlockSchemas: docSchemas };
+    expect((await getPage(dated, { site })).version).toBe('v1');
+    expect(asked, 'a dated page needs no second request').toBe(false);
+  });
+
   it('edit_blocks refuses to save, naming who and since when', async () => {
     await expect(editPage(lockedAgent, { ops: [], expectedVersion: 'v1', check: passes }))
       .rejects.toThrow(/\/news is being edited by Jane Doe since 2026-10-27T10:42:00\+00:00/);
@@ -151,7 +170,7 @@ describe('editPage changing a template', () => {
   const formData = {
     '@type': 'Document', title: 'News', modified: 'v1',
     blocks: {
-      head: { '@type': 'slate', templateInstanceId: 'i1', readOnly: true, fixed: true, value: [{ type: 'p', children: [{ text: 'Old' }] }] },
+      head: { '@type': 'slate', '@template': { instance: 'i1', readOnly: true, fixed: true }, value: [{ type: 'p', children: [{ text: 'Old' }] }] },
       own: { '@type': 'slate', value: [{ type: 'p', children: [{ text: 'Mine' }] }] },
     },
     blocks_layout: { items: ['head', 'own'] },
@@ -169,7 +188,7 @@ describe('editPage changing a template', () => {
           slate: { title: 'Text', blockSchema: { properties: { value: { widget: 'slate' } } }, regions: [] },
         },
       }),
-      unlockTemplateOf: async (id) => { did.push(`unlock ${id}`); return formData.blocks[id].templateInstanceId ?? null; },
+      unlockTemplateOf: async (id) => { did.push(`unlock ${id}`); return instanceOf(formData.blocks[id]) ?? null; },
       getBlock: async (id) => structuredClone(formData.blocks[id]),
       replace: async ({ id }) => { did.push(`update ${id}`); },
       lockTemplates: async () => { did.push('lock'); return ['/templates/news-layout']; },
@@ -543,7 +562,7 @@ describe('a new page given its first blocks', () => {
   });
 
   it("keeps a template's empty block", async () => {
-    const agent = created({ slot: { '@type': 'slate', fixed: true, slotId: 'a', templateId: '/t', value: [{ type: 'p', children: [{ text: '' }] }] } });
+    const agent = created({ slot: { '@type': 'slate', '@template': { fixed: true, slot: 'a', '@id': '/t' }, value: [{ type: 'p', children: [{ text: '' }] }] } });
     await fill(agent);
     expect(agent.did).toEqual(['insert', 'save']);
   });

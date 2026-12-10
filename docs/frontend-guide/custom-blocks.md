@@ -23,20 +23,20 @@ subjects:
   - frontend
 title: Custom Blocks
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 blocks-tagged: |
-  <block type="slateTable">
+  <block is="slateTable">
     <region name="table.rows" idField="key">
-      <block type="row" _="${tr}">
+      <block is="row" _="${tr}">
         <region name="cells" idField="key" typeField="type">
-          <block type="header" value="${th/slate}" />
-          <block type="data" value="${td/slate}" />
+          <block is="header" value="${th/slate}" />
+          <block is="data" value="${td/slate}" />
         </region>
       </block>
     </region>
@@ -242,7 +242,7 @@ const bridge = initBridge({
             properties: {
                 blocks_layout: {
                     title: 'Content',
-                    allowedBlocks: ['slate', 'image', 'video', 'slider'],
+                    allowedBlocks: ['slate', 'picture', 'video', 'slider'],
                 },
             },
         },
@@ -265,7 +265,7 @@ const bridge = initBridge({
                     slides: {
                         title: 'Slides',
                         widget: 'blocks_layout',
-                        allowedBlocks: ['slide', 'image'],
+                        allowedBlocks: ['slide', 'picture'],
                         defaultBlockType: 'slide',
                     }
                 },
@@ -375,7 +375,7 @@ It asks the same question of the fields that never reach the canvas. A sidebar O
 
 A schema names a widget by string, so anything in `config.widgets.widget` is available — Volto's own included (`select_querystring_field`, `query_sort_on`, `object_browser`, …). These are the ones Inka adds:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | widget | picks | documented |
 | --- | --- | --- |
@@ -424,9 +424,17 @@ The stored value is a name (`plone.app.vocabularies.Keywords`), not a URL, so co
 
 `@vocabularies/<name>` supports `?title=` (a case-insensitive substring filter, applied server-side) and `b_start` / `b_size` batching. A type-ahead should send `?title=` per keystroke rather than fetch every term — a long vocabulary is exactly the case where a list is the wrong control.
 
-## Link fields hold one shape
+## Link fields: one reference, or a list where the field holds several
 
-A link field is `widget: "object_browser"` with `mode: "link"`; add `allowExternals: true` when an address outside the site is allowed too. It stores a list of links, `[{ "@id": "/about" }]`, whether the link is to a page on the site or an external URL: an address typed in is stored as `[{ "@id": "https://example.com", "title": "example.com" }]`. A link picked from the site may carry its summary as well (`title`, `@type`, …). That's the only shape: unset, or an empty list, means no link, and a plain string is never stored.
+A link field is `widget: "object_browser"` with `mode: "link"`; add `allowExternals: true` when an address outside the site is allowed too.
+
+**What it stores follows `mode`, because `mode` is what decides how many the author can pick.** `mode: "link"` and `mode: "image"` are single pickers, so they store **one** reference: `{ "@id": "/about" }`, whether the link is to a page on the site or an external URL — an address typed in is stored as `{ "@id": "https://example.com", "title": "example.com" }`. `mode: "multiple"` (the widget's own default) is the multi picker, so it stores a **list** of them. A field can also say so outright with `return: "single"` or `return: "multiple"`, which the widget already reads.
+
+A link picked from the site may carry its summary as well (`title`, `@type`, …). Unset, `null`, or an empty list means no link, and a plain string is never written.
+
+Reading: take the references and use the first, rather than indexing into a shape you have assumed. `linkRefs` (`@volto-hydra/helpers/mappingConversions.js`) does that for all of them.
+
+> **Content written before this** holds a list of one on single-picker fields — that was the shape Inka required of every link field, before it was noticed that the list is the picker's own *selection* list rather than how a reference is encoded. Both are read, and a one-item list on a single picker is still accepted, so nothing has to be migrated to keep editing. A list of *several* on a single picker is refused: the widget cannot produce one.
 
 The `url` widget is deprecated: declare a link as above instead.
 
@@ -435,10 +443,28 @@ Read the address from the first entry:
 ### Javascript
 
 ```javascript
-const href = block.href?.length ? block.href[0]['@id'] : null;
+import { linkRefs } from '@volto-hydra/helpers/mappingConversions.js';
+
+const href = linkRefs(block.href)[0]?.['@id'] ?? null;
+
+// Or without the helper — read either shape, rather than the one you assumed:
+const first = Array.isArray(block.href) ? block.href[0] : block.href;
+const sameHref = first?.['@id'] ?? null;
 ```
 
-The editor writes this shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. The editor's save and the content check refuse any other, so content from somewhere else (an import, a conversion script) has to be converted first. A field meant to hold a plain URL string is a plain string field, not a link field.
+The editor writes the field's own shape everywhere: the sidebar's link widget, an inline link edit, and a block conversion that maps a field onto a link. Anything that names no reference is refused by the editor's save and by the content check, so content from somewhere else (an import, a conversion script) has to name references first. A field meant to hold a plain URL string is a plain string field, not a link field.
+
+A block *conversion* follows the same rule, and the TYPE carries the multiplicity so that a renderer with no schema to ask still knows which: `link` gives one reference, `links` gives the list, and `image_link` gives one image reference. Which type a field takes is derived from its picker's `mode` (`widgetToTargetType`), since that is what decides how many the author can pick.
+
+## Image fields: one reference, with its scales inside
+
+An image field is `widget: "image"`. Whatever the field is called, it stores **one** reference to the image, with the image's scales inside it: `{ "@id": "/images/beach", "image_field": "image", "image_scales": { "image": [ … ] } }`.
+
+Plone resolves the `@id` and puts the image's current `image_scales` inside that object each time the page is read, so a frontend builds its `srcset` from the value alone. A field can ask for another shape with `return`: `"multiple"` for a list of them, or `"string"` for a bare address with `image_field` and `image_scales` beside it on the block.
+
+Don't name a block `image` if its `url` holds an image as an object. Plone runs an extra save step on every block of that type which needs `url` to be a plain string, and the save fails on anything else. Inka's own image block is called `picture` for that reason, and block sanity reports an `image` block whose `url` doesn't declare `return: "string"`.
+
+Still a list, and knowingly so: blockmd's `link` PART (`${a/link}` in a prototype) writes `[{ "@id": url }]`. A prototype and a conversion can therefore disagree on the same field until the two are brought together — which waits on the example renderers and the block-sanity shape check, both of which read the list today.
 
 ## Picking a block, and a value from it (`blockPicker`)
 
@@ -472,7 +498,7 @@ That is the same function the sidebar's child list uses, deliberately: a questio
 
 ### Not the same as `schemaFieldSelect`
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 |  | `schemaFieldSelect` | `blockPicker` |
 | --- | --- | --- |
@@ -494,7 +520,7 @@ One widget covers both shapes: `multiple: false` (the default) stores one index 
 
 **Volto's own widgets, for comparison.** Both are registered and pass straight through an Inka schema:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | widget | for |
 | --- | --- |
@@ -521,7 +547,7 @@ Volto has no declarative answer at all for the `multiple` case: its search block
 }
 ```
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | option | meaning |
 | --- | --- |
@@ -580,7 +606,7 @@ Condition operators: `is`, `isNot`, `isSet`, `isNotSet`, `oneOf`, `notOneOf`, `c
 
 Each operator is driven by the field's **declared type**, never the value shape. A field reduces to one of four **surfaces**, and an operator used off its surface raises an error (a mis-authored rule fails loudly rather than silently mismatching):
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | surface | fields | operators |
 | --- | --- | --- |
@@ -900,10 +926,10 @@ Use these when blocks share fields that aren't part of the `@default` set — fo
 teaser: {
     fieldMappings: {
         '@default': { getURL: 'href', 'title': 'title', 'image': 'preview_image' },
-        image: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
+        picture: { 'href': 'href', 'alt': 'title', 'url': 'preview_image' },
     },
 },
-image: {
+picture: {
     fieldMappings: {
         '@default': { getURL: 'href', 'title': 'alt', 'image': 'url' },
         teaser: { 'href': 'href', 'title': 'alt', 'preview_image': 'url' },
@@ -990,7 +1016,7 @@ tableHeaderCell: {                                   // the value form: one slat
 tableCell: {                                         // the container form
     blockSchema: { properties: {
         blocks: { widget: 'object_list', typeField: '@type',
-                  allowedBlocks: ['slate', 'image', 'video'] },
+                  allowedBlocks: ['slate', 'picture', 'video'] },
     } },
 },
 ```
@@ -1054,13 +1080,27 @@ The same conversion graph gives drag-and-drop (and paste) more valid destination
 
 The chooser popup survives only for the genuinely ambiguous case: a single block reachable to *several* target types, where you pick which one (cancelling leaves it untouched). Zero reachable types rejects the drop; multi-block selections are auto-only (every member must reach exactly one type). On mobile, conversion happens via cut → paste (drag/chevron move stays native-only). External-link and other type restrictions are unaffected; only the container's `allowedBlocks` gate is relaxed to "allowed or convertible".
 
+**A pasted image is an `@img` source.** Pasting text that holds an `<img>` makes a block from it the same way: the image is a source of type `@img`, whose fields are its attributes, and it becomes the block that maps from it. Declare that on your image block:
+
+### Js
+
+```js
+picture: {
+  fieldMappings: {
+    '@img': { src: 'url', alt: 'alt' },
+  },
+},
+```
+
+Inka names no block for an image: a frontend with no block mapping from `@img` where the image lands gets none, and one with several leaves the image out rather than guess.
+
 ### Which fields map onto which
 
 One rule decides which source can fill which field, and with which conversion (`@volto-hydra/helpers/mappingConversions.js`). The mapping widget offers by it, the editor checks every config mapping against it when it loads, and the content check applies it to every stored listing mapping.
 
 A field's conversion is derived from its widget (`widgetToTargetType`: the one derivation converting a block, pulling from a linked page and storing a listing's mapping all use). Where that wouldn't give what the field holds, the source decides:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Source | Can fill | Conversion |
 | --- | --- | --- |
@@ -1094,15 +1134,16 @@ A value in a block config's `fieldMappings` is a field name, or `{ field, type }
 
 A listing's stored `fieldMapping` is different: it is expanded where there is no schema, so **every entry is `{ field, type }`**, and `expandListingBlocks` refuses one without a type rather than passing its value through. The editor stores every entry that way.
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Type | Conversion |
 | --- | --- |
 | `string` | Text; a list joined with `", "`, slate as its text |
 | `textarea` | Text, slate as its text with line breaks |
 | `slate` | A slate value; text wrapped in a paragraph |
-| `link` | `[{ "@id": value }]` (the object-browser link list) |
-| `image_link` | `[{ "@id", image_field, image_scales }]` (an image, its scales kept) |
+| `link` | `{ "@id": value }` — ONE reference, for a single picker (`mode: "link"`) |
+| `links` | `[{ "@id": value }, …]` — the list, for a multi picker (`mode: "multiple"`, the widget's default) |
+| `image_link` | `{ "@id", image_field, image_scales }` — one image reference, its scales kept (only ever `mode: "image"`, a single picker) |
 | `image` | A plain image URL, for an image widget's value inside a block conversion |
 | `array` | A list; a lone value wrapped in `[value]` |
 | `boolean` | The value as it is |
@@ -1133,7 +1174,7 @@ A block field may not be **named** `@id`, at any depth (in an object field, in a
 
 ## Search text
 
-A page is found by the text of its blocks. When the page is saved, Inka stores each block's text as its `searchableText`, which plone.restapi's indexer reads. It visits a block's `blocks` and `data.blocks` itself, so a block carries only its own text, plus whatever that visit can't reach: object lists, such as table cells and form questions, and regions in any other object. Search text belongs to the page, so a block a template owns (`fixed` and `readOnly`) gets none. The core text block is no exception: its paragraphs and list items are separate words, and inline formatting runs on with the words around it. Save removes the `plaintext` Volto keeps on a text block, which plone.restapi would otherwise read as an old copy of its words.
+A page is found by the text of its blocks. When the page is saved, Inka stores each block's text as its `searchableText`, which plone.restapi's indexer reads. It visits a block's `blocks` and `data.blocks` itself, so a block carries only its own text, plus whatever that visit can't reach: object lists, such as table cells and form questions, and regions in any other object. Search text belongs to the page, so on a page a block a layout owns (`fixed` and `readOnly`, from a template a region names in `allowedLayouts`) gets no words, only the HTML's guide to its ids (see below): the layout frames every page that uses it. A template an editor inserts into the page's content is the page's content, so its blocks get their text, locked or not. In a template's own document, the one its blocks' `@template` `@id` names by path or as `resolveuid/<its UID>`, they are its own and get their text: a translator reads them there (a frontend leaves templates out of search results). `plone-content search-text` finds the path of a template stored by uid among the pages it reads. The core text block is no exception: its paragraphs and list items are separate words, and inline formatting runs on with the words around it. Save removes the `plaintext` Volto keeps on a text block, which plone.restapi would otherwise read as an old copy of its words.
 
 Content that never goes through the editor gets its search text the same way. A markdown tree is given it as it is read, from the frontend's block schemas (`CONTENT_SCHEMAS` for the mock API, which refuses to export markdown without them), and `plone-content search-text <content-dir> --schemas <schemas>` writes it into an exported tree.
 
@@ -1151,3 +1192,37 @@ const initBlocks = {
 ```
 
 Content that never passes through the editor, such as an import, has no `searchableText` until it's saved. To fill it, run `plone-content search-text <content-dir> --schemas <schemas>` over the content before importing it. It reads every page under the folder, at any depth, and writes only the pages it changes, each in its file's own indentation. Run `plone-content field-mappings` too: a listing's stored mapping is the other thing the editor stores that an import doesn't have (see [Listings › Where the mapping lives](./listings.md#where-the-mapping-lives)).
+
+### Search text as HTML, for translation
+
+A frontend can ask for each block's `searchableText` as HTML that marks each field, so the same value is what search reads and what a machine translator translates: set `searchableTextFormat: 'html'` in its settings (`voltoConfig: { settings: { searchableTextFormat: 'html' } }` in `initBridge`). The default, `'text'`, is the plain words. Content that never passes through the editor takes the same choice: `plone-content search-text … --format html`, and `SEARCHABLE_TEXT_FORMAT=html` for the mock API.
+
+plone.restapi indexes `searchableText` as it is, so a Plone backend needs an add-on that reads it as HTML, such as [collective.blockpagetranslator](https://github.com/collective/collective.blockpagetranslator), installed before the editor writes HTML. Search then finds the same words as with plain text.
+
+Each field is an element holding its text, with the field's place in the block in `data-field`, for example `<div data-field="title">Annual report</div>`:
+
+- **`data-field`** is the field's path in the block, as a JSON Pointer writes it without its leading slash: object keys and list positions (`table/rows/0/cells/1/value`), never an object list's item ids, so a reader needs no schema. A block in a region the indexer doesn't visit is under its key in `blocks` (`box/blocks/<key>/title`). A `~` or `/` in a key is written `~0` or `~1`.
+- **Plain text** is the element's text. A textarea keeps its line breaks.
+- **`data-format="slate"`** holds rich text as HTML, its words and structure only: each element is marked with its position in the value in document order (`data-slate="0"`), and a text leaf with marks of its own with its position among the leaves (`data-slate-leaf`). What an element holds besides its words, such as a link's address, is not in the text: a reader takes it from the slate it writes into. So the text changes only when the words or the structure do.
+- **`data-format="reference"`** is a picked item's title. It is found, but it is the item's own, so it is marked `translate="no"`.
+- **`data-labels`** is on each word of a list of words that are values as well as words, such as a form's plain options, each the answer it submits. Its schema says so on the field: `multilingual_options: { labels: "display_values", switch: "set_values" }`, naming fields beside it. `data-labels` is the path of the object list a translation's labels go in, and `data-switch`, if declared, the path of a field turned on to use them, both written as `data-field`'s. A reader that writes a translation keeps the source's words where they were, so what is stored is the same in every language, and writes `{ label, value }` to `data-labels` in the words' order, the translated words the labels and the source's the values, and turns `data-switch` on. Neither attribute is sent to a translator.
+- **A guide to the block's ids.** A translation's blocks are copies, at every depth: Inka's Translate gives every block in a region a new id, and an object list's items keep theirs (other fields name them by id, such as a form's rules and the keys its answers are filed under), each with `@canonical` naming its source (see [A translated block's record](#a-translated-blocks-record)). A reader that writes translations has no schema to find them by, so the HTML names each container in the block whose items have ids, as an empty element, whether they hold words or not:
+  - **`<div data-regions="box"></div>`**: the object at that path holds `blocks`, and every list in its `blocks_layout` names keys of them. `""` is the block itself, `data` its `data`.
+  - **`<div data-list="table/rows" data-id-field="key"></div>`**: an object list, its items keyed by their `key` field.
+
+The guide's paths are written as `data-field`'s, from the block, with the keys and positions the block has. A block the indexer visits carries its own guide, so a container's guide names its `blocks` and `data.blocks` regions but not what the blocks in them hold. A block with no words but with children has search text all the same: its guide. Plain text has no guide.
+
+A block element or a line break parts words; any other element runs on with the text around it, so a bold syllable or a link stays inside its word. `htmlText` in `@volto-hydra/helpers/searchableText.js` gives the words.
+
+### A translated block's record
+
+Each block of a translation records where it came from, beside its own fields:
+
+- **`@canonical`** is the id of the block it was translated from, on the page in the language it was translated from.
+- **`@translation`** is `{ fingerprint, by }`:
+  - **`fingerprint`** is the fingerprint of that block's search text when the translation was written (`sourceFingerprint` in `@volto-hydra/helpers`). When the original block's text changes, the fingerprints differ, and the editor marks the translated block as needing another look.
+  - **`by`** says who wrote the words: `"manual"` for a person, `"machine"` for a machine translator. Inka's Translate copies blocks as `manual`, and an editor who changes a block's words makes it `manual`. An editor can hand a `manual` block back to the machine from its menu (**Hand back to machine translation**), which makes it `{ by: "machine" }` with no fingerprint, so the machine translator translates it afresh. A block with no words to translate has no `@translation`.
+
+A frontend can read these from the page it is drawing. For example, to tell visitors a page is machine translated, it can check whether any block has `@translation.by` set to `"machine"`.
+
+A machine translator that writes translations into the backend, such as [collective.blockpagetranslator](https://github.com/collective/collective.blockpagetranslator), writes the same record. It computes the fingerprint from the block's stored `searchableText` with the same hash, and never writes over a block that is `manual`.

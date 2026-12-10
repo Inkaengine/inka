@@ -126,15 +126,16 @@ describe('getTargetValueForField — typed extraction from the snapshot', () => 
     expect(getTargetValueForField('title', teaserConfig, {})).toBeUndefined();
   });
 
-  it('assembles an image field into the object_browser (mode=image) array form', () => {
+  // `mode: 'image'` is a single picker, so the assembled value is ONE
+  // reference object -- the shape `image_link` converts to now. It was a list
+  // of one while every object_browser field was assumed to hold a list.
+  it('assembles an image field into one reference object (object_browser, mode=image)', () => {
     const data = { href: [targetSnapshot] };
-    expect(getTargetValueForField('preview_image', teaserConfig, data)).toEqual([
-      {
-        '@id': '/news/big',
-        image_field: 'image',
-        image_scales: { image: [{ download: '/news/big/@@images/x.jpg' }] },
-      },
-    ]);
+    expect(getTargetValueForField('preview_image', teaserConfig, data)).toEqual({
+      '@id': '/news/big',
+      image_field: 'image',
+      image_scales: { image: [{ download: '/news/big/@@images/x.jpg' }] },
+    });
   });
 
   it('returns undefined for an image field when the target has no image', () => {
@@ -194,7 +195,7 @@ describe('pullLinkedFields — atomic multi-field pull on link change', () => {
     expect(out.title).toBe('Big News');
     expect(out.description).toBe('It happened');
     expect(out.head_title).toBe('Breaking');
-    expect(out.preview_image?.[0]?.['@id']).toBe('/news/big');
+    expect(out.preview_image?.['@id']).toBe('/news/big');
   });
 
   it("skips fields the link doesn't own and leaves already-synced ones untouched", () => {

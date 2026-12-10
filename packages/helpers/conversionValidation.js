@@ -10,6 +10,7 @@
 
 import { ADDRESS_SOURCE, RETIRED_ADDRESS_SOURCE } from './catalogAddress.js';
 import { CATALOG_SOURCE_KINDS, SOURCE_TYPES, conversionFor, isAccepted, sourceKind, targetKind, widgetToTargetType } from './mappingConversions.js';
+import { MEMBERSHIP_KEYS } from './templateMembership.js';
 
 export const DEFAULT_TYPE_FIELDS = new Set(Object.keys(CATALOG_SOURCE_KINDS));
 
@@ -169,7 +170,7 @@ export function validateConversionRegistry(blocksConfig) {
     const mappings = blocksConfig[type]?.fieldMappings;
     if (!mappings) continue;
     for (const target of Object.keys(mappings)) {
-      if (target === '@default') continue;
+      if (target === '@default' || isHtmlElementSource(target)) continue;
       if (!blocksConfig[target]) {
         problems.push({
           rule: 'unknown-target',
@@ -279,12 +280,23 @@ export function validateConversionRegistry(blocksConfig) {
  * @param {Object} blocksConfig - Block configuration registry
  * @returns {Array} - Array of { type, title } objects for convertible types
  */
+/**
+ * A `fieldMappings` key naming a pasted HTML element (`@img`, `@table`): a
+ * conversion SOURCE, like a block of another type, whose fields are the
+ * element's attributes. `@default` and `@target` are Inka's own keys, never an
+ * element.
+ */
+export function isHtmlElementSource(key) {
+  return typeof key === 'string' && /^@[a-z][a-z0-9]*$/.test(key) && key !== '@default' && key !== '@target';
+}
+
 export function getConvertibleTypes(sourceType, blocksConfig, allowedTypes = null) {
   if (!sourceType || !blocksConfig) return [];
 
-  // Source block must have fieldMappings defined to be convertible
+  // Source block must have fieldMappings defined to be convertible. A pasted
+  // HTML element is no block, so has none: what maps FROM it is all there is.
   const sourceConfig = blocksConfig[sourceType];
-  if (!sourceConfig?.fieldMappings) return [];
+  if (!sourceConfig?.fieldMappings && !isHtmlElementSource(sourceType)) return [];
 
   const catalogKinds = catalogSourceKinds(blocksConfig);
   // BFS to find all reachable types through the conversion graph
@@ -342,11 +354,7 @@ const INKA_BLOCK_KEYS = new Set([
   '@id',
   '@type',
   '@uid',
-  'templateId',
-  'templateInstanceId',
-  'slotId',
-  'fixed',
-  'readOnly',
+  ...MEMBERSHIP_KEYS,
   '_pullFrom',
   'image_field',
   'image_scales',
@@ -361,6 +369,7 @@ const PRODUCES = {
   image: 'text',
   slate: 'slate',
   link: 'links',
+  links: 'links',
   image_link: 'links',
   array: 'list',
   // Passed through unchanged: nothing to compare.
@@ -372,6 +381,7 @@ const PRODUCES = {
 
 const ACCEPTS_BY_TARGET = {
   link: 'links',
+  links: 'links',
   image_link: 'links',
   image: 'text',
   string: 'text',
@@ -383,9 +393,9 @@ const isRegionDef = (def) =>
   def?.widget === 'blocks_layout' || def?.widget === 'object_list';
 
 /** What a field holds, as a kind a conversion can be compared with, or null. */
-function acceptedKind(def) {
+function acceptedKind(def, fieldName) {
   if (!def || isRegionDef(def)) return null;
-  const target = widgetToTargetType(def.widget, def);
+  const target = widgetToTargetType(def.widget, def, fieldName);
   if (target) return ACCEPTS_BY_TARGET[target];
   if (def.type === 'string') return 'text';
   if (def.type === 'array') return 'list';
@@ -525,8 +535,11 @@ export function fieldMappingProblems(blocksConfig) {
 
     for (const [from, mapping] of Object.entries(mappings)) {
       const isCatalog = from === '@default' || from === '@target';
+      // A pasted element's attributes are whatever it carries: only the field
+      // each one fills is this block's to check.
+      const isElement = isHtmlElementSource(from);
       const where = `${type}.fieldMappings['${from}']`;
-      if (!isCatalog && !blocksConfig[from]) continue; // validateConversionRegistry's unknown-target
+      if (!isCatalog && !isElement && !blocksConfig[from]) continue; // validateConversionRegistry's unknown-target
       for (const [source, value] of Object.entries(mapping || {})) {
         if (from === '@target' && source === '@source') continue; // names the link, not a field
         const field = typeof value === 'string' ? value : value?.field;
@@ -540,6 +553,7 @@ export function fieldMappingProblems(blocksConfig) {
         const segments = field.split('/');
         if (
           !isCatalog &&
+          !isElement &&
           segments.length === 3 &&
           !isRegionDef(propertiesOf(config)[segments[0]]) &&
           isRegionDef(propertiesOf(blocksConfig[from], from)[segments[0]])
@@ -557,7 +571,7 @@ export function fieldMappingProblems(blocksConfig) {
         } else if (from === '@default' && !(source in catalogKinds)) {
           report('unknown-source', type, `${where}['${source}']: "${source}" is not a catalog field. A ${from} source is a linked item's field (${Object.keys(catalogKinds).join(', ')}); a site's own catalog field is declared in a mapping widget's sourceFields.`);
         }
-        if (!isCatalog && !(source in catalogKinds) && !fieldAt(from, source, blocksConfig)) {
+        if (!isCatalog && !isElement && !(source in catalogKinds) && !fieldAt(from, source, blocksConfig)) {
           report('unknown-source', type, `${where}['${source}']: block type "${from}" has no field "${source}".`);
         }
         // A region path names the block's own region first (a table cell's
@@ -595,10 +609,10 @@ export function fieldMappingProblems(blocksConfig) {
           // Not a catalog field: reported above for @default; for @target, an
           // attribute of the linked page, whose kind isn't known.
           if (!kind) continue;
-          const fits = conversion !== undefined ? isAccepted(kind, def, conversion) : conversionFor(kind, def) !== undefined;
+          const fits = conversion !== undefined ? isAccepted(kind, def, conversion) : conversionFor(kind, def, field) !== undefined;
           if (!fits) {
             const how = conversion !== undefined ? `converted as ${conversion}` : 'by any conversion';
-            const fix = conversionFor(kind, def);
+            const fix = conversionFor(kind, def, field);
             const instead = fix !== undefined ? ` Write { field: '${field}', type: '${fix}' }.` : ` A ${kind} can't become what "${field}" holds.`;
             report('type-mismatch', type, `${where}['${source}'] puts a ${kind} ${how} into "${field}" (${targetKind(def) ?? 'not a mapping target'}).${instead}`);
           }
@@ -610,7 +624,7 @@ export function fieldMappingProblems(blocksConfig) {
           continue;
         }
         const produced = PRODUCES[conversion];
-        const accepted = acceptedKind(def);
+        const accepted = acceptedKind(def, field);
         if (produced && accepted && produced !== accepted) {
           report('type-mismatch', type, `${where}['${source}'] converts to ${conversion} (${produced}), but "${field}" holds ${accepted}.`);
         }

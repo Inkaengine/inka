@@ -24,21 +24,21 @@ subjects:
   - frontend
 title: Listings & Dynamic Blocks
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="separator" _="${hr}" styles={"align":"full"} />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="separator" _="${hr}" :styles='{"align":"full"}' />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 blocks-tagged: |
-  <block type="slateTable">
+  <block is="slateTable">
     <region name="table.rows" idField="key">
-      <block type="row" _="${tr}">
+      <block is="row" _="${tr}">
         <region name="cells" idField="key" typeField="type">
-          <block type="header" value="${th/slate}" />
-          <block type="data" value="${td/slate}" />
+          <block is="header" value="${th/slate}" />
+          <block is="data" value="${td/slate}" />
         </region>
       </block>
     </region>
@@ -69,7 +69,7 @@ const { items, paging } = await expandListingBlocks(layout, {
 // paging = { totalPages, totalItems, currentPage, prev, next, pages, seen }
 ```
 
-<block type="separator" />
+<block is="separator" />
 
 ## Example: Mixing Listings, Blocks and Paging
 
@@ -138,26 +138,28 @@ The editor saves the item type, the mapping and the item defaults into the listi
 
 `ploneFetchItems({ apiUrl, contextPath, extraCriteria, mappingField })` creates a fetcher function for Plone's `@querystring-search` endpoint, suitable as a value in the `fetchItems` map.
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `apiUrl` | — | Plone site URL (e.g. `'http://localhost:8080/Plone'`) |
 | `contextPath` | `'/'` | Path for relative queries |
-| `extraCriteria` | `{}` | Additional query params — `SearchableText`, `sort_on`, `sort_order`, `facet.*` keys |
+| `extraCriteria` | `{}` | Additional query params — `SearchableText`, `queryType`, `sort_on`, `sort_order`, and `criteria`: the search block's facets as the criteria the frontend built (see below) |
 | `mappingField` | `'fieldMapping'` | Field on the listing block that holds its mapping (the recipe's `mappingField`); a folder-contents listing checks the page's own items carry every mapped field |
 
 </block>
 
 A listing with no `querystring` defaults to showing the current folder's contents in folder order.
 
-The listing's own query is the base, and a `facet.*` narrows within it. Plone keeps one criterion per index, so a facet on an index the listing already restricts is combined with it, never appended: a type facet on a listing of Documents and News Items keeps only the values both allow. A facet value the listing doesn't allow (a stale or hand-edited `?facet.portal_type=Image`) matches nothing, so the listing is empty and the API isn't asked. `buildQuerystringSearchBody` returns `null` for that case.
+The listing's own query is the base, and a facet's criterion narrows within it. Plone keeps one criterion per index, so a facet on an index the listing already restricts is combined with it, never appended: a type facet on a listing of Documents and News Items keeps only the values both allow. A facet value the listing doesn't allow (a stale or hand-edited `?facet.portal_type=Image`) matches nothing, so the listing is empty and the API isn't asked. `buildQuerystringSearchBody` returns `null` for that case.
+
+A search block's facets come as `extraCriteria.criteria`: the criteria the frontend built from them, in Plone's `{ i, o, v }` shape. The frontend knows each facet's kind and is built for its backend, so it picks the operation. A type facet is `{ i: 'portal_type', o: 'plone.app.querystring.operation.selection.any', v: ['Document'] }`, a text facet (a keyword box on `Title` or `Description`) is `{ i: 'Title', o: 'plone.app.querystring.operation.string.contains', v: 'annual report' }`, and a date range is a `date.largerThan` and a `date.lessThan` on the one index. A keyword box on `SearchableText` is joined into `SearchableText` by the frontend. How the facets are kept in the URL is the frontend's own business; the helper never reads it, and a `facet.*` key in `extraCriteria` throws.
 
 A search is sorted by the `sort_on` in `extraCriteria`, else by the listing's own, else by date (newest first). To rank the results by relevance, pass `sort_on: null` with a `SearchableText`: the request then names no sort, which is how Plone ranks a text search. Without a `SearchableText` there is nothing to rank, and `sort_on: null` throws.
 
 A search block usually sorts the way Volto's does (plone/volto#4000): a keyword is ranked by relevance unless the reader chose a sort; with no keyword the listing's own sort applies; and a sort the reader chose is dropped when the keyword starts or ends, but kept while one keyword changes to another. Three helpers answer those rules, wherever the frontend keeps the keyword and the chosen sort (the URL, component state):
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Helper | Answers |
 | --- | --- |
@@ -183,13 +185,15 @@ The Nuxt example's search block (`examples/nuxt-blog-starter`) uses all three: i
 
 This self-contained object has everything needed to resolve image URLs with scale support — see the Nuxt example's `composables/imageProps.js` for one approach.
 
+A fetcher made by `ploneFetchItems()` can also be called by itself with a `signal`, `fetchItems(block, { start, size, signal })`, to cancel it: the signal reaches every request that call makes, and a cancelled call rejects with fetch's `AbortError`. A search box's suggestions use this for a lookup someone has typed over. A call with a signal makes its own requests rather than sharing one already on its way, since cancelling a shared request would cancel it for every caller.
+
 For non-Plone backends (RSS feeds, external APIs, etc.), write your own fetcher: `async (block, { start, size }) => ({ items, total })`. `start` is the zero-based offset, `size` is the number of items to return (or `0` for total-only), and `total` in the return value is the full count, not just this page.
 
 ### Locations: what the path criterion lists
 
 A path criterion's value (Absolute path or Relative path) says where to look, and its last character says whether the folder there is a result:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Value | Lists |
 | --- | --- |
@@ -199,17 +203,18 @@ A path criterion's value (Absolute path or Relative path) says where to look, an
 | `../`, `../*` | the page's parent and everything under it / only what is under it (the page and its siblings) |
 | `/*/` (Relative path) | the page's 2nd-level section (the site root's child it is under; the site root is the 1st level) and everything under it |
 | `/*/*/`, `/*/*` (Relative path) | the page's 3rd-level section and everything under it / the 2nd-level section's contents, not the section |
+| `/*/`, `/*/*/` (Navigation path) | the same levels counted from the page's navigation root: on a multilingual site its language folder, so `/*/` is the section of the page's language (`/de/news` for `/de/news/2025`), not the language folder |
 | `<uid>/`, `<uid>/*` (Absolute path) | the folder with that UID, as the editor stores the one picked, and everything under it / only what is under it |
 
 </block>
 
 Plone's `::depth` goes after it as usual (`/news/*::1`, the folder's children only). A value with neither ending (`.`, `..`, `/news`, `.::1`) means what it means to Plone, so everything Volto writes keeps its meaning.
 
-A breadcrumb step (`*` before a `/`, in a Relative path starting with `/`) counts from the top of the page's breadcrumb, so one stored location lists the same section for every page in it; `..` counts from the page instead. A page above the level resolves to itself. Anything but `*` steps there, and a `*` anywhere but last in an Absolute path, throws.
+A breadcrumb step (`*` before a `/`, in a Relative path starting with `/`) counts from the top of the page's breadcrumb, so one stored location lists the same section for every page in it; `..` counts from the page instead. A page above the level resolves to itself. In a Navigation path the steps count from the page's navigation root instead of the site root; without plone.app.multilingual that is the site root, and both mean the same. The editor offers the levels of the language only on a multilingual site. Anything but `*` steps there, and a `*` anywhere but last in an Absolute path, throws.
 
 Plone can't say all of this in one search. Whether its folder is a result depends on the depth: in with no depth, `::0` (the folder alone) and `::2` or more; out only at `::1`. So `ploneFetchItems` sends the searches that give the location:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Location | Sent to Plone |
 | --- | --- |
@@ -244,7 +249,7 @@ Plone's `@querystring-search` leaves out the page it is asked from (every page b
 
 The same `fetchItems` seam powers other "collection" blocks — each is just a fetcher that returns raw result objects (`expandListingBlocks` maps each result's address, `getURL`, to `href` etc. and repeats an item block per result, so they need **no bespoke renderer**; they render via the standard item types on every frontend). `@hydra-js/helpers` ships three reference fetchers:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Fetcher | Block | What it returns |
 | --- | --- | --- |
@@ -280,7 +285,7 @@ A result's address is mapped from `getURL`, the catalog's name for it, never `@i
 
 The example item types and the fields they expose:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 | Type | Fields |
 | --- | --- |
@@ -365,7 +370,7 @@ The type picker's options go on the type field, never on the recipe: the picker 
 
 `fieldMappings` (plural, on a **block config**) and `fieldMapping` (singular, on **block data**) are different things, and only the singular one is read at render:
 
-<block type="slateTable" table.fixed table.celled>
+<block is="slateTable" table.fixed table.celled>
 
 |  | `fieldMappings['@default']` | `fieldMapping` |
 | --- | --- | --- |

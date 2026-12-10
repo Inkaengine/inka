@@ -6,7 +6,7 @@
  */
 import { getImageUrl } from './utils.js';
 const { block } = Astro.props;
-const href = block.href?.[0]?.['@id'] || block.href;
+const href = (Array.isArray(block.href) ? block.href[0] : block.href)?.['@id'] || block.href;
 const imgSrc = getImageUrl(block.url);
 ---
 <div>

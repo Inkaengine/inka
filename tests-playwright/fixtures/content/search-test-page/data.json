@@ -56,7 +56,7 @@
           "fieldMapping": {
             "getURL": {
               "field": "href",
-              "type": "link"
+              "type": "links"
             },
             "title": {
               "field": "title",

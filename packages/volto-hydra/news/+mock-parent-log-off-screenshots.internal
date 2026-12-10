@@ -1,0 +1,1 @@
+The mock parent keeps its message log off the page when run under automation: pinned over the bottom of the window, it put protocol JSON over the foot of every failure screenshot, where it read as the page drawing JSON. The messages still go to the console.

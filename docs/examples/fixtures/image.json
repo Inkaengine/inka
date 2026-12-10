@@ -1,6 +1,12 @@
 {
-  "@type": "image",
-  "url": "/my-folder/my-image/@@images/image",
+  "@type": "picture",
+  "url": {
+    "@id": "/my-folder/my-image/@@images/image"
+  },
   "alt": "A description of the image",
-  "href": [{ "@id": "/target-page" }]
+  "href": [
+    {
+      "@id": "/target-page"
+    }
+  ]
 }

@@ -33,6 +33,7 @@ import {
   resolveObjectListConstraints,
   stripBlockPathMapForPostMessage,
   stripEmptyBlocks,
+  stripForcedLayoutCopies,
 } from '../../utils/blockPath';
 import { stripFixedInsideSlots } from '@volto-hydra/helpers';
 import { getDefaultBlockType } from '../../utils/injectedVoltoConfig';
@@ -50,6 +51,7 @@ import {
   getSourceField,
   targetDestinations,
 } from '../../utils/copyFromTargetMapping';
+import { instanceOf } from '@volto-hydra/helpers/templateMembership.js';
 
 // The schema facts an agent needs, as plain data (see plain()). A list's
 // `idField` says which field its items' ids are kept in, and `subBlocks: false`
@@ -224,12 +226,19 @@ export function registerAgentApi(live) {
 
     /**
      * The page as a save would persist it: without the empty slot blocks the
-     * editor keeps for its canvas, and with fixed flags scrubbed inside slots —
-     * the same two steps the Form's save takes. What a preview renders.
+     * editor keeps for its canvas, without the copy of a forced layout, and with
+     * fixed flags scrubbed inside slots — the same steps the Form's save takes.
+     * What a preview renders.
      */
     getDraft() {
       const { properties, blocksConfig, intl } = live.current;
-      return stripFixedInsideSlots(stripEmptyBlocks(properties, blocksConfig, intl));
+      return stripFixedInsideSlots(
+        stripForcedLayoutCopies(
+          stripEmptyBlocks(properties, blocksConfig, intl),
+          blocksConfig,
+          intl,
+        ),
+      );
     },
 
     /**
@@ -378,7 +387,7 @@ export function registerAgentApi(live) {
      */
     async unlockTemplateOf(id) {
       requireBlock('unlockTemplateOf', id);
-      const instanceId = blockData(id)?.templateInstanceId;
+      const instanceId = instanceOf(blockData(id));
       if (!instanceId) return null;
       if (!live.current.templateEditMode.includes(instanceId)) {
         await live.current.enterTemplateEdit(instanceId);

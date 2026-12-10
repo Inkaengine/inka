@@ -32,11 +32,11 @@ order:
   - multilingual
   - advanced
 blocks-matched: |
-  <block type="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
-  <block type="title" _="${h1}" />
-  <block type="codeExample">
+  <block is="slate" value="${p,h*,ul,ol,blockquote,strong,em,a/slate}" />
+  <block is="title" _="${h1}" />
+  <block is="codeExample">
     <region name="tabs" widget="object_list" idField="@id" typeField="@type">
-      <block type="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
+      <block is="tab" label="${h3/text}" language="${pre/lang}" code="${pre/textarea}" />
     </region>
   </block>
 ---
@@ -58,7 +58,7 @@ Add Inka to a page in your framework. Each tab is a real, working starter — th
        :data-block-uid="editing ? id : undefined">
     <!-- The card block is rendered editable; anything else is shown as raw JSON. -->
     <a v-if="page.blocks[id]['@type'] === 'card'"
-       :href="page.blocks[id].link?.[0]?.['@id']"
+       :href="linkHref(page.blocks[id].link)"
        :data-edit-link="editing ? 'link' : undefined">
       <!-- data-edit-media: click to pick/upload image · data-edit-text: edit text in place -->
       <img :src="page.blocks[id].image" :data-edit-media="editing ? 'image' : undefined" />
@@ -70,6 +70,10 @@ Add Inka to a page in your framework. Each tab is a real, working starter — th
 </template>
 
 <script setup>
+// A link field holds ONE reference where its picker selects one thing, and a
+// list where it selects several. Read either, rather than indexing blindly.
+const linkHref = (value) => (Array.isArray(value) ? value[0] : value)?.['@id'];
+
 import { ref, onMounted } from 'vue'
 import { initBridge } from '@hydra-js/hydra.js'
 
@@ -104,6 +108,10 @@ onMounted(async () => {
 ```jsx
 // app/[...slug]/page.jsx
 'use client'
+// A link field holds ONE reference where its picker selects one thing, and a
+// list where it selects several. Read either, rather than indexing blindly.
+const linkHref = (value) => (Array.isArray(value) ? value[0] : value)?.['@id'];
+
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { initBridge } from '@hydra-js/hydra.js'
@@ -149,7 +157,7 @@ export default function Page() {
       )
     return (
       <div key={id} data-block-uid={editing ? id : undefined}>
-        <a href={block.link?.[0]?.['@id']} data-edit-link={editing ? 'link' : undefined}>
+        <a href={linkHref(block.link)} data-edit-link={editing ? 'link' : undefined}>
           <img src={block.image} data-edit-media={editing ? 'image' : undefined} />
           <h3 data-edit-text={editing ? 'title' : undefined}>{block.title}</h3>
           <p data-edit-text={editing ? 'description' : undefined}>{block.description}</p>
@@ -165,6 +173,10 @@ export default function Page() {
 ```svelte
 <!-- src/routes/[...slug]/+page.svelte -->
 <script>
+  // A link field holds ONE reference where its picker selects one thing, and a
+  // list where it selects several. Read either, rather than indexing blindly.
+  const linkHref = (value) => (Array.isArray(value) ? value[0] : value)?.['@id'];
+
   import { onMount } from 'svelte'
   import { initBridge } from '@hydra-js/hydra.js'
 
@@ -199,7 +211,7 @@ export default function Page() {
     {#if page.blocks[id]['@type'] === 'card'}
       <!-- The card block is rendered editable. -->
       <div data-block-uid={editing ? id : undefined}>
-        <a href={page.blocks[id].link?.[0]?.['@id']} data-edit-link={editing ? 'link' : undefined}>
+        <a href={linkHref(page.blocks[id].link)} data-edit-link={editing ? 'link' : undefined}>
           <img src={page.blocks[id].image} data-edit-media={editing ? 'image' : undefined} />
           <h3 data-edit-text={editing ? 'title' : undefined}>{page.blocks[id].title}</h3>
           <p data-edit-text={editing ? 'description' : undefined}>{page.blocks[id].description}</p>
@@ -220,6 +232,10 @@ export default function Page() {
 <div id="content"></div>
 <script type="module">
   import { initBridge } from '@hydra-js/hydra.js'
+
+// A link field holds ONE reference where its picker selects one thing, and a
+// list where it selects several. Read either, rather than indexing blindly.
+const linkHref = (value) => (Array.isArray(value) ? value[0] : value)?.['@id'];
 
   const editing = window.name.startsWith('hydra')
 
@@ -249,7 +265,7 @@ export default function Page() {
           return `<pre${uid}>${JSON.stringify(block, null, 2)}</pre>`
         return `
           <div${uid}>
-            <a href="${block.link?.[0]?.['@id']}"${editing ? ' data-edit-link="link"' : ''}>
+            <a href="${linkHref(block.link)}"${editing ? ' data-edit-link="link"' : ''}>
               <img src="${block.image}"${editing ? ' data-edit-media="image"' : ''} />
               <h3${editing ? ' data-edit-text="title"' : ''}>${block.title}</h3>
               <p${editing ? ' data-edit-text="description"' : ''}>${block.description}</p>
@@ -316,4 +332,4 @@ Next: [Installation](./installation.md) for the full setup, then [Build a fronte
 
 ## In this guide
 
-<block type="listing" data-json='{"headlineTag":"h2","variation":"summary","querystring":{"query":[{"i":"path","o":"plone.app.querystring.operation.string.relativePath","v":".::1"},{"i":"exclude_from_nav","o":"plone.app.querystring.operation.boolean.isFalse","v":""}],"sort_on":"getObjPositionInParent","sort_order":"ascending","depth":1},"fieldMapping":{"getURL":{"field":"href","type":"link"},"title":{"field":"title","type":"string"},"description":{"field":"description","type":"textarea"},"image":{"field":"image","type":"image_link"}}}' />
+<block is="listing" headlineTag="h2" :querystring='{"query":[{"i":"path","o":"plone.app.querystring.operation.string.relativePath","v":".::1"},{"i":"exclude_from_nav","o":"plone.app.querystring.operation.boolean.isFalse","v":""}],"sort_on":"getObjPositionInParent","sort_order":"ascending","depth":1}' />

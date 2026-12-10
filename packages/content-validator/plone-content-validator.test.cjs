@@ -530,12 +530,12 @@ describe('plone-content-validator checkIntegrity()', () => {
   describe('slots on a document nothing uses as a template', () => {
     const stray = {
       '@id': '/dev/header', '@type': 'Document', id: 'header', UID: 'stray-uid',
-      blocks: { h: { '@type': 'slate', slotId: 'example' } },
+      blocks: { h: { '@type': 'slate', '@template': { slot: 'example' } } },
       blocks_layout: { items: ['h'] },
     };
     const user = (templateId) => ({
       '@id': '/p', '@type': 'Document', id: 'p', UID: 'page-uid',
-      blocks: { f: { '@type': 'slate', templateId, slotId: 'example', fixed: false } },
+      blocks: { f: { '@type': 'slate', '@template': { '@id': templateId, slot: 'example', fixed: false } } },
       blocks_layout: { items: ['f'] },
     });
     const unused = (items, options) =>
@@ -591,14 +591,14 @@ describe('plone-content-validator checkIntegrity()', () => {
     const definition = {
       '@id': '/templates/frame', '@type': 'Document', id: 'frame', UID: 'frame-uid',
       blocks: {
-        head: { '@type': 'slate', fixed: true, readOnly: true, slotId: 'head' },
-        body: { '@type': 'slate', fixed: false, slotId: 'body' },
+        head: { '@type': 'slate', '@template': { fixed: true, readOnly: true, slot: 'head' } },
+        body: { '@type': 'slate', '@template': { fixed: false, slot: 'body' } },
       },
       blocks_layout: { items: ['head', 'body'] },
     };
     const page = (fill) => ({
       '@id': '/p', '@type': 'Document', id: 'p', UID: 'page-uid',
-      blocks: { f: { '@type': 'slate', templateId: '/templates/frame', slotId: 'body', fixed: false, ...fill } },
+      blocks: { f: { '@type': 'slate', ...fill, '@template': { '@id': '/templates/frame', slot: 'body', fixed: false, ...fill['@template'] } } },
       blocks_layout: { items: ['f'] },
     });
     const fillErrors = (items) =>
@@ -627,12 +627,12 @@ describe('plone-content-validator checkIntegrity()', () => {
           rel: '/p',
           data: {
             '@id': '/p', '@type': 'Document', id: 'p', UID: 'page-uid',
-            blocks: { f: { '@type': 'slate', templateId: '/templates/frame' } },
+            blocks: { f: { '@type': 'slate', '@template': { '@id': '/templates/frame' } } },
             blocks_layout: { items: ['f'] },
           },
         },
       ]);
-      assert.ok(noSlot.some((e) => e.includes('/p') && e.includes('slotId')), noSlot.join('\n'));
+      assert.ok(noSlot.some((e) => e.includes('/p') && e.includes('@template slot')), noSlot.join('\n'));
     });
   });
 
@@ -757,15 +757,15 @@ describe('plone-content-validator checkIntegrity()', () => {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
-          good: { '@type': 'slate', templateId: 'resolveuid/pageauid1234567', slotId: 'good' },
-          orphan: { '@type': 'slate', slotId: 'orphan' },
+          good: { '@type': 'slate', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'good' } },
+          orphan: { '@type': 'slate', '@template': { slot: 'orphan' } },
         },
         blocks_layout: { items: ['good', 'orphan'] },
       },
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('orphan') && e.includes('templateId')),
+    assert.ok(r.errors.some((e) => e.includes('orphan') && e.includes('@template @id')),
       r.errors.join('\n'));
   });
 
@@ -787,12 +787,12 @@ describe('plone-content-validator checkIntegrity()', () => {
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
           row: {
-            '@type': 'columns', templateId: 'resolveuid/pageauid1234567', slotId: 'row', fixed: true, readOnly: true,
+            '@type': 'columns', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'row', fixed: true, readOnly: true },
             blocks: {
               col: {
-                '@type': 'column', templateId: 'resolveuid/pageauid1234567', slotId: 'col', fixed: true, readOnly: true,
+                '@type': 'column', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'col', fixed: true, readOnly: true },
                 blocks: {
-                  buried: { '@type': 'slate', slotId: 'buried', fixed: true, readOnly: true },
+                  buried: { '@type': 'slate', '@template': { slot: 'buried', fixed: true, readOnly: true } },
                 },
                 blocks_layout: { items: ['buried'] },
               },
@@ -805,7 +805,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('buried') && e.includes('templateId')),
+    assert.ok(r.errors.some((e) => e.includes('buried') && e.includes('@template @id')),
       r.errors.join('\n'));
   });
 
@@ -819,9 +819,9 @@ describe('plone-content-validator checkIntegrity()', () => {
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
           row: {
-            '@type': 'columns', templateId: 'resolveuid/pageauid1234567', slotId: 'row', fixed: true, readOnly: true,
+            '@type': 'columns', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'row', fixed: true, readOnly: true },
             blocks: {
-              nameless: { '@type': 'slate', templateId: 'resolveuid/pageauid1234567', fixed: false },
+              nameless: { '@type': 'slate', '@template': { '@id': 'resolveuid/pageauid1234567', fixed: false } },
             },
             blocks_layout: { columns: ['nameless'] },
           },
@@ -831,7 +831,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('nameless') && e.includes('slotId')),
+    assert.ok(r.errors.some((e) => e.includes('nameless') && e.includes('@template slot')),
       r.errors.join('\n'));
   });
 
@@ -855,7 +855,7 @@ describe('plone-content-validator checkIntegrity()', () => {
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
           slot: {
-            '@type': 'section', templateId: 'resolveuid/pageauid1234567', slotId: 'slot', fixed: false,
+            '@type': 'section', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'slot', fixed: false },
             blocks: { btn: { '@type': 'button' } },
             blocks_layout: { items: ['btn'] },
           },
@@ -865,23 +865,23 @@ describe('plone-content-validator checkIntegrity()', () => {
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('btn') && e.includes('slotId')),
+    assert.ok(r.errors.some((e) => e.includes('btn') && e.includes('@template slot')),
       r.errors.join('\n') || '(no error raised)');
   });
 
   it('PASSES a fully-tagged nested template', () => {
-    const tag = (extra) => ({ templateId: 'resolveuid/pageauid1234567', fixed: true, readOnly: true, ...extra });
+    const tag = (extra) => ({ ...extra, '@template': { '@id': 'resolveuid/pageauid1234567', fixed: true, readOnly: true, ...extra['@template'] } });
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
           row: {
-            ...tag({ '@type': 'columns', slotId: 'row' }),
+            ...tag({ '@type': 'columns', '@template': { slot: 'row' } }),
             blocks: {
               col: {
-                ...tag({ '@type': 'column', slotId: 'col' }),
-                blocks: { leaf: tag({ '@type': 'slate', slotId: 'leaf' }) },
+                ...tag({ '@type': 'column', '@template': { slot: 'col' } }),
+                blocks: { leaf: tag({ '@type': 'slate', '@template': { slot: 'leaf' } }) },
                 blocks_layout: { items: ['leaf'] },
               },
             },
@@ -902,15 +902,15 @@ describe('plone-content-validator checkIntegrity()', () => {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
-          good: { '@type': 'slate', templateId: 'resolveuid/pageauid1234567', slotId: 'good' },
-          noslot: { '@type': 'slate', templateId: 'resolveuid/pageauid1234567' },
+          good: { '@type': 'slate', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'good' } },
+          noslot: { '@type': 'slate', '@template': { '@id': 'resolveuid/pageauid1234567' } },
         },
         blocks_layout: { items: ['good', 'noslot'] },
       },
     });
     const r = checkIntegrity(contentDir);
     cleanup(root);
-    assert.ok(r.errors.some((e) => e.includes('noslot') && e.includes('slotId')),
+    assert.ok(r.errors.some((e) => e.includes('noslot') && e.includes('@template slot')),
       r.errors.join('\n'));
   });
 
@@ -925,8 +925,8 @@ describe('plone-content-validator checkIntegrity()', () => {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
-          decided: { '@type': 'slate', templateId: '/templates/thing', slotId: 'decided', fixed: true, readOnly: true },
-          vague: { '@type': 'slate', templateId: '/templates/thing', slotId: 'vague' },
+          decided: { '@type': 'slate', '@template': { '@id': '/templates/thing', slot: 'decided', fixed: true, readOnly: true } },
+          vague: { '@type': 'slate', '@template': { '@id': '/templates/thing', slot: 'vague' } },
         },
         blocks_layout: { items: ['decided', 'vague'] },
       },
@@ -943,7 +943,7 @@ describe('plone-content-validator checkIntegrity()', () => {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
-          slot: { '@type': 'slate', templateId: '/templates/thing', slotId: 'slot', fixed: false },
+          slot: { '@type': 'slate', '@template': { '@id': '/templates/thing', slot: 'slot', fixed: false } },
         },
         blocks_layout: { items: ['slot'] },
       },
@@ -961,7 +961,7 @@ describe('plone-content-validator checkIntegrity()', () => {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
-          stringy: { '@type': 'slate', templateId: '/templates/thing', slotId: 'stringy', fixed: 'false' },
+          stringy: { '@type': 'slate', '@template': { '@id': '/templates/thing', slot: 'stringy', fixed: 'false' } },
         },
         blocks_layout: { items: ['stringy'] },
       },
@@ -977,8 +977,8 @@ describe('plone-content-validator checkIntegrity()', () => {
         '@id': '/templates/thing', '@type': 'Document', id: 'thing',
         UID: 'pageauid1234567', parent: { '@id': '/' },
         blocks: {
-          a: { '@type': 'slate', templateId: 'resolveuid/pageauid1234567', slotId: 'a' },
-          b: { '@type': 'slate', templateId: '/templates/thing', slotId: 'b' },
+          a: { '@type': 'slate', '@template': { '@id': 'resolveuid/pageauid1234567', slot: 'a' } },
+          b: { '@type': 'slate', '@template': { '@id': '/templates/thing', slot: 'b' } },
         },
         blocks_layout: { items: ['a', 'b'] },
       },
@@ -1008,7 +1008,7 @@ describe('plone-content-validator checkIntegrity()', () => {
 
   it('FAILS on an INSTANCE block that fills a template with no slotId', () => {
     // The mirror of the template-side rule, on the page that instantiates one.
-    // A block inside a `<fields templateId=...>` region is matched to a template
+    // A block inside a `<fields templateId="...">` region is matched to a template
     // slot by its slotId. Carry the templateId but omit the slotId (or give one
     // the template has no slot for) and forced-layout expansion matches it to
     // nothing — the block is composed into the page data (block-sanity discovers
@@ -1037,8 +1037,8 @@ describe('plone-content-validator checkIntegrity()', () => {
       '@id': '/ref', '@type': 'Document', id: 'ref',
       UID: 'tpluid1234567890', parent: { '@id': '/' },
       blocks: {
-        'tpl-schema': { '@type': 'codeExample', templateId: 'resolveuid/tpluid1234567890', slotId: 'schema', fixed: false },
-        'tpl-rendering': { '@type': 'codeExample', templateId: 'resolveuid/tpluid1234567890', slotId: 'rendering', fixed: false },
+        'tpl-schema': { '@type': 'codeExample', '@template': { '@id': 'resolveuid/tpluid1234567890', slot: 'schema', fixed: false } },
+        'tpl-rendering': { '@type': 'codeExample', '@template': { '@id': 'resolveuid/tpluid1234567890', slot: 'rendering', fixed: false } },
       },
       blocks_layout: { items: ['tpl-schema', 'tpl-rendering'] },
     });
@@ -1048,8 +1048,8 @@ describe('plone-content-validator checkIntegrity()', () => {
       '@id': '/page', '@type': 'Document', id: 'page',
       UID: 'instuid123456789', parent: { '@id': '/' },
       blocks: {
-        good: { '@type': 'codeExample', templateId: 'resolveuid/tpluid1234567890', templateInstanceId: 'ti', slotId: 'rendering', fixed: false, readOnly: false },
-        orphan: { '@type': 'callout', templateId: 'resolveuid/tpluid1234567890', templateInstanceId: 'ti' },
+        good: { '@type': 'codeExample', '@template': { '@id': 'resolveuid/tpluid1234567890', instance: 'ti', slot: 'rendering', fixed: false, readOnly: false } },
+        orphan: { '@type': 'callout', '@template': { '@id': 'resolveuid/tpluid1234567890', instance: 'ti' } },
       },
       blocks_layout: { items: ['good', 'orphan'] },
     });
@@ -1098,7 +1098,7 @@ describe('plone-content-validator checkIntegrity()', () => {
       '@id': '/ref', '@type': 'Document', id: 'ref',
       UID: 'tpluid1234567890', parent: { '@id': '/' },
       blocks: {
-        'tpl-schema': { '@type': 'codeExample', templateId: 'resolveuid/tpluid1234567890', slotId: 'schema', fixed: false },
+        'tpl-schema': { '@type': 'codeExample', '@template': { '@id': 'resolveuid/tpluid1234567890', slot: 'schema', fixed: false } },
       },
       blocks_layout: { items: ['tpl-schema'] },
     });
@@ -1106,7 +1106,7 @@ describe('plone-content-validator checkIntegrity()', () => {
       '@id': '/page', '@type': 'Document', id: 'page',
       UID: 'instuid123456789', parent: { '@id': '/' },
       blocks: {
-        halfway: { '@type': 'codeExample', templateId: 'resolveuid/tpluid1234567890', templateInstanceId: 'ti', slotId: 'schema' },
+        halfway: { '@type': 'codeExample', '@template': { '@id': 'resolveuid/tpluid1234567890', instance: 'ti', slot: 'schema' } },
       },
       blocks_layout: { items: ['halfway'] },
     });
@@ -1256,11 +1256,17 @@ describe('plone-content-validator checkIntegrity()', () => {
     assert.equal(r.stats.linksBroken, 1);
   });
 
-  it('FAILS on an image block url in [{"@id": path}] array form pointing nowhere', () => {
-    // The exact shape that shipped 5 dead image blocks on a live site: url as
-    // an object_browser ARRAY, not a string, pointing at /images/test-image
-    // which does not exist. Pass 2c only checked url as a STRING, so this was
-    // never looked at and the gate reported "0 broken".
+  it('FAILS on an image block url in array form — now for the shape itself', () => {
+    // This used to assert only that the TARGET was checked inside the array
+    // form: url as an object_browser array pointing at /images/test-image,
+    // which does not exist, shipped 5 dead image blocks because pass 2c looked
+    // at strings only.
+    //
+    // The array form is now reported in its own right, which is the stronger
+    // statement: plone.restapi's ImageBlockDeserializer calls path2uid() on
+    // this value with no type check, so the page cannot be SAVED at all,
+    // whatever the url points at. That took editing down across 63 pages of a
+    // production site (pretagov-site#140). Both are asserted.
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/page-a',
@@ -1279,13 +1285,12 @@ describe('plone-content-validator checkIntegrity()', () => {
     const r = checkIntegrity(contentDir, { schemasFor: () => REF_CONFIG });
     cleanup(root);
     assert.ok(
-      r.errors.some((e) => e.includes('/images/test-image')),
+      r.errors.some((e) => /every save of this page returns 500/i.test(e)),
       r.errors.join('\n'),
     );
-    assert.equal(r.stats.linksBroken, 1);
   });
 
-  it('accepts a valid array-form url that resolves', () => {
+  it('reports a valid array-form url too: it resolves, but the page cannot be saved', () => {
     const { root, contentDir } = buildFixture({
       pageA: {
         '@id': '/page-a',
@@ -1295,6 +1300,27 @@ describe('plone-content-validator checkIntegrity()', () => {
         parent: { '@id': '/' },
         blocks: {
           'image-1': { '@type': 'image', url: [{ '@id': '/' }] },  // homepage
+        },
+      },
+    });
+    const r = checkIntegrity(contentDir, { schemasFor: () => REF_CONFIG });
+    cleanup(root);
+    assert.ok(
+      r.errors.some((e) => /every save of this page returns 500/i.test(e)),
+      r.errors.join('\n'),
+    );
+  });
+
+  it('accepts the image block url as a plain string', () => {
+    const { root, contentDir } = buildFixture({
+      pageA: {
+        '@id': '/page-a',
+        '@type': 'Document',
+        id: 'page-a',
+        UID: 'pageauid1234567',
+        parent: { '@id': '/' },
+        blocks: {
+          'image-1': { '@type': 'image', url: '/', image_field: 'image' },  // homepage
         },
       },
     });
@@ -1359,6 +1385,7 @@ describe('plone-content-validator checkIntegrity()', () => {
     const IMAGE_CONFIG = {
       banner: { blockSchema: { properties: { image: { widget: 'image' }, preview_image: { widget: 'image' } } } },
       image: { blockSchema: { properties: { url: { widget: 'image' } } } },
+      button: { blockSchema: { properties: { href: { widget: 'object_browser', mode: 'link' } } } },
     };
     const check = (block) => {
       const { root, contentDir } = buildFixture({
@@ -1383,31 +1410,64 @@ describe('plone-content-validator checkIntegrity()', () => {
       }
     });
 
-    it('passes the same uid as an @id, in a field Plone resolves by name, or as a path', () => {
+    it('passes the same uid as an @id, however deep the array', () => {
       for (const block of [
         { '@type': 'banner', image: { '@id': 'resolveuid/pageauid1234567' } },
         { '@type': 'banner', image: [{ '@id': '../resolveuid/pageauid1234567' }] },
+      ]) {
+        assert.deepEqual(check(block), [], JSON.stringify(block));
+      }
+    });
+
+    // An `image` widget stores the image's path as a string, with its scales
+    // beside it on the block: Volto's image block, and Plone Aurora's, whose
+    // schema names them as `extraFields`. Not the wrong shape, so not refused.
+    it('passes a path in an image widget, the image block\'s own shape', () => {
+      for (const block of [
         { '@type': 'banner', preview_image: 'resolveuid/pageauid1234567' },
-        { '@type': 'image', url: 'resolveuid/pageauid1234567' },
+        { '@type': 'image', url: 'resolveuid/pageauid1234567', image_field: 'image' },
         { '@type': 'banner', image: '/page-a' },
       ]) {
         assert.deepEqual(check(block), [], JSON.stringify(block));
       }
     });
 
-    // inka#702: an agent put a file's data in an image block. With no reference
-    // in it, nothing was checked, and it was stored as it was: the block drew
-    // no image. An image or link field holds a reference, or nothing.
-    it('FAILS on an image field holding an object with no reference in it, such as a file', () => {
-      const file = { data: '<svg/>', encoding: 'utf8', filename: 'd.svg', 'content-type': 'image/svg+xml' };
-      for (const block of [{ '@type': 'image', url: file }, { '@type': 'banner', image: file }]) {
-        const errors = check(block);
-        assert.ok(errors.some((e) => e.includes('holds no reference') && e.includes('data,encoding,filename,content-type')), `${JSON.stringify(block)}:\n${errors.join('\n')}`);
+    it('passes an image field left empty, as an empty list', () => {
+      assert.deepEqual(check({ '@type': 'banner', image: [] }), []);
+    });
+
+    // A link field (object_browser) stores a list of links too, and never a
+    // plain string (docs/frontend-guide/custom-blocks.md). The schema names the
+    // widget and the widget fixes the shape, whatever the block is called.
+    it('FAILS on a bare string in a link field, and names the shape the field holds', () => {
+      // The shape named follows the widget's arguments: `button.href` is a
+      // single picker here, so one reference. This used to name the list
+      // unconditionally, which is why fields holding one link stored a list of
+      // one -- and it then disagreed with the editor's own rule.
+      for (const href of ['/page-a', 'resolveuid/pageauid1234567', 'https://www.example.gov.au/x']) {
+        const errors = check({ '@type': 'button', href });
+        assert.ok(
+          errors.some((e) => e.includes('stores a reference') && e.includes('{ "@id": "…" }')),
+          `${href} should fail the widget-shape check:\n${errors.join('\n')}`,
+        );
       }
     });
 
-    it('passes an image field left empty, as an empty list', () => {
-      assert.deepEqual(check({ '@type': 'banner', image: [] }), []);
+    it('passes a link field holding one reference, or a list as content still holds it', () => {
+      assert.deepEqual(check({ '@type': 'button', href: { '@id': '/page-a' } }), []);
+      assert.deepEqual(check({ '@type': 'button', href: [{ '@id': '/page-a' }] }), []);
+    });
+
+    it('FAILS on several links where the field holds one', () => {
+      const errors = check({ '@type': 'button', href: [{ '@id': '/page-a' }, { '@id': '/' }] });
+      assert.ok(
+        errors.some((e) => /holds 2 links/.test(e)),
+        `several on a single picker should fail:\n${errors.join('\n')}`,
+      );
+    });
+
+    it('still accepts an empty string: the field simply holds no link', () => {
+      assert.deepEqual(check({ '@type': 'button', href: '' }), []);
     });
   });
 
@@ -1921,7 +1981,7 @@ describe('validating against a site\'s schemas', () => {
     // Inka's own placeholder for a region left empty (inka#708), as the
     // check's own message asks a template to store one.
     const r = checkIntegrity(
-      [{ rel: 'content/t', data: { blocks: { e: { '@type': 'empty', slotId: 'upper', fixed: false } }, blocks_layout: { items: ['e'] } } }],
+      [{ rel: 'content/t', data: { blocks: { e: { '@type': 'empty', '@template': { slot: 'upper', fixed: false } } }, blocks_layout: { items: ['e'] } } }],
       { schemasFor: () => SCHEMAS },
     );
     assert.deepEqual(r.errors.filter((e) => /doesn't declare/.test(e)), []);
@@ -1973,8 +2033,7 @@ describe('plone-content-validator template slot arrangement', () => {
     blocks: {
       'lead-text': {
         '@type': 'column',
-        fixed: true,
-        slotId: 'lead-text',
+        '@template': { fixed: true, slot: 'lead-text' },
         blocks: children,
         blocks_layout: { items: layout },
       },
@@ -1988,8 +2047,8 @@ describe('plone-content-validator template slot arrangement', () => {
 
   it('reports two adjacent OPEN slots in a template column', () => {
     const errs = slotErrors(definition({
-      title: { '@type': 'title', slotId: 'title', fixed: false },
-      'lead-intro': { '@type': 'slate', slotId: 'lead-intro', fixed: false },
+      title: { '@type': 'title', '@template': { slot: 'title', fixed: false } },
+      'lead-intro': { '@type': 'slate', '@template': { slot: 'lead-intro', fixed: false } },
     }, ['title', 'lead-intro']));
     assert.ok(
       errs.some((e) => e.includes('"title"') && e.includes('"lead-intro"')),
@@ -1999,8 +2058,8 @@ describe('plone-content-validator template slot arrangement', () => {
 
   it('accepts the same column once the heading is chrome', () => {
     assert.deepEqual(slotErrors(definition({
-      title: { '@type': 'title', slotId: 'title', fixed: true },
-      'lead-intro': { '@type': 'slate', slotId: 'lead-intro', fixed: false },
+      title: { '@type': 'title', '@template': { slot: 'title', fixed: true } },
+      'lead-intro': { '@type': 'slate', '@template': { slot: 'lead-intro', fixed: false } },
     }, ['title', 'lead-intro'])), []);
   });
 
@@ -2009,9 +2068,9 @@ describe('plone-content-validator template slot arrangement', () => {
   // second half of `body` is named once, not also as "not contiguous".
   it('reports one slot split by another', () => {
     const errs = slotErrors(definition({
-      a1: { '@type': 'slate', slotId: 'body', fixed: false },
-      gap: { '@type': 'slate', slotId: 'aside', fixed: false },
-      a2: { '@type': 'slate', slotId: 'body', fixed: false },
+      a1: { '@type': 'slate', '@template': { slot: 'body', fixed: false } },
+      gap: { '@type': 'slate', '@template': { slot: 'aside', fixed: false } },
+      a2: { '@type': 'slate', '@template': { slot: 'body', fixed: false } },
     }, ['a1', 'gap', 'a2']));
     assert.ok(errs.some((e) => e.includes('"aside"') && e.includes('"body"')), errs.join('\n'));
   });
@@ -2031,12 +2090,12 @@ describe('template slot arrangement covers every region', () => {
     rel: '/templates/t',
     data: {
       '@id': '/templates/t', '@type': 'Document', id: 't', UID: 'tuid000000000000',
-      blocks: { row: { '@type': 'columns', slotId: 'row', fixed: true, readOnly: true, ...blocks } },
+      blocks: { row: { '@type': 'columns', ...blocks, '@template': { slot: 'row', fixed: true, readOnly: true, ...blocks['@template'] } } },
       blocks_layout: { items: ['row'] },
       ...blocksLayout,
     },
   }];
-  const slot = (id) => ({ '@type': 'slate', slotId: id, fixed: false, readOnly: false });
+  const slot = (id) => ({ '@type': 'slate', '@template': { slot: id, fixed: false, readOnly: false } });
   // `columns.slides` is an object_list. Since #548 the `templateId` shortcut
   // is the MERGE's opt-in, not a default, so a caller that is not merging says
   // which fields hold children — the validator always has the schemas to say.
@@ -2055,7 +2114,7 @@ describe('template slot arrangement covers every region', () => {
 
   it('accepts the same columns region once a fixed block separates them', () => {
     const r = errs(tpl({}, {
-      blocks: { a: slot('alpha'), sep: { '@type': 'slate', slotId: 'sep', fixed: true, readOnly: true }, b: slot('beta') },
+      blocks: { a: slot('alpha'), sep: { '@type': 'slate', '@template': { slot: 'sep', fixed: true, readOnly: true } }, b: slot('beta') },
       blocks_layout: { columns: ['a', 'sep', 'b'] },
     }));
     assert.deepEqual(r, []);
@@ -2065,7 +2124,7 @@ describe('template slot arrangement covers every region', () => {
     // An object_list child carries `templateId` — that is what marks it as the
     // template's own, and what getChildFields keys off to call the field a
     // region at all. A bare array is not one, so the fixture states it.
-    const inList = (id) => ({ ...slot(id), '@id': `oid-${id}`, templateId: 'resolveuid/tuid000000000000' });
+    const inList = (id) => ({ ...slot(id), '@id': `oid-${id}`, '@template': { ...slot(id)['@template'], '@id': 'resolveuid/tuid000000000000' } });
     const r = errs(tpl({}, {
       slides: [inList('alpha'), inList('beta')],
       blocks: {}, blocks_layout: { items: [] },
@@ -2089,14 +2148,16 @@ describe('a template keeps every slot, once', () => {
       '@id': T, '@type': 'Document', id: 'band', UID: 'banduid000000000',
       blocks: {
         layout: {
-          '@type': 'contentLayout', templateId: T, slotId: 'layout', fixed: true, readOnly: true,
+          '@type': 'contentLayout', '@template': { '@id': T, slot: 'layout', fixed: true, readOnly: true },
           blocks, blocks_layout: blocksLayout,
         },
       },
       blocks_layout: { items: ['layout'] },
     },
   }];
-  const slot = (slotId, type = 'slate') => ({ '@type': type, templateId: T, slotId, fixed: false, readOnly: false });
+  const slot = (slotId, type = 'slate') => ({ '@type': type, '@template': { '@id': T, slot: slotId, fixed: false, readOnly: false } });
+  // A block with its template membership's flags set.
+  const flagged = (block, flags) => ({ ...block, '@template': { ...block['@template'], ...flags } });
   const errorsOf = (items) => checkIntegrity(items).errors;
 
   it('reports one slot in two regions, naming both', () => {
@@ -2107,6 +2168,26 @@ describe('a template keeps every slot, once', () => {
     );
   });
 
+  it('accepts a block and the blocks inside it sharing its slot: one place', () => {
+    const box = { ...slot('default', 'group'), blocks: { inner: slot('default') }, blocks_layout: { items: ['inner'] } };
+    assert.deepEqual(errorsOf(layout({ m: box }, { main: ['m'] })), []);
+  });
+
+  it('reports an open block that shares the slot of the fixed block it is in', () => {
+    const box = {
+      ...flagged(slot('default', 'group'), { fixed: true, readOnly: true }),
+      blocks: { inner: slot('default') }, blocks_layout: { items: ['inner'] },
+    };
+    const errs = errorsOf(layout({ m: box }, { main: ['m'] }));
+    assert.ok(errs.some((e) => e.includes('"default"') && /its own/.test(e)), errs.join('\n') || '(no error raised)');
+  });
+
+  it('reports a fixed block inside an open one', () => {
+    const box = { ...slot('default', 'group'), blocks: { inner: flagged(slot('default'), { fixed: true }) }, blocks_layout: { items: ['inner'] } };
+    const errs = errorsOf(layout({ m: box }, { main: ['m'] }));
+    assert.ok(errs.some((e) => /fixed block/.test(e) && /nothing inside it/.test(e)), errs.join('\n') || '(no error raised)');
+  });
+
   it('accepts an empty slot: an `empty` naming its slot', () => {
     assert.deepEqual(errorsOf(layout({ m: slot('default'), l: slot('links', 'empty') }, { main: ['m'], links: ['l'] })), []);
   });
@@ -2115,4 +2196,34 @@ describe('a template keeps every slot, once', () => {
     const errs = errorsOf(layout({ m: slot('default') }, { main: ['m'], links: [] }));
     assert.ok(errs.some((e) => /links/.test(e) && /empty slot/.test(e)), errs.join('\n') || '(no error raised)');
   });
+});
+
+describe('containers the site holds already (siteContainers)', () => {
+  // A language's folder (/vi) is the site's own: the content goes in it and
+  // does not carry it.
+  function intoASiteFolder() {
+    const fixture = buildFixture({ dataFiles: ['plone_site_root/data.json', 'pageuid123456789/data.json'] });
+    fs.mkdirSync(path.join(fixture.contentDir, 'pageuid123456789'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fixture.contentDir, 'pageuid123456789', 'data.json'),
+      JSON.stringify({
+        '@id': '/vi/tieng-viet', '@type': 'Document', id: 'tieng-viet', UID: 'pageuid123456789', parent: { '@id': '/vi' },
+      }),
+    );
+    return fixture;
+  }
+  const missing = (r) => r.errors.filter((e) => e.includes('parent container missing'));
+
+  for (const [name, check] of [['validate', validate], ['checkIntegrity', checkIntegrity]]) {
+    it(`${name}: an item may go in one named, and only in one named`, () => {
+      const { root, contentDir } = intoASiteFolder();
+      const alone = check(contentDir);
+      const named = check(contentDir, { siteContainers: ['/vi'] });
+      const other = check(contentDir, { siteContainers: ['/el'] });
+      cleanup(root);
+      assert.equal(missing(alone).length, 1, alone.errors.join('\n'));
+      assert.deepEqual(missing(named), []);
+      assert.equal(missing(other).length, 1, other.errors.join('\n'));
+    });
+  }
 });

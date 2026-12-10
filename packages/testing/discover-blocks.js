@@ -11,6 +11,8 @@
  */
 
 import { isObjectListRegion, regionIdField } from '@volto-hydra/helpers/regionWidgets.js';
+import { isFixed, isReadOnly, slotOf, templateIdOf, templateRefMatcher } from '@volto-hydra/helpers/templateMembership.js';
+import { isUnlabelledDefinition } from '@volto-hydra/helpers';
 
 /**
  * Build a map of blockType → { fieldName → idField } for object_list fields.
@@ -116,6 +118,15 @@ function holdsBlocksIn(blockData, field) {
 }
 
 /**
+ * A template's locked block, which an editor can't empty: the empty-region
+ * sweep passes over it. A block in a template's open slot carries the
+ * template's id but is the page's own, emptied like any other block.
+ */
+function isLockedExample(b) {
+  return !!(isReadOnly(b.blockData) || /\/templates\//.test(b.pagePath));
+}
+
+/**
  * A case for each region that some container fills and no kept example does.
  *
  * Discovery keeps a rich and a simple example per type, and the empty-region
@@ -124,18 +135,53 @@ function holdsBlocksIn(blockData, field) {
  * emptied on an example that doesn't draw it. That container is rendered too.
  *
  * @param kept - the cases discovery kept
- * @param holders - "blockType|field" -> the first editable container filling it
+ * @param holders - a map of containers kept as a region's holder
+ *   (offerRegionHolder). Each ENTRY says which region it fills (`field`), so
+ *   the key is only an identity here and is never read: it used to be
+ *   "blockType|field" and parsed back, which made the join's separator part of
+ *   this function's contract with its callers and its tests.
  */
 function regionHolderCases(kept, holders) {
   const added = [];
+  // Only an example the sweep can empty covers a region: a template's locked
+  // instance filling it is passed over there (buildEmptyRegionCases).
   const covered = (type, field) =>
-    [...kept, ...added].some((b) => b.blockType === type && holdsBlocksIn(b.blockData, field));
-  for (const [key, example] of holders) {
-    const [type, field] = key.split('|');
-    if (covered(type, field)) continue;
-    added.push({ ...example, kind: `holds:${field}` });
+    [...kept, ...added].some((b) => b.blockType === type && !isLockedExample(b) && holdsBlocksIn(b.blockData, field));
+  for (const example of holders.values()) {
+    if (covered(example.blockType, example.field)) continue;
+    added.push({ ...example, kind: `holds:${example.field}` });
   }
   return added;
+}
+
+/**
+ * Each block once, as it was first found: one found as a sample AND as a
+ * sub-type's filler is one render, and that render walks everything inside it.
+ * A block is its page and its id: ids are unique on a page, not across pages
+ * (two fixtures can both call their search "search-block").
+ *
+ * @param {Array<{pagePath: string, blockId: string}>} entries in the order found
+ */
+function oncePerBlock(entries) {
+  const byBlock = new Map();
+  for (const entry of entries) {
+    const key = `${entry.pagePath} ${entry.blockId}`;
+    if (!byBlock.has(key)) byBlock.set(key, entry);
+  }
+  return [...byBlock.values()];
+}
+
+/**
+ * Offer a container that fills a region as that region's holder (see
+ * regionHolderCases). The first one met is kept, unless it is locked and this
+ * one is not: the sweep passes over a locked example, and every layout
+ * template's own instance fills its rail and tends to be met first.
+ *
+ * @param holders - "blockType|field" -> the holder kept so far
+ */
+function offerRegionHolder(holders, key, candidate) {
+  const kept = holders.get(key);
+  if (!kept || (isLockedExample(kept) && !isLockedExample(candidate))) holders.set(key, candidate);
 }
 
 /**
@@ -149,18 +195,15 @@ function regionHolderCases(kept, holders) {
  * @returns {Array<{parentType: string, field: string, pagePath: string, blockId: string}>}
  */
 function buildEmptyRegionCases(blocksConfig, blocks) {
-  // Prefer an example an editor can empty: a template's locked blocks can't be,
-  // so the case would only be skipped. A block in a template's open slot carries
-  // the template's id but is the page's own, emptied like any other block.
-  const isLocked = (b) => !!(b.blockData?.readOnly || /\/templates\//.test(b.pagePath));
+  // Prefer an example an editor can empty (see isLockedExample).
   // A page holding template content at all, open slots included.
-  const isTemplated = (b) => !!(b.blockData?.templateId || isLocked(b));
+  const isTemplated = (b) => !!(templateIdOf(b.blockData) || isLockedExample(b));
   // Then an example with blocks in THIS region: a container may draw only some
   // of its regions (a layout whose setting picks the left or the right
   // sidebar), and one that has content in a region draws it. Emptying a region
   // its example doesn't draw checks nothing but that setting.
   const holds = (b, field) => holdsBlocksIn(b.blockData, field);
-  const rank = (b, field) => (isLocked(b) ? 0 : 2) + (holds(b, field) ? 1 : 0);
+  const rank = (b, field) => (isLockedExample(b) ? 0 : 2) + (holds(b, field) ? 1 : 0);
   const cases = [];
   for (const { parentType, field } of regionFields(blocksConfig)) {
     let example;
@@ -428,38 +471,6 @@ function variationOf(blockData) {
   );
 }
 
-/**
- * Is this document the template the block belongs to? A `templateId` is written
- * either as the template's path or as `resolveuid/<uid>`, so match both.
- *
- * @param {Object} content - The page JSON the block was found in
- * @param {string} templateId
- * @returns {boolean}
- */
-function isOwnDefinition(content, templateId) {
-  if (!templateId || typeof templateId !== 'string') return false;
-  const ids = new Set();
-  if (content?.['@id']) ids.add(new URL(content['@id'], 'http://x').pathname);
-  if (content?.UID) ids.add(`resolveuid/${content.UID}`);
-  if (ids.has(templateId)) return true;
-  return ids.has(new URL(templateId, 'http://x').pathname);
-}
-
-/**
- * Is this document a template definition that does not name itself? A definition
- * need not: its top-level blocks hold slots and name no template at all (the same
- * test the editor's merge uses when the document is opened).
- *
- * @param {Object} content - The page JSON
- * @returns {boolean}
- */
-function isUnlabelledDefinition(content) {
-  const top = Object.values(content?.blocks_layout || {})
-    .flatMap((ids) => (Array.isArray(ids) ? ids : []))
-    .map((id) => content.blocks?.[id])
-    .filter(Boolean);
-  return top.some((block) => block.slotId) && !top.some((block) => block.templateId);
-}
 
 /**
  * Can an author edit this instance, and what does it take? Only an editable
@@ -502,10 +513,10 @@ function isUnlabelledDefinition(content) {
  * @returns {{needsUnlock: boolean}|null} null when not a subject
  */
 function editableInstance(content, blockData) {
-  const templateId = blockData?.templateId;
+  const templateId = templateIdOf(blockData);
   const onOwnDefinition =
-    isOwnDefinition(content, templateId) ||
-    (!templateId && Boolean(blockData?.slotId) && isUnlabelledDefinition(content));
+    templateRefMatcher(content)(templateId) ||
+    (!templateId && Boolean(slotOf(blockData)) && isUnlabelledDefinition(content));
   // Template CHROME (`fixed` or `readOnly`) as opposed to slot CONTENT (neither,
   // and the author's own). A `fixed` member is re-inserted from the template on
   // every render — "copy block content from a page block with the same slotId" —
@@ -515,68 +526,13 @@ function editableInstance(content, blockData) {
   //
   // `fixed` alone is NOT chrome: a contentLayout is fixed with no templateId,
   // position-locked rather than template-owned, and is edited in place.
-  if (templateId && blockData?.fixed === true && !onOwnDefinition) {
+  if (templateId && isFixed(blockData) && !onOwnDefinition) {
     return null;
   }
-  if (blockData?.readOnly === true) {
+  if (isReadOnly(blockData)) {
     return onOwnDefinition ? { needsUnlock: true } : null;
   }
   return { needsUnlock: false };
-}
-
-/**
- * Score an example block by content richness, so when multiple pages
- * contain the same (blockType, variation) we keep the most interesting
- * example for testing. Heuristic:
- *  - +1 per non-empty field
- *  - +number of unique slate node types across slate values (heading, list,
- *    link, bold, etc. — exercises more renderer paths)
- *
- * Handles circular-ish data defensively: a shallow walk is enough for slate.
- */
-function collectSlateNodeTypes(node, types) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectSlateNodeTypes(item, types);
-    return;
-  }
-  if (typeof node.type === 'string') types.add(node.type);
-  // Slate leaves carry inline marks as boolean keys
-  for (const key of ['bold', 'italic', 'underline', 'strikethrough', 'code']) {
-    if (node[key]) types.add(`leaf:${key}`);
-  }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectSlateNodeTypes(child, types);
-  }
-}
-
-function richnessScore(blockData) {
-  let score = 0;
-  const slateTypes = new Set();
-  const itemTypes = new Set();
-  for (const [key, value] of Object.entries(blockData || {})) {
-    if (key.startsWith('@') || key === 'blocks' || key === 'blocks_layout') continue;
-    if (value == null) continue;
-    if (typeof value === 'string' && value === '') continue;
-    if (Array.isArray(value) && value.length === 0) continue;
-    score += 1;
-    if (Array.isArray(value) && value.length && typeof value[0] === 'object' && value[0]) {
-      // Slate values: array of {children: [...]} — collect every node type
-      if ('children' in value[0]) {
-        collectSlateNodeTypes(value, slateTypes);
-      }
-      // Object_list items (form subblocks, hero_slider slides, etc.):
-      // collect every distinct @type / field_type / type so a fixture that
-      // exercises many variants scores higher than one with repeats.
-      for (const item of value) {
-        if (item && typeof item === 'object' && !Array.isArray(item)) {
-          const t = item['@type'] || item.field_type || item.type;
-          if (typeof t === 'string') itemTypes.add(`${key}:${t}`);
-        }
-      }
-    }
-  }
-  return score + slateTypes.size + itemTypes.size;
 }
 
 /**
@@ -852,6 +808,7 @@ import {
   conversionFor,
   isAccepted,
   sourceKind,
+  storedImageShape,
   targetKind,
 } from '@volto-hydra/helpers/mappingConversions.js';
 // What expandListingBlocks sets on every item it makes, and Plone's link key.
@@ -930,7 +887,7 @@ function collectFieldMappingIssues(blockData, blockSchema, blocksConfig, issues)
     if (!kind) continue; // reported above: not a source the sidebar offers
     // The renderer converts as stored, and refuses an entry that stores none.
     if (!isAccepted(kind, targetDef, type)) {
-      const fix = conversionFor(kind, targetDef);
+      const fix = conversionFor(kind, targetDef, target);
       const how = type !== undefined ? `converted as "${type}"` : 'with no conversion stored';
       issues.push(
         `fieldMapping "${source}" → "${target}": puts a ${kind} ${how} into a ${targetKind(targetDef) ?? 'field nothing maps onto'}, ` +
@@ -982,15 +939,29 @@ function collectWidgetShapeIssues(
       continue;
     }
 
-    // Images must be declared with the image widget so the editor offers an
-    // upload control and the frontend resolves scales. Detect an image
-    // reference by its Plone markers (image_scales / image_field) or a
-    // data:image URI, and require the declaring field to be `widget: 'image'`.
+    // A field that DECLARES it holds an address -- an image, a file, a picker,
+    // a url -- is checked against that declaration by the branches below, and
+    // by storedImageShape / storedLinkShape, which read the same schema. The
+    // value-side guesses here are for a field whose schema claims plain text:
+    // there, an image reference or a URL means the DECLARATION is wrong, and
+    // the value is the only evidence of it.
+    //
+    // They must not run on a declared address field, because a value there
+    // carries markers that say nothing about the field. The API fills a link
+    // reference with its target's summary, and that summary includes
+    // `image_field` and `image_scales` so a teaser can show the target's
+    // preview image -- which read as "this is an image" and failed `slide.href`
+    // on three CI jobs the moment a single picker stored one reference instead
+    // of a list of one (as a list, the markers sat on the entries, not on the
+    // value, so nothing noticed for as long as every link field held a list).
+    const ADDRESS_WIDGETS = ['image', 'file', 'object_browser', 'url', 'internal_url'];
+    const declaresAddress = ADDRESS_WIDGETS.includes(widget);
     const looksLikeImageRef =
-      (value && typeof value === 'object' && !Array.isArray(value) &&
+      !declaresAddress &&
+      ((value && typeof value === 'object' && !Array.isArray(value) &&
         ('image_scales' in value || 'image_field' in value)) ||
-      (typeof value === 'string' && value.startsWith('data:image/'));
-    if (looksLikeImageRef && widget !== 'image') {
+        (typeof value === 'string' && value.startsWith('data:image/')));
+    if (looksLikeImageRef) {
       issues.push(
         `field "${field}": image reference must be declared \`widget: 'image'\`, ` +
           `got ${widget ? `\`widget: '${widget}'\`` : 'no widget'}.`,
@@ -1004,11 +975,10 @@ function collectWidgetShapeIssues(
     // internal_url (Volto's widget for a path on the site), object_browser
     // (incl. mode:'link'), image and file legitimately hold URLs/paths and are
     // handled by their own branches.
-    const urlWidgets = ['url', 'internal_url', 'object_browser', 'image', 'file'];
     const looksLikeUrl =
       typeof value === 'string' &&
       (/^https?:\/\//.test(value) || /^\/[^/]/.test(value));
-    if (looksLikeUrl && !urlWidgets.includes(widget)) {
+    if (looksLikeUrl && !declaresAddress) {
       issues.push(
         `field "${field}": value looks like a URL/link (${JSON.stringify(value.slice(0, 48))}` +
           `) — declare it as \`widget: 'url'\` (or \`widget: 'object_browser'\`, ` +
@@ -1022,30 +992,84 @@ function collectWidgetShapeIssues(
         issues.push(describe('url string', value));
       }
     } else if (widget === 'object_browser') {
-      // Plone link format: [{"@id": "/path"}] (array of objects with @id).
-      // `mode: 'link'` fields additionally accept a plain string href — a link
-      // may be an external URL or come from a listing fieldMapping (@id -> a
-      // string), and the frontend's link resolver handles both. Only reject a
-      // string for non-link object browsers (content/image selection), where an
-      // @id array is required.
-      if (def?.mode === 'link' && typeof value === 'string') {
-        // valid href
-      } else if (!Array.isArray(value)) {
-        issues.push(describe('object_browser array', value));
-      } else if (value.length && (typeof value[0] !== 'object' || !value[0]['@id'])) {
-        issues.push(`field "${field}": object_browser items must be objects with "@id"`);
+      // What the field holds follows `mode`, because that is what decides how
+      // many the author can pick: ONE reference object where it selects one
+      // thing ('link', 'image'), a list of them where it selects several
+      // ('multiple', the widget's own default).
+      //
+      // This required the array in every mode, from when the object browser
+      // was thought to give only lists — so a field holding one link stored a
+      // list of one. A list of one is still accepted here, because that is
+      // what content written before the distinction holds; a list of SEVERAL
+      // on a single picker is not, since the widget cannot produce one.
+      //
+      // A plain string is NOT one of them, in any mode. It used to be accepted
+      // for `mode: 'link'`, because an external URL or a listing fieldMapping
+      // (@id -> a string) could put one there -- but an external URL is a
+      // reference too (`{"@id": "https://..."}`, which is what the widget
+      // writes), and the `link` conversion gives a reference now rather than a
+      // string. So one shape per field, and the editor's own rule
+      // (blockFieldErrors) and the content validator already said so: this was
+      // the only place that disagreed.
+      const selectsOne = def?.mode === 'link' || def?.mode === 'image';
+      const isRef = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v['@id'];
+      if (Array.isArray(value)) {
+        if (value.length && !isRef(value[0])) {
+          issues.push(`field "${field}": object_browser items must be objects with "@id"`);
+        } else if (selectsOne && value.length > 1) {
+          issues.push(
+            `field "${field}": holds one reference (mode: '${def.mode}'), got ${value.length}`,
+          );
+        }
+      } else if (selectsOne && isRef(value)) {
+        // One reference: what a single picker stores.
+      } else {
+        issues.push(
+          describe(selectsOne ? 'one reference object with "@id"' : 'object_browser array', value),
+        );
       }
     } else if (widget === 'image') {
-      // Image fields accept:
-      //  - string (data URI, absolute URL)
-      //  - single image object `{@id, image_field, image_scales}`
-      //  - array of image objects (Plone catalog format)
+      // ONE shape, and the field's schema says which: `storedImageShape` is the
+      // same function the widget writes with. One reference unless the
+      // field's `return` says otherwise, whatever the field is called.
+      //
+      // This branch USED to accept a string, one object AND an array, with a
+      // comment calling all three legitimate. That made it vacuous: the shape
+      // that 500s every save of a page (an object in an image block's `url`,
+      // which path2uid() calls with no type check) passed it. A check that
+      // accepts every shape is not a check.
+      const shape = storedImageShape(field, def);
+      // Volto's Image block: plone.restapi runs an extra save step on every
+      // block of type `image` (ImageBlockDeserializer) that calls
+      // path2uid(block["url"]) and fails on anything but a string, so every
+      // save of the page returns 500. The schema is what's wrong here, whatever
+      // this one value holds: the editor writes what the schema says.
+      if (blockType === 'image' && field === 'url' && shape !== 'string') {
+        issues.push(
+          `field "url": a block of type "image" must declare its url \`return: "string"\` — ` +
+            `Plone's Image block save step (ImageBlockDeserializer) fails on anything else, so every ` +
+            `save of the page returns 500 — or hold its image as an object in a block not called "image".`,
+        );
+        continue;
+      }
+      const empty = value === '' || (Array.isArray(value) && value.length === 0);
       const ok =
-        typeof value === 'string' ||
-        (Array.isArray(value) && (value.length === 0 || (typeof value[0] === 'object' && value[0]['@id']))) ||
-        (typeof value === 'object' && !Array.isArray(value) && value['@id']);
+        empty || // cleared: the editor writes '' for "no image", which is unset, not a shape
+        (shape === 'string'
+          ? typeof value === 'string'
+          : shape === 'single'
+            ? value && typeof value === 'object' && !Array.isArray(value) && typeof value['@id'] === 'string'
+            : Array.isArray(value) && value.every((v) => v && typeof v['@id'] === 'string'));
       if (!ok) {
-        issues.push(`field "${field}": image expected string (URL/data URI), object, or array of objects with "@id" — got ${Array.isArray(value) ? 'malformed array' : typeof value}`);
+        const want = {
+          string: 'a bare url string (its schema declares return: "string")',
+          single: 'ONE reference, {"@id": url} (an image field stores one unless its return says otherwise)',
+          multiple: 'a list of references, each with "@id"',
+        }[shape];
+        issues.push(
+          `field "${field}": this image field holds ${want} — got ` +
+            `${Array.isArray(value) ? `array(${value.length})` : typeof value}.`,
+        );
       }
     } else if (widget === 'file') {
       // This DS renders images through the shared image pipeline; an image
@@ -1267,7 +1291,12 @@ function collectWidgetShapeIssues(
       if (key === '@type' || key === '@uid' || key === idField || key === typeField) continue;
       if (UNDECLARED_EXEMPT.has(key) || props[key] || declaredByType[key]) continue;
       if (defaultsPrefix && key.startsWith(defaultsPrefix)) continue;
-      const dedupeKey = `${blockType} ${key}`;
+      // One entry per (type, field). JSON, not a joined string: it cannot
+      // collide whatever the names contain, and it needs no character that
+      // "cannot appear in either half" -- this was a literal NUL, which made
+      // the whole file binary to every search tool. Nothing parses this key;
+      // only `.values()` is read.
+      const dedupeKey = JSON.stringify([blockType, key]);
       if (!undeclaredFields.has(dedupeKey)) {
         undeclaredFields.set(dedupeKey, { blockType, field: key, pagePath, blockId });
       }
@@ -1427,13 +1456,14 @@ function isContainmentExempt(entry, blockData, rules = { slots: [] }, pagePath =
     return true;
   }
   if (entry.allowedSiblingTypes.includes(entry.blockType)) return true;
-  const slotId = blockData && blockData.slotId;
+  const slotId = blockData && slotOf(blockData);
   return !!slotId && (rules.slots || []).includes(slotId);
 }
 
 import { slateStyles } from './slate-styles.js';
 import { canvasFieldsSet } from './canvas-fields.js';
 import { offersSeveralWidths } from './imageSizes.mjs';
+import { pickSamples, sampleTargets } from './sample-picks.js';
 
 /** The text styles in every slate field of a block. */
 function stylesOfBlock(blockData) {
@@ -1531,6 +1561,7 @@ async function discoverBlocks(
   styleMenuClasses = [],
   pageSchema = { properties: {} },
   slateOffer = {},
+  samples = Infinity,
 ) {
   // What this frontend says an author can pick. See AUTHORABLE_SLATE_STYLES.
   AUTHORABLE_SLATE_STYLES = new Set(styleMenuClasses);
@@ -1553,6 +1584,10 @@ async function discoverBlocks(
   await loadMappingVocabularies(apiUrl, blocksConfig);
 
   const seen = new Map();
+  // Every editable example of each block type (and variation), with what it
+  // covers, in the order found; up to `samples` of each are picked after the
+  // walk (sample-picks.js).
+  const sampleCandidates = new Map();
   const slateIssues = [];
   const shapeIssues = [];
   // (blockType, field) → one example location, for fields present in data but
@@ -1599,8 +1634,8 @@ async function discoverBlocks(
   // the block itself (its usual render check), not as its parent.
   const placementExamples = new Map();
 
-  // "blockType|field" -> the first editable container holding blocks in that
-  // region (see regionHolderCases).
+  // "blockType|field" -> the container kept as that region's holder (see
+  // offerRegionHolder, regionHolderCases).
   const regionHolders = new Map();
   const regionsOf = new Map();
   for (const { parentType, field } of regionFields(blocksConfig)) {
@@ -1636,16 +1671,25 @@ async function discoverBlocks(
   const items = searchData.items || [];
   console.log(`[DISCOVER] Found ${items.length} content items`);
 
-  // Filter to page-like types that have blocks
-  const pageTypes = new Set(['Document', 'Folder', 'Plone Site', 'News Item', 'Event']);
-  const pages = items.filter(item => pageTypes.has(item['@type']));
+  // The pages: every item with blocks, whatever its type, as the catalog has
+  // it. The volto.blocks behavior marks its items with IBlocks (a schema-only
+  // behavior marks with what it provides), indexed as object_provides. A list
+  // of type names here skipped every type a site adds — Inka's Template, which
+  // holds a site's layouts, among them. The search above is still every item:
+  // the integrity pass registers the ones not scanned, so references resolve.
+  const pagesUrl = `${apiUrl}/@search?b_size=9999&object_provides=plone.restapi.behaviors.IBlocks`;
+  const pagesResp = await fetch(pagesUrl, { headers: { Accept: 'application/json' } });
+  if (!pagesResp.ok) {
+    throw new Error(`Failed to fetch ${pagesUrl}: ${pagesResp.status} ${pagesResp.statusText}`);
+  }
+  const pages = (await pagesResp.json()).items;
 
   // Always include site root (/) — @search typically excludes it
   const rootInResults = pages.some(p => new URL(p['@id']).pathname === '/');
   if (!rootInResults) {
     pages.unshift({ '@id': `${apiUrl}/`, '@type': 'Plone Site' });
   }
-  console.log(`[DISCOVER] ${pages.length} page-like items to scan`);
+  console.log(`[DISCOVER] ${pages.length} items with blocks to scan`);
 
   // Step 2: Fetch each page and extract blocks
   let fetched = 0;
@@ -1811,15 +1855,8 @@ async function discoverBlocks(
         if (!blockType) continue;
 
         const variation = variationOf(blockData);
-        const score = richnessScore(blockData);
         const label = variation === 'default' ? blockType : `${blockType} (${variation})`;
 
-        // Track BOTH the richest example (most populated → exercises every
-        // edit annotation, widget shape, slate node type) AND the simplest
-        // (lowest score → catches degenerate cases like null slate values
-        // that fall through to "Not implemented" rendering). Same render
-        // test fires for each kind.
-        //
         // Locked copies stamped onto ordinary pages are still walked above for
         // shape/slate/containment validation, but are never the subject of the
         // render + editing checks (see editableInstance).
@@ -1854,7 +1891,7 @@ async function discoverBlocks(
         let containerId = entry.parentId;
         while (containerId && pathMap[containerId]?.path === null) containerId = pathMap[containerId]?.parentId;
         const placement = `${pathMap[containerId]?.blockType || 'page'}.${entry.region || 'items'}`;
-        const placementKey = `${blockType}|${placement}`;
+        const placementKey = JSON.stringify([blockType, placement]);
         if (!placementExamples.has(placementKey)) {
           placementExamples.set(placementKey, {
             blockType, variation, blockId, pagePath, blockData, placement,
@@ -1862,46 +1899,55 @@ async function discoverBlocks(
           });
         }
         for (const field of regionsOf.get(blockType) || []) {
-          const holderKey = `${blockType}|${field}`;
-          if (!regionHolders.has(holderKey) && holdsBlocksIn(blockData, field)) {
-            regionHolders.set(holderKey, {
-              blockType, variation, blockId, pagePath, blockData, placement,
+          const holderKey = JSON.stringify([blockType, field]);
+          if (holdsBlocksIn(blockData, field)) {
+            offerRegionHolder(regionHolders, holderKey, {
+              blockType, variation, blockId, pagePath, blockData, placement, field,
               isListing: blockType === 'listing', needsUnlock: editable.needsUnlock,
             });
           }
         }
 
-        for (const kind of ['rich', 'simple']) {
-          const key = `${blockType}:${variation}:${kind}`;
-          const existing = seen.get(key);
-          const better = kind === 'rich' ? score > (existing?._score ?? -Infinity)
-                                         : score < (existing?._score ?? Infinity);
-          if (existing && !better) continue;
-          if (existing) {
-            console.log(`[DISCOVER] Replaced ${label} (${kind}) with ${kind === 'rich' ? 'richer' : 'simpler'} example from ${pagePath} (score ${existing._score} → ${score})`);
-          } else {
-            console.log(`[DISCOVER] Found ${label} (${kind}) block "${blockId}" on ${pagePath} (score ${score})`);
-          }
-          seen.set(key, {
-            blockType,
-            variation,
-            kind,
-            blockId,
-            pagePath,
-            blockData,
-            isListing: blockType === 'listing',
-            // A locked block on its own definition page: the spec unlocks its
-            // template instance (id read from the bridge) before checking.
-            needsUnlock: editable.needsUnlock,
-            placement,
-            _score: score,
-          });
-        }
-
+        const sampleKey = `${blockType}:${variation}`;
+        if (!sampleCandidates.has(sampleKey)) sampleCandidates.set(sampleKey, []);
+        sampleCandidates.get(sampleKey).push({
+          blockType,
+          variation,
+          blockId,
+          pagePath,
+          blockData,
+          isListing: blockType === 'listing',
+          // A locked block on its own definition page: the spec unlocks its
+          // template instance (id read from the bridge) before checking.
+          needsUnlock: editable.needsUnlock,
+          placement,
+          label,
+          targets: sampleTargets(blockData, schema),
+        });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`[DISCOVER] Skipping ${pagePath}: ${msg}`);
+    }
+  }
+
+  // Each block type's samples: up to `samples` examples, picked for the field
+  // values they cover, an example on a page already picked costing less than
+  // one needing its own (sample-picks.js). Said, not silently left: the values
+  // no pick covers.
+  const loadedPages = new Set();
+  for (const [sampleKey, candidates] of sampleCandidates) {
+    const picks = pickSamples(candidates, samples, loadedPages);
+    picks.forEach(({ targets, label, ...pick }, i) => {
+      const kind = `sample ${i + 1}`;
+      console.log(`[DISCOVER] Found ${label} (${kind}) block "${pick.blockId}" on ${pick.pagePath} (${targets.size} values)`);
+      seen.set(`${sampleKey}:${kind}`, { ...pick, kind, _score: 0 });
+    });
+    if (samples === 0) continue;
+    const covered = new Set(picks.flatMap((pick) => [...pick.targets]));
+    const missed = new Set(candidates.flatMap((c) => [...c.targets]).filter((t) => !covered.has(t)));
+    if (missed.size) {
+      console.log(`[DISCOVER] ${candidates[0].label}: ${missed.size} value(s) in the content no sample covers at SANITY_SAMPLES=${samples}: ${[...missed].join(', ')}`);
     }
   }
 
@@ -1911,14 +1957,15 @@ async function discoverBlocks(
   const missingSubTypes = [];
   for (const { parentType, field, allowedBlocks } of allowedBlocksList) {
     for (const subType of allowedBlocks) {
-      if (!placementExamples.has(`${subType}|${parentType}.${field}`)) missingSubTypes.push({ parentType, field, subType });
+      const where = JSON.stringify([subType, `${parentType}.${field}`]);
+      if (!placementExamples.has(where)) missingSubTypes.push({ parentType, field, subType });
     }
   }
 
   // Placement pass: every place a block type sits in the content is rendered
-  // once, as that block. The rich/simple picks cover the places they sit in;
+  // once, as that block. The samples cover the places they sit in;
   // each other place adds its first instance, checked like any other.
-  const placed = new Set([...seen.values()].map((e) => `${e.blockType}|${e.placement}`));
+  const placed = new Set([...seen.values()].map((e) => JSON.stringify([e.blockType, e.placement])));
   for (const [placementKey, example] of placementExamples) {
     if (placed.has(placementKey)) continue;
     placed.add(placementKey);
@@ -1931,14 +1978,7 @@ async function discoverBlocks(
     seen.set(`${holder.kind}:${holder.blockType}`, { ...holder, _score: 0 });
   }
 
-  // Dedupe by blockId — when the same parent uid shows up as rich AND as a
-  // sub-type filler (or simple + sub-type), one render test exercises the
-  // full pathMap walk and covers everything inside.
-  const byUid = new Map();
-  for (const entry of seen.values()) {
-    if (!byUid.has(entry.blockId)) byUid.set(entry.blockId, entry);
-  }
-  const result = Array.from(byUid.values()).map(({ _score, ...rest }) => rest);
+  const result = oncePerBlock([...seen.values()]).map(({ _score, ...rest }) => rest);
   for (const styleCase of styleExampleCases(result, styleCandidates)) {
     console.log(`[DISCOVER] Found ${styleCase.blockType} block "${styleCase.blockId}" on ${styleCase.pagePath} (adds text style ${styleCase.forStyle})`);
     result.push(styleCase);
@@ -2146,7 +2186,7 @@ async function discoverBlocks(
     // breaks the editor — block-sync's inherited_fields fieldset stops
     // rendering — so it stays as it is.
     // Every type found in any place is rendered there as itself (the placement pass).
-    for (const key of placementExamples.keys()) discoveredTypes.add(key.split('|')[0]);
+    for (const key of placementExamples.keys()) discoveredTypes.add(JSON.parse(key)[0]);
     for (const r of seen.values()) {
       if (typeof r.kind === 'string' && r.kind.startsWith('sub:')) {
         discoveredTypes.add(r.kind.slice(4));
@@ -2187,6 +2227,8 @@ async function discoverBlocks(
 }
 
 export {
+  oncePerBlock,
+  offerRegionHolder,
   paragraphShapeOf,
   editableInstance,
   styleExampleCases,

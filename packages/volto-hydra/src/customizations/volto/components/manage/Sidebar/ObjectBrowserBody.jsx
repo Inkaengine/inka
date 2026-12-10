@@ -48,6 +48,14 @@ import headingSVG from '@plone/volto/icons/heading.svg';
 import ObjectBrowserNav from '@plone/volto/components/manage/Sidebar/ObjectBrowserNav';
 
 const messages = defineMessages({
+  searchWithin: {
+    id: 'Search within',
+    defaultMessage: 'Search within',
+  },
+  wholeSite: {
+    id: 'Whole site (all languages)',
+    defaultMessage: 'Whole site (all languages)',
+  },
   SearchInputPlaceholder: {
     id: 'Search content',
     defaultMessage: 'Search content',
@@ -89,6 +97,28 @@ const messages = defineMessages({
 
 function getParentURL(url) {
   return flattenToAppURL(`${join(url.split('/').slice(0, -1), '/')}`) || '/';
+}
+
+/**
+ * The language folder a page is in, on a site split into language folders by
+ * plone.app.multilingual (`/de` for `/de/ueber-uns/edit`); null elsewhere, and
+ * on a single-language site, where a folder named after a language is just a
+ * folder.
+ */
+export function languageRootOf(path, { multilingual, languages } = {}) {
+  if (!multilingual) return null;
+  const first = flattenToAppURL(path || '').split('/').filter(Boolean)[0];
+  return first && (languages || []).includes(first) ? `/${first}` : null;
+}
+
+/** A language's name in itself: "Deutsch" for de. */
+function languageName(code) {
+  try {
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+    return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : code;
+  } catch {
+    return code;
+  }
 }
 
 /**
@@ -177,6 +207,9 @@ class ObjectBrowserBody extends Component {
             ? flattenToAppURL(this.props.data.href)
             : '',
       showSearchInput: false,
+      // Where Home goes and a search looks: the page's language folder on a
+      // multilingual site, which an editor can widen to the whole site.
+      searchWithin: this.languageRoot() || '/',
       // In image mode, the searchable types default to the image types which
       // can be overridden with the property if specified.
       // If selectableTypes are passed, the searchableTypes are the selectableTypes
@@ -308,6 +341,12 @@ class ObjectBrowserBody extends Component {
     });
   };
 
+  languageRoot = () =>
+    languageRootOf(this.props.contextURL || this.props.pathname, {
+      multilingual: this.props.multilingual,
+      languages: this.props.languages,
+    });
+
   navigateTo = (id) => {
     this.props.searchContent(
       id,
@@ -374,7 +413,7 @@ class ObjectBrowserBody extends Component {
     } else {
       text.length > 2
         ? this.props.searchContent(
-            '/',
+            this.state.searchWithin,
             {
               SearchableText: `${text}*`,
               metadata_fields: '_all',
@@ -383,7 +422,7 @@ class ObjectBrowserBody extends Component {
             `${this.props.block}-${this.props.mode}`,
           )
         : this.props.searchContent(
-            '/',
+            this.state.searchWithin,
             {
               'path.depth': 1,
               sort_on: 'getObjPositionInParent',
@@ -809,7 +848,7 @@ class ObjectBrowserBody extends Component {
                       <React.Fragment key={`divider-${item}-${index}`}>
                         {index === 0 ? (
                           <Breadcrumb.Section
-                            onClick={() => this.navigateTo('/')}
+                            onClick={() => this.navigateTo(this.languageRoot() || '/')}
                             role="button"
                             aria-label={this.props.intl.formatMessage(
                               messages.home,
@@ -844,7 +883,7 @@ class ObjectBrowserBody extends Component {
                   })
               ) : (
                 <Breadcrumb.Section
-                  onClick={() => this.navigateTo('/')}
+                  onClick={() => this.navigateTo(this.languageRoot() || '/')}
                   aria-label={this.props.intl.formatMessage(messages.home)}
                 >
                   <Icon
@@ -864,6 +903,27 @@ class ObjectBrowserBody extends Component {
                 defaultMessage="Search results"
               />
             </div>
+          )}
+          {this.languageRoot() && (
+            <select
+              className="ob-search-within"
+              aria-label={this.props.intl.formatMessage(messages.searchWithin)}
+              value={this.state.searchWithin}
+              onChange={(e) => {
+                const searchWithin = e.target.value;
+                this.setState({ searchWithin }, () => {
+                  const text = this.searchInputRef?.current?.inputRef?.current?.value;
+                  if (this.state.showSearchInput && text) this.doSearch(flattenToAppURL(text));
+                });
+              }}
+            >
+              <option value={this.languageRoot()}>
+                {languageName(this.languageRoot().slice(1))}
+              </option>
+              <option value="/">
+                {this.props.intl.formatMessage(messages.wholeSite)}
+              </option>
+            </select>
           )}
           {/* Switch what THIS level lists: its child items, or its deep-link
               fragments. Scoped to the level (not a row) so fragments get the
@@ -1008,6 +1068,8 @@ export default compose(
       // come straight from the form rather than persisted content.
       formData: state.form.global,
       pathname: state.router?.location?.pathname,
+      multilingual: !!state.site?.data?.features?.multilingual,
+      languages: state.site?.data?.['plone.available_languages'],
     }),
     { searchContent, getContent, createContent },
   ),

@@ -75,16 +75,21 @@ describe('plone-content convert-block', () => {
       '@type': 'teaser',
       heading: 'Find a park',
       summary: 'Over 900 parks.',
-      picture: '/images/park.jpg',
-      href: [{ '@id': '/parks' }],
+      // An image field the server does not resolve by name holds ONE image
+      // reference (storedImageShape, #880), as the editor writes it.
+      picture: { '@id': '/images/park.jpg' },
+      // A teaser's `href` is a single picker, so the conversion gives ONE
+      // reference. `links` is the conversion for a field that holds several.
+      href: { '@id': '/parks' },
     });
   });
 
   it('gives each value the shape its new field holds', () => {
-    // A link stored as a plain address arrives as the link the field holds.
+    // A link stored as a plain address arrives as the link the field holds:
+    // one reference, since the target is a single picker.
     const result = convert({ '@type': 'card', title: 'T', url: '/parks' }, 'teaser');
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout).href, [{ '@id': '/parks' }]);
+    assert.deepEqual(JSON.parse(result.stdout).href, { '@id': '/parks' });
   });
 
   it('refuses a type the block does not convert to', () => {

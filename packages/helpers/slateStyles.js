@@ -248,7 +248,8 @@ function isTextNode(node) {
 function normalizeLeaf(node, rules, aliases, path, changes) {
   let out = null;
   for (const key of Object.keys(node)) {
-    if (key === 'text' || isMarkAllowed(key, rules)) continue;
+    // A run's nodeId is the bridge's, not a mark (it numbers runs with marks).
+    if (key === 'text' || key === 'nodeId' || isMarkAllowed(key, rules)) continue;
     out = out || { ...node };
     delete out[key];
     const alias = aliases[key];

@@ -31,9 +31,7 @@ const blocksConfig = {
 };
 const intl = { formatMessage: (m) => m?.defaultMessage || m?.id || '' };
 const MARKS = {
-  templateId: '/templates/plain',
-  templateInstanceId: 'inst-1',
-  slotId: 'default',
+  '@template': { '@id': '/templates/plain', instance: 'inst-1', slot: 'default' },
 };
 
 const makeFormData = () => ({
