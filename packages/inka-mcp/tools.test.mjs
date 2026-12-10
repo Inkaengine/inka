@@ -86,6 +86,24 @@ describe('a page someone else is editing', () => {
     expect(await getPage(agent)).not.toHaveProperty('lockedBy');
   });
 
+  // A Plone site root has no modification date, so the editor holds no version
+  // for the homepage and a save refused with "read at 0, now undefined". The
+  // site API computes the fallback token from the same answer the save is
+  // checked against, so the read and the check cannot disagree.
+  it('get_page takes the version from the site when the editor has none', async () => {
+    const rootless = { getPage: async () => ({ path: '/', formData, lockedBy: null }), getBlockSchemas: docSchemas };
+    const site = { status: async (path) => ({ version: `sha256:abc123${path === '/' ? '' : '!'}`, lockedBy: null }) };
+    expect((await getPage(rootless, { site })).version).toBe('sha256:abc123');
+  });
+
+  it('get_page keeps the editor version when there is one, asking the site nothing', async () => {
+    let asked = false;
+    const site = { status: async () => { asked = true; return { version: 'other' }; } };
+    const dated = { getPage: async () => ({ path: '/news', version: 'v1', formData, lockedBy: null }), getBlockSchemas: docSchemas };
+    expect((await getPage(dated, { site })).version).toBe('v1');
+    expect(asked, 'a dated page needs no second request').toBe(false);
+  });
+
   it('edit_blocks refuses to save, naming who and since when', async () => {
     await expect(editPage(lockedAgent, { ops: [], expectedVersion: 'v1', check: passes }))
       .rejects.toThrow(/\/news is being edited by Jane Doe since 2026-10-27T10:42:00\+00:00/);

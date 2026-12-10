@@ -41,10 +41,19 @@ function withSitePaths(value, apiPath) {
   return walk(value);
 }
 
-/** The page in the agent format, with the version a later save is checked against. */
-export async function getPage(agent) {
+/**
+ * The page in the agent format, with the version a later save is checked against.
+ *
+ * A Plone site root keeps no modification date, so the editor holds no version
+ * for the homepage and a save refused with "read at 0, now undefined". The site
+ * answers the fallback token (see pageVersion.js) from the same read that
+ * checkVersion uses, so the read and the check cannot disagree.
+ */
+export async function getPage(agent, { site } = {}) {
   const { path, version, formData, lockedBy, apiPath } = await agent.getPage();
-  return { path, version, ...(lockedBy && { lockedBy }), ...(await asAgentPage(agent, formData, apiPath)) };
+  if (!version && !site) throw new Error(`${path} has no version and there is no site to ask for one`);
+  const token = version || (await site.status(path)).version;
+  return { path, version: token, ...(lockedBy && { lockedBy }), ...(await asAgentPage(agent, formData, apiPath)) };
 }
 
 /** Stored page content in the get_page format, read with the page's content type. */
