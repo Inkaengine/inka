@@ -17,6 +17,12 @@
 const ELEMENT_KEYS = new Set(['type', 'children', 'styleName', 'nodeId']);
 const TEXT_KEYS = new Set(['text', 'nodeId']);
 
+// A link's summary of what it points to (`data.item`): the picker's snapshot of
+// the target's own metadata (title, type, size, dates, state, UID), as Volto's
+// picker stores it. A copy of the target, not something the author chose: a
+// frontend may draw some of it (a file's size), none can draw all of it.
+const isTargetSummary = (keyPath) => keyPath[0] === 'data' && keyPath[1] === 'item';
+
 const isElement = (n) => !!n && typeof n === 'object' && typeof n.type === 'string' && Array.isArray(n.children);
 const isText = (n) => !!n && typeof n === 'object' && typeof n.text === 'string' && !('type' in n);
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -49,6 +55,7 @@ export function slateInformation(value) {
     for (const [key, v] of Object.entries(node)) {
       if (own.has(key) || key.startsWith('style-')) continue;
       for (const keyPath of valuePaths(v, [key])) {
+        if (owner && isTargetSummary(keyPath)) continue;
         const kind = `${owner}[${keyPath.join('.')}]`;
         if (!out.has(kind)) out.set(kind, { nodePath, keyPath, text: plainText(node) });
       }
@@ -128,7 +135,7 @@ export function drainInformationCoverage() {
 /**
  * The kinds of slate information no example drew differently without: stored,
  * and never seen. One example that uses a kind is enough; a kind can matter in
- * one place and not another (a link's file size, drawn only for files).
+ * one place and not another (a link's target, drawn only where it opens).
  */
 export function informationNeverUsed(records) {
   const used = new Set(records.filter((r) => r.used).map((r) => r.kind));

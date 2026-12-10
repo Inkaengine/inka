@@ -19,11 +19,21 @@ describe('slateInformation', () => {
   });
 
   test('an element\'s data is a kind per value it holds, under the element\'s type', () => {
-    const link = { type: 'link', data: { url: './guide.pdf', item: { getObjSize: '755 KB' } }, children: [text('Guide')] };
+    const link = { type: 'link', data: { url: './guide.pdf', target: '_blank' }, children: [text('Guide')] };
     expect([...slateInformation([p(link)]).keys()]).toEqual([
       'link[data.url]',
-      'link[data.item.getObjSize]',
+      'link[data.target]',
     ]);
+  });
+
+  test('a link\'s summary of its target (data.item) is not information here', () => {
+    // The picker stores a snapshot of what the link points to (its title, type,
+    // size, dates, state), as Volto's does: a copy of the target's own metadata,
+    // not something the author chose. A frontend may draw some of it (a file's
+    // size) and none can draw all (its UID, its review state).
+    const item = { '@id': '/guide.pdf', UID: 'g-1', title: 'Guide', getObjSize: '755 KB', review_state: 'published' };
+    const link = { type: 'link', data: { url: './guide.pdf', item }, children: [text('Guide')] };
+    expect([...slateInformation([p(link)]).keys()]).toEqual(['link[data.url]']);
   });
 
   test('the words, the tree and the style checks\' own are not information here', () => {
