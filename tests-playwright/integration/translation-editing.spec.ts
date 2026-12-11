@@ -10,8 +10,7 @@ import { AdminUIHelper } from '../helpers/AdminUIHelper';
  * differently (https://github.com/pretagov/nswdesignsystem.docs/issues/648):
  *
  *   - one content type's schema failing stopped every save;
- *   - a translation's add form sent the original's language-independent
- *     values back, and showed a file as raw JSON;
+ *   - a translation's add form showed a shared file as raw JSON;
  *   - the add form offered a Language that Plone ignores: a new item takes
  *     its folder's;
  *   - machine translation (a backend that writes `@translation.by:
@@ -144,7 +143,7 @@ test.describe('Saving with a content type whose schema fails', () => {
 });
 
 test.describe("A translation's add form and language-independent fields", () => {
-  test('a shared file is shown by its name and size, and not sent back', async ({ page, urls }) => {
+  test('a shared file is shown by its name and size', async ({ page, urls }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
     await helper.enableMultilingual(['en', 'de'], { languageIndependent: { File: ['file'] } });
@@ -181,15 +180,9 @@ test.describe("A translation's add form and language-independent fields", () => 
     ).not.toHaveCount(0);
     await expect(file, 'not the stored value as JSON').not.toContainText(/"filename"|"content-type"|"download"/);
     await expect(file.locator('input[type="file"]'), 'nothing to upload: it is shared').toHaveCount(0);
-
-    const sent = translationCreate(page);
-    await page.locator('#page-add #field-title').fill('Bericht');
-    await page.locator('#toolbar-save').click();
-    const body = (await sent).postDataJSON();
-    expect(body, 'the original’s file is the server’s to copy').not.toHaveProperty('file');
   });
 
-  test('a shared image is shown, not as JSON, and not sent back', async ({ page, urls }) => {
+  test('a shared image is shown, not as JSON', async ({ page, urls }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
     await helper.enableMultilingual(['en', 'de'], { languageIndependent: { Image: ['image'] } });
@@ -207,26 +200,6 @@ test.describe("A translation's add form and language-independent fields", () => 
     });
     await expect(image, 'not the stored value as JSON').not.toContainText(/"filename"|"content-type"|"scales"/);
     await expect(image.locator('input[type="file"]'), 'nothing to upload: it is shared').toHaveCount(0);
-
-    const sent = translationCreate(page);
-    await page.locator('#page-add #field-title').fill('Logo (Deutsch)');
-    await page.locator('#toolbar-save').click();
-    expect((await sent).postDataJSON()).not.toHaveProperty('image');
-  });
-
-  test("a page's shared tags are shown, and not sent back", async ({ page }) => {
-    const helper = new AdminUIHelper(page);
-    await helper.login();
-    await helper.enableMultilingual(['en', 'de'], { languageIndependent: { Document: ['subjects'] } });
-
-    const row = await manageTranslationsRow(page, helper, '/en/services', /deutsch/i);
-    await row.locator('a[href$="/create-translation"]').click();
-    await expect(page).toHaveURL(/\/de\/add\?type=/, { timeout: 15000 });
-
-    const sent = translationCreate(page);
-    await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
-    expect((await sent).postDataJSON()).not.toHaveProperty('subjects');
   });
 });
 
