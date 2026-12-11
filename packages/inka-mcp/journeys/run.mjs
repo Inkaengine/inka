@@ -145,7 +145,7 @@ async function runOnce(task, n) {
       inka: {
         command: process.execPath,
         args: [SERVER],
-        env: { INKA_ADMIN_URL: admin, INKA_TOKEN: token, ...(frontendUrl && { INKA_FRONTEND_URL: frontendUrl }) },
+        env: { INKA_ADMIN_URL: admin, INKA_API_URL: api, INKA_TOKEN: token, ...(frontendUrl && { INKA_FRONTEND_URL: frontendUrl }) },
       },
     },
   }));

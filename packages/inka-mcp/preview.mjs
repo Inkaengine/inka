@@ -95,8 +95,11 @@ export async function previewDraft(context, { frontendUrl, draft, blockPathMap, 
       nudgeMs: QUIET_MS / 2,
     });
     let answered = null;
+    const challenged = new Set();
     page.on('response', (response) => {
       if (answered === null && response.url() === frontendUrl) answered = response.status();
+      const origin = challengedBy(response.url(), response.status(), response.headers().location);
+      if (origin) challenged.add(origin);
     });
     const hostUrl = new URL(HOST_PATH, frontendUrl).href;
     await page.route(hostUrl, (route) => route.fulfill({ contentType: 'text/html', body: hostPage(frontendUrl) }));
@@ -115,6 +118,11 @@ export async function previewDraft(context, { frontendUrl, draft, blockPathMap, 
       throw await renderFailed(frame, 'it shows none of its blocks', thrown);
     }
     if (thrown.length) throw await renderFailed(frame, 'the page threw', thrown);
+    if (challenged.size) {
+      throw new Error(`preview: ${[...challenged].join(', ')} asked this preview to sign in, so its media is missing from the picture.`
+        + ' A preview carries the editor\'s token to the origin INKA_API_URL names and to no other,'
+        + ' so set it to the origin this front end fetches a page\'s images and files from.');
+    }
     const height = await frame.evaluate(() => document.documentElement.scrollHeight);
     await page.locator('iframe').evaluate((element, px) => { element.style.height = `${px}px`; }, height);
     if (focus) {
@@ -134,6 +142,24 @@ async function renderFailed(frame, why, thrown) {
   const shown = (await frame.evaluate(() => document.body?.innerText ?? '')).trim().replace(/\s+/g, ' ').slice(0, SHOWN_CHARS);
   const errors = thrown.length ? ` It threw: ${thrown.join('; ')}.` : '';
   return new RenderFailed(`the front end did not render the draft: ${why}.${errors} The page showed: "${shown}"`);
+}
+
+/** Plone's own answer to a request it will not serve unauthenticated. */
+const REQUIRE_LOGIN = '/require_login';
+
+/**
+ * The origin that asked a visitor to sign in, for a response to a request the
+ * page made, or null. Plone challenges a request for an unpublished page --
+ * its images included -- by redirecting to require_login, so a preview that
+ * sees one was not carrying the editor there: INKA_API_URL does not name the
+ * origin this front end fetches its media from.
+ */
+export function challengedBy(url, status, location) {
+  if (status !== 302 && status !== 303 && status !== 307) return null;
+  if (!location) return null;
+  const to = new URL(location, url);
+  if (!to.pathname.endsWith(REQUIRE_LOGIN)) return null;
+  return new URL(url).origin;
 }
 
 async function picture(context, png, maxChars, text) {

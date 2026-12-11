@@ -62,7 +62,7 @@ A developer can run the MCP server locally instead of using a hosted one. From a
 ### Shell
 
 ```shell
-claude mcp add inka --env INKA_ADMIN_URL=https://admin.example.org -- node /path/to/inka/packages/inka-mcp/stdio.mjs
+claude mcp add inka --env INKA_ADMIN_URL=https://admin.example.org --env INKA_API_URL=https://api.example.org -- node /path/to/inka/packages/inka-mcp/stdio.mjs
 ```
 
 The first call opens your browser to sign in, as above. The sign-in is kept in `~/.config/inka-mcp/tokens.json`, readable only by you, so you aren't asked again until it runs out.
@@ -72,7 +72,7 @@ To let it add files from your computer to a page, name the folders it may read, 
 ### Shell
 
 ```shell
-claude mcp add inka --env INKA_ADMIN_URL=https://admin.example.org --env INKA_MEDIA_FOLDERS=$HOME/Pictures/site -- node /path/to/inka/packages/inka-mcp/stdio.mjs
+claude mcp add inka --env INKA_ADMIN_URL=https://admin.example.org --env INKA_API_URL=https://api.example.org --env INKA_MEDIA_FOLDERS=$HOME/Pictures/site -- node /path/to/inka/packages/inka-mcp/stdio.mjs
 ```
 
 ## What the assistant can do

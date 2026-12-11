@@ -8,6 +8,12 @@
  *
  * Configuration (environment):
  *   INKA_ADMIN_URL       the site's admin, e.g. https://admin.example.org
+ *   INKA_API_URL         the site's API, e.g. https://api.example.org: where
+ *                        the front end fetches a page's images and files from,
+ *                        and the only origin a preview sends the editor's
+ *                        token to. Without it a preview of an unpublished
+ *                        page shows its media broken, because Plone answers
+ *                        those requests with a redirect to its login.
  *   INKA_MCP_PUBLIC_URL  the address clients connect to, e.g.
  *                        https://mcp.example.org (the endpoint is then /mcp)
  *                        or https://example.org/@mcp, a path on a site's own
@@ -199,7 +205,8 @@ export function forwardTo(peerUrl) {
  * (codes.mjs). `route`: for local codes, pictures and files on several
  * instances, { instance, send } (see the configuration above).
  */
-export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting, hosts = [] }) {
+export function hostedServer({ adminUrl, apiUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting, hosts = [] }) {
+  if (!apiUrl) throw new Error('hostedServer: `apiUrl` is required, the site\'s API (INKA_API_URL): a preview carries the editor\'s token there');
   if (!codes) throw new Error('hostedServer: `codes` is required, where sign-in codes wait (codes.mjs; codesFrom reads INKA_MCP_CODES)');
   if (pictures === undefined) throw new Error('hostedServer: `pictures` is required, where pictures are kept, or null for none (codesFrom gives it)');
   if (media === undefined) throw new Error('hostedServer: `media` is required, where the files an agent stages are kept, or null for none (codesFrom gives it)');
@@ -231,7 +238,7 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
     renew: (token) => renewThrough(admin, token),
     log: (line) => console.log(`oauth: ${line}`),
   });
-  const pool = adminPool({ adminUrl: admin, frontendUrl, size: poolSize, maxIdleMs: pageIdleMs });
+  const pool = adminPool({ adminUrl: admin, apiUrl, frontendUrl, size: poolSize, maxIdleMs: pageIdleMs });
 
   // Requests must name this server's host (DNS rebinding protection), checked
   // before a body is read, as the SDK's createMcpExpressApp does. Its body
@@ -445,6 +452,7 @@ export async function main(env, { makeStore, route } = {}) {
   const secret = required(env, 'INKA_MCP_SECRET');
   const { app, mcpPath, close } = hostedServer({
     adminUrl: required(env, 'INKA_ADMIN_URL'),
+    apiUrl: required(env, 'INKA_API_URL'),
     publicUrl: required(env, 'INKA_MCP_PUBLIC_URL'),
     secret,
     ...(await codesFrom(env, secret, { makeStore, route })),

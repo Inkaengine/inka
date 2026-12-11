@@ -27,7 +27,7 @@ test.describe('MCP headless admin session', () => {
 
   test.beforeEach(({ urls }) => {
     token = mintToken('admin');
-    admin = headlessAdmin({ adminUrl: urls.voltoSsr, auth: { token: async () => token } });
+    admin = headlessAdmin({ adminUrl: urls.voltoSsr, apiUrl: urls.mockApi, auth: { token: async () => token } });
   });
 
   test.afterEach(async () => {
