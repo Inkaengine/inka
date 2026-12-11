@@ -1,5 +1,5 @@
 <template>
-  <template v-if="node.type === 'link'"><f7-link :href="node.data.url" external :data-node-id="node.nodeId">{{ node.text }}<RichText v-for="child in subs" :key="child.nodeId" :node="child" /></f7-link></template>
+  <template v-if="node.type === 'link'"><f7-link :href="onSite(node.data.url)" external :data-node-id="node.nodeId">{{ node.text }}<RichText v-for="child in subs" :key="child.nodeId" :node="child" /></f7-link></template>
   <!-- A run with marks has a nodeId: drawn as an element carrying it, so the editor keeps its marks when its text is typed into. -->
   <span v-else-if="!node.type && node.nodeId != null" :data-node-id="node.nodeId"><template v-for="(line, i) in node.text.split('\n')" :key="i"><br v-if="i" />{{ line }}</template><br v-if="node.text.endsWith('\n')" /></span>
   <template v-else-if="!node.type"><!-- "\n" is a line break (Shift+Enter in the editor), drawn as <br>; a break at the very end needs a second <br> to show. --><template v-for="(line, i) in node.text.split('\n')" :key="i"><br v-if="i" />{{ line }}</template><br v-if="node.text.endsWith('\n')" /></template>
@@ -13,6 +13,17 @@ export default {
     node: {
       type: Object,
       required: true,
+    },
+  },
+  methods: {
+    // A link's address on the site. Plone resolves a stored `resolveuid/<uid>`
+    // on read and answers with the item's own URL, on the API's origin; a
+    // visitor's link has to stay on this site, so that origin is taken off.
+    // A genuinely external URL is left as it is.
+    onSite(url) {
+      const api = import.meta.env.VITE_API_BASE_URL;
+      if (!url || !api || !url.startsWith(api)) return url;
+      return url.slice(api.length) || '/';
     },
   },
   computed: {
