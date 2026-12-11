@@ -64,6 +64,30 @@ function plone({
 const stateOf = (cms) => contentState({ fetchJson: cms.fetchJson, toPath: cms.toPath });
 
 describe('what state a page is in, and what can be done to it', () => {
+  // A Plone site root is not a content item: it has no workflow chain, so
+  // @workflow answers `state: null` with no transitions, and no Dublin Core
+  // dates. It is still an editable page — the homepage — so asking what can
+  // be done to it has to answer, not throw. It used to read `state.id` of
+  // null: "Cannot read properties of undefined (reading 'id')".
+  it('answers for a site root, which has no workflow at all', async () => {
+    const root = plone();
+    const answers = {
+      '/@workflow': { state: null, transitions: [] },
+      '/': { id: '', '@type': 'Plone Site' },
+      '/@actions': { object: [{ id: 'edit' }], object_buttons: [] },
+      '/@workingcopy': { working_copy: null, working_copy_of: null },
+    };
+    const cms = {
+      ...root,
+      fetchJson: async (path, options) => (path in answers ? answers[path] : root.fetchJson(path, options)),
+    };
+    const got = await stateOf(cms).get('/');
+    expect(got.state).toBe(null);
+    expect(got.transitions).toEqual([]);
+    expect(got.effective.canEdit).toBe(true);
+    expect(got.effective.canPublish).toBe(false);
+  });
+
   it('says the state, the transitions the CMS offers and what the user may do', async () => {
     const got = await stateOf(plone()).get('/news');
     expect(got.state).toEqual({ name: 'private', label: 'Private' });

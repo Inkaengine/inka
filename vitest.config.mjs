@@ -74,6 +74,22 @@ const UPSTREAM_SUITES = [
     shadow:
       'packages/volto-hydra/src/customizations/@plone/volto-slate/utils/blocks.js',
   },
+  // Not a test: volto-slate's own editor imports its normalizer relatively, and
+  // the admin build resolves that to the shadow, so tests of the editor must too.
+  {
+    test: 'core/packages/volto-slate/src/editor/extensions/index.js',
+    source: './normalizeNode',
+    shadow:
+      'packages/volto-hydra/src/customizations/@plone/volto-slate/editor/extensions/normalizeNode.js',
+  },
+  // Not a test either: the Markdown plugin's shortcuts import toggleList
+  // relatively, as the admin build resolves to the shadow.
+  {
+    test: 'core/packages/volto-slate/src/editor/plugins/Markdown/constants.js',
+    source: './utils',
+    shadow:
+      'packages/volto-hydra/src/customizations/@plone/volto-slate/editor/plugins/Markdown/utils.js',
+  },
 ];
 
 function redirectUpstreamSuitesToShadows() {
@@ -116,6 +132,10 @@ export default defineConfig({
       // The pure data helpers (buildQuerystringSearchBody etc.) — server-safe,
       // no DOM, so their unit tests live alongside them here.
       'packages/helpers/**/*.{test,spec}.{js,jsx,ts,tsx}',
+      // The reference frontend's own helpers: what every frontend has to do
+      // with what Plone answers, drawing a page (the backend's address in a
+      // link it resolved, an image's scales).
+      'examples/nuxt-blog-starter/composables/**/*.{test,spec}.mjs',
       // The MCP server: the agent page format and the tools.
       'packages/inka-mcp/**/*.{test,spec}.mjs',
       // Repo checks at the suite root. `.test.` only, so the `.spec.ts`

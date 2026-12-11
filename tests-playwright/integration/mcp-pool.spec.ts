@@ -22,7 +22,7 @@ test.describe('MCP admin pages, shared by users', () => {
 
   test('a page handed to another user keeps nothing of the one before', async ({ urls }) => {
     test.setTimeout(90000);
-    const slots = browserSlots({ adminUrl: urls.voltoSsr });
+    const slots = browserSlots({ adminUrl: urls.voltoSsr, apiUrl: urls.mockApi });
     const pool = pagePool({ size: 1, slots });
     const [alice, bob] = [userFor('alice'), userFor('bob')];
     try {
@@ -51,7 +51,7 @@ test.describe('MCP admin pages, shared by users', () => {
 
   test("a user's page is kept for their next call", async ({ urls }) => {
     test.setTimeout(90000);
-    const pool = adminPool({ adminUrl: urls.voltoSsr, size: 2 });
+    const pool = adminPool({ adminUrl: urls.voltoSsr, apiUrl: urls.mockApi, size: 2 });
     const alice = pool.forUser(async () => userFor('alice-kept'));
     try {
       await alice.withEditor(PAGE, getPage);
@@ -65,7 +65,7 @@ test.describe('MCP admin pages, shared by users', () => {
 
   test('users at once each act as themselves: one sees the other editing', async ({ urls }) => {
     test.setTimeout(90000);
-    const pool = adminPool({ adminUrl: urls.voltoSsr, size: 2 });
+    const pool = adminPool({ adminUrl: urls.voltoSsr, apiUrl: urls.mockApi, size: 2 });
     const alice = pool.forUser(async () => userFor('alice'));
     const bob = pool.forUser(async () => userFor('bob'));
     try {

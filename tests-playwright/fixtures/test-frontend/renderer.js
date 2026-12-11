@@ -806,7 +806,9 @@ function renderChildren(children) {
         }
         if (child.type === 'link') {
             const nodeId = child.nodeId !== undefined ? ` data-node-id="${child.nodeId}"` : '';
-            const url = child.data?.url || '#';
+            // A link Plone resolved from a stored `resolveuid/<uid>` comes back
+            // on the API's own origin; a visitor's link has to stay on the site.
+            const url = stripApiOrigin(child.data?.url) || '#';
             return `<a href="${url}"${nodeId}>${renderChildren(child.children)}</a>`;
         }
 

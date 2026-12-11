@@ -530,9 +530,12 @@ function checkIntegrity(source, { schemasFor, allowMissingBlobs = false, idField
   const knownPath = (p, message, rel) => pathMap.has(p) || (elsewhere && defer('path', p, message, rel));
 
   // Pass 2a: resolveuid references
-  // The UID alphabet the mock resolves (`[a-z0-9][-a-z0-9]*`): Plone's own are
-  // hex, test fixtures use readable ones like `test-image-1-uid`.
-  const resolveuidRe = /(?:\.\.\/)*resolveuid\/([a-z0-9][-a-z0-9]*)/g;
+  // The UID alphabet the mock resolves (`[A-Za-z0-9][-A-Za-z0-9]*`): Plone's own
+  // are hex, test fixtures use readable ones like `test-image-1-uid`, and a
+  // readable one made from an id can have a capital in it
+  // (`docs-examples-rssFeed-001`). Lowercase-only stopped at the capital and
+  // called the shorter piece a broken UID.
+  const resolveuidRe = /(?:\.\.\/)*resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/g;
   for (const { rel, dir, data } of items) {
     const text = onDisk
       ? fs.readFileSync(path.join(dir, 'data.json'), 'utf8')
@@ -665,7 +668,7 @@ function imageDimensions(file) {
   // form returns a reason so it fails loudly.
   function refFailure(ref, where, rel) {
     if (held.has(ref)) return null;                        // a file the save uploads first
-    const ru = ref.match(/resolveuid\/([a-z0-9][-a-z0-9]*)/);
+    const ru = ref.match(/resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/);  // the alphabet above
     if (ru) return knownUid(ru[1], `${where}: broken resolveuid/${ru[1]}`, rel) ? null : `broken resolveuid/${ru[1]}`;
     if (/^https?:\/\//.test(ref)) return null;             // external — well-formed, unverifiable offline
     if (/^(mailto:|tel:|data:)/.test(ref)) return null;    // known schemes

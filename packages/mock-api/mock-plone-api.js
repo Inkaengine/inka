@@ -27,6 +27,7 @@ import path from 'node:path';
 import querystring from 'node:querystring';
 import url from 'node:url';
 import { DeserializationError, jsonBody, renderUncaught } from './json-body.js';
+import { linksByUid, linksByPath, linkByPath } from './links-by-uid.js';
 import * as principalsAndRules from './mock-principals-and-rules.js';
 import { mintToken, verifyToken } from './mock-tokens.js';
 import { imageSize, pngOfSize, scaledSize } from './scaled-image.js';
@@ -1183,7 +1184,7 @@ function previewImageLinkScales(content) {
   if (!value) return null;
   const ref = typeof value === 'string' ? value : value['@id'];
   if (typeof ref !== 'string') return null;
-  const uid = ref.match(/resolveuid\/([a-z0-9][-a-z0-9]*)/)?.[1];
+  const uid = ref.match(/resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/)?.[1];
   const linkedPath = uid ? uidToPathMap[uid] : ref.replace(/^https?:\/\/[^/]+/, '');
   if (!linkedPath) return null;
   const linked = loadRawContentFromDisk(linkedPath);
@@ -2665,7 +2666,10 @@ function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
  */
 function resolveUidUrls(obj) {
   if (typeof obj === 'string') {
-    return obj.replace(/(?:\.\.\/)*resolveuid\/([a-z0-9][-a-z0-9]*)/g, (match, uid) => {
+    // A readable UID can hold a capital (`docs-examples-rssFeed-001`), so the
+    // alphabet is not lowercase-only: it used to stop at the capital and leave
+    // the rest of the UID in the page, which resolved to nothing.
+    return obj.replace(/(?:\.\.\/)*resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/g, (match, uid) => {
       const resolvedPath = uidToPathMap[uid];
       if (!resolvedPath) return match;
       return `http://localhost:${PORT}${resolvedPath}`;
@@ -3419,7 +3423,7 @@ async function reportServedContentProblems() {
 /** Reload one mount, format-agnostically -- the ContentSource.reload() seam that
  *  both the watcher and the cache-miss path call, so neither is JSON-specific. */
 function reloadMount(mount) {
-  if (isMarkdownMount(mount)) { loadMarkdownMount(mount); return; }
+  if (isMarkdownMount(mount)) { loadMarkdownMount(mount); storeMarkdownLinksByUid(); return; }
   if (mount.mountPath !== '/' && fs.existsSync(path.join(mount.dirPath, 'data.json'))) {
     contentDirMap[mount.mountPath] = { dirPath: mount.dirPath, dirName: path.basename(mount.dirPath), mount };
   }
@@ -3457,6 +3461,29 @@ async function getEngine() {
 const NOT_FOLDERISH_TYPES = new Set(['Image', 'File', 'Link', 'Collection']);
 const isFolderishType = (type) => !NOT_FOLDERISH_TYPES.has(type);
 
+/**
+ * Every link in the Markdown mounts' pages stored by the uid of the item it
+ * points at, exactly as the JSON export stores one (links-by-uid.js) -- a
+ * Markdown mount IS decoded through that conversion and then served as JSON
+ * content, so what it serves has to be the same shape.
+ *
+ * Plone holds a link an editor saved as `resolveuid/<uid>`, and its serializer
+ * answers with the item's URL; serving the authored path instead handed every
+ * frontend a shape production stopped sending when the export moved to uids,
+ * so a frontend that fails to flatten the URL rendered a link to the API and
+ * no test against this mock could see it.
+ *
+ * Runs once every mount is registered, so a link from one mount to another
+ * finds its item. Re-running is harmless: a uid is no longer a path.
+ */
+function storeMarkdownLinksByUid() {
+  const uidOf = (sitePath) => contentDirMap[sitePath]?.uid;
+  for (const [urlPath, item] of markdownItems) {
+    if (!item.blocks) continue;
+    markdownItems.set(urlPath, { ...item, blocks: linksByUid(item.blocks, uidOf) });
+  }
+}
+
 async function initMarkdownMounts() {
   const mounts = CONTENT_MOUNTS.filter(isMarkdownMount);
   if (!mounts.length) return;
@@ -3467,6 +3494,7 @@ async function initMarkdownMounts() {
     schemaFor: (type) => contentSchemas?.[type]?.blockSchema ?? null,
   };
   for (const mount of mounts) loadMarkdownMount(mount);
+  storeMarkdownLinksByUid();
 }
 
 // Scan content directories on startup (content loaded on-demand)
@@ -4059,6 +4087,13 @@ function exportRedirects(mounts, sitePath) {
   return Object.fromEntries(pairs.map(([from, to]) => [physical(from), physical(to)]));
 }
 
+/**
+ * The item a link names, for a step that has to read the target: a page holds
+ * its links by uid (`storeMarkdownLinksByUid`), as Plone does, so a plain path
+ * lookup finds nothing. A path is still accepted -- JSON content may hold one.
+ */
+const linkTarget = (id) => loadRawContentFromDisk(linkByPath(id, (uid) => uidToPathMap[uid]));
+
 function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath } = {}) {
   // Only genuine content-source mounts are exportable: a plone.exportimport tree
   // (has __metadata__.json) or a markdown tree (has index.md). A loose fixture
@@ -4074,7 +4109,7 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
   const asWritten = (urlPath, data) => (markdownItems.has(urlPath)
     ? mdRuntime.fromSchemas.withoutLinkSummaries(data, {
       schemaFor: mdRuntime.schemaFor,
-      targetOf: (id) => loadRawContentFromDisk(id),
+      targetOf: linkTarget,
       catalogEntry: objectBrowserEntry,
     })
     : data);
@@ -4086,6 +4121,13 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
     if (data) items.push({ urlPath, data: asWritten(urlPath, data) });
   }
   if (!items.length) return null;
+  // Each link to an item in the export stored by the item's uid, as Plone
+  // stores a link an editor saves: its import keeps blocks as they are
+  // (links-by-uid.js).
+  const uidByPath = new Map(items.filter(({ data }) => data.UID).map(({ urlPath, data }) => [urlPath, data.UID]));
+  for (const item of items) {
+    if (item.data.blocks) item.data = { ...item.data, blocks: linksByUid(item.data.blocks, (p) => uidByPath.get(p)) };
+  }
 
   const blobSourceOf = (urlPath, _field, blobPath) => {
     if (markdownBlobs.has(urlPath)) return markdownBlobs.get(urlPath);
@@ -4384,9 +4426,12 @@ async function exportContent(req, res) {
         const own = contentSchemas
           ? withoutLinkSummaries(
             withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas, { format: SEARCHABLE_TEXT_FORMAT }), contentSchemas, { keep: statedDefaults(protos) }),
-            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id), catalogEntry: objectBrowserEntry })
+            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: linkTarget, catalogEntry: objectBrowserEntry })
           : ownBlocks;
-        const blocks = structuredClone(own.blocks);
+        // A served page holds its links by uid, as Plone does; the Markdown an
+        // author reads holds a relative path. Back to the served path first --
+        // that is what unresolve() knows how to make relative again.
+        const blocks = linksByPath(structuredClone(own.blocks), (uid) => uidToPathMap[uid]);
         unresolveBlocks(blocks, baseSegs, m);
         const { markdown } = emitPage(protos, { blocks, blocks_layout: own.blocks_layout });
         const used = collectTypes(c.blocks);

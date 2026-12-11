@@ -23,6 +23,7 @@ import {
 } from '@plone/volto/actions/content/content';
 import { flattenToAppURL } from '@plone/volto/helpers/Url/Url';
 import { lockedBy } from './lockedBy';
+import { versionOf } from './pageVersion';
 import { contentState } from './contentState';
 
 /** A rejected action's error as an Error naming the call. */
@@ -116,7 +117,7 @@ export function siteApi(dispatch, history, token) {
      */
     async status(path) {
       const content = await run(`status of ${path}`, getContent(path, null, 'inka-agent-status'));
-      return { version: content.modified, lockedBy: lockedBy(content.lock, token) };
+      return { version: await versionOf(content), lockedBy: lockedBy(content.lock, token) };
     },
 
     /** Move `path` into the section `target`; resolves to its new path. */
