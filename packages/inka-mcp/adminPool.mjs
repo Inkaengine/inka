@@ -14,8 +14,30 @@ import { openAdmin, openForEdit, createPage, park, agentOn, siteOn, EditorRefuse
 import { renewThrough, SignedOut } from './signIn.mjs';
 import { frontendUrlOf, previewDraft } from './preview.mjs';
 
+/**
+ * Requests the API answers: the one origin a preview may send the editor's
+ * token to. A draft can name any host -- an image on someone else's site, a
+ * host whose name only starts like ours -- and none of them gets the token.
+ */
+export function onApi(apiUrl) {
+  const { origin } = new URL(apiUrl);
+  return (url) => url.origin === origin;
+}
+
+/**
+ * `headers` carrying the editor, unless the request signs itself already
+ * (Volto's own API calls do). Plone's JWT plugin takes the token from the
+ * Authorization header and nowhere else (plone.restapi/pas/plugin.py reads
+ * `request._auth` for "bearer "), so the admin's `auth_token` cookie is no
+ * use here: that one is read by Volto's own code, not by Plone.
+ */
+export function withToken(headers, token) {
+  if (!token || headers.authorization) return headers;
+  return { ...headers, authorization: `Bearer ${token}` };
+}
+
 /** The browser work behind the pool's slots (see pagePool's `slots`). */
-export function browserSlots({ adminUrl, frontendUrl, onAdminLoad = () => {} }) {
+export function browserSlots({ adminUrl, apiUrl, frontendUrl, onAdminLoad = () => {} }) {
   let browser;
   const authCookie = (token) => ({ name: 'auth_token', value: token, url: adminUrl, sameSite: 'Lax' });
   return {
@@ -23,6 +45,16 @@ export function browserSlots({ adminUrl, frontendUrl, onAdminLoad = () => {} }) 
       if (slot.context) await slot.context.close();
       browser ??= await chromium.launch();
       slot.context = await browser.newContext();
+      // Media on a page visitors can't see yet. A preview is handed the draft
+      // through the bridge, so its content needs no fetch, but the front end
+      // still fetches each image from the API's own origin -- where the
+      // admin's cookie does not reach, and where Plone answers an
+      // unpublished page's image with a 302 to require_login. So requests to
+      // that one origin carry the editor, as the token stands now: a slot
+      // outlives the user it serves (`retoken`, `assign`).
+      await slot.context.route(onApi(apiUrl), (route) => route.continue({
+        headers: withToken(route.request().headers(), slot.user?.token),
+      }));
       await slot.context.addCookies([
         authCookie(user.token),
         // The admin's front-end choice, as its switcher stores it: a cookie
@@ -72,9 +104,9 @@ export async function refusalOf(renew, user, path) {
  * `forUser(currentUser)` gives the tools' view of it for one user, where
  * `currentUser()` resolves to { id, token } (the token as renewed now).
  */
-export function adminPool({ adminUrl, frontendUrl, size, waitMs, maxIdleMs }) {
+export function adminPool({ adminUrl, apiUrl, frontendUrl, size, waitMs, maxIdleMs }) {
   let adminLoads = 0;
-  const slots = browserSlots({ adminUrl, frontendUrl, onAdminLoad: () => { adminLoads++; } });
+  const slots = browserSlots({ adminUrl, apiUrl, frontendUrl, onAdminLoad: () => { adminLoads++; } });
   const pool = pagePool({ size, slots, waitMs, maxIdleMs });
   const as = async (currentUser, work) => {
     const user = await currentUser();

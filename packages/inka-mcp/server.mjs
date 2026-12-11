@@ -43,8 +43,8 @@ New blocks are in the get_page format; give each a "@uid" of your own to refer t
  * leaves it parked with no editor, so a call holds nothing afterwards (a dry
  * run's changes dropped, the editor's lock let go). Calls take turns on it.
  */
-export function headlessAdmin({ adminUrl, auth, frontendUrl }) {
-  const pool = adminPool({ adminUrl, frontendUrl, size: 1 });
+export function headlessAdmin({ adminUrl, apiUrl, auth, frontendUrl }) {
+  const pool = adminPool({ adminUrl, apiUrl, frontendUrl, size: 1 });
   let token;
   let renewal;
   /** Use `next`, and renew it halfway through its life (if `auth` renews). */
