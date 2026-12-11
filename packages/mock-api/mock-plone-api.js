@@ -6046,7 +6046,7 @@ principalsAndRules.register(app, {
  * reports a field that provides ILanguageIndependentField.
  */
 function getTypeSchema(typeName, sessionId) {
-  const schema = loadTypeSchema(typeName);
+  const schema = withLanguageField(typeName, loadTypeSchema(typeName));
   const marked = siteFeaturesFor(sessionId).languageIndependent?.[typeName] || [];
   for (const field of marked) {
     if (schema.properties?.[field]) {
@@ -6057,6 +6057,43 @@ function getTypeSchema(typeName, sessionId) {
     }
   }
   return schema;
+}
+
+const SUPPORTED_CONTENT_LANGUAGES = 'plone.app.vocabularies.SupportedContentLanguages';
+
+// The types with plone.app.dexterity's Dublin Core behaviors, whose
+// Categorization fieldset (ICategorization) holds `language` beside `subjects`.
+const CATEGORIZED_TYPES = new Set(['Document', 'File', 'Image']);
+
+/**
+ * A type's schema with ICategorization's Language field, as plone.restapi
+ * serialises it: a choice from the site's languages, in the Categorization
+ * fieldset.
+ */
+function withLanguageField(typeName, schema) {
+  if (!CATEGORIZED_TYPES.has(typeName) || schema.properties?.language) return schema;
+  const fieldsets = schema.fieldsets || [];
+  const categorization = fieldsets.find((fieldset) => fieldset.id === 'categorization');
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      language: {
+        description: '',
+        factory: 'Choice',
+        title: 'Language',
+        type: 'string',
+        vocabulary: { '@id': SUPPORTED_CONTENT_LANGUAGES },
+      },
+    },
+    fieldsets: categorization
+      ? fieldsets.map((fieldset) =>
+          fieldset === categorization
+            ? { ...fieldset, fields: [...fieldset.fields, 'language'] }
+            : fieldset,
+        )
+      : [...fieldsets, { id: 'categorization', title: 'Categorization', fields: ['language'] }],
+  };
 }
 
 /** Fields of a type that are language independent on this session's site. */
@@ -6388,6 +6425,19 @@ app.get('/@vocabularies/:vocab', (req, res, next) => {
 });
 
 app.get('/@vocabularies/:vocab', (req, res) => {
+  // The site's languages, each titled by its own name, as the Language
+  // field's choices.
+  if (req.params.vocab === SUPPORTED_CONTENT_LANGUAGES) {
+    const items = availableLanguages(getSessionId(req)).map((code) => ({
+      token: code,
+      title: languageTitle(code),
+    }));
+    return res.json({
+      '@id': `http://localhost:${PORT}/@vocabularies/${req.params.vocab}`,
+      items,
+      items_total: items.length,
+    });
+  }
   const generated = GENERATED_VOCABS[req.params.vocab];
   if (generated) {
     // Real Plone filters and batches server-side; so must this, or the

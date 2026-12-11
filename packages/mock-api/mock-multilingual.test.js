@@ -706,6 +706,23 @@ describe("@types: the Language field, as plone.app.dexterity's Categorization ha
       assert.ok(categorization?.fields.includes('language'), 'in the Categorization tab');
     });
   }
+
+  it("offers the site's languages as its choices, each by its own name", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { status, data } = await json(
+      '/@vocabularies/plone.app.vocabularies.SupportedContentLanguages',
+      { token },
+    );
+    assert.equal(status, 200);
+    assert.deepEqual(
+      data.items.map(({ token: code, title }) => [code, title]),
+      [
+        ['en', 'English'],
+        ['de', 'Deutsch'],
+      ],
+    );
+  });
 });
 
 describe("creating a translation takes the original's language-independent fields", () => {
