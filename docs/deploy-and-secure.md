@@ -49,10 +49,7 @@ To let editors' AI assistants [work on the site](./editor-guide/ai-agents.md), r
 Settings, as environment variables:
 
 - `INKA_ADMIN_URL`: the Inka editor it drives.
-- `INKA_API_URL`: the site's API, where the front end fetches a page's images
-  and files from. A preview carries the editor's token to this origin and to no
-  other, so an unpublished page's media loads; set wrongly, a preview reports
-  it rather than drawing a page with its media missing.
+- `INKA_API_URL`: the site's API, where the front end fetches a page's images and files from. A preview carries the editor's token to this origin and to no other, so an unpublished page's media loads; set wrongly, a preview reports it rather than drawing a page with its media missing.
 - `INKA_MCP_PUBLIC_URL`: the address assistants connect to. Set the editor's `RAZZLE_INKA_MCP_URL` to the same address, so the editor's connect page sends sign-ins there.
 
   A host of its own (`https://mcp.example.org`) serves the endpoint at `/mcp`, as it always did. The address may instead name a path on a site's own host (`https://example.org/@mcp`), for a deployment that routes that path here at its CDN; that path is then the endpoint itself, and the sign-in paths hang under it (`/@mcp/authorize`, `/@mcp/token`, `/@mcp/register`). Two paths stay at the host's root, because that is where a client looks for them: `/.well-known/oauth-protected-resource/@mcp` and `/.well-known/oauth-authorization-server/@mcp`. So the CDN routes two patterns here — the path itself and `/.well-known/oauth-*` — and the rest of the host stays the site's.
