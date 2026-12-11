@@ -132,6 +132,10 @@ export default defineConfig({
       // The pure data helpers (buildQuerystringSearchBody etc.) — server-safe,
       // no DOM, so their unit tests live alongside them here.
       'packages/helpers/**/*.{test,spec}.{js,jsx,ts,tsx}',
+      // The reference frontend's own helpers: what every frontend has to do
+      // with what Plone answers, drawing a page (the backend's address in a
+      // link it resolved, an image's scales).
+      'examples/nuxt-blog-starter/composables/**/*.{test,spec}.mjs',
       // The MCP server: the agent page format and the tools.
       'packages/inka-mcp/**/*.{test,spec}.mjs',
       // Repo checks at the suite root. `.test.` only, so the `.spec.ts`

@@ -19,7 +19,11 @@ export default function getUrl(href) {
       return href;
     }
     else if ("url" in href) {
-      return href.url;
+      // What a slate link holds. Plone answers with its own address in a link
+      // it resolved from a stored `resolveuid/<uid>`, so this needs the same
+      // treatment as the rest: left whole, every link in a page's text leads
+      // to the backend.
+      return getUrl(href.url);
     }
     else if ('@id' in href) {
         // Only strip domain for internal Plone URLs (starting with backend base URL)
