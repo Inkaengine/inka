@@ -1,6 +1,18 @@
 "use client";
 
 /**
+ * A link's address on the site. Plone resolves a stored `resolveuid/<uid>` on
+ * read and answers with the item's own URL, on the API's origin; a visitor's
+ * link has to stay on this site, so that origin is taken off. A genuinely
+ * external URL is left as it is.
+ */
+function onSite(url) {
+  const api = process.env.NEXT_PUBLIC_BACKEND_BASE_URL;
+  if (!url || !api || !url.startsWith(api)) return url;
+  return url.slice(api.length) || "/";
+}
+
+/**
  * Serializes Slate JSON into JSX elements
  * @param {Array} value - The Slate JSON value (array of nodes)
  * @returns {Array} - An array of JSX elements
@@ -119,7 +131,7 @@ function serializeNode(node, index) {
   switch (node.type) {
     case "link":
       return (
-        <a key={index} href={node.data?.url} {...nodeIdProps}>
+        <a key={index} href={onSite(node.data?.url)} {...nodeIdProps}>
           {children}
         </a>
       );

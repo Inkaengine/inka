@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { linksByUid } from './links-by-uid.js';
+import { linksByUid, linksByPath, linkByPath } from './links-by-uid.js';
 
 const UIDS = { '/about': 'about-uid', '/files/report.pdf': 'report-uid', '/templates/layout': 'layout-uid' };
 const uidOf = (path) => UIDS[path];
@@ -81,5 +81,43 @@ describe('linksByUid', () => {
     const blocks = { b: { url: '/about' } };
     stored(blocks);
     assert.equal(blocks.b.url, '/about');
+  });
+});
+
+/**
+ * The reverse, for the one consumer that cannot read a uid: the Markdown
+ * emitter writes a site path (`[About](../about)`), so a page served from a
+ * Markdown mount — stored by uid like any other, because the mount is decoded
+ * through the same export conversion — has to come back as paths before it is
+ * written out. Round-tripping it is what keeps `--markdown` a no-op.
+ */
+describe('linksByPath', () => {
+  const PATHS = Object.fromEntries(Object.entries(UIDS).map(([path, uid]) => [uid, path]));
+  const pathOf = (uid) => PATHS[uid];
+
+  it('puts back every link linksByUid stored', () => {
+    const authored = {
+      t: { '@type': 'teaser', href: [{ '@id': '/about', title: 'About' }] },
+      b: { '@type': 'button', url: '/about' },
+      c: { '@type': 'card', href: '/about', preview_image: '/about' },
+      i: { '@type': 'image', url: '/files/report.pdf' },
+      s: { '@type': 'slate', value: [{ type: 'p', children: [{ type: 'link', data: { url: '/about' }, children: [{ text: 'About' }] }] }] },
+      l: { '@type': 'slate', '@template': { '@id': '/templates/layout', slot: 'main' } },
+      u: { '@type': 'listing', target: { '@type': 'URL', value: '/about' } },
+    };
+    assert.deepEqual(linksByPath(linksByUid(authored, uidOf), pathOf), authored);
+  });
+
+  it('keeps what follows the item: a view, a fragment, a query', () => {
+    assert.equal(linkByPath('resolveuid/report-uid/@@download/file', pathOf), '/files/report.pdf/@@download/file');
+    assert.equal(linkByPath('resolveuid/about-uid#team', pathOf), '/about#team');
+    assert.equal(linkByPath('resolveuid/about-uid?q=1', pathOf), '/about?q=1');
+    assert.equal(linkByPath('resolveuid/report-uid/download', pathOf), '/files/report.pdf/download');
+  });
+
+  it('leaves a uid it does not know, and anything that is not one', () => {
+    assert.equal(linkByPath('resolveuid/gone-uid', pathOf), 'resolveuid/gone-uid');
+    assert.equal(linkByPath('/about', pathOf), '/about');
+    assert.equal(linkByPath('https://example.org/about', pathOf), 'https://example.org/about');
   });
 });
