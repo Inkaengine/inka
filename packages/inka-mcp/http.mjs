@@ -14,6 +14,12 @@
  *                        host that a CDN routes here, which IS the endpoint;
  *                        the admin's RAZZLE_INKA_MCP_URL must be the same, so
  *                        its connect page will send sign-ins here
+ *   INKA_MCP_HOSTS       other names a request may arrive under, comma-separated
+ *                        (optional). A request must name a host the server
+ *                        answers to, which is the public URL's; something in
+ *                        front of it may send its own name instead, as a CDN
+ *                        routing a path here sends the origin's (and Fly
+ *                        routes on that header, so it cannot be rewritten)
  *   INKA_MCP_SECRET      the sealing key: 32 random bytes, base64
  *   INKA_MCP_CODES       where sign-in codes wait between sign-in and the client's
  *                        exchange, and where the pictures a client's view fetches
@@ -193,7 +199,7 @@ export function forwardTo(peerUrl) {
  * (codes.mjs). `route`: for local codes, pictures and files on several
  * instances, { instance, send } (see the configuration above).
  */
-export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting }) {
+export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting, hosts = [] }) {
   if (!codes) throw new Error('hostedServer: `codes` is required, where sign-in codes wait (codes.mjs; codesFrom reads INKA_MCP_CODES)');
   if (pictures === undefined) throw new Error('hostedServer: `pictures` is required, where pictures are kept, or null for none (codesFrom gives it)');
   if (media === undefined) throw new Error('hostedServer: `media` is required, where the files an agent stages are kept, or null for none (codesFrom gives it)');
@@ -231,8 +237,14 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
   // before a body is read, as the SDK's createMcpExpressApp does. Its body
   // limit is express.json's default, 100 KB, and a file the person drops in
   // the drop view comes in one call, base64.
+  //
+  // The host is the public URL's, and `hosts` names any other that reaches
+  // here: a CDN routing a path to this server asks its origin by the origin's
+  // own name, which is the Host the server sees. That name cannot be rewritten
+  // on the way (Fly routes on the Host header, and a request carrying the
+  // site's name reaches no app: 502), so the server is told it instead.
   const app = express();
-  const hostIsOurs = hostHeaderValidation([base.hostname]);
+  const hostIsOurs = hostHeaderValidation([base.hostname, ...hosts]);
   app.use((req, res, next) => { if (hostIsOurs(req, res)) next(); });
   app.use(express.json({ limit: Math.ceil(MAX_FILE_BYTES * 4 / 3) + 64 * 1024 }));
   // Each request, as it ends: method, path (never its query: codes travel
@@ -439,6 +451,7 @@ export async function main(env, { makeStore, route } = {}) {
     poolSize,
     pageIdleMs: Number(required(env, 'INKA_MCP_PAGE_IDLE_SECONDS')) * 1000,
     frontendUrl: env.INKA_FRONTEND_URL,
+    hosts: (env.INKA_MCP_HOSTS ?? '').split(',').map((host) => host.trim()).filter(Boolean),
     // The SDK is imported ONLY when a DSN asks for it: it is external to the
     // bundle (its instrumentation patches modules as they load), so this is
     // also what keeps a server without Sentry from needing it installed.
