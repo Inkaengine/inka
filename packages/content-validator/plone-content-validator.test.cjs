@@ -654,6 +654,30 @@ describe('plone-content-validator checkIntegrity()', () => {
     assert.equal(r.stats.resolveuidBroken, 1);
   });
 
+  it('reads a readable UID that is not all lowercase', () => {
+    // Inka's docs give each page a UID made from its id, and an id can have a
+    // capital in it (`rssFeed` -> `docs-examples-rssFeed-001`). A lowercase-only
+    // alphabet stopped at the capital, took the piece before it for the whole
+    // UID, and then called the reference broken — naming a UID nothing holds.
+    const target = {
+      '@id': '/examples/rssFeed', '@type': 'Document', id: 'rssFeed',
+      UID: 'docs-examples-rssFeed-001',
+    };
+    const page = (uid) => ({
+      '@id': '/p', '@type': 'Document', id: 'p', UID: 'page-uid',
+      body: `See <a href="resolveuid/${uid}">the feed block</a>`,
+    });
+    const items = (uid) => [{ rel: '/examples/rssFeed', data: target }, { rel: '/p', data: page(uid) }];
+    const ok = checkIntegrity(items('docs-examples-rssFeed-001'));
+    assert.deepEqual(ok.errors.filter((e) => e.includes('resolveuid') || e.includes('reference form')), []);
+    assert.equal(ok.stats.resolveuidBroken, 0);
+    const bad = checkIntegrity(items('docs-examples-rssNope-001'));
+    assert.ok(
+      bad.errors.some((e) => e.includes('broken resolveuid/docs-examples-rssNope-001')),
+      bad.errors.join('\n'),
+    );
+  });
+
   it('resolves a readable UID the way the mock does, and flags one that names nothing', () => {
     // Test fixtures carry readable UIDs (`test-image-1-uid`); the mock resolves
     // `resolveuid/<[a-z0-9-]+>`. Matching only hex left these as "unrecognized

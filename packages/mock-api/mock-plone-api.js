@@ -1184,7 +1184,7 @@ function previewImageLinkScales(content) {
   if (!value) return null;
   const ref = typeof value === 'string' ? value : value['@id'];
   if (typeof ref !== 'string') return null;
-  const uid = ref.match(/resolveuid\/([a-z0-9][-a-z0-9]*)/)?.[1];
+  const uid = ref.match(/resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/)?.[1];
   const linkedPath = uid ? uidToPathMap[uid] : ref.replace(/^https?:\/\/[^/]+/, '');
   if (!linkedPath) return null;
   const linked = loadRawContentFromDisk(linkedPath);
@@ -2666,7 +2666,10 @@ function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
  */
 function resolveUidUrls(obj) {
   if (typeof obj === 'string') {
-    return obj.replace(/(?:\.\.\/)*resolveuid\/([a-z0-9][-a-z0-9]*)/g, (match, uid) => {
+    // A readable UID can hold a capital (`docs-examples-rssFeed-001`), so the
+    // alphabet is not lowercase-only: it used to stop at the capital and leave
+    // the rest of the UID in the page, which resolved to nothing.
+    return obj.replace(/(?:\.\.\/)*resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/g, (match, uid) => {
       const resolvedPath = uidToPathMap[uid];
       if (!resolvedPath) return match;
       return `http://localhost:${PORT}${resolvedPath}`;
