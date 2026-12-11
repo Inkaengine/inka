@@ -587,3 +587,40 @@ describe('a public URL that names a path', () => {
     }
   });
 });
+
+describe('the names a request may arrive under', () => {
+  /** A server, reached at `origin`, that also answers to `hosts`. */
+  async function serving(hosts) {
+    const secret = randomBytes(32).toString('base64');
+    const [origin] = await instances(1, () => ({
+      secret, codes: sealedCodes({ box: sealer(secret) }), pictures: null, media: null, ...(hosts ? { hosts } : {}),
+    }));
+    return origin;
+  }
+
+  const asHost = (origin, host) => call(`${origin}/.well-known/oauth-protected-resource`, { headers: { Host: host } });
+
+  it('refuses a name the server does not answer to', async () => {
+    const origin = await serving();
+    const answer = await asHost(origin, 'cdn.example');
+    expect(answer.status).toBe(403);
+    expect((await answer.json()).error.message).toBe('Invalid Host: cdn.example');
+  });
+
+  it('answers to a name it was told reaches it', async () => {
+    // A CDN that routes a path here sends its own name for the origin as the
+    // Host, not the site's: Fly routes on that header, so it cannot be
+    // rewritten (it answers 502 without it). The server is told the names
+    // that reach it instead.
+    const origin = await serving(['cdn.example', 'other.example']);
+    for (const host of ['cdn.example', 'other.example']) {
+      expect((await asHost(origin, host)).status).toBe(200);
+    }
+    expect((await asHost(origin, 'nobody.example')).status).toBe(403);
+  });
+
+  it('still answers to the name its public URL gives', async () => {
+    const origin = await serving(['cdn.example']);
+    expect((await asHost(origin, '127.0.0.1')).status).toBe(200);
+  });
+});
