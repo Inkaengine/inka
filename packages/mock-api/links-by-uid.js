@@ -50,3 +50,32 @@ export function linksByUid(value, uidOf, field = null) {
   }
   return out;
 }
+
+/**
+ * The reverse of `linkByUid`: `resolveuid/<uid>` back to the site path of the
+ * item it names. `pathOf(uid)` is that path, or undefined for a uid the caller
+ * does not know — then the link is left as it is, like any other string.
+ *
+ * What follows the uid followed the item (a view, a fragment, a query), so it
+ * is simply kept: the forward direction appended it unchanged.
+ */
+export function linkByPath(url, pathOf) {
+  const m = /^resolveuid\/([^/#?]+)(.*)$/.exec(url);
+  if (!m) return url;
+  const path = pathOf(m[1]);
+  return path ? path + m[2] : url;
+}
+
+/** A copy of `value` (a page's blocks) with every link back to a site path. */
+export function linksByPath(value, pathOf, field = null) {
+  if (typeof value === 'string') return LINK_FIELDS.has(field) ? linkByPath(value, pathOf) : value;
+  if (Array.isArray(value)) return value.map((item) => linksByPath(item, pathOf, field));
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key === '@id' && typeof item === 'string') out[key] = linkByPath(item, pathOf);
+    else if (key === 'value' && value['@type'] === 'URL' && typeof item === 'string') out[key] = linkByPath(item, pathOf);
+    else out[key] = linksByPath(item, pathOf, key);
+  }
+  return out;
+}
