@@ -681,6 +681,33 @@ describe('@types: fields a site marks language independent', () => {
   });
 });
 
+describe("@types: the Language field, as plone.app.dexterity's Categorization has it", () => {
+  // ICategorization (plone.app.dexterity's metadata behaviors) puts `language`
+  // beside `subjects` in the Categorization fieldset, for every type with the
+  // Dublin Core behaviors. On a multilingual site plone.app.multilingual sets
+  // a new item's language to its folder's whatever the form says, so an
+  // add form that offers the field offers a choice it ignores. Without the
+  // field here the admin can't be tested for that.
+  for (const type of ['Document', 'File', 'Image']) {
+    it(`gives a ${type} a Language field in Categorization`, async () => {
+      const token = mintToken('admin');
+      await asMultilingual(token);
+      const { status, data } = await json(`/@types/${type}`, { token });
+      assert.equal(status, 200);
+      const language = data.properties.language;
+      assert.ok(language, `${type} has a language field`);
+      assert.equal(language.title, 'Language');
+      assert.match(
+        language.vocabulary?.['@id'] ?? '',
+        /plone\.app\.vocabularies\.SupportedContentLanguages$/,
+        'its choices are the site’s languages',
+      );
+      const categorization = data.fieldsets.find((fieldset) => fieldset.id === 'categorization');
+      assert.ok(categorization?.fields.includes('language'), 'in the Categorization tab');
+    });
+  }
+});
+
 describe("creating a translation takes the original's language-independent fields", () => {
   // plone.restapi runs plone.app.multilingual's field copy when a create
   // carries translation_of, as p.a.m.'s own add form does: before the posted
