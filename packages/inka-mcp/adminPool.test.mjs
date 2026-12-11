@@ -49,9 +49,13 @@ describe('onApi', () => {
     expect(onIt(new URL('http://api.example.org/@@images/image'))).toBe(false);
   });
 
-  it('a port is part of the origin, as a local site has one', () => {
-    expect(onApi('http://localhost:8080')(new URL('http://localhost:8080/@@images/image'))).toBe(true);
-    expect(onApi('http://localhost:8080')(new URL('http://localhost:3000/@@images/image'))).toBe(false);
+  // A site that answers on a port of its own: the port belongs to the
+  // origin, so the front end's port is not the API's.
+  it('a port is part of the origin', () => {
+    const onPort = onApi('https://example.org:8443');
+    expect(onPort(new URL('https://example.org:8443/@@images/image'))).toBe(true);
+    expect(onPort(new URL('https://example.org:9443/@@images/image'))).toBe(false);
+    expect(onPort(new URL('https://example.org/@@images/image'))).toBe(false);
   });
 
   it('a trailing slash is not a different site', () => {
