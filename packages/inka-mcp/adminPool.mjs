@@ -38,6 +38,10 @@ export function withToken(headers, token) {
 
 /** The browser work behind the pool's slots (see pagePool's `slots`). */
 export function browserSlots({ adminUrl, apiUrl, frontendUrl, onAdminLoad = () => {} }) {
+  if (!apiUrl) {
+    throw new Error('browserSlots: `apiUrl` is required, the site\'s API (INKA_API_URL):'
+      + " a preview carries the editor's token there, so an unpublished page's media is in the picture");
+  }
   let browser;
   const authCookie = (token) => ({ name: 'auth_token', value: token, url: adminUrl, sameSite: 'Lax' });
   return {

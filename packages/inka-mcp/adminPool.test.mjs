@@ -4,7 +4,7 @@
  * who may not edit the page; only the first is a reason to sign in again.
  */
 import { describe, it, expect } from 'vitest';
-import { refusalOf, onApi, withToken } from './adminPool.mjs';
+import { refusalOf, onApi, withToken, browserSlots } from './adminPool.mjs';
 import { SignedOut } from './signIn.mjs';
 
 const jane = { id: 'jane', token: 'jane-token' };
@@ -76,5 +76,14 @@ describe('withToken', () => {
 
   it('no one signed in yet: the request goes as it was', () => {
     expect(withToken({ accept: 'image/*' }, null)).toEqual({ accept: 'image/*' });
+  });
+});
+
+describe('browserSlots', () => {
+  // It threw where the token is used instead, deep in a page's assignment,
+  // and said only "Invalid URL".
+  it('says what is missing when it is made, not when a preview runs', () => {
+    expect(() => browserSlots({ adminUrl: 'https://admin.example.org' }))
+      .toThrow(/INKA_API_URL/);
   });
 });

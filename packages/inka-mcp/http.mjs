@@ -206,6 +206,7 @@ export function forwardTo(peerUrl) {
  * instances, { instance, send } (see the configuration above).
  */
 export function hostedServer({ adminUrl, apiUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting, hosts = [] }) {
+  if (!apiUrl) throw new Error('hostedServer: `apiUrl` is required, the site\'s API (INKA_API_URL): a preview carries the editor\'s token there');
   if (!codes) throw new Error('hostedServer: `codes` is required, where sign-in codes wait (codes.mjs; codesFrom reads INKA_MCP_CODES)');
   if (pictures === undefined) throw new Error('hostedServer: `pictures` is required, where pictures are kept, or null for none (codesFrom gives it)');
   if (media === undefined) throw new Error('hostedServer: `media` is required, where the files an agent stages are kept, or null for none (codesFrom gives it)');
