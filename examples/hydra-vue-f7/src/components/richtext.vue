@@ -15,17 +15,6 @@ export default {
       required: true,
     },
   },
-  methods: {
-    // A link's address on the site. Plone resolves a stored `resolveuid/<uid>`
-    // on read and answers with the item's own URL, on the API's origin; a
-    // visitor's link has to stay on this site, so that origin is taken off.
-    // A genuinely external URL is left as it is.
-    onSite(url) {
-      const api = import.meta.env.VITE_API_BASE_URL;
-      if (!url || !api || !url.startsWith(api)) return url;
-      return url.slice(api.length) || '/';
-    },
-  },
   computed: {
     subs() {
       const children = this.node.children || [];
@@ -79,6 +68,15 @@ export default {
     },
   },
   methods: {
+    // A link's address on the site. Plone resolves a stored `resolveuid/<uid>`
+    // on read and answers with the item's own URL, on the API's origin; a
+    // visitor's link has to stay on this site, so that origin is taken off.
+    // A genuinely external URL is left as it is.
+    onSite(url) {
+      const api = import.meta.env.VITE_API_BASE_URL;
+      if (!url || !api || !url.startsWith(api)) return url;
+      return url.slice(api.length) || '/';
+    },
     slugify(s) {
       return s
         .toLowerCase()
