@@ -93,7 +93,7 @@ import config from '@plone/volto/registry';
 import withSaveAsDraft from '@plone/volto/helpers/Utils/withSaveAsDraft';
 import SlotRenderer from '@plone/volto/components/theme/SlotRenderer/SlotRenderer';
 import Iframe from '../../../../../components/Iframe/View';
-import { ReadOnlyField } from '../../../../../components/Sidebar/ReadOnlyForm';
+import { ReadOnlyFormField } from '../../../../../components/Sidebar/ReadOnlyForm';
 import { validateBlocksAgainstSchemas } from '../../../../../utils/validateBlocks';
 import { withoutUndeclaredFields } from '../../../../../utils/withoutUndeclaredFields';
 import { loadContentTypeSchemas } from '../../../../../utils/contentTypeSchemas';
@@ -117,14 +117,11 @@ import './styles.css';
  * keyboard and posted on save.
  *
  * Decided before the widget lookup deliberately: `widgets.id` would otherwise
- * claim a field like `subjects` first, whatever the schema asked for.
+ * claim a field like `subjects` first, whatever the schema asked for. Laid out
+ * as the fields around it are (ReadOnlyFormField).
  */
 const FormField = (props) =>
-  props.readOnly ? (
-    <ReadOnlyField id={props.id} schema={props} value={props.value} />
-  ) : (
-    <Field {...props} />
-  );
+  props.readOnly ? <ReadOnlyFormField {...props} /> : <Field {...props} />;
 
 /**
  * Form container class.

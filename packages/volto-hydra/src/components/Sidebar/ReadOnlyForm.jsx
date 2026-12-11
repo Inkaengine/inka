@@ -17,6 +17,9 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { slateNodesText } from '@volto-hydra/helpers';
+import { flattenToAppURL } from '@plone/volto/helpers/Url/Url';
+import FormFieldWrapper from '@plone/volto/components/manage/Widgets/FormFieldWrapper';
+import { Input } from 'semantic-ui-react';
 
 const EMPTY = '—';
 
@@ -67,8 +70,13 @@ export function formatReadOnlyValue(fieldSchema = {}, value) {
   }
 
   if (isTerm(value)) return termLabel(value);
+  if (isStoredFile(value)) return fileLabel(value);
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+function isEmpty(value) {
+  return value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length);
 }
 
 // A choice from a named vocabulary, as plone.restapi serves it: `{ token, title }`.
@@ -78,6 +86,27 @@ function isTerm(value) {
 
 function termLabel(term) {
   return term.title || String(term.token);
+}
+
+// A file or image as plone.restapi serves it: `{ filename, content-type, size,
+// download }`, an image with its sizes and scales too.
+function isStoredFile(value) {
+  return !!value && typeof value === 'object' && typeof value.filename === 'string';
+}
+
+function fileLabel(file) {
+  return typeof file.size === 'number' ? `${file.filename} (${fileSize(file.size)})` : file.filename;
+}
+
+function fileSize(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let size = bytes;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${unit ? Number(size.toFixed(1)) : size} ${units[unit]}`;
 }
 
 // Container fields: a region's blocks are listed in a sidebar section of their
@@ -138,11 +167,74 @@ export function ReadOnlyField({ id, schema = {}, value }) {
         className="readonly-field-value"
         style={{ flex: 1, textAlign: 'right', wordBreak: 'break-word' }}
       >
-        {formatReadOnlyValue(schema, value)}
+        <ReadOnlyValue schema={schema} value={value} />
       </div>
     </div>
   );
 }
+
+// The value as text; a stored file as a link to it.
+function ReadOnlyValue({ schema, value }) {
+  const text = formatReadOnlyValue(schema, value);
+  return isStoredFile(value) && value.download ? (
+    <a href={flattenToAppURL(value.download)} target="_blank" rel="noopener noreferrer">
+      {text}
+    </a>
+  ) : (
+    text
+  );
+}
+
+/**
+ * ONE field in an otherwise editable form (the add form, a page's fields in
+ * the sidebar), read only, in Volto's own widgets' markup so it looks and
+ * lines up as the fields around it do: a value as TextWidget draws it, its
+ * input read only; a stored file as FileWidget names one it already has
+ * (`field-file-name`), linked.
+ *
+ * Its `multilingual_options` are not passed on: Volto would add its
+ * language-independent icon, whose title says a value entered here overwrites
+ * the other translations', and nothing can be entered here. The class that
+ * says the field is shared is kept.
+ *
+ * @param {Object} props - the field's schema, as the form passes it to a
+ *   widget, with its `id`, `fieldSet` and `value`
+ */
+export function ReadOnlyFormField({ multilingual_options, value, ...field }) {
+  const file = isStoredFile(value);
+  return (
+    <FormFieldWrapper
+      {...field}
+      noForInFieldLabel={file}
+      className={[
+        file ? null : 'text',
+        'readonly-field',
+        multilingual_options?.language_independent ? 'language-independent-field' : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {file ? (
+        <div className="field-file-name readonly-field-value">
+          <ReadOnlyValue schema={field} value={value} />
+        </div>
+      ) : (
+        <Input
+          id={`field-${field.id}`}
+          name={field.id}
+          className="readonly-field-value"
+          value={isEmpty(value) ? '' : formatReadOnlyValue(field, value)}
+          readOnly
+        />
+      )}
+    </FormFieldWrapper>
+  );
+}
+
+ReadOnlyFormField.propTypes = {
+  id: PropTypes.string.isRequired,
+  value: PropTypes.any,
+};
 
 ReadOnlyField.propTypes = {
   id: PropTypes.string.isRequired,

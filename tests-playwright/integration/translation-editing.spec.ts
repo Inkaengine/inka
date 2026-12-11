@@ -206,9 +206,11 @@ test.describe("A translation's language is its folder's", () => {
 
     await page.locator('#page-add .formtabs .item', { hasText: 'Categorization' }).click();
     const language = page.locator('#page-add .field-wrapper-language');
-    await expect(language, "the folder's language").toContainText(/deutsch/i, { timeout: 15000 });
+    await expect(language.locator('input'), "the folder's language").toHaveValue(/deutsch/i, {
+      timeout: 15000,
+    });
     await expect(
-      language.locator('input, select, textarea'),
+      language.locator('input:not([readonly]), select, textarea'),
       'nothing to choose: Plone would ignore it',
     ).toHaveCount(0);
   });
@@ -226,10 +228,11 @@ test.describe("A translation's language is its folder's", () => {
       await page.goto(`${helper.adminUrl}${path}/edit`);
       await helper.openSidebarTab('Page');
       const language = page.locator('#sidebar-metadata .field-wrapper-language');
-      await expect(language, `${path} shows its folder's language`).toContainText(name, {
-        timeout: 20000,
-      });
-      await expect(language.locator('input, select, textarea')).toHaveCount(0);
+      await expect(language.locator('input'), `${path} shows its folder's language`).toHaveValue(
+        name,
+        { timeout: 20000 },
+      );
+      await expect(language.locator('input:not([readonly]), select, textarea')).toHaveCount(0);
       await helper.cancelEdit();
     }
   });
