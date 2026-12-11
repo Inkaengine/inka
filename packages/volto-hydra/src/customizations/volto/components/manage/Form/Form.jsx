@@ -52,6 +52,7 @@ import {
 import {
   stripFixedInsideSlots,
   inheritedLanguageFields,
+  folderLanguageFields,
   withFieldsReadOnly,
   restampTranslatedBlocks,
   sourceFingerprint,
@@ -1136,13 +1137,20 @@ class Form extends Component {
     // shows it while the translation is being created. (Volto marks these
     // fields only on that add form and lets every translation type into them
     // afterwards, which offers a home per language.)
+    // An item's Language is its language folder's on a multilingual site, so
+    // it is shown the same way: Plone sets it from the folder on create and
+    // saves an edit that changes it as it is, leaving the item in another
+    // language's folder.
     const schema = withFieldsReadOnly(
       this.removeBlocksLayoutFields(originalSchema),
-      inheritedLanguageFields(
-        originalSchema,
-        this.props.content,
-        this.props.defaultLanguage,
-      ),
+      [
+        ...inheritedLanguageFields(
+          originalSchema,
+          this.props.content,
+          this.props.defaultLanguage,
+        ),
+        ...folderLanguageFields(originalSchema, this.props.multilingual),
+      ],
     );
     const Container =
       config.getComponent({ name: 'Container' }).component || SemanticContainer;
@@ -1473,6 +1481,7 @@ export default compose(
       content: state.content.data,
       // Where a language-independent value lives: the site's default language.
       defaultLanguage: state.site?.data?.['plone.default_language'],
+      multilingual: !!state.site?.data?.features?.multilingual,
       globalData: state.form?.global,
       uiState: state.form?.ui,
       metadataFieldsets: state.sidebar?.metadataFieldsets,

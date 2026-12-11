@@ -11,7 +11,7 @@ import React from 'react';
 import { describe, test, expect } from 'vitest';
 import { render } from '@testing-library/react';
 
-import { ReadOnlyForm } from './ReadOnlyForm';
+import { ReadOnlyForm, formatReadOnlyValue } from './ReadOnlyForm';
 
 const schema = {
   fieldsets: [
@@ -42,5 +42,31 @@ describe('ReadOnlyForm', () => {
     expect(container.querySelector('.readonly-field-value').textContent).toBe(
       'Left',
     );
+  });
+});
+
+/**
+ * A choice from a named vocabulary is stored and served as the vocabulary's
+ * term: `{ token, title }` (an item's `language` is `{ token: "de", title:
+ * "Deutsch" }`). Shown read only, a person reads its title, not its JSON.
+ */
+describe('formatReadOnlyValue: a vocabulary term', () => {
+  const field = { title: 'Language', vocabulary: { '@id': 'plone.app.vocabularies.SupportedContentLanguages' } };
+
+  test('is shown by its title', () => {
+    expect(formatReadOnlyValue(field, { token: 'de', title: 'Deutsch' })).toBe('Deutsch');
+  });
+
+  test('is shown by its token when it has no title', () => {
+    expect(formatReadOnlyValue(field, { token: 'de' })).toBe('de');
+  });
+
+  test('several are shown by their titles', () => {
+    expect(
+      formatReadOnlyValue(field, [
+        { token: 'en', title: 'English' },
+        { token: 'de', title: 'Deutsch' },
+      ]),
+    ).toBe('English, Deutsch');
   });
 });

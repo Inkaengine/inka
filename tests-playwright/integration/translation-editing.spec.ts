@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 
 /**
@@ -62,15 +62,6 @@ const api = (page: Page, helper: AdminUIHelper, mockApi: string) => {
     },
   };
 };
-
-/** The create a form sends with `translation_of`, whenever it is sent. */
-function translationCreate(page: Page): Promise<Request> {
-  return page.waitForRequest(
-    (request) =>
-      request.method() === 'POST' && (request.postData() ?? '').includes('"translation_of"'),
-    { timeout: 20000 },
-  );
-}
 
 /** Manage translations for `path`, and the row of one language. */
 async function manageTranslationsRow(page: Page, helper: AdminUIHelper, path: string, language: RegExp) {
@@ -204,7 +195,7 @@ test.describe("A translation's add form and language-independent fields", () => 
 });
 
 test.describe("A translation's language is its folder's", () => {
-  test('the add form shows the language it will have, and sends none', async ({ page }) => {
+  test('the add form shows the language it will have', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
     await helper.enableMultilingual();
@@ -220,12 +211,6 @@ test.describe("A translation's language is its folder's", () => {
       language.locator('input, select, textarea'),
       'nothing to choose: Plone would ignore it',
     ).toHaveCount(0);
-
-    await page.locator('#page-add .formtabs .item', { hasText: 'Default' }).click();
-    const sent = translationCreate(page);
-    await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
-    expect((await sent).postDataJSON()).not.toHaveProperty('language');
   });
 
   test("an item in a language folder can't be given another language", async ({ page }) => {

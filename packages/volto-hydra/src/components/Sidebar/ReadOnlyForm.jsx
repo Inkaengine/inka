@@ -59,13 +59,25 @@ export function formatReadOnlyValue(fieldSchema = {}, value) {
     }
     // A plain list of scalars/objects
     const parts = value
-      .map((v) => (v && typeof v === 'object' ? JSON.stringify(v) : String(v)))
+      .map((v) =>
+        isTerm(v) ? termLabel(v) : v && typeof v === 'object' ? JSON.stringify(v) : String(v),
+      )
       .filter((s) => s !== '');
     return parts.length ? parts.join(', ') : EMPTY;
   }
 
+  if (isTerm(value)) return termLabel(value);
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+// A choice from a named vocabulary, as plone.restapi serves it: `{ token, title }`.
+function isTerm(value) {
+  return !!value && typeof value === 'object' && 'token' in value;
+}
+
+function termLabel(term) {
+  return term.title || String(term.token);
 }
 
 // Container fields: a region's blocks are listed in a sidebar section of their
