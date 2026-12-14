@@ -116,7 +116,7 @@ Styles still need `'unsafe-inline'`: the editor's widgets add `<style>` elements
 
 ### nginx
 
-```nginx
+```text
 set $csp "default-src 'self'; script-src 'self' 'nonce-$request_id' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; frame-src https://edit.example.org; frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 add_header Content-Security-Policy $csp always;
 
