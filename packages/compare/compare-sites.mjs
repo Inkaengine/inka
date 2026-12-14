@@ -176,6 +176,7 @@ const {
   excuseChrome,
   listingCopyAdded,
   addedDescriptionsOf,
+  pageDescription,
   CHROME_VERSION,
 } = settings.reading;
 // Descriptions the conversion gave pages that had none: a listing on another
@@ -1137,7 +1138,16 @@ async function comparePage(p) {
     }
     // What the conversion itself put on this page's review list is known,
     // not a new failure: kept in the report, out of the verdict.
-    const reviewed = excuseReviewed(followed.struct, findings.pages[p]?.review ?? [], p, addedDescriptions, oldMarkdown);
+    // Our page's own description: what a page made a hero shows as its intro.
+    const oursDescription = n.html ? pageDescription(n.html) : null;
+    const reviewed = excuseReviewed(
+      followed.struct,
+      findings.pages[p]?.review ?? [],
+      p,
+      addedDescriptions,
+      oldMarkdown,
+      oursDescription,
+    );
     // A settled rule that covers the page's words (content drift): every
     // remaining difference is known, kept in the report, out of the verdict.
     const textRule = plan.rules.find((r) => RULES[r]?.excusesText);
