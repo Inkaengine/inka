@@ -5425,11 +5425,23 @@ app.get('/@site', (req, res) => {
     features: {
       multilingual: isMultilingual(getSessionId(req)),
     },
+    // collective.blockpagetranslator's, where a session has it (its
+    // ISiteEndpointExpander): the languages it machine-translates, never the
+    // default language. A site without the package has no such key.
+    ...machineLanguagesOf(getSessionId(req)),
   });
 });
 
+const MACHINE_LANGUAGES = 'collective.blockpagetranslator.machine_languages';
+
+function machineLanguagesOf(sessionId) {
+  const machine = sessionSiteFeatures[sessionId]?.machineLanguages;
+  if (!machine) return {};
+  return { [MACHINE_LANGUAGES]: machine.filter((code) => code !== DEFAULT_LANGUAGE) };
+}
+
 /**
- * POST /@mock-site-features  {multilingual, languages, languageIndependent, failingTypes}
+ * POST /@mock-site-features  {multilingual, languages, languageIndependent, failingTypes, machineLanguages}
  *
  * Mock-only, and named so nobody mistakes it for Plone: a real site turns
  * multilingual by installing plone.app.multilingual, which a test cannot do.
@@ -5437,7 +5449,7 @@ app.get('/@site', (req, res) => {
  */
 app.post('/@mock-site-features', (req, res) => {
   const sessionId = getSessionId(req);
-  const { multilingual, languages, languageIndependent, failingTypes } = jsonBody(req);
+  const { multilingual, languages, languageIndependent, failingTypes, machineLanguages } = jsonBody(req);
   sessionSiteFeatures[sessionId] = {
     multilingual: !!multilingual,
     languages: Array.isArray(languages) && languages.length ? languages : null,
@@ -5449,6 +5461,10 @@ app.post('/@mock-site-features', (req, res) => {
     // Types whose @types answers 500, as a schema plone.restapi cannot
     // serialise does.
     failingTypes: Array.isArray(failingTypes) ? failingTypes : [],
+    // The languages collective.blockpagetranslator machine-translates, as its
+    // registry says while a translator is set ([] while none is). Left out:
+    // a site without the package.
+    machineLanguages: Array.isArray(machineLanguages) ? machineLanguages : null,
   };
   res.json(sessionSiteFeatures[sessionId]);
 });

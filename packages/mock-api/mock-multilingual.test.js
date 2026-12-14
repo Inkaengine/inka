@@ -437,6 +437,55 @@ describe('@site features.multilingual', () => {
   });
 });
 
+/**
+ * collective.blockpagetranslator adds the languages it machine-translates to
+ * @site (an ISiteEndpointExpander), under its registry record's name, for an
+ * editor's admin: none while translation is off, never the default language.
+ * A site without the package has no such key.
+ */
+describe('@site: the machine languages, as collective.blockpagetranslator adds them', () => {
+  const KEY = 'collective.blockpagetranslator.machine_languages';
+
+  it('says nothing about them on a site without the package', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { data } = await json('/@site', { token });
+    assert.equal(KEY in data, false);
+  });
+
+  it("lists a session's machine languages", async () => {
+    const token = mintToken('admin');
+    const { status } = await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { multilingual: true, languages: ['en', 'de', 'fr'], machineLanguages: ['fr'] },
+    });
+    assert.equal(status, 200);
+    assert.deepEqual((await json('/@site', { token })).data[KEY], ['fr']);
+    assert.equal(KEY in (await json('/@site', { token: mintToken('admin') })).data, false, 'another session is unaffected');
+  });
+
+  it('never lists the default language', async () => {
+    const token = mintToken('admin');
+    await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { multilingual: true, languages: ['en', 'fr'], machineLanguages: ['en', 'fr'] },
+    });
+    assert.deepEqual((await json('/@site', { token })).data[KEY], ['fr']);
+  });
+
+  it('lists none while translation is off', async () => {
+    const token = mintToken('admin');
+    await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { multilingual: true, languages: ['en', 'fr'], machineLanguages: [] },
+    });
+    assert.deepEqual((await json('/@site', { token })).data[KEY], []);
+  });
+});
+
 describe('translating something that is not a page', () => {
   // A site is not only Documents. plone.app.multilingual translates whatever
   // the type is — a folder, an image, a file — and the create path is the same
