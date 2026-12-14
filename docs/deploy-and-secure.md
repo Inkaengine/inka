@@ -103,6 +103,31 @@ Every page the Inka editor's server sends is marked `Cache-Control: no-store`, s
 
 The build's assets (`/static/…`) keep their long cache lifetime, because their names change with every build. You can cache those at the CDN.
 
+## A Content Security Policy for Inka
+
+Inka's pages have inline scripts: Volto writes the deployment's settings (`window.env`) and the page's first state (`window.__data`) into each one. A policy that allows them by `'unsafe-inline'` also allows a script someone manages to inject. Allow them by a nonce instead:
+
+- **The proxy in front makes the nonce**, new for each request, and puts it in the policy it adds to the response.
+- **It sends Inka the same policy**, as the request's `Content-Security-Policy` header. Inka takes the nonce from that header's `script-src` (or `default-src`), as Next.js does, and puts it on every script the page has.
+- **Add `'strict-dynamic'`**, so the scripts that carry the nonce can load Inka's other code as it's needed.
+- **Replace any `Content-Security-Policy` header a client sends**, so only yours reaches Inka.
+
+Styles still need `'unsafe-inline'`: the editor's widgets add `<style>` elements as they run.
+
+### nginx
+
+```nginx
+set $csp "default-src 'self'; script-src 'self' 'nonce-$request_id' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; frame-src https://edit.example.org; frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
+add_header Content-Security-Policy $csp always;
+
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Content-Security-Policy $csp;
+}
+```
+
+`$request_id` is 128 random bits, and the same for the response's header and the request's. Pages are never cached (see above), so each one keeps the nonce it was sent with. Without the request header, Inka's scripts carry no nonce, and a nonce policy blocks them.
+
 ## Stateless, so it can scale to zero
 
 Inka keeps no content, no database and no files. Content, users and history stay in the CMS. Each editor's own settings, such as the front ends they have added, are kept in their browser.

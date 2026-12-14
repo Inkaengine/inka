@@ -179,6 +179,16 @@
         "6a8f3bdec": "AlternateHrefLangs — public-site SEO markup. The admin is not the public site; www is served by Nuxt/SSG, which emits its own hreflang."
       }
     },
+    "volto/helpers/Html/Html.jsx": {
+      "upstream": "core/packages/volto/src/helpers/Html/Html.jsx",
+      "hash": "a101d16560b11ad359a901d7e6400df68eded14a1e2da59096eb204dcbf98ab7",
+      "why": "Puts the nonce of the request's Content Security Policy, sent by the proxy in front (express-middleware/cspNonce.js), on every script the page has: window.env, window.__data, the critical-CSS loader, Helmet's scripts, the chunks and their preloads. Upstream's Html takes no nonce, so a policy for the admin had to allow 'unsafe-inline' scripts. Retire when Volto's Html puts a nonce on its scripts itself."
+    },
+    "volto/helpers/Html/Html.test.jsx": {
+      "upstream": "core/packages/volto/src/helpers/Html/Html.test.jsx",
+      "hash": "7ce09b21559dacb7d47f2c11ab972d40ce913cf3793fd2e40f4b0f7becfa733a",
+      "why": "Only the nonce's cases: which scripts carry it, and none without a policy or outside a request. Upstream's snapshot cases are not aliased to the shadow: its Helmet mock returns '' for the scripts, where the real one returns elements."
+    },
     "volto/helpers/Url/Url.js": {
       "upstream": "core/packages/volto/src/helpers/Url/Url.js",
       "hash": "131109be00bbb99ea2638810404e0fe3bf3964805614ae72ecad2c511b1aa240",
