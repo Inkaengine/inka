@@ -253,6 +253,10 @@ test.describe('Machine languages', () => {
     const row = await manageTranslationsRow(page, helper, '/en/services', /deutsch/i);
     await expect(row, 'the machine translator makes it').toContainText(/pending/i);
     await expect(createLinks(row), 'nothing for an editor to create').toHaveCount(0);
+    await expect(
+      row.getByRole('button', { name: /link/i }),
+      'nor an existing page to link in its place',
+    ).toHaveCount(0);
   });
 
   test("the toolbar's Add menu offers a translation into a language people translate", async ({

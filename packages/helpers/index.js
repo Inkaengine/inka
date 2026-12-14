@@ -3218,6 +3218,20 @@ export function languageRootOf(path, languages) {
   return root && languages?.includes(root) ? root : undefined;
 }
 
+/**
+ * The languages a site machine-translates: collective.blockpagetranslator
+ * adds them to plone.restapi's `@site` (an ISiteEndpointExpander), none while
+ * its translation is off. Their translations are the package's to make, so
+ * the admin offers no create for them. A site without the package has none.
+ *
+ * @param {Object} site - `@site`'s answer (`state.site.data`)
+ * @returns {string[]} language codes
+ */
+export function machineLanguagesOf(site) {
+  const languages = site?.['collective.blockpagetranslator.machine_languages'];
+  return Array.isArray(languages) ? languages : [];
+}
+
 // How loud each status is. A container holding both an error and an
 // untranslated copy shows the error: one stops a save, the other is work still
 // to do.
