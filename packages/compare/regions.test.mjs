@@ -16,6 +16,7 @@ import {
   reflowExcuse,
   regionsFor,
   unmappedBlockTypes,
+  unmappedFindings,
   unsettledVerdict,
 } from "./regions.mjs";
 
@@ -102,6 +103,19 @@ test("a page's blocks: one region per type it carries, a type that is another's 
   assert.equal(folder.find((b) => b.blockType === "listing").old, ".old-listing", "a pair where the sides differ");
   assert.deepEqual(blockRegionsFor("/folder", findings, MAPPING, ["card"]).map((b) => b.blockType), ["card"], "only the types asked for");
   assert.deepEqual(unmappedBlockTypes("/about", findings, MAPPING), ["map"], "named as unmapped rather than skipped");
+});
+
+// An unmapped block is a difference wherever it is. Where a rule left main
+// content out it was marked unchecked, so nothing compared it and it never
+// failed its page: a new block type passed every run until someone read the
+// report line by line.
+test("an unmapped block fails its page, whether or not main content is compared", () => {
+  const precluded = [{ name: "main content", rule: "top-band-reviewed" }];
+  assert.deepEqual(unmappedFindings(["map"], precluded), [
+    { name: "block:map", verdict: "no selector — NOT COMPARED by anything here (main content precluded: top-band-reviewed)" },
+  ]);
+  assert.deepEqual(unmappedFindings(["map"], []), [{ name: "block:map", verdict: "no selector — unmapped" }]);
+  for (const finding of unmappedFindings(["map"], precluded)) assert.equal(finding.unchecked, undefined);
 });
 
 // A block a SETTLED REVIEW KIND made (a lone card became a column of links)
