@@ -338,6 +338,25 @@ function limiter(n: number) {
 }
 
 /**
+ * Answer every frame another site embeds in the page (a YouTube or Vimeo
+ * player) at once, with an empty page. The browser's `load` waits for every
+ * frame, so a check of the page otherwise waits on the other site's server,
+ * and fails whenever that is slow to answer. What the page serves itself
+ * (`ownOrigins`: the frontend's and the API's) loads as it would.
+ */
+export async function answerOutsideEmbeds(page: Page, ownOrigins: string[]): Promise<void> {
+  const own = new Set(ownOrigins.map((url) => new URL(url).origin));
+  await page.route('**/*', (route) => {
+    const request = route.request();
+    const embedded = request.resourceType() === 'document' && request.frame().parentFrame() !== null;
+    if (embedded && !own.has(new URL(request.url()).origin)) {
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '' });
+    }
+    return route.fallback();
+  });
+}
+
+/**
  * Run every page-level integrity check in order. Composes the smaller
  * checks so a consumer only needs to wire one call.
  */
