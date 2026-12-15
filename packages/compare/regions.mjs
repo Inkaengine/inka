@@ -143,6 +143,21 @@ export function unmappedBlockTypes(path, findings, mapping) {
   return blockTypesOn(path, findings).filter((type) => !BLOCK_REGIONS[type] && !unmappedTypes.includes(type));
 }
 
+/**
+ * A finding for each block type the mapping has no selector for: a
+ * difference, not a pass. Where a rule leaves main content out (`precluded`),
+ * NOTHING compares the block — not a region above it, not a selector for it —
+ * and the verdict says so; it once also marked it unchecked, so it never
+ * failed its page and a new block type went uncompared on every run.
+ */
+export function unmappedFindings(types, precluded) {
+  const main = precluded.find((x) => x.name === "main content");
+  return types.map((t) => ({
+    name: `block:${t}`,
+    verdict: main ? `no selector — NOT COMPARED by anything here (main content precluded: ${main.rule})` : "no selector — unmapped",
+  }));
+}
+
 // A region's name without the `block:` prefix, which is how a block exception
 // spells its `node`. Block regions are named `block:card`; a PART is named
 // `card copy`, with no prefix, so both reduce correctly.

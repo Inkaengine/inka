@@ -17,11 +17,20 @@
 const ELEMENT_KEYS = new Set(['type', 'children', 'styleName', 'nodeId']);
 const TEXT_KEYS = new Set(['text', 'nodeId']);
 
-// A link's summary of what it points to (`data.item`): the picker's snapshot of
-// the target's own metadata (title, type, size, dates, state, UID), as Volto's
-// picker stores it. A copy of the target, not something the author chose: a
-// frontend may draw some of it (a file's size), none can draw all of it.
-const isTargetSummary = (keyPath) => keyPath[0] === 'data' && keyPath[1] === 'item';
+// What a link carries ABOUT WHAT IT POINTS TO, rather than what the author
+// chose: a copy of the target, which a frontend may draw some of (a file's
+// size) and none can draw all of.
+//
+// `data.item` is the picker's snapshot of the target's own metadata (title,
+// type, size, dates, state, UID), as Volto's picker stores it.
+//
+// `data.image_scales` is the scales of a target that is an image, and the
+// restapi attaches it on every read: a page's own tree stores none, so no
+// content edit can remove it and reporting it asks for a change nobody can
+// make. (Checked on pretagov.com: zero in the exported tree, present in every
+// such link the live API answers.)
+const TARGET_SUMMARY = new Set(['item', 'image_scales']);
+const isTargetSummary = (keyPath) => keyPath[0] === 'data' && TARGET_SUMMARY.has(keyPath[1]);
 
 const isElement = (n) => !!n && typeof n === 'object' && typeof n.type === 'string' && Array.isArray(n.children);
 const isText = (n) => !!n && typeof n === 'object' && typeof n.text === 'string' && !('type' in n);

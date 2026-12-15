@@ -67,7 +67,7 @@
 import { describeDivergence, firstDivergence, regionSkeletons } from "./geometry.mjs";
 import fs from "node:fs";
 import { mapLimit, pageSource, pairWithSource, parseArgs, slugOf } from "./pages.mjs";
-import { attributeClusters, dropPrecludedSubtrees, imageFindings, selectorOverlaps, unsettledVerdict } from "./regions.mjs";
+import { attributeClusters, dropPrecludedSubtrees, imageFindings, selectorOverlaps, unmappedFindings, unsettledVerdict } from "./regions.mjs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -176,6 +176,7 @@ const {
   excuseChrome,
   listingCopyAdded,
   addedDescriptionsOf,
+  pageDescription,
   CHROME_VERSION,
 } = settings.reading;
 // Descriptions the conversion gave pages that had none: a listing on another
@@ -1137,7 +1138,16 @@ async function comparePage(p) {
     }
     // What the conversion itself put on this page's review list is known,
     // not a new failure: kept in the report, out of the verdict.
-    const reviewed = excuseReviewed(followed.struct, findings.pages[p]?.review ?? [], p, addedDescriptions, oldMarkdown);
+    // Our page's own description: what a page made a hero shows as its intro.
+    const oursDescription = n.html ? pageDescription(n.html) : null;
+    const reviewed = excuseReviewed(
+      followed.struct,
+      findings.pages[p]?.review ?? [],
+      p,
+      addedDescriptions,
+      oldMarkdown,
+      oursDescription,
+    );
     // A settled rule that covers the page's words (content drift): every
     // remaining difference is known, kept in the report, out of the verdict.
     const textRule = plan.rules.find((r) => RULES[r]?.excusesText);
@@ -1276,19 +1286,7 @@ async function comparePage(p) {
       }
       return false;
     })
-    .concat(
-      unmapped.map((t) => ({
-        name: `block:${t}`,
-        // Where the page-level regions are precluded, NOTHING compares this
-        // block — not a region above it, not a selector for it. Say so; that
-        // is the difference between "unexplained" and "unchecked".
-        verdict: plan.precluded.some((x) => x.name === "main content")
-          ? `no selector — NOT COMPARED by anything here (main content precluded: ${plan.precluded.find((x) => x.name === "main content").rule})`
-          : "no selector — unmapped",
-        // Unchecked by a settled rule's decision: said, not a difference.
-        unchecked: plan.precluded.some((x) => x.name === "main content"),
-      })),
-    );
+    .concat(unmappedFindings(unmapped, plan.precluded));
   const parentOf = new Map(Object.entries(n.regionBoxes?.__parent ?? {}));
   const flatFindings = dropPrecludedSubtrees(flatFindingsAll, precluding, parentOf);
 
@@ -1379,7 +1377,7 @@ async function comparePage(p) {
   // decide: every region on its own pixels (the `page` region's own are what
   // no measured region covers), every size, the reading half.
   const pixelsFailed = cmp.ratio > tolerance || heightSkew > 0.02;
-  const failed = Boolean(struct && struct.score > 0) || localised.some((f) => !f.unchecked);
+  const failed = Boolean(struct && struct.score > 0) || localised.length > 0;
   if (failed) diffCount++;
   // Accessibility is a verdict of its own: every rule axe finds on ours fails
   // the page (wcagFailures), whether or not the source breaks it too.

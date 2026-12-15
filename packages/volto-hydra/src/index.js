@@ -72,6 +72,10 @@ const applyConfig = (config) => {
       // for, so it must run before it (express-middleware/apiAcceptEncoding.js).
       apiAcceptEncoding,
       ...(idleMinutes ? [idleExit({ minutes: idleMinutes, stopParent: __DEVELOPMENT__ })] : []),
+      // The page's scripts carry the nonce of the policy the proxy in front
+      // sends (express-middleware/cspNonce.js). Required here, as it uses
+      // Node's async_hooks, which the client bundle doesn't have.
+      require('./express-middleware/cspNonce').cspNonce,
       ...(config.settings.expressMiddleware || []),
       noStore,
     ];

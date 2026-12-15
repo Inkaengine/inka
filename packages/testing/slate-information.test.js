@@ -36,6 +36,17 @@ describe('slateInformation', () => {
     expect([...slateInformation([p(link)]).keys()]).toEqual(['link[data.url]']);
   });
 
+  test("a link's scales of the image it points to are not information here", () => {
+    // The restapi attaches `data.image_scales` to a link whose target is an
+    // image, on every read: a page's own tree stores none (pretagov.com's
+    // holds zero, and its live API answers every such link with one). Derived
+    // from the target exactly as `data.item` is, so the author never chose it
+    // and no content edit can remove it.
+    const image_scales = { image: [{ download: '@@images/image-1200-abc.jpg', width: 1200, height: 800, scales: {} }] };
+    const link = { type: 'link', data: { url: './photo.jpg', image_scales }, children: [text('Photo')] };
+    expect([...slateInformation([p(link)]).keys()]).toEqual(['link[data.url]']);
+  });
+
   test('the words, the tree and the style checks\' own are not information here', () => {
     // `type` is the element style the text-style check measures; `styleName`
     // and `style-*` are a design system's styles, measured there too; `nodeId`
