@@ -550,6 +550,42 @@ function sessionIdentity(sessionId) {
 
 // Middleware
 app.use(cors());
+
+// Refuse a request addressed to a host this server will not brand its URLs
+// with, rather than answering it.
+//
+// API_ORIGIN above fixes the host at `localhost`, and fifty call sites build
+// absolute URLs from it. Asked at `127.0.0.1` the server answered perfectly
+// well and every `@id` in the answer named a different ORIGIN to the browser
+// that asked — which is not an error anywhere, just a thing that silently
+// stops working. The seeded-Plone journey was declared on `127.0.0.1` (copied
+// from the real CMSes beside it, which have their own reasons for an address);
+// Volto could not flatten the cross-origin `@id`, dropped the expanded
+// `@components.actions` with it, and showed "Forbidden" on a public document.
+// What the suite reported was a block count stuck at zero a minute later.
+//
+// The HOST only, never the port: tests in this directory listen on an
+// ephemeral port while API_ORIGIN still names the configured one, and the host
+// is what a browser compares anyway.
+//
+// Making the mock brand what it was ASKED by — Plone's virtual host monster,
+// in effect — would be the faithful fix, and is a change at all fifty sites.
+// This is the half that turns the silence into a sentence.
+const BRANDED_HOST = new URL(API_ORIGIN).hostname;
+app.use((req, res, next) => {
+  if (req.hostname && req.hostname !== BRANDED_HOST) {
+    return res.status(421).json({
+      type: 'MisdirectedRequest',
+      message:
+        `addressed as "${req.hostname}", but every URL this mock emits is ` +
+        `built from "${API_ORIGIN}". Address it as ${BRANDED_HOST} — a browser ` +
+        `given ${BRANDED_HOST} @ids by a ${req.hostname} server treats them as ` +
+        `another origin, and nothing says so.`,
+    });
+  }
+  next();
+});
+
 // Every body is kept as the text it was sent, whatever its type: the handlers
 // that read one decode it with jsonBody, as Plone's services do (json-body.js).
 // The limit is for image uploads, which arrive as base64 inside the JSON.
