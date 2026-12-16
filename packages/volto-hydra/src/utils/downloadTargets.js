@@ -84,7 +84,7 @@ export function parseDownloadUrl(url) {
  * A size as Plone's catalog gives it (`getObjSize`): "19.5 KB", "1.2 MB".
  * A frontend shows it after a link to a file, as it does for a picked File.
  */
-function humanSize(bytes) {
+export function humanSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
