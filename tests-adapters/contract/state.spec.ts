@@ -240,6 +240,52 @@ describe('state.transition with data', () => {
     await target.adapter.dispatch('content.get', { path: result.redirect });
   });
 
+  /**
+   * And so does the one waiting at the other end.
+   *
+   * The test above takes the FIRST relocating transition it is offered, which
+   * on Plone is checkout — the one that works. The transitions that end a
+   * draft, checkin and cancel-checkout, are only ever offered ON the copy, so
+   * nothing here had ever dispatched one: the adapter read the baseline off
+   * the reply to its own PATCH or DELETE, and plone.restapi answers both with
+   * 204 and no body. `redirect` came back null, and the editor was left
+   * looking at a path that no longer existed.
+   *
+   * A second hop is the general form of that: wherever a relocation puts you,
+   * the relocation offered there has to say where it goes too. A CMS with a
+   * one-way move skips at the second hop rather than failing.
+   */
+  it('and so does the relocation waiting where it sent you', async (ctx) => {
+    if (!advertises('state')) ctx.skip();
+    const here: any = await target.adapter.dispatch('state.get', { path: PATH });
+    const out = here.transitions.find((t: any) => t.relocates);
+    if (!out) ctx.skip();
+
+    const first: any = await target.adapter.dispatch('state.transition', {
+      path: PATH,
+      id: out.id,
+    });
+    expect(first?.redirect).toBeTruthy();
+
+    const there: any = await target.adapter.dispatch('state.get', {
+      path: first.redirect,
+    });
+    const back = there.transitions.find((t: any) => t.relocates);
+    if (!back) ctx.skip(); // nothing offers to move you on from here
+
+    const second: any = await target.adapter.dispatch('state.transition', {
+      path: first.redirect,
+      id: back.id,
+    });
+
+    expect(
+      second?.redirect,
+      `'${back.id}' declares relocates and said nowhere`,
+    ).toBeTruthy();
+    expect(second.redirect).not.toBe(first.redirect);
+    await target.adapter.dispatch('content.get', { path: second.redirect });
+  });
+
   it('refuses a field its form did not declare', async (ctx) => {
     if (!advertises('state')) ctx.skip();
     const pas: any = await target.adapter.dispatch('state.get', { path: PATH });

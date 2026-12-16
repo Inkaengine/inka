@@ -1555,13 +1555,29 @@ export class PloneAdapter extends BaseAdapter {
           return { redirect: this.toPath(copy['@id']) };
         }
         if (args.id === 'checkin' || args.id === 'cancel-checkout') {
-          const wc = await this.fetchJson(`${args.path}/@workingcopy`, {
+          // ASKED FIRST, while the copy still exists.
+          //
+          // plone.restapi answers a PATCH or DELETE of @workingcopy with 204
+          // and no body, so reading the baseline off that reply read nothing
+          // at all. The `?.` chain then turned "I was never told" into "there
+          // is nowhere to go", the transition returned no redirect, and the
+          // editor was left on the copy's path — which the same transition had
+          // just destroyed, so the next read 404'd.
+          const { working_copy_of: baseline } = await this.fetchJson(
+            `${args.path}/@workingcopy`,
+          );
+          if (!baseline?.['@id']) {
+            throw new AdapterError(
+              `${args.path} is not a working copy: nothing to ${args.id}`,
+              { code: 'CONFLICT', status: 409 },
+            );
+          }
+          await this.fetchJson(`${args.path}/@workingcopy`, {
             method: args.id === 'checkin' ? 'PATCH' : 'DELETE',
           });
           // Applying or discarding a draft ends the draft, so the session goes
           // back to the document it was a copy of.
-          const baseline = wc?.working_copy_of?.['@id'];
-          return baseline ? { redirect: this.toPath(baseline) } : null;
+          return { redirect: this.toPath(baseline['@id']) };
         }
 
         const body = {};
