@@ -65,6 +65,7 @@ import { installLinkEditor } from './components/Toolbar/LinkEditor';
 import { noStore } from './express-middleware/noStore';
 import { apiAcceptEncoding } from './express-middleware/apiAcceptEncoding';
 import { idleExit, idleExitMinutes } from './express-middleware/idleExit';
+import { ensureLanguage } from './express-middleware/ensureLanguage';
 import { registerRuleErrorValidators } from '@volto-hydra/helpers/blockFieldErrors.js';
 import { INKA_BLOCK_TYPES } from '@volto-hydra/helpers/inkaBlocks.js';
 
@@ -102,30 +103,11 @@ const applyConfig = (config) => {
     config.settings.apiExpanders =
       process.env.RAZZLE_BRIDGE_EXPANDERS === 'false' ? [] : BRIDGE_EXPANDERS;
 
-    // Guarantee the server can resolve a UI language without asking a CMS.
-    //
-    // server.jsx picks the render language from
-    //   cookie || state.site.data['plone.default_language'] || accept-language
-    // and in a bridge session the middle term is always absent — site info is
-    // a CMS read the server cannot make. A request that also carries no
-    // Accept-Language (health checks, curl, monitors) therefore left the
-    // language undefined, and toReactIntlLang() called .includes() on it. That
-    // throw lands in server.jsx's .catch(errorHandler), so the response was an
-    // ERROR PAGE with an error status rather than the admin.
-    //
-    // Naming the language the admin is built with is not a fallback for CMS
-    // data: it is a UI preference the CMS never owned in the first place.
-    const language =
-      config.settings.supportedLanguages?.[0] ?? 'en';
-    const ensureLanguage = (req, res, next) => {
-      if (!req.headers['accept-language']) {
-        req.headers['accept-language'] = language;
-      }
-      next();
-    };
+    // A request that names no language still gets the admin, in the language
+    // the admin is built with (express-middleware/ensureLanguage.js).
     config.settings.expressMiddleware = [
       ...(config.settings.expressMiddleware ?? []),
-      ensureLanguage,
+      ensureLanguage(() => config.settings.supportedLanguages),
     ];
   }
 

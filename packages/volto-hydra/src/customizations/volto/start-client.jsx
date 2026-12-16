@@ -129,9 +129,13 @@ export default function client() {
            * locale ca -> en 230ms later, teardown 22ms after that, a second
            * ADAPTER_READY 130ms after that with the peer marked replaced.
            *
-           * A locale change is also legitimate — editing a page in another
-           * language is one — so this frame has to be somewhere no locale can
-           * reach, not merely somewhere today's locale change does not.
+           * That ca was the admin answering a request that named no language
+           * with supportedLanguages[0], an alphabetical list led by Catalan
+           * (express-middleware/ensureLanguage.js); it names English now, so
+           * the boot no longer changes locale at all. A locale change is also
+           * legitimate, though — editing a page in another language is one —
+           * so this frame has to be somewhere no locale can reach, not merely
+           * somewhere today's locale change does not.
            *
            * It needs the store (useSelector) and nothing from intl: no
            * useIntl, no FormattedMessage. Provider is above IntlProvider, so
