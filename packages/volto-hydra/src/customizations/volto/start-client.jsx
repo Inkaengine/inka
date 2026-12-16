@@ -33,6 +33,7 @@ import configureStore from '@plone/volto/store';
 import Api from '@plone/volto/helpers/Api/Api';
 import { persistAuthToken } from '@plone/volto/helpers/AuthToken/AuthToken';
 import ScrollToTop from '@plone/volto/helpers/ScrollToTop/ScrollToTop';
+import AdapterHost from '../../bridge/AdapterHost';
 
 function reactIntlErrorHandler(error) {
   debug('i18n')(error);
@@ -106,6 +107,37 @@ export default function client() {
       container,
       <CookiesProvider>
         <Provider store={store}>
+          {/* HYDRA: the CMS proxy frame, ABOVE IntlProvider.
+           *
+           * This is the admin's only connection to the CMS, and it must
+           * outlive everything else: a frame that is rebuilt is a NEW window,
+           * the adapter in it announces itself afresh, and every request the
+           * old window still owed is lost ("the preview window was replaced").
+           *
+           * It cannot live under IntlProvider, which is where it used to sit
+           * (inside App). react-intl-redux maps the locale into React's `key`
+           *
+           *   defaultSelector: ({ intl }) => ({ key: intl.locale, ...intl })
+           *
+           * and a changed key tells React to DISCARD that element and its
+           * whole subtree rather than re-render it. The admin changes locale
+           * once on every boot — Volto dispatches changeLanguage when the
+           * first content response's language differs from the store's
+           * (core middleware/api.js) — so the entire tree, this frame with
+           * it, was torn down and rebuilt a second after it was created, and
+           * any read in flight across that gap died. Measured: ADAPTER_READY,
+           * locale ca -> en 230ms later, teardown 22ms after that, a second
+           * ADAPTER_READY 130ms after that with the peer marked replaced.
+           *
+           * A locale change is also legitimate — editing a page in another
+           * language is one — so this frame has to be somewhere no locale can
+           * reach, not merely somewhere today's locale change does not.
+           *
+           * It needs the store (useSelector) and nothing from intl: no
+           * useIntl, no FormattedMessage. Provider is above IntlProvider, so
+           * here it keeps what it uses and sheds what unmounts it.
+           */}
+          <AdapterHost />
           <IntlProvider onError={reactIntlErrorHandler}>
             <ConnectedRouter history={history}>
               <ReactAriaRouterProvider>

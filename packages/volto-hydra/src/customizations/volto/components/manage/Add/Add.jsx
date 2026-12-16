@@ -287,7 +287,7 @@ class Add extends Component {
       //
       // This was briefly `true`, to make the route render Hydra's <Iframe> and
       // so host an adapter that getSchema could reach over the bridge.
-      // AdapterHost supplies that on every route now (see App.jsx), and
+      // AdapterHost supplies that on every route now (see start-client.jsx), and
       // flipping the branch had a cost the deadlock hid: the visual branch
       // moves every field out of the form and into the Sidebar portal, so the
       // add form silently changed shape — `#page-add #field-title` no longer

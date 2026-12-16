@@ -2,20 +2,22 @@
  * App container.
  * @module components/theme/App/App
  *
- * HYDRA: forked for TWO things, both of which upstream has no hook for.
+ * HYDRA: forked for ONE thing upstream has no hook for.
  *
- * 1. `<AdapterHost />` on every route. The frontend's adapter has to be mounted
- *    even where there is no preview iframe — the contents view above all — or
- *    those routes have no way to reach the CMS at all.
+ * The route's initial data fetched CLIENT-side in a bridge session. Volto
+ * loads content, breadcrumbs, navigation and the site on the server only, and
+ * the client inherits them through the serialised store. A bridge-backed admin
+ * has no server-side CMS to load them from: the adapter lives in an iframe
+ * that does not exist until the browser renders one. So `__SERVER__` becomes
+ * `loadsInThisEnvironment()` on the three the admin needs, and `site` is asked
+ * for here because Volto's own asyncProps extender for it is built for
+ * `loadOnServer` and never runs on the client.
  *
- * 2. The route's initial data fetched CLIENT-side in a bridge session. Volto
- *    loads content, breadcrumbs, navigation and the site on the server only,
- *    and the client inherits them through the serialised store. A
- *    bridge-backed admin has no server-side CMS to load them from: the adapter
- *    lives in an iframe that does not exist until the browser renders one. So
- *    `__SERVER__` becomes `loadsInThisEnvironment()` on the three the admin
- *    needs, and `site` is asked for here because Volto's own asyncProps
- *    extender for it is built for `loadOnServer` and never runs on the client.
+ * The adapter's own iframe is NOT mounted here. It used to be, on every route,
+ * and that put it under IntlProvider, whose React key is the locale — so the
+ * admin's one locale change per boot discarded it along with this whole tree.
+ * It is mounted in start-client.jsx now, above IntlProvider; see the comment
+ * there.
  *
  * It does NOT fork to hide Volto's chrome. That is done in the Header,
  * Breadcrumbs and Footer shadows, which render null, and in admin-chrome.css
@@ -27,7 +29,6 @@ import jwtDecode from 'jwt-decode';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 import { compose } from 'redux';
-import AdapterHost from '../../../../../bridge/AdapterHost';
 import { ensureSiteLoaded } from '../../../../../bridge/site';
 import { asyncConnect } from '@plone/volto/helpers/AsyncConnect';
 import Helmet from '@plone/volto/helpers/Helmet/Helmet';
@@ -191,10 +192,6 @@ export class App extends Component {
 
     return (
       <PluggablesProvider>
-        {/* HYDRA: hosts the frontend's adapter on EVERY route. Editing routes
-            without an iframe — the contents view above all — would otherwise
-            have no adapter and no way to reach the CMS. */}
-        <AdapterHost />
         {language && (
           <Helmet>
             <html lang={language} />

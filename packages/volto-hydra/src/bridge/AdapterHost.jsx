@@ -88,6 +88,11 @@ export default function AdapterHost() {
   // EVERY route, for the whole session. There is no condition here on purpose:
   // the moment this frame's presence depends on what the editor is doing, the
   // adapter's lifetime does too, and that is the coupling being removed.
+  //
+  // Which is also why this is mounted from start-client.jsx, above
+  // IntlProvider, rather than from a component inside the route tree: the
+  // locale is IntlProvider's React key, so a locale change discards everything
+  // under it. Keep it there.
 
   const frontendUrl =
     useSelector((state) => state.frontendPreviewUrl?.url) ||
