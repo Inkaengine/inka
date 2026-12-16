@@ -59,8 +59,18 @@ export const { PORTS, URLS, PORT_ENV, allPorts } = definePorts({
    * A Plone mock serving the CANONICAL seed, for journey specs that need the
    * same fixtures as WordPress and Drupal. Separate from the docs-content mock
    * on mockApi, which the other Plone journey project keeps using.
+   *
+   * `localhost`, NOT an address, unlike the three entries above it. Those are
+   * real servers with their own reasons to be addressed by address; this is
+   * the same Node mock as `mockApi`, and it brands every `@id` it emits
+   * `http://localhost:<port>`. Addressed as `127.0.0.1` — which it was, copied
+   * from its neighbours — it answered every request while handing the browser
+   * URLs on another origin, Volto stopped recognising its own expanded
+   * components, and the editor showed "Forbidden" for a public document. The
+   * mock now refuses the wrong host outright and says so
+   * (mock-answers-as-it-brands.test.js).
    */
-  ploneSeeded: { offset: 18, host: '127.0.0.1' },
+  ploneSeeded: 18,
 
   // The contract suite's own CMSes, seeded from tests-adapters/fixtures/seed.json.
   // Separate instances from the journey's, on separate ports, because the two
