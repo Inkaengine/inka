@@ -79,6 +79,21 @@ target, before you save.
 
 not saved yet, it won't appear until that page is saved.
 
+
+## Linking to a file's download
+
+Picking a PDF, or any other item with a file, links to its page. To link straight to the file instead, so the reader's browser downloads it, open the item: click the **arrow** at the end of its row in the picker. Its **Downloads** are listed, one for each file it holds, with the file's name, type and size. Pick one and the link becomes `/that-item/@@download/file` (the last part names the item's file field).
+
+<block is="picture">
+
+![Object browser opened on Talk with transcript with the top-right switch set to Downloads, listing its Attachment and Transcript files as link targets.](../images/link-downloads.png)
+
+</block>
+
+An item with more than one file, such as a talk with its slides and a transcript, lists each of them. A field with no file in it isn't listed, and a page's preview image is never offered as a download.
+
+When you open the picker on a link that already goes to a download, it opens on that item's Downloads with the file selected.
+
 ## Uploading media
 
 When the frontend marks an image (or other media element) as inline-editable, you can:

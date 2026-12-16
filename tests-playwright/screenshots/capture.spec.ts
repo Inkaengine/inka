@@ -216,6 +216,30 @@ test.describe('Editor Guide screenshots', () => {
     await snap(page, 'link-fragments');
   });
 
+  test('link-downloads — open an item with files to link to one as a download', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/deep-link-page');
+    const iframe = helper.getIframe();
+
+    await iframe.locator('[data-block-uid="btn"] [data-edit-link="href"]').click();
+    await page.locator('.quanta-toolbar button[title*="Edit link"]').click();
+    const browse = await helper.getLinkEditorBrowseButton();
+    await browse.click();
+    const ob = await helper.waitForObjectBrowser();
+    await helper.objectBrowserNavigateToFolder(ob, /Test Data/);
+    // Open the resource from its row's arrow (the row itself would pick it).
+    await page
+      .locator('.object-listing li')
+      .filter({ has: page.getByText(/^Talk with transcript$/, { exact: true }) })
+      .first()
+      .locator('.ob-open-item')
+      .click();
+    await expect(page.locator('.ob-download-item')).toHaveCount(2);
+
+    await snap(page, 'link-downloads');
+  });
+
   test('edge-drag-ghost — mid-drag, ghost boundary visible', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
