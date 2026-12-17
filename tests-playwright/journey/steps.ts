@@ -88,7 +88,6 @@ export async function signInIfNeeded(
   // must actually sign in passes a real budget (see signIn above).
   panelTimeout = 8_000,
 ): Promise<boolean> {
-  const t0 = Date.now(); // TEMP TIMING
   const proxy = page.frameLocator('#hydraProxyFrame');
   const button = proxy.locator('#go');
 
@@ -150,8 +149,6 @@ export async function signInIfNeeded(
   // back empty and nothing would refetch it. Wait for that reload here rather
   // than letting the next step race it.
   await page.waitForLoadState('load', { timeout: 60_000 }).catch(() => {});
-  // eslint-disable-next-line no-console
-  console.log('[TIME] signIn', Date.now() - t0, 'ms');
   return true;
 }
 
@@ -161,7 +158,6 @@ export async function browseListing(
   helper: AdminUIHelper,
   root: string,
 ): Promise<void> {
-  const t0 = Date.now(); // TEMP TIMING
   await page.goto(`${helper.adminUrl}${root}/contents`);
   // Before anything can be listed there has to be someone to list it for.
   const signedIn = await signInIfNeeded(page);
@@ -169,8 +165,6 @@ export async function browseListing(
   // against a CMS charging ~1.1s a request. A returning one has the credential
   // already and is quick.
   await waitForRows(page, signedIn ? 120_000 : 60_000);
-  // eslint-disable-next-line no-console
-  console.log('[TIME] browseListing', Date.now() - t0, 'ms');
 }
 
 /**
@@ -186,7 +180,6 @@ export async function createPage(
   root: string,
   title: string,
 ): Promise<string> {
-  const t0 = Date.now(); // TEMP TIMING
   await page.locator('#toolbar-add').click();
   await page.locator('[id^="toolbar-add-"]').first().click();
   await page.waitForURL(/\/add\?type=/, { timeout: 15_000 });
@@ -267,8 +260,6 @@ export async function createPage(
   // in whatever that caller did next, which is where this was found.
   await waitForBlocks(helper);
 
-  // eslint-disable-next-line no-console
-  console.log('[TIME] createPage', Date.now() - t0, 'ms');
   return createdPath;
 }
 

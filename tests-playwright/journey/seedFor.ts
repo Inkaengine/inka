@@ -45,8 +45,5 @@ export async function seedFor(testInfo: TestInfo): Promise<void> {
   // Also the setup project, which seeds before signing in.
   if (!testInfo.project.name.startsWith('journey-wordpress')) return;
   testInfo.setTimeout(240_000);
-  const t0 = Date.now(); // TEMP TIMING
   await seedWordPress();
-  // eslint-disable-next-line no-console
-  console.log('[TIME] seed', Date.now() - t0, 'ms');
 }
