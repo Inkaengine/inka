@@ -1,0 +1,1 @@
+"Is the same as this page" is offered on a site's own indexes too: any index named like a list or text field of the page's type that can be asked "any of", such as a report's title. A layout template's listing can then list each page's own documents, and a page whose type lacks the field is an error, not an empty list. @djay
