@@ -1,0 +1,18 @@
+{
+  "@id": "/talk-slides-only",
+  "@type": "Resource",
+  "UID": "talk-slides-only-uid",
+  "id": "talk-slides-only",
+  "title": "Talk slides only",
+  "description": "A resource whose transcript field is empty",
+  "is_folderish": false,
+  "review_state": "published",
+  "attachment": {
+    "content-type": "application/pdf",
+    "filename": "slides-only.pdf",
+    "size": 4096,
+    "download": "@@download/attachment"
+  },
+  "transcript": null,
+  "exclude_from_nav": true
+}

@@ -49,6 +49,7 @@ import { withRouter } from 'react-router';
 
 import Icon from '@plone/volto/components/theme/Icon/Icon';
 import { linkItemSnapshot } from '../../../../../../../utils/linkItem';
+import { parseDownloadUrl } from '../../../../../../../utils/downloadTargets';
 
 const messages = defineMessages({
   placeholder: {
@@ -346,9 +347,15 @@ class AddLinkForm extends Component {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              const { value } = this.state;
               this.props.openObjectBrowser({
                 mode: this.props.objectBrowserPickerType,
                 overlay: true,
+                // A link to a download reopens on that download: the picker
+                // browses its item's Downloads with it selected.
+                ...(value && isInternalURL(value) && parseDownloadUrl(value)
+                  ? { currentPath: value }
+                  : {}),
                 onSelectItem: (url, item) => {
                   this.picked = {
                     url: flattenToAppURL(url),

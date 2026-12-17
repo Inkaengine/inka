@@ -1,0 +1,17 @@
+{
+  "title": "Resource",
+  "description": "A site's own type with two files and a preview image, and no primary field",
+  "properties": {
+    "title": { "title": "Title", "description": "", "type": "string" },
+    "description": { "title": "Summary", "description": "", "type": "string", "widget": "textarea" },
+    "attachment": { "title": "Attachment", "description": "", "type": "object", "factory": "File", "widget": "file" },
+    "transcript": { "title": "Transcript", "description": "", "type": "object", "factory": "File", "widget": "file" },
+    "preview_image": { "title": "Preview image", "description": "", "type": "object", "factory": "Image", "widget": "image" }
+  },
+  "fieldsets": [
+    { "id": "default", "title": "Default", "fields": ["title", "description", "attachment", "transcript"] },
+    { "id": "settings", "title": "Settings", "fields": ["preview_image"] }
+  ],
+  "required": ["title"],
+  "layouts": ["view"]
+}
