@@ -45,6 +45,19 @@
   /* Make Slate buttons more compact */
 }
 
+/* Why a refused save refused the selected block, beside its toolbar. */
+.quanta-toolbar-errors {
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid #e0b4b4;
+  border-radius: 4px;
+  background: #fff6f6;
+  color: #9f3a38;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
 .quanta-toolbar .ui.basic.button,
 .quanta-toolbar .button {
   min-height: 24px !important;

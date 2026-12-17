@@ -93,7 +93,7 @@ test('a new template saves the kind chosen before its first save', async ({ page
   // its content, a place of its own. Locking refuses it sharing the section's
   // slot, and opens it with the problem on its Slot ID (inka#708).
   const open = page.locator('.Toastify__toast--error .block-save-error-link');
-  await expect(open).toHaveText(/Open the .* block/);
+  await expect(open).toHaveText(/Go to the .* block/);
   await open.click();
   // The sidebar shows the section's Slot ID and the text's: the one at fault
   // carries the problem.

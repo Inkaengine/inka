@@ -32,6 +32,7 @@ import { ImageInput } from '@plone/volto/components/manage/Widgets/ImageWidget';
 import { createLog } from '../../utils/log';
 import { probeToolbarButtons } from '../../utils/toolbarButtonKinds';
 import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
+import { FIX_BLOCK_HINT } from '../../utils/reportBlockErrors';
 
 const log = createLog('TOOLBAR');
 
@@ -228,7 +229,17 @@ const SyncedSlateToolbar = ({
   templateEditMode, // instanceId of template being edited, or null
   onToggleTemplateEditMode, // Enter/exit template edit mode: (instanceId|null) => void
   templatePermissions, // Map templateId -> { can_edit } (defaults to editable)
+  blockErrors, // { reasons: [string], fieldErrors: bool } why a refused save refused this block, or null
 }) => {
+
+  // The toolbar's width as drawn: a refused save's message sits beside it, in
+  // the row above the block, so it must start where the toolbar ends.
+  const toolbarRef = useRef(null);
+  const [toolbarWidth, setToolbarWidth] = useState(0);
+  useLayoutEffect(() => {
+    const width = toolbarRef.current?.offsetWidth || 0;
+    if (width !== toolbarWidth) setToolbarWidth(width);
+  });
 
   // Helper to get block data using path lookup (supports nested blocks)
   // For page-level fields (blockId is PAGE_BLOCK_UID), return form itself
@@ -1487,9 +1498,34 @@ const SyncedSlateToolbar = ({
 
 
 
+  // Why the last save refused this block, in the row the toolbar is in, from
+  // its right end to the block's: where the author is looking, not only in the
+  // toast in a corner. View drops it once the block changes.
+  const errorsLeft = toolbarLeft + toolbarWidth + 8;
+  const blockRightInPage = toolbarIframeRect.left + blockUI.rect.left + blockUI.rect.width;
+
   return (
     <>
+      {blockErrors?.reasons?.length > 0 && (
+        <div
+          className="quanta-toolbar-errors"
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: `${toolbarTop}px`,
+            left: `${errorsLeft}px`,
+            width: `${Math.max(160, blockRightInPage - errorsLeft)}px`,
+            zIndex: 10,
+          }}
+        >
+          {blockErrors.reasons.map((reason) => (
+            <div key={reason}>{reason}</div>
+          ))}
+          {blockErrors.fieldErrors && <div>{FIX_BLOCK_HINT}</div>}
+        </div>
+      )}
       <div
+        ref={toolbarRef}
         className="quanta-toolbar"
         data-multi-select={isMultiSelected ? 'true' : undefined}
         style={{

@@ -71,6 +71,63 @@ test.describe('a save the CMS cannot take', () => {
     expect(patches, 'the page is never sent').toEqual([]);
   });
 
+  test('a block left empty says what is missing and how to fix it', async ({ page }) => {
+    // An author added a block by accident, left it empty and couldn't save:
+    // "URL: Required input is missing." under an "Open the Link block" button
+    // told her a field was empty, but not what to do. The wording is general,
+    // for any block and field: go to the block, fill in what's missing, or
+    // delete the block if it isn't wanted. A navItem's label is required and
+    // a new one starts empty.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const iframe = helper.getIframe();
+    await expect(iframe.locator('[data-block-uid="item-test-page"]')).toBeVisible({ timeout: 15000 });
+    // Found by the bridge's block map, not by markup: each frontend draws it its own way.
+    const navItems = () =>
+      iframe.locator('body').evaluate(() => {
+        const map = (window as any).__hydraBridge?.blockPathMap || {};
+        return Object.keys(map).filter(
+          (uid) => map[uid]?.blockType === 'navItem' && map[uid]?.parentId === 'nav-1',
+        );
+      });
+    const before = await navItems();
+    await helper.clickBlockInIframe('item-test-page');
+    await helper.clickAddBlockButton();
+    await helper.selectBlockType('navItem');
+    await expect.poll(navItems).toHaveLength(before.length + 1);
+    const added = (await navItems()).find((uid) => !before.includes(uid))!;
+
+    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+
+    const alert = page.getByRole('alert').filter({ hasText: "Can't save yet" });
+    await expect(alert).toBeVisible({ timeout: 10000 });
+    await expect(alert.locator('.block-save-error-link')).toHaveText(/^Go to the .+ block$/);
+    await expect(alert).toContainText('Required input is missing');
+    await expect(alert).toContainText("Fill it in or correct it, or delete the block if you don't need it.");
+    await expect(page).toHaveURL(/\/edit(\?|$)/);
+
+    // The refusal selects the block, and says the same in the row its toolbar
+    // is in, beside the toolbar and across the block: where she is looking, not
+    // only in a toast in the corner.
+    const toolbar = page.locator('.quanta-toolbar');
+    const onBlock = page.locator('.quanta-toolbar-errors');
+    await expect(toolbar).toBeVisible();
+    await expect(onBlock).toBeVisible();
+    await expect(onBlock).toContainText('Required input is missing');
+    await expect(onBlock).toContainText("Fill it in or correct it, or delete the block if you don't need it.");
+    const toolbarBox = (await toolbar.boundingBox())!;
+    const onBlockBox = (await onBlock.boundingBox())!;
+    expect(onBlockBox.x, 'right of the toolbar').toBeGreaterThanOrEqual(toolbarBox.x + toolbarBox.width);
+    expect(Math.abs(onBlockBox.y - toolbarBox.y), 'in the toolbar\'s row').toBeLessThanOrEqual(2);
+
+    // Once she changes the block, the message is the old save's, so it goes:
+    // the next save checks again.
+    await helper.enterEditMode(added, 'label');
+    await page.keyboard.type('Contact us');
+    await expect(onBlock).toHaveCount(0);
+  });
+
   test("a save the CMS crashes on says the page wasn't saved and the work is still here", async ({ page, urls }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();

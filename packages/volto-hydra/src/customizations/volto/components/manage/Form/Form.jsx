@@ -813,6 +813,7 @@ class Form extends Component {
       // blocks it, and make each one a link that opens it.
       this.setState({
         errors: { blocks: blocksErrors },
+        blocksErrorTitles: schemaValidation.fieldTitles || {},
       });
       reportBlockErrors({
         blocksErrors,
@@ -1202,6 +1203,7 @@ class Form extends Component {
             // sidebar can mark the field. The toast names the block; this is
             // what shows the author WHICH field and why, where they fix it.
             blocksErrors={this.state.errors?.blocks}
+            blocksErrorTitles={this.state.blocksErrorTitles}
             schema={this.props.schema}
             onChangeFormData={this.onIframeChangeFormData}
             onChangeField={this.onChangeField}

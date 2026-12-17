@@ -1329,7 +1329,7 @@ test.describe('Template Edit Mode - Validation', () => {
 
     // The refusal links to the block…
     const open = page.locator('.Toastify__toast--error .block-save-error-link');
-    await expect(open).toHaveText(/Open the .* block/);
+    await expect(open).toHaveText(/Go to the .* block/);
     await open.click();
     await helper.waitForBlockSelectedInAdmin(USER_CONTENT_2);
     // …and says what is wrong where it is fixed.

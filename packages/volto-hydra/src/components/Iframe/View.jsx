@@ -22,7 +22,7 @@ import {
   applyBlockDefaults,
 } from '@plone/volto/helpers';
 import { validateAndLog, validateTemplatePlaceholders } from '@volto-hydra/helpers/formDataValidation.js';
-import { reportBlockErrors } from '../../utils/reportBlockErrors';
+import { reportBlockErrors, blockErrorReasons, hasFieldErrors } from '../../utils/reportBlockErrors';
 import { toast } from 'react-toastify';
 import { getIframeUrlCookieName } from '../../utils/cookieNames';
 import rememberedFrontendUrl from '../../utils/getRememberedFrontendUrl';
@@ -847,6 +847,7 @@ const Iframe = (props) => {
     onEditorLoaded,
     multiSelected = [], // Array of block UIDs in multi-selection
     blocksErrors = {}, // blockId → { field: [messages] } from a refused save
+    blocksErrorTitles = {}, // blockId → { field: title }, for saying them
     onSetMultiSelected, // Callback to set multi-selection in Redux
   } = props;
 
@@ -1261,6 +1262,34 @@ const Iframe = (props) => {
     pendingFormatRequestId: null, // requestId to include in next FORM_DATA (for Enter key, etc.)
     templateEditMode: [], // v2: array of unlocked template instance ids (multiple at once)
   }));
+
+  // A refused save's errors, each kept with its block as it was refused: once
+  // the author changes that block, the message is the old save's, so it goes
+  // (the next save checks again). Read when the errors arrive, not after.
+  const refusedBlocks = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.keys(blocksErrors || {}).map((id) => [
+          id,
+          JSON.stringify(getBlockById(iframeSyncState.formData, iframeSyncState.blockPathMap, id) ?? null),
+        ]),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blocksErrors],
+  );
+  // Why the last save refused the selected block, for its toolbar to say.
+  const selectedBlockErrors = useMemo(() => {
+    const errors = blocksErrors?.[selectedBlock];
+    if (!errors) return null;
+    const now = JSON.stringify(
+      getBlockById(iframeSyncState.formData, iframeSyncState.blockPathMap, selectedBlock) ?? null,
+    );
+    if (now !== refusedBlocks[selectedBlock]) return null;
+    return {
+      reasons: blockErrorReasons(errors, blocksErrorTitles?.[selectedBlock]),
+      fieldErrors: hasFieldErrors(errors),
+    };
+  }, [blocksErrors, blocksErrorTitles, refusedBlocks, selectedBlock, iframeSyncState.formData, iframeSyncState.blockPathMap]);
 
   // Undo/redo asked for by the page (SLATE_UNDO_REQUEST / SLATE_REDO_REQUEST),
   // run once everything the page sent before them has committed. A synthetic
@@ -6930,6 +6959,7 @@ const Iframe = (props) => {
 
       {/* Quanta Toolbar — renders for both single and multi-select */}
       <SyncedSlateToolbar
+            blockErrors={selectedBlockErrors}
             selectedBlock={selectedBlock}
             form={iframeSyncState.formData}
             blockPathMap={iframeSyncState.blockPathMap}

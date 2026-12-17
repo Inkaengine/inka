@@ -9,12 +9,45 @@
  * author cannot find — inside a template container, or scrolled out of view —
  * so "where is it" is the actual question to answer. Naming every block saves
  * discovering a second one only on the next try.
+ *
+ * The wording is general, for any block and field: the field's own message
+ * says what is wrong, and one line says what to do about it. An author who
+ * added a block by accident and left it empty was told only "URL: Required
+ * input is missing." under "Open the Link block", and couldn't tell that
+ * deleting the block would do. A template rule's refusal gets no such line:
+ * deleting the block is not its fix.
  */
 import React from 'react';
 import { toast } from 'react-toastify';
 import Toast from '@plone/volto/components/manage/Toast/Toast';
 
 import { getBlockById } from './blockPath';
+
+/** What to do about a block's own field that refuses the save, for any block and field. */
+export const FIX_BLOCK_HINT =
+  "Fill it in or correct it, or delete the block if you don't need it.";
+
+/**
+ * A block's errors in words: `<field title>: <message>` for each of its own
+ * fields, and a template rule's own message.
+ *
+ * @param {Object} errors - { field: [messages] } or { _layout: { title, message } }
+ * @param {Object} [titles] - { field: title }
+ * @returns {string[]}
+ */
+export function blockErrorReasons(errors, titles = {}) {
+  return Object.entries(errors).flatMap(([field, err]) => {
+    if (Array.isArray(err)) {
+      return [`${titles[field] || field}: ${err.join(', ')}`];
+    }
+    return [err?.message || err?.title].filter(Boolean);
+  });
+}
+
+/** Whether a block's errors are its own fields' (which filling in or deleting fixes). */
+export function hasFieldErrors(errors) {
+  return Object.values(errors).some(Array.isArray);
+}
 
 /**
  * @param {Object} options
@@ -39,19 +72,11 @@ export function reportBlockErrors({
 }) {
   const offenders = Object.keys(blocksErrors).map((blockId) => {
     const blockType = getBlockById(formData, blockPathMap, blockId)?.['@type'];
-    const reasons = Object.entries(blocksErrors[blockId]).flatMap(
-      ([field, err]) => {
-        if (Array.isArray(err)) {
-          const label = fieldTitles[blockId]?.[field] || field;
-          return [`${label}: ${err.join(', ')}`];
-        }
-        return [err?.message || err?.title].filter(Boolean);
-      },
-    );
     return {
       blockId,
       name: blocksConfig?.[blockType]?.title || blockType,
-      reasons,
+      reasons: blockErrorReasons(blocksErrors[blockId], fieldTitles[blockId]),
+      ownFields: hasFieldErrors(blocksErrors[blockId]),
     };
   });
 
@@ -71,13 +96,16 @@ export function reportBlockErrors({
                   toast.dismiss();
                 }}
               >
-                {name ? `Open the ${name} block` : 'Open the block'}
+                {name ? `Go to the ${name} block` : 'Go to the block'}
               </button>
               {reasons.length > 0 && (
                 <div className="block-save-error-why">{reasons.join('; ')}</div>
               )}
             </div>
           ))}
+          {offenders.some(({ ownFields }) => ownFields) && (
+            <div className="block-save-error-fix">{FIX_BLOCK_HINT}</div>
+          )}
         </div>
       }
     />,
