@@ -36,7 +36,7 @@ import { test as base, expect } from './fixtures';
 import { AdminUIHelper } from './AdminUIHelper';
 import { verifyBlockRendering, revealBlock, checkEveryBlockOnPage, blocksToCheck, blockUidsShownAsText, regionFacts } from './BlockVerificationHelper';
 import { hiddenRegionOf } from '../hidden-regions';
-import { verifyPageIntegrity } from './PageIntegrityHelper';
+import { answerOutsideEmbeds, verifyPageIntegrity } from './PageIntegrityHelper';
 import { drainFieldCoverage } from '../field-coverage';
 import { measureTextStyles, recordTextStyles, slateStyles, drainStyleCoverage } from '../text-style-coverage';
 import { drainImageSizeCoverage } from '../imageSizes.mjs';
@@ -1315,6 +1315,9 @@ function definePageIntegrityTests(
         // on CI (unlike the discovery guard above).
         testInfo.skip(!frontendUrl, `no standalone frontend site for project ${testInfo.project.name}`);
 
+        // A page embedding another site's player (a video) loads without
+        // waiting on that site's server: its check is of this page.
+        await answerOutsideEmbeds(page, [frontendUrl, where.api()]);
         await page.goto(`${frontendUrl}${pagePath}`, { timeout: 20000 });
         await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
         await verifyPageIntegrity(page, { apiUrl: where.api(), exemptLinks: options.exemptLinks });
