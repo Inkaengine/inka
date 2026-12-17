@@ -79,6 +79,60 @@ test.describe('Multilingual editing', () => {
     await expect(row).toContainText('/de/ueber-uns');
   });
 
+  test('the admin keeps the editor\'s own language when the page has another', async ({
+    page,
+  }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.enableMultilingual();
+
+    // The Contents listing prints each item's Last modified, formatted from
+    // the admin's locale by Intl itself: 12/17/2026 in English, 17.12.2026 in
+    // German. No message catalogue is involved -- Inka ships only
+    // locales/en.json -- so a date is what an editor can actually SEE of the
+    // language the admin is in.
+    const DAY_IN_ENGLISH = /\d{1,2}\/\d{1,2}\/\d{4}/;
+    const DAY_IN_GERMAN = /\d{1,2}\.\d{1,2}\.\d{4}/;
+    const listing = page.locator('table tbody');
+
+    // Opening the German folder's own listing is already a German content
+    // read, and a content read is the whole trigger: Volto dispatches
+    // changeLanguage whenever a response's language differs from the store's.
+    // So this first assertion is the one that catches it -- unwire the
+    // middleware and the rows read 1.1.2025, in the admin's own chrome.
+    await page.goto(`${helper.adminUrl}/de/contents`);
+    await expect(listing, 'the listing dates a German folder in English').toContainText(
+      DAY_IN_ENGLISH,
+      { timeout: 15000 },
+    );
+    await expect(listing).not.toContainText(DAY_IN_GERMAN);
+
+    // Then the way an editor actually meets it: the page itself.
+    await page.goto(`${helper.adminUrl}/de/ueber-uns`);
+    await expect(
+      page.locator('#toolbar'),
+      'the German page is open in the admin',
+    ).toBeVisible({ timeout: 15000 });
+
+    await page.goto(`${helper.adminUrl}/de/contents`);
+    await expect(listing, 'still English after reading a German page').toContainText(
+      DAY_IN_ENGLISH,
+      { timeout: 15000 },
+    );
+    await expect(listing).not.toContainText(DAY_IN_GERMAN);
+
+    // And it did not follow the editor home. changeLanguage writes
+    // I18N_LANGUAGE on its way past, and that cookie is the first thing the
+    // next boot negotiates from, so a switch that stuck here would open every
+    // later session in German too.
+    await page.reload();
+    await expect(listing, 'and still English on the next load').toContainText(
+      DAY_IN_ENGLISH,
+      { timeout: 15000 },
+    );
+    await expect(listing).not.toContainText(DAY_IN_GERMAN);
+  });
+
   test('a page with no translation offers to create one', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
