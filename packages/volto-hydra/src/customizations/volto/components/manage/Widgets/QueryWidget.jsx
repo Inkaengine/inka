@@ -781,15 +781,18 @@ export class QuerystringWidgetComponent extends Component {
 }
 
 // "Is the same as this page" (@volto-hydra/helpers THIS_PAGE): offered beside
-// Plone's own operations on the indexes a page has a value for. Kept for the
-// indexes object it was made from, so the widget's props stay the same object
-// while Plone's do.
+// Plone's own operations on the indexes a page has a value for — Plone's, and
+// a site's named like a field of the type of the page being edited (its
+// schema, as the edit form loaded it). Kept for the indexes and schema it was
+// made from, so the widget's props stay the same object while those do.
 let thisPageFor = null;
+let thisPageSchema = null;
 let withThisPage = null;
-const offeringThisPage = (indexes) => {
-  if (indexes !== thisPageFor) {
+const offeringThisPage = (indexes, schema) => {
+  if (indexes !== thisPageFor || schema !== thisPageSchema) {
     thisPageFor = indexes;
-    withThisPage = withThisPageOperation(indexes);
+    thisPageSchema = schema;
+    withThisPage = withThisPageOperation(indexes, schema);
   }
   return withThisPage;
 };
@@ -800,7 +803,7 @@ export default compose(
   withRouter,
   connect(
     (state, props) => ({
-      indexes: offeringThisPage(state.querystring.indexes),
+      indexes: offeringThisPage(state.querystring.indexes, state.schema?.schema),
       reference: state.querystringsearch.subrequests,
       // plone.app.multilingual: the levels of the language are offered.
       multilingual: !!state.site?.data?.features?.multilingual,

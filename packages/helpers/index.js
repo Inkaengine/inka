@@ -1467,10 +1467,13 @@ async function fetchFolderContents({ apiUrl, contextPath, contextContent, mapped
 
 /**
  * "Is the same as this page": a listing criterion with no value of its own,
- * whose value is the page's (its tags, its type, its author, its language, or
- * the page itself for what relates to it). The admin offers it on the indexes
- * named here; ploneFetchItems fills in the page's values as Plone's own "any
- * of", and leaves the page out of what it lists. Plone itself is unchanged.
+ * whose value is the page's (its tags, its type, its author, its language,
+ * the page itself for what relates to it, or a site's own field such as a
+ * report's title). The admin offers it on Plone's indexes named in
+ * THIS_PAGE_FIELDS, and on any index named like a list or text field of the
+ * page's type that can be asked "any of"; ploneFetchItems fills in the page's
+ * values as Plone's own "any of", and leaves the page out of what it lists.
+ * Plone itself is unchanged.
  */
 export const THIS_PAGE = 'inka.operation.thisPage';
 /**
@@ -1482,7 +1485,9 @@ export const THIS_PAGE = 'inka.operation.thisPage';
  * isn't special in Plone 6: it finds nothing.
  */
 export const ANY_LANGUAGE = 'inka.operation.anyLanguage';
-/** Index → the page content field holding its value (plone.restapi's names). */
+/** Plone's indexes whose page field is named otherwise (plone.restapi's
+ * names): index → the page content field holding its value. Any other index
+ * reads the page field of its own name. */
 export const THIS_PAGE_FIELDS = {
   Subject: 'subjects',
   portal_type: '@type',
@@ -1493,14 +1498,32 @@ export const THIS_PAGE_FIELDS = {
 };
 const SELECTION_ANY = 'plone.app.querystring.operation.selection.any';
 
+/** Whether a site's index reads a field of the page's type it can match: a
+ * field of the index's name holding a list or a text value (not a date, a
+ * number or yes/no), on an index that can be asked "any of", which is what
+ * the fetcher sends. `schema` is the type's JSON schema (`@types/<type>`). */
+function isSameAsThisPageField(name, index, schema) {
+  const field = schema?.properties?.[name];
+  if (!field || !(index.operations || []).includes(SELECTION_ANY)) return false;
+  return (
+    field.type === 'array' ||
+    (field.type === 'string' && !field.widget?.startsWith?.('date'))
+  );
+}
+
 /** The querystring indexes Plone describes (`@querystring`), with "is the
- * same as this page" offered on those THIS_PAGE_FIELDS names: last among
- * their operations, with no value to enter. A new object; the input is left
- * as it is. */
-export function withThisPageOperation(indexes) {
+ * same as this page" offered on those THIS_PAGE_FIELDS names and, given the
+ * page's type schema, on a site's index named like a field of it
+ * (isSameAsThisPageField): last among their operations, with no value to
+ * enter. A new object; the input is left as it is. */
+export function withThisPageOperation(indexes, schema) {
   return Object.fromEntries(
     Object.entries(indexes || {}).map(([name, index]) => {
-      if (!THIS_PAGE_FIELDS[name]) return [name, index];
+      if (
+        !THIS_PAGE_FIELDS[name] &&
+        !isSameAsThisPageField(name, index, schema)
+      )
+        return [name, index];
       const added = { [THIS_PAGE]: { title: 'Is the same as this page', widget: null } };
       // Language also offers every language, for a listing across them.
       if (name === 'Language') added[ANY_LANGUAGE] = { title: 'Any language', widget: null };
@@ -1534,8 +1557,13 @@ async function thisPageSearches(query, { apiUrl, contextPath, contextContent, si
       resolved.push(c);
       continue;
     }
-    const field = THIS_PAGE_FIELDS[c.i];
-    if (!field) throw new Error(`"same as this page" has no page field for the index ${c.i}`);
+    const field = THIS_PAGE_FIELDS[c.i] ?? c.i;
+    // A field the page's type doesn't have (a template's listing on another
+    // type): refused, where an empty list would hide the mistake.
+    if (!(field in page))
+      throw new Error(
+        `"same as this page": ${path} has no field ${field} for the index ${c.i}`,
+      );
     const raw = page[field];
     const values = (Array.isArray(raw) ? raw : raw == null || raw === '' ? [] : [raw]).map((v) =>
       typeof v === 'object' && v !== null ? v.token ?? v['@id'] : v,
