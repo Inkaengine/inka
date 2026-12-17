@@ -1263,33 +1263,34 @@ const Iframe = (props) => {
     templateEditMode: [], // v2: array of unlocked template instance ids (multiple at once)
   }));
 
-  // A refused save's errors, each kept with its block as it was refused: once
-  // the author changes that block, the message is the old save's, so it goes
-  // (the next save checks again). Read when the errors arrive, not after.
-  const refusedBlocks = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.keys(blocksErrors || {}).map((id) => [
-          id,
-          JSON.stringify(getBlockById(iframeSyncState.formData, iframeSyncState.blockPathMap, id) ?? null),
-        ]),
-      ),
+  // A refused save's (or template lock's) errors, each kept with its block as
+  // it was refused: once the author changes that block, its message is the old
+  // save's, so it goes (the next save checks again). Read when the errors
+  // arrive, not after.
+  const blockJson = (id) =>
+    JSON.stringify(getBlockById(iframeSyncState.formData, iframeSyncState.blockPathMap, id) ?? null);
+  const refused = useMemo(() => {
+    const errors = { ...blocksErrors, ...templateBlocksErrors };
+    return Object.keys(errors).map((id) => ({ id, errors, at: blockJson(id) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blocksErrors],
-  );
-  // Why the last save refused the selected block, for its toolbar to say.
-  const selectedBlockErrors = useMemo(() => {
-    const errors = blocksErrors?.[selectedBlock];
-    if (!errors) return null;
-    const now = JSON.stringify(
-      getBlockById(iframeSyncState.formData, iframeSyncState.blockPathMap, selectedBlock) ?? null,
-    );
-    if (now !== refusedBlocks[selectedBlock]) return null;
-    return {
-      reasons: blockErrorReasons(errors, blocksErrorTitles?.[selectedBlock]),
-      fieldErrors: hasFieldErrors(errors),
-    };
-  }, [blocksErrors, blocksErrorTitles, refusedBlocks, selectedBlock, iframeSyncState.formData, iframeSyncState.blockPathMap]);
+  }, [blocksErrors, templateBlocksErrors]);
+  // The blocks still to fix, in the order they were reported, and why the
+  // selected one was refused: its toolbar says so, with "1 of 3" and Next.
+  const toFix = refused.filter(({ id, at }) => blockJson(id) === at).map(({ id }) => id);
+  const selectedAt = toFix.indexOf(selectedBlock);
+  const selectedBlockErrors =
+    selectedAt === -1
+      ? null
+      : (() => {
+          const errors = refused[0].errors[selectedBlock];
+          return {
+            reasons: blockErrorReasons(errors, blocksErrorTitles?.[selectedBlock]),
+            fieldErrors: hasFieldErrors(errors),
+            position: selectedAt + 1,
+            total: toFix.length,
+            onNext: () => onSelectBlock(toFix[(selectedAt + 1) % toFix.length]),
+          };
+        })();
 
   // Undo/redo asked for by the page (SLATE_UNDO_REQUEST / SLATE_REDO_REQUEST),
   // run once everything the page sent before them has committed. A synthetic
@@ -1845,9 +1846,6 @@ const Iframe = (props) => {
     if (Object.keys(ours).length === 0) return false;
     reportBlockErrors({
       blocksErrors: ours,
-      formData,
-      blockPathMap,
-      blocksConfig: config.blocks.blocksConfig,
       title,
       goToBlock: (blockId) => {
         onSelectBlock(blockId);

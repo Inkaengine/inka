@@ -92,9 +92,7 @@ test('a new template saves the kind chosen before its first save', async ({ page
   // The section is fixed now, and the text inside it is open: where a page puts
   // its content, a place of its own. Locking refuses it sharing the section's
   // slot, and opens it with the problem on its Slot ID (inka#708).
-  const open = page.locator('.Toastify__toast--error .block-save-error-link');
-  await expect(open).toHaveText(/Go to the .* block/);
-  await open.click();
+  await expect(page.locator('.quanta-toolbar-errors')).toContainText(/slot of its own/);
   // The sidebar shows the section's Slot ID and the text's: the one at fault
   // carries the problem.
   const atFault = page.locator('.field-wrapper-slotId').filter({ has: page.locator('.form-error-label') });

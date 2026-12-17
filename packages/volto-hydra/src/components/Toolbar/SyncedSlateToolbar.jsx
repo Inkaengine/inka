@@ -229,16 +229,19 @@ const SyncedSlateToolbar = ({
   templateEditMode, // instanceId of template being edited, or null
   onToggleTemplateEditMode, // Enter/exit template edit mode: (instanceId|null) => void
   templatePermissions, // Map templateId -> { can_edit } (defaults to editable)
-  blockErrors, // { reasons: [string], fieldErrors: bool } why a refused save refused this block, or null
+  blockErrors, // why a refused save refused this block, or null: { reasons: [string], fieldErrors: bool, position, total, onNext }
 }) => {
 
   // The toolbar's width as drawn: a refused save's message sits beside it, in
   // the row above the block, so it must start where the toolbar ends.
   const toolbarRef = useRef(null);
-  const [toolbarWidth, setToolbarWidth] = useState(0);
+  const [toolbarSize, setToolbarSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const width = toolbarRef.current?.offsetWidth || 0;
-    if (width !== toolbarWidth) setToolbarWidth(width);
+    const height = toolbarRef.current?.offsetHeight || 0;
+    if (width !== toolbarSize.width || height !== toolbarSize.height) {
+      setToolbarSize({ width, height });
+    }
   });
 
   // Helper to get block data using path lookup (supports nested blocks)
@@ -1499,9 +1502,13 @@ const SyncedSlateToolbar = ({
 
 
   // Why the last save refused this block, in the row the toolbar is in, from
-  // its right end to the block's: where the author is looking, not only in the
-  // toast in a corner. View drops it once the block changes.
-  const errorsLeft = toolbarLeft + toolbarWidth + 8;
+  // its right end to the block's: where the author is looking, not in a list
+  // in a corner. With several blocks to fix, Next steps to the next one. View
+  // drops a block's message once it changes.
+  // It ends where the toolbar ends and grows upward, so a longer message never
+  // covers the block it is about.
+  const errorsLeft = toolbarLeft + toolbarSize.width + 8;
+  const errorsBottom = toolbarTop + toolbarSize.height;
   const blockRightInPage = toolbarIframeRect.left + blockUI.rect.left + blockUI.rect.width;
 
   return (
@@ -1512,7 +1519,8 @@ const SyncedSlateToolbar = ({
           role="alert"
           style={{
             position: 'fixed',
-            top: `${toolbarTop}px`,
+            top: `${errorsBottom}px`,
+            transform: 'translateY(-100%)',
             left: `${errorsLeft}px`,
             width: `${Math.max(160, blockRightInPage - errorsLeft)}px`,
             zIndex: 10,
@@ -1522,6 +1530,20 @@ const SyncedSlateToolbar = ({
             <div key={reason}>{reason}</div>
           ))}
           {blockErrors.fieldErrors && <div>{FIX_BLOCK_HINT}</div>}
+          {blockErrors.total > 1 && (
+            <div className="quanta-toolbar-errors-step">
+              <span>
+                {blockErrors.position} of {blockErrors.total} blocks to fix
+              </span>
+              <button
+                type="button"
+                className="quanta-toolbar-errors-next"
+                onClick={blockErrors.onNext}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
       <div

@@ -58,6 +58,23 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
+.quanta-toolbar-errors-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.quanta-toolbar-errors-next {
+  padding: 0 8px;
+  border: 1px solid #9f3a38;
+  border-radius: 3px;
+  background: #fff;
+  color: #9f3a38;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .quanta-toolbar .ui.basic.button,
 .quanta-toolbar .button {
   min-height: 24px !important;
