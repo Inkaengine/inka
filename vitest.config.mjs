@@ -104,6 +104,12 @@ export default defineConfig({
       // Upstream's own suites, run against our shadows via shadowAliases.
       // jsdom, like the addon's: these are Volto's helpers.
       'core/packages/volto/src/helpers/Url/Url.test.js',
+      // The UI language a request with no preference gets. A bridge admin has
+      // no site default to fall back on, so this negotiator alone decides, and
+      // the answer has to be the language the admin is WRITTEN in rather than
+      // whichever one sorts first (see express-middleware/, which used to hold
+      // a second, wrong copy of this fallback).
+      'core/packages/volto/src/helpers/Locale/Locale.test.ts',
       'core/packages/volto-slate/src/utils/blocks.test.js',
       // The playwright suites' own helpers, tested directly rather than
       // inferred from a green e2e run. They build real DOM fixtures —

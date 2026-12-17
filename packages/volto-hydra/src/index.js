@@ -65,7 +65,6 @@ import { installLinkEditor } from './components/Toolbar/LinkEditor';
 import { noStore } from './express-middleware/noStore';
 import { apiAcceptEncoding } from './express-middleware/apiAcceptEncoding';
 import { idleExit, idleExitMinutes } from './express-middleware/idleExit';
-import { ensureLanguage } from './express-middleware/ensureLanguage';
 import { registerRuleErrorValidators } from '@volto-hydra/helpers/blockFieldErrors.js';
 import { INKA_BLOCK_TYPES } from '@volto-hydra/helpers/inkaBlocks.js';
 
@@ -102,13 +101,6 @@ const applyConfig = (config) => {
     // paying for the exception.
     config.settings.apiExpanders =
       process.env.RAZZLE_BRIDGE_EXPANDERS === 'false' ? [] : BRIDGE_EXPANDERS;
-
-    // A request that names no language still gets the admin, in the language
-    // the admin is built with (express-middleware/ensureLanguage.js).
-    config.settings.expressMiddleware = [
-      ...(config.settings.expressMiddleware ?? []),
-      ensureLanguage(() => config.settings.supportedLanguages),
-    ];
   }
 
   // No shared cache keeps an editor's page (express-middleware/noStore.js).
