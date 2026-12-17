@@ -79,7 +79,6 @@ target, before you save.
 
 not saved yet, it won't appear until that page is saved.
 
-
 ## Linking to a file's download
 
 Picking a PDF, or any other item with a file, links to its page. To link straight to the file instead, so the reader's browser downloads it, open the item: click the **arrow** at the end of its row in the picker. Its **Downloads** are listed, one for each file it holds, with the file's name, type and size. Pick one and the link becomes `/that-item/@@download/file` (the last part names the item's file field).

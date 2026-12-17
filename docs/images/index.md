@@ -56,6 +56,9 @@ blobs:
   - file: link-fragments.png
     uid: docs-images-link-fragments-001
     id: link-fragments.png
+  - file: link-downloads.png
+    uid: docs-images-link-downloads-001
+    id: link-downloads.png
   - file: link-picker.png
     uid: docs-images-link-picker-001
     id: link-picker.png
