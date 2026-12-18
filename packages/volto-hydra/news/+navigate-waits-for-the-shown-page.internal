@@ -1,0 +1,1 @@
+The admin test helper's navigateToView and waitForIframeUrl wait for the page the preview shows, not its src: a new src leaves the previous page on screen until the new one arrives, and its blocks satisfied the ready wait that follows.
