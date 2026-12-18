@@ -63,6 +63,17 @@ test.describe('link picker downloads', () => {
     await openItem(page, /^Talk with transcript$/);
     await page.locator('.ob-download-item').filter({ hasText: 'Transcript' }).click();
 
+    // Picking a download closes the picker. Wait for it to be GONE, not merely
+    // closed, before opening the next one: SidebarPopup keeps a closed popup
+    // mounted for its 500ms exit transition (`unmountOnExit`), and each one is
+    // portalled into document.body, so reopening inside that window leaves two
+    // `.object-browser` panels in the document and every unscoped locator here
+    // resolves to both of them. Which way that lands is a matter of how fast
+    // the machine is, so it reads as a flake; on CI it failed with "strict mode
+    // violation: resolved to 2 elements" and passed on the retry. Same idiom as
+    // inline-editing-links.spec.ts, which waits for this count to reach zero.
+    await expect(page.locator('.object-browser')).toHaveCount(0);
+
     await reopenLinkEditor(page, iframe);
     await expect(page.locator('input[name="link"]')).toHaveValue(
       /\/talk-with-transcript\/@@download\/transcript$/,
