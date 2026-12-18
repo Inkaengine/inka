@@ -1246,7 +1246,8 @@ test.describe('Template Edit Mode - Validation', () => {
     await page.locator('.template-lock-modal .template-commit').click();
 
     // Should show validation error about non-contiguous slots (prevents lock)
-    const errorMessage = page.locator('.toast-error, .Toastify__toast--error').filter({ hasText: /slot|contiguous|adjacent|position/i });
+    // Why, beside the toolbar of the block at fault (the alert only says it was refused).
+    const errorMessage = page.locator('.quanta-toolbar-errors').filter({ hasText: /slot|contiguous|adjacent|position/i });
     await expect(errorMessage).toBeVisible({ timeout: 5000 });
 
     // Still unlocked — the commit was refused (the refusal selects the block at fault).
@@ -1293,7 +1294,8 @@ test.describe('Template Edit Mode - Validation', () => {
     await page.locator('.template-lock-modal .template-commit').click();
 
     // Should show validation error about adjacent slot groups needing fixed block (prevents lock)
-    const errorMessage = page.locator('.toast-error, .Toastify__toast--error').filter({ hasText: /slot|fixed|separated/i });
+    // Why, beside the toolbar of the block at fault (the alert only says it was refused).
+    const errorMessage = page.locator('.quanta-toolbar-errors').filter({ hasText: /slot|fixed|separated/i });
     await expect(errorMessage).toBeVisible({ timeout: 5000 });
 
     // Still unlocked — the commit was refused (the refusal selects the block at fault).
@@ -1327,10 +1329,7 @@ test.describe('Template Edit Mode - Validation', () => {
     await editToggle.click();
     await page.locator('.template-lock-modal .template-commit').click();
 
-    // The refusal links to the block…
-    const open = page.locator('.Toastify__toast--error .block-save-error-link');
-    await expect(open).toHaveText(/Open the .* block/);
-    await open.click();
+    // The refusal goes to the block…
     await helper.waitForBlockSelectedInAdmin(USER_CONTENT_2);
     // …and says what is wrong where it is fixed.
     await expect(page.locator('.field-wrapper-slotId .form-error-label')).toContainText(/separated by a fixed block/);

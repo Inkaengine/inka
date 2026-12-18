@@ -809,17 +809,14 @@ class Form extends Component {
       // Changes the focus to the metadata tab in the sidebar if error
       this.props.setSidebarTab(0);
     } else if (keys(blocksErrors).length > 0) {
-      // Block errors — say that the save is blocked, name every block that
-      // blocks it, and make each one a link that opens it.
+      // Block errors — say that the save is blocked and how many blocks to
+      // fix, and go to the first; each says why beside its toolbar.
       this.setState({
         errors: { blocks: blocksErrors },
+        blocksErrorTitles: schemaValidation.fieldTitles || {},
       });
       reportBlockErrors({
         blocksErrors,
-        formData: persistedFormData,
-        blockPathMap: schemaValidation.blockPathMap || {},
-        blocksConfig: config.blocks.blocksConfig,
-        fieldTitles: schemaValidation.fieldTitles,
         goToBlock: (blockId) => {
           this.props.setUIState({
             selected: blockId,
@@ -1202,6 +1199,7 @@ class Form extends Component {
             // sidebar can mark the field. The toast names the block; this is
             // what shows the author WHICH field and why, where they fix it.
             blocksErrors={this.state.errors?.blocks}
+            blocksErrorTitles={this.state.blocksErrorTitles}
             schema={this.props.schema}
             onChangeFormData={this.onIframeChangeFormData}
             onChangeField={this.onChangeField}

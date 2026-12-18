@@ -65,10 +65,132 @@ test.describe('a save the CMS cannot take', () => {
 
     const alert = page.getByRole('alert').filter({ hasText: "Can't save yet" });
     await expect(alert).toBeVisible({ timeout: 10000 });
-    await expect(alert).toContainText("This link can't be saved");
-    await expect(alert.locator('.block-save-error-link')).toHaveCount(1);
+    await expect(alert).toContainText('1 block needs fixing.');
+    // It goes to the block, and says why beside its toolbar.
+    await helper.waitForBlockSelectedInAdmin('intro-1');
+    await expect(page.locator('.quanta-toolbar-errors')).toContainText("This link can't be saved");
     await expect(page).toHaveURL(/\/edit(\?|$)/);
     expect(patches, 'the page is never sent').toEqual([]);
+  });
+
+  // Found by the bridge's block map, not by markup: each frontend draws them its own way.
+  const navItemsIn = (iframe: ReturnType<AdminUIHelper['getIframe']>) => () =>
+    iframe.locator('body').evaluate(() => {
+      const map = (window as any).__hydraBridge?.blockPathMap || {};
+      return Object.keys(map).filter(
+        (uid) => map[uid]?.blockType === 'navItem' && map[uid]?.parentId === 'nav-1',
+      );
+    });
+
+  test('a block left empty says what is missing and how to fix it', async ({ page }) => {
+    // An author added a block by accident, left it empty and couldn't save:
+    // "URL: Required input is missing." under an "Open the Link block" button
+    // told her a field was empty, but not what to do. The wording is general,
+    // for any block and field: fill in what's missing, or delete the block if
+    // it isn't wanted. It is said beside the block's toolbar, where she is
+    // looking; the alert only says the save didn't happen. A navItem's label
+    // is required and a new one starts empty.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const iframe = helper.getIframe();
+    await expect(iframe.locator('[data-block-uid="item-test-page"]')).toBeVisible({ timeout: 15000 });
+    const navItems = navItemsIn(iframe);
+    const before = await navItems();
+    await helper.clickBlockInIframe('item-test-page');
+    await helper.clickAddBlockButton();
+    await helper.selectBlockType('navItem');
+    await expect.poll(navItems).toHaveLength(before.length + 1);
+    const added = (await navItems()).find((uid) => !before.includes(uid))!;
+
+    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+
+    // The alert is short, however many blocks: the save didn't happen, and how many to fix.
+    const alert = page.locator('.Toastify__toast--error').filter({ hasText: "Can't save yet" });
+    await expect(alert).toBeVisible({ timeout: 10000 });
+    await expect(alert).toContainText('1 block needs fixing.');
+    await expect(alert).not.toContainText('Required input is missing');
+    await expect(page).toHaveURL(/\/edit(\?|$)/);
+
+    // The refusal selects the block, and says why just above its toolbar.
+    await helper.waitForBlockSelectedInAdmin(added);
+    const toolbar = page.locator('.quanta-toolbar');
+    const onBlock = page.locator('.quanta-toolbar-errors');
+    await expect(toolbar).toBeVisible();
+    await expect(onBlock).toBeVisible();
+    await expect(onBlock).toContainText('Label: Required input is missing');
+    await expect(onBlock).toContainText("Fill it in or correct it, or delete the block if you don't need it.");
+    // One block: nothing to step through.
+    await expect(onBlock.locator('.quanta-toolbar-errors-next')).toHaveCount(0);
+    const toolbarBox = (await toolbar.boundingBox())!;
+    const onBlockBox = (await onBlock.boundingBox())!;
+    expect(Math.abs(onBlockBox.x - toolbarBox.x), 'lined up with the toolbar').toBeLessThanOrEqual(1);
+    // It ends on the toolbar's top and grows upward, never over the block.
+    expect(onBlockBox.y + onBlockBox.height, 'above the toolbar').toBeLessThanOrEqual(toolbarBox.y + 1);
+
+    // Once she changes the block, the message is the old save's, so it goes:
+    // the next save checks again.
+    await helper.enterEditMode(added, 'label');
+    await page.keyboard.type('Contact us');
+    await expect(onBlock).toHaveCount(0);
+  });
+
+  test('several blocks to fix are stepped through beside the toolbar, not listed', async ({ page }) => {
+    // Many blocks at fault would make a long list in the alert. The alert
+    // gives the count; the message beside the toolbar says "1 of 2" and Next
+    // goes to the next block, wrapping round. A block she fixes drops out.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/context-navigation-test-page');
+    const iframe = helper.getIframe();
+    await expect(iframe.locator('[data-block-uid="item-test-page"]')).toBeVisible({ timeout: 15000 });
+    const navItems = navItemsIn(iframe);
+    const before = await navItems();
+    await helper.clickBlockInIframe('item-test-page');
+    await helper.clickAddBlockButton();
+    await helper.selectBlockType('navItem');
+    await expect.poll(navItems).toHaveLength(before.length + 1);
+    const first = (await navItems()).find((uid) => !before.includes(uid))!;
+    await helper.clickBlockInIframe(first);
+    await helper.clickAddBlockButton();
+    await helper.selectBlockType('navItem');
+    await expect.poll(navItems).toHaveLength(before.length + 2);
+    const second = (await navItems()).find((uid) => !before.includes(uid) && uid !== first)!;
+    // The add has settled (the new block selected) before saving: a selection
+    // still on its way from the page would otherwise land after the refusal's.
+    await helper.waitForBlockSelectedInAdmin(second);
+
+    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+
+    const alert = page.locator('.Toastify__toast--error').filter({ hasText: "Can't save yet" });
+    await expect(alert).toContainText('2 blocks need fixing.', { timeout: 10000 });
+    await expect(alert.locator('button.block-save-error-link')).toHaveCount(0);
+
+    const onBlock = page.locator('.quanta-toolbar-errors');
+    const next = onBlock.locator('.quanta-toolbar-errors-next');
+    await helper.waitForBlockSelectedInAdmin(first);
+    await expect(onBlock).toContainText('1 of 2');
+    // Three lines now: it grows upward, still clear of the block it is about.
+    // (A box inside the iframe is measured in the page's coordinates.)
+    const blockTop = (await iframe.locator(`[data-block-uid="${first}"]`).boundingBox())!.y;
+    const stepBox = (await onBlock.boundingBox())!;
+    expect(stepBox.y + stepBox.height, 'above the block').toBeLessThanOrEqual(blockTop + 1);
+    await next.click();
+    await helper.waitForBlockSelectedInAdmin(second);
+    await expect(onBlock).toContainText('2 of 2');
+    await expect(onBlock).toContainText('Label: Required input is missing');
+    await next.click();
+    await helper.waitForBlockSelectedInAdmin(first);
+    await expect(onBlock).toContainText('1 of 2');
+
+    // Fixing the first leaves one: no count, no Next.
+    await helper.enterEditMode(first, 'label');
+    await page.keyboard.type('Contact us');
+    await expect(onBlock).toHaveCount(0);
+    await helper.clickBlockInIframe(second);
+    await expect(onBlock).toContainText('Label: Required input is missing');
+    await expect(onBlock).not.toContainText('of 2');
+    await expect(next).toHaveCount(0);
   });
 
   test("a save the CMS crashes on says the page wasn't saved and the work is still here", async ({ page, urls }) => {

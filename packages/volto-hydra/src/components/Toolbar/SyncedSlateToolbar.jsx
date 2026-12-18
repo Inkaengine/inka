@@ -32,6 +32,7 @@ import { ImageInput } from '@plone/volto/components/manage/Widgets/ImageWidget';
 import { createLog } from '../../utils/log';
 import { probeToolbarButtons } from '../../utils/toolbarButtonKinds';
 import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
+import { FIX_BLOCK_HINT } from '../../utils/reportBlockErrors';
 
 const log = createLog('TOOLBAR');
 
@@ -228,6 +229,7 @@ const SyncedSlateToolbar = ({
   templateEditMode, // instanceId of template being edited, or null
   onToggleTemplateEditMode, // Enter/exit template edit mode: (instanceId|null) => void
   templatePermissions, // Map templateId -> { can_edit } (defaults to editable)
+  blockErrors, // why a refused save refused this block, or null: { reasons: [string], fieldErrors: bool, position, total, onNext }
 }) => {
 
   // Helper to get block data using path lookup (supports nested blocks)
@@ -1487,8 +1489,48 @@ const SyncedSlateToolbar = ({
 
 
 
+  // Why the last save refused this block, just above its toolbar: where the
+  // author is looking, not in a list in a corner. Its bottom sits on the
+  // toolbar's top (translateY(-100%)), so a longer message grows upward, over
+  // what's above, never over the block. With several blocks to fix, Next steps
+  // to the next one. View drops a block's message once it changes.
+  const blockWidth = blockUI.rect.width;
+
   return (
     <>
+      {blockErrors?.reasons?.length > 0 && (
+        <div
+          className="quanta-toolbar-errors"
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: `${toolbarTop - 4}px`,
+            transform: 'translateY(-100%)',
+            left: `${toolbarLeft}px`,
+            maxWidth: `${Math.max(240, blockWidth)}px`,
+            zIndex: 10,
+          }}
+        >
+          {blockErrors.reasons.map((reason) => (
+            <div key={reason}>{reason}</div>
+          ))}
+          {blockErrors.fieldErrors && <div>{FIX_BLOCK_HINT}</div>}
+          {blockErrors.total > 1 && (
+            <div className="quanta-toolbar-errors-step">
+              <span>
+                {blockErrors.position} of {blockErrors.total} blocks to fix
+              </span>
+              <button
+                type="button"
+                className="quanta-toolbar-errors-next"
+                onClick={blockErrors.onNext}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div
         className="quanta-toolbar"
         data-multi-select={isMultiSelected ? 'true' : undefined}
