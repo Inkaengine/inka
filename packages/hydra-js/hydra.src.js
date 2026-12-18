@@ -7212,7 +7212,16 @@ export class Bridge {
 
     // range.toString() normalizes whitespace as the browser renders it
     // Strip ZWS characters since they don't exist in Slate's model
-    return this.stripZeroWidthSpaces(range.toString()).length;
+    // A <br> the frontend drew for a "\n" is one character of that model, and toString() leaves it out.
+    let breaks = 0;
+    const within =
+      range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+    for (const br of within ? within.querySelectorAll('br') : []) {
+      if (range.intersectsNode(br) && !this.isPlaceholderBr(br)) breaks++;
+    }
+    return this.stripZeroWidthSpaces(range.toString()).length + breaks;
   }
 
   /**
@@ -14539,11 +14548,21 @@ export class Bridge {
 
     // Walk through text nodes, counting visible chars (excluding ZWS)
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, null, false);
+    // The <br>s the frontend drew for "\n": each is one character, counted when the walk passes it.
+    const breaks = Array.from(element.querySelectorAll('br')).filter((br) => !this.isPlaceholderBr(br));
+    let breakIndex = 0;
+    const breakBefore = (textNode) =>
+      breakIndex < breaks.length &&
+      !!(breaks[breakIndex].compareDocumentPosition(textNode) & Node.DOCUMENT_POSITION_FOLLOWING);
     let visibleOffset = 0;
     let node;
     let nodeIndex = 0;
 
     while ((node = walker.nextNode())) {
+      while (breakBefore(node)) {
+        visibleOffset++;
+        breakIndex++;
+      }
       const text = node.textContent;
       const nodeVisibleLen = visibleLength(text);
       log('findPositionByVisibleOffset: node[' + nodeIndex + ']:', {
@@ -14569,7 +14588,7 @@ export class Bridge {
               log('findPositionByVisibleOffset: at end of node, skipping empty nextNode');
               nextNode = walker.nextNode();
             }
-            if (nextNode) {
+            if (nextNode && !breakBefore(nextNode)) {
               // Prefer start of next text node (for cursor exit from inline elements)
               // BUT if nextNode is ZWS-only, position AFTER the ZWS (offset = length)
               // This ensures cursor is clearly inside the ZWS text node, not at boundary
@@ -14595,6 +14614,14 @@ export class Bridge {
         }
       }
       visibleOffset += nodeVisibleLen;
+    }
+
+    for (; breakIndex < breaks.length; breakIndex++) {
+      visibleOffset++;
+      if (visibleOffset === targetOffset) {
+        const br = breaks[breakIndex];
+        return { node: br.parentNode, offset: Array.prototype.indexOf.call(br.parentNode.childNodes, br) + 1 };
+      }
     }
 
     // If we exhausted all nodes, return end of last NON-EMPTY text node
