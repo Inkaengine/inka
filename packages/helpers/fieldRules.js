@@ -138,10 +138,17 @@ export function createFieldRulesEnhancer(rulesConfig) {
     }
 
     let newProperties = { ...schema.properties };
-    let newFieldsets = schema.fieldsets.map((fs) => ({
-      ...fs,
-      fields: [...fs.fields],
-    }));
+    // A schema may declare properties and no fieldsets: Volto passes a block's
+    // own schema that way through its enhancers when it fills a new block's
+    // defaults (applyBlockDefaults). The rules still apply to its properties,
+    // and the result has no fieldsets either, as the schema it came from.
+    const hasFieldsets = Array.isArray(schema.fieldsets);
+    let newFieldsets = hasFieldsets
+      ? schema.fieldsets.map((fs) => ({
+          ...fs,
+          fields: [...fs.fields],
+        }))
+      : [];
 
     // Apply nested hides. A field that carries its own schema (an object
     // widget) has the hide applied to that schema, as a top-level hide is:
@@ -239,7 +246,7 @@ export function createFieldRulesEnhancer(rulesConfig) {
     return {
       ...schema,
       properties: newProperties,
-      fieldsets: newFieldsets,
+      ...(hasFieldsets ? { fieldsets: newFieldsets } : {}),
       // A hidden field can't be required — the editor can't supply a value it
       // can't see, and a required-but-absent property would wedge the form. So
       // drop any hidden field from `required`. This also gives *conditional*

@@ -312,3 +312,23 @@ describe('a list item typed by its own field is checked for undeclared fields', 
     assert.deepEqual(check({ field_id: 'q1', field_type: 'text', label: 'Name' }), []);
   });
 });
+
+/**
+ * A translated block records where it came from: `@canonical`, the id of the
+ * block it was translated from, and `@translation`, the fingerprint of that
+ * block's search text and who wrote the words (`by`: machine or manual). Inka's
+ * Translate writes them, and so does a machine translator: bookkeeping, like
+ * `@template`, never a field.
+ */
+describe('a translated block\'s record is not a stray field', () => {
+  it('passes @canonical and @translation', () => {
+    const block = {
+      '@type': 'slide',
+      title: 'T',
+      '@canonical': 'source-block',
+      '@translation': { fingerprint: '5646dfa26d09d690', by: 'machine' },
+    };
+    const { errors } = checkBlockSchemas([doc('page', 'PUID', { s: block })], fieldMapFromSchemas(SCHEMAS), { idFieldMap });
+    assert.deepEqual(errors, []);
+  });
+});

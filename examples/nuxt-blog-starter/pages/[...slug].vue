@@ -280,6 +280,19 @@ onMounted(() => {
                         ...(runtimeConfig.public.deferImageUploads || /\/deferred-images-page(\/|$)/.test(route.path)
                             ? { deferImageUploads: true }
                             : {}),
+                        // What Make template can make, and how each is saved
+                        // (templateKinds): this front end's choice. A Template in
+                        // /templates; the fixture pages for kinds offer two, or none.
+                        ...(/\/no-template-kinds-page(\/|$)/.test(route.path)
+                            ? {}
+                            : {
+                                templateKinds: /\/template-kinds-page(\/|$)/.test(route.path)
+                                    ? [
+                                        { title: 'Layout', create: { '@type': 'Document', folder: '/templates' } },
+                                        { title: 'Snippet', create: { '@type': 'Template', folder: '/templates', exclude_from_nav: true } },
+                                    ]
+                                    : [{ title: 'Template', create: { '@type': 'Template', folder: '/templates' } }],
+                            }),
                         slate: {
                             styleMenu: {
                                 blockStyles: [

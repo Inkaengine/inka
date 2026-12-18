@@ -346,9 +346,49 @@ const { templates } = await loadTemplates(pageData, loadTemplate, {}, forcedLayo
 - **Still name them as the fourth argument:** without the expansion installed, Plone ignores `expand=search` and `loadTemplates` fetches them as before.
 - **One search per request:** the expansion runs a single search, so it carries the forced layouts and nothing else. The templates a page references in its own data are found once the page has arrived, and fetched then.
 
+## Making templates
+
+**Make Template** turns the selected block into a new template. What it can make, and how each is saved, is your frontend's choice: Inka has no folder or content type of its own for templates, and gives none of these values a meaning. List the kinds in your settings, sent with the rest of your config (per page, like `allowedLayouts`, so a value can depend on the page, such as its language folder):
+
+### Javascript
+
+```javascript
+initBridge({
+  // ...
+  voltoConfig: {
+    settings: {
+      templateKinds: [
+        { title: 'Layout',  create: { '@type': 'Layout',  folder: '/templates' } },
+        { title: 'Snippet', create: { '@type': 'Snippet', folder: '/templates' } },
+      ],
+    },
+  },
+});
+```
+
+The block menu has a **Make** item for each kind, named by its `title` ("Make Snippet"). `create` is what a new template of that kind gets:
+
+- `@type`: the content type it is created as;
+- `folder`: the folder it starts in. The editor can save it in any folder that takes that type (the **Save Location** picker checks the folder's `@types` when one is picked);
+- any other field of that type, set when it is created.
+
+A kind without a title, a type or a folder is refused, naming it. A frontend that sends no kinds has no Make Template.
+
+**Telling kinds apart again** is up to you, by whatever the kind sets: a content type per kind, a folder, a field. To offer the templates a site has made, search for them that way and pass what you find in `allowedLayouts` / `allowedTemplates`.
+
+**Checking content against templates found by search.** The content validator reads your schemas from a file, so it can't run your search. In the schemas you give it, name such templates by content type instead of by path:
+
+### Json
+
+```json
+"items": { "widget": "blocks_layout", "allowedLayouts": ["/templates/standard", { "portal_type": ["Layout"] }] }
+```
+
+The validator replaces each `{ "portal_type": [...] }` with the paths of the content of those types it is checking, where the entry stood, so it sees what the editor is offered. Send the editor only paths: the ones your search found.
+
 ## Keeping templates out of search
 
-Templates are content, so a visitor could find one on its own. Which content type a template is, and where new ones are saved, is each site's choice. Inka doesn't add a type for them. **Make Template** in the editor saves a new template as the type and in the folder the deployment's settings name (see [Configuration](../deploy-and-secure.md#configuration)). Templates aren't tied to that folder: the editor can save one anywhere.
+Templates are content, so a visitor could find one on its own. Which content type a template is, and where new ones are saved, is each site's choice, made in the frontend's `templateKinds` (see [Making templates](#making-templates)). Inka doesn't add a type for them. Templates aren't tied to a folder: the editor can save one anywhere.
 
 A site that wants templates kept out of search gives them a type of their own, then:
 

@@ -8,9 +8,24 @@
  *
  * Configuration (environment):
  *   INKA_ADMIN_URL       the site's admin, e.g. https://admin.example.org
- *   INKA_MCP_PUBLIC_URL  where clients reach this server, e.g. https://mcp.example.org;
+ *   INKA_API_URL         the site's API, e.g. https://api.example.org: where
+ *                        the front end fetches a page's images and files from,
+ *                        and the only origin a preview sends the editor's
+ *                        token to. Without it a preview of an unpublished
+ *                        page shows its media broken, because Plone answers
+ *                        those requests with a redirect to its login.
+ *   INKA_MCP_PUBLIC_URL  the address clients connect to, e.g.
+ *                        https://mcp.example.org (the endpoint is then /mcp)
+ *                        or https://example.org/@mcp, a path on a site's own
+ *                        host that a CDN routes here, which IS the endpoint;
  *                        the admin's RAZZLE_INKA_MCP_URL must be the same, so
  *                        its connect page will send sign-ins here
+ *   INKA_MCP_HOSTS       other names a request may arrive under, comma-separated
+ *                        (optional). A request must name a host the server
+ *                        answers to, which is the public URL's; something in
+ *                        front of it may send its own name instead, as a CDN
+ *                        routing a path here sends the origin's (and Fly
+ *                        routes on that header, so it cannot be rewritten)
  *   INKA_MCP_SECRET      the sealing key: 32 random bytes, base64
  *   INKA_MCP_CODES       where sign-in codes wait between sign-in and the client's
  *                        exchange, and where the pictures a client's view fetches
@@ -58,7 +73,14 @@ import { createMcpHandler, InMemoryServerEventBus } from '@modelcontextprotocol/
 import { toNodeHandler, hostHeaderValidation } from '@modelcontextprotocol/node';
 // The SDK's OAuth authorization server, kept as it was (v2 left it in this
 // frozen copy): the sign-in clients already use is unchanged.
-import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl, requireBearerAuth } from '@modelcontextprotocol/server-legacy/auth';
+// mcpAuthRouter is not used: it anchors /authorize, /token and /register at
+// the host's root whatever path the issuer names, and serves the
+// authorization server's metadata only at the root. A server under a path
+// mounts the same handlers itself, below.
+import {
+  authorizationHandler, tokenHandler, clientRegistrationHandler, revocationHandler, metadataHandler,
+  createOAuthMetadata, getOAuthProtectedResourceMetadataUrl, requireBearerAuth,
+} from '@modelcontextprotocol/server-legacy/auth';
 import { createServer, MAX_FILE_BYTES } from './server.mjs';
 import { mediaIn, MEDIA_PREFIX } from './media.mjs';
 import { adminPool } from './adminPool.mjs';
@@ -183,7 +205,8 @@ export function forwardTo(peerUrl) {
  * (codes.mjs). `route`: for local codes, pictures and files on several
  * instances, { instance, send } (see the configuration above).
  */
-export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting }) {
+export function hostedServer({ adminUrl, apiUrl, publicUrl, secret, codes, pictures, media, route, poolSize, pageIdleMs, frontendUrl, reporting, hosts = [] }) {
+  if (!apiUrl) throw new Error('hostedServer: `apiUrl` is required, the site\'s API (INKA_API_URL): a preview carries the editor\'s token there');
   if (!codes) throw new Error('hostedServer: `codes` is required, where sign-in codes wait (codes.mjs; codesFrom reads INKA_MCP_CODES)');
   if (pictures === undefined) throw new Error('hostedServer: `pictures` is required, where pictures are kept, or null for none (codesFrom gives it)');
   if (media === undefined) throw new Error('hostedServer: `media` is required, where the files an agent stages are kept, or null for none (codesFrom gives it)');
@@ -191,25 +214,44 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
   if (route && !isInstanceName(route.instance)) {
     throw new Error(`a route's instance is its name: letters, digits and '-' (got ${JSON.stringify(route.instance)})`);
   }
+  // The public URL names the MCP endpoint. At a host's root it names the host
+  // and /mcp is the endpoint, as it always was; with a path
+  // (https://inka.sh/@mcp, a path a CDN routes here) that path IS the
+  // endpoint, and everything else the server answers hangs under it.
   const base = new URL(publicUrl);
-  const mcpUrl = new URL('/mcp', base);
+  const prefix = base.pathname.replace(/\/+$/, '');
+  const mcpUrl = new URL(prefix || '/mcp', base.origin);
+  // The authorization server is the server itself, so a path makes it the
+  // issuer: that is what puts its metadata under the path at the root
+  // (/.well-known/oauth-authorization-server/@mcp, RFC 8414) rather than at
+  // the root itself, which is the site's. At a host of its own the issuer is
+  // the host, as it was.
+  const issuerUrl = new URL(prefix || '/', base.origin);
+  // A path of this server's own, under the prefix.
+  const at = (path) => `${prefix}${path}`;
   const admin = adminUrl.replace(/\/$/, '');
   const provider = oauthProvider({
     box: sealer(secret),
     codes,
     adminUrl: admin,
-    callbackUrl: new URL('/oauth/callback', base).href,
+    callbackUrl: new URL(at('/oauth/callback'), base.origin).href,
     renew: (token) => renewThrough(admin, token),
     log: (line) => console.log(`oauth: ${line}`),
   });
-  const pool = adminPool({ adminUrl: admin, frontendUrl, size: poolSize, maxIdleMs: pageIdleMs });
+  const pool = adminPool({ adminUrl: admin, apiUrl, frontendUrl, size: poolSize, maxIdleMs: pageIdleMs });
 
   // Requests must name this server's host (DNS rebinding protection), checked
   // before a body is read, as the SDK's createMcpExpressApp does. Its body
   // limit is express.json's default, 100 KB, and a file the person drops in
   // the drop view comes in one call, base64.
+  //
+  // The host is the public URL's, and `hosts` names any other that reaches
+  // here: a CDN routing a path to this server asks its origin by the origin's
+  // own name, which is the Host the server sees. That name cannot be rewritten
+  // on the way (Fly routes on the Host header, and a request carrying the
+  // site's name reaches no app: 502), so the server is told it instead.
   const app = express();
-  const hostIsOurs = hostHeaderValidation([base.hostname]);
+  const hostIsOurs = hostHeaderValidation([base.hostname, ...hosts]);
   app.use((req, res, next) => { if (hostIsOurs(req, res)) next(); });
   app.use(express.json({ limit: Math.ceil(MAX_FILE_BYTES * 4 / 3) + 64 * 1024 }));
   // Each request, as it ends: method, path (never its query: codes travel
@@ -231,7 +273,7 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
   // for a picture, stage_media from a picture, a change naming a file an agent
   // added (heldIn).
   if (route) {
-    app.post('/mcp', async (req, res, next) => {
+    app.post(mcpUrl.pathname, async (req, res, next) => {
       const { method, params } = req.body ?? {};
       const refuse = (message) => res.status(400).json({ jsonrpc: '2.0', error: { code: -32602, message }, id: req.body.id ?? null });
       const owners = new Set(method === 'tools/call' ? heldIn(params).map(instanceOfCode) : []);
@@ -251,7 +293,7 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
       }
       await route.send(owner, req, res);
     });
-    app.post('/token', async (req, res, next) => {
+    app.post(at('/token'), async (req, res, next) => {
       // Read here; the SDK's own parser then finds the body read and keeps this.
       req.body = await formFields(req);
       const owner = req.body?.grant_type === 'authorization_code' ? instanceOfCode(req.body.code) : null;
@@ -266,24 +308,41 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
       await route.send(owner, req, res);
     });
   }
-  app.use(mcpAuthRouter({
-    provider,
-    issuerUrl: base,
-    resourceServerUrl: mcpUrl,
-    resourceName: 'Inka',
+  // The authorization server's own metadata, with its endpoints under the
+  // prefix (the SDK builds them from the host's root; everything else in the
+  // document is as it makes it, so nothing drifts from the handlers below).
+  const metadata = createOAuthMetadata({ provider, issuerUrl });
+  const under = (href) => new URL(at(new URL(href).pathname), base.origin).href;
+  for (const endpoint of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint']) {
+    if (metadata[endpoint]) metadata[endpoint] = under(metadata[endpoint]);
+  }
+  const pathOf = (href) => new URL(href).pathname;
+  app.use(pathOf(metadata.authorization_endpoint), authorizationHandler({ provider }));
+  app.use(pathOf(metadata.token_endpoint), tokenHandler({ provider }));
+  if (metadata.registration_endpoint) {
     // The client id is the sealed registration (oauth.mjs), not a random id.
-    clientRegistrationOptions: { clientIdGeneration: false },
-  }));
+    app.use(pathOf(metadata.registration_endpoint), clientRegistrationHandler({
+      clientsStore: provider.clientsStore, clientIdGeneration: false,
+    }));
+  }
+  if (metadata.revocation_endpoint) app.use(pathOf(metadata.revocation_endpoint), revocationHandler({ provider }));
 
-  // The resource's metadata at the root path too (RFC 9728 puts it at
-  // /.well-known/oauth-protected-resource/mcp, which the SDK serves): a
-  // client that looks for it at the root found a 404.
-  app.get('/.well-known/oauth-protected-resource', (req, res) => {
-    res.json({ resource: mcpUrl.href, authorization_servers: [base.href], resource_name: 'Inka' });
-  });
+  const resource = { resource: mcpUrl.href, authorization_servers: [metadata.issuer], resource_name: 'Inka' };
+  // Both discovery documents belong at the host's root with the resource's
+  // path appended (RFC 9728 for the resource, RFC 8414 for the server), which
+  // is where a refusal points and what a client reads first. Under a path
+  // they are the only two paths this server answers at the root, so a CDN
+  // routing /.well-known/oauth-* here takes nothing else from the site.
+  app.use(pathOf(getOAuthProtectedResourceMetadataUrl(mcpUrl)), metadataHandler(resource));
+  app.use(`/.well-known/oauth-authorization-server${prefix}`, metadataHandler(metadata));
+  // And both under the path as well, for a client that looks for them beside
+  // the endpoint rather than at the root. At a host's root the resource's is
+  // the alias a client that looked there found a 404 at.
+  app.use(at('/.well-known/oauth-protected-resource'), metadataHandler(resource));
+  if (prefix) app.use(at('/.well-known/oauth-authorization-server'), metadataHandler(metadata));
 
   // The admin's connect page posts here: Allow (the Plone token) or Cancel.
-  app.post('/oauth/callback', async (req, res) => {
+  app.post(at('/oauth/callback'), async (req, res) => {
     let next;
     try {
       next = await provider.callback(await formFields(req));
@@ -312,11 +371,11 @@ export function hostedServer({ adminUrl, publicUrl, secret, codes, pictures, med
   });
   const serve = toNodeHandler(mcp, { onerror: (error) => console.log(`mcp: ${error.message}`) });
   // The body was read above (it is larger than the handler reads itself).
-  app.all('/mcp', signedIn, (req, res) => serve(req, res, req.body));
+  app.all(mcpUrl.pathname, signedIn, (req, res) => serve(req, res, req.body));
 
   // Listening clients' streams end gracefully first, so they listen again at
   // once (on the server that replaces this one), then the admin's browser.
-  return { app, close: () => mcp.close().then(() => pool.close()) };
+  return { app, mcpPath: mcpUrl.pathname, close: () => mcp.close().then(() => pool.close()) };
 }
 
 /**
@@ -391,14 +450,16 @@ export async function main(env, { makeStore, route } = {}) {
   const { size: poolSize, fits } = poolSizeFor({ memory, atMost });
   console.log(`pool: ${poolSize} admin pages (${Math.round(memory / 1048576)} MB fits ${fits}; INKA_MCP_POOL_SIZE ${atMost})`);
   const secret = required(env, 'INKA_MCP_SECRET');
-  const { app, close } = hostedServer({
+  const { app, mcpPath, close } = hostedServer({
     adminUrl: required(env, 'INKA_ADMIN_URL'),
+    apiUrl: required(env, 'INKA_API_URL'),
     publicUrl: required(env, 'INKA_MCP_PUBLIC_URL'),
     secret,
     ...(await codesFrom(env, secret, { makeStore, route })),
     poolSize,
     pageIdleMs: Number(required(env, 'INKA_MCP_PAGE_IDLE_SECONDS')) * 1000,
     frontendUrl: env.INKA_FRONTEND_URL,
+    hosts: (env.INKA_MCP_HOSTS ?? '').split(',').map((host) => host.trim()).filter(Boolean),
     // The SDK is imported ONLY when a DSN asks for it: it is external to the
     // bundle (its instrumentation patches modules as they load), so this is
     // also what keeps a server without Sentry from needing it installed.
@@ -413,7 +474,7 @@ export async function main(env, { makeStore, route } = {}) {
     // A refused MCP request says why in its body (a JSON-RPC error, no
     // arguments or tokens): kept to log with it.
     let refusal = '';
-    if (path === '/mcp') {
+    if (path === mcpPath) {
       const end = res.end.bind(res);
       res.end = (chunk, ...rest) => {
         if (res.statusCode >= 400 && chunk) refusal = String(chunk).slice(0, 300);
@@ -422,11 +483,11 @@ export async function main(env, { makeStore, route } = {}) {
     }
     res.on('finish', () => {
       if (refusal) {
-        console.log(`req: refused ${req.method} /mcp protocol=${req.headers['mcp-protocol-version']} accept="${req.headers.accept}" -> ${refusal}`);
+        console.log(`req: refused ${req.method} ${mcpPath} protocol=${req.headers['mcp-protocol-version']} accept="${req.headers.accept}" -> ${refusal}`);
       }
       // For an MCP request, what it asked for: its JSON-RPC method, and the
       // tool for a tool call (no arguments).
-      const rpc = path === '/mcp' && req.body?.method
+      const rpc = path === mcpPath && req.body?.method
         ? ` ${req.body.method}${req.body.params?.name ? `:${req.body.params.name}` : ''}` : '';
       console.log(`req: ${req.method} ${path}${rpc} host=${req.headers.host} ua="${req.headers['user-agent']}" -> ${res.statusCode}`);
     });

@@ -1,0 +1,1 @@
+A block's selection, reported two frames after the click, no longer carries the caret while a transform the bridge asked for (Enter, a format) is pending: arriving after it, the stale caret put the admin's back, and Enter at the end of a list item left the caret in that item, so what was typed next went there. @djay

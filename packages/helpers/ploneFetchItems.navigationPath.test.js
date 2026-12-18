@@ -134,3 +134,57 @@ describe('ploneFetchItems: a navigation path, with the rest of the location', ()
     expect(posted()).toEqual([{ i: 'path', o: ABSOLUTE, v: resolved }]);
   });
 });
+
+/**
+ * A section counted from the navigation root: `*` steps in a navigation path
+ * are the steps of the page's path below its navigation root, as a relative
+ * path's are below the site root. On a multilingual site that is the
+ * section of the page's language (`/*\/` is `/vi/tin-tuc` for
+ * `/vi/tin-tuc/bai-viet`), where a relative path's `/*\/` is the language
+ * folder itself.
+ */
+describe('ploneFetchItems: a section by navigation path', () => {
+  const sectionFor = async (
+    location,
+    contextPath,
+    options = { navigationRoot: '/vi' },
+  ) => {
+    await ploneFetchItems({ apiUrl: 'http://api', contextPath, ...options })(
+      listing(location),
+      { start: 0, size: 10 },
+    );
+    return calls
+      .filter((c) => c.method === 'POST')
+      .map((c) => c.body.query.find((q) => q.i === 'path'));
+  };
+
+  test("/*/ is the section of the page's language, with its page", async () => {
+    expect(await sectionFor('/*/', '/vi/tin-tuc/bai-viet')).toEqual([
+      { i: 'path', o: ABSOLUTE, v: '/vi/tin-tuc' },
+    ]);
+  });
+
+  test('/*/*/ is a level further down; a depth stays', async () => {
+    expect(await sectionFor('/*/*/::2', '/vi/tin-tuc/2025/bai-viet')).toEqual([
+      { i: 'path', o: ABSOLUTE, v: '/vi/tin-tuc/2025::2' },
+    ]);
+  });
+
+  test('a page above the level is its own section', async () => {
+    expect(await sectionFor('/*/', '/vi')).toEqual([
+      { i: 'path', o: ABSOLUTE, v: '/vi' },
+    ]);
+  });
+
+  test('without a navigation root it counts from the site root, as a relative path does', async () => {
+    expect(await sectionFor('/*/', '/tin-tuc/bai-viet', {})).toEqual([
+      { i: 'path', o: ABSOLUTE, v: '/tin-tuc' },
+    ]);
+  });
+
+  test('a step that is not * is refused', async () => {
+    await expect(sectionFor('/*/news/', '/vi/tin-tuc')).rejects.toThrow(
+      /only \* steps/,
+    );
+  });
+});

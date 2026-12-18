@@ -18,7 +18,6 @@ import { toast } from 'react-toastify';
 
 import { createContent } from '@plone/volto/actions/content/content';
 import { getSchema } from '@plone/volto/actions/schema/schema';
-import { changeLanguage } from '@plone/volto/actions/language/language';
 import { setFormData } from '@plone/volto/actions/form/form';
 
 import Icon from '@plone/volto/components/theme/Icon/Icon';
@@ -35,7 +34,6 @@ import {
 } from '@plone/volto/helpers/Blocks/Blocks';
 import { getLanguageIndependentFields } from '@plone/volto/helpers/Content/Content';
 import langmap from '@plone/volto/helpers/LanguageMap/LanguageMap';
-import { toGettextLang } from '@plone/volto/helpers/Utils/Utils';
 import {
   getSimpleDefaultBlocks,
   getDefaultBlocks,
@@ -258,15 +256,12 @@ class Add extends Component {
   onCancel() {
     this.props.setFormData({});
     if (this.props.location?.state?.translationOf) {
-      const language = this.props.location.state.languageFrom;
-      const langFileName = toGettextLang(language);
-      import(/* @vite-ignore */ '@root/../locales/' + langFileName + '.json')
-        .then((locale) => {
-          this.props.changeLanguage(language, locale.default);
-        })
-        .catch(() => {
-          this.props.changeLanguage(language, {});
-        });
+      // HYDRA: upstream also switches the admin's language back to the one
+      // the translator came FROM here, because CreateTranslation switched it
+      // to the target language on the way in. Neither happens in this admin:
+      // the admin's language is the editor's own, and the language of the
+      // page they are translating does not touch it (see
+      // middleware/adminLanguage.js). So there is nothing to put back.
       this.props.history.push(this.props.location?.state?.translationOf);
     } else {
       this.props.history.push(getBaseUrl(this.props.pathname));
@@ -527,7 +522,7 @@ export default compose(
       frontendPreviewUrl: state.frontendPreviewUrl?.url,
       token: state.userSession?.token,
     }),
-    { createContent, getSchema, changeLanguage, setFormData },
+    { createContent, getSchema, setFormData },
   ),
   preloadLazyLibs('cms'),
 )(Add);

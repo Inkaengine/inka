@@ -158,4 +158,45 @@ test.describe('Caret sync after the admin places the caret', () => {
     await expect.poll(() => transformPending(field)).toBe(false);
     expect(await reportedOffsets(page)).not.toContain(1);
   });
+
+  test('a block selection sent while a transform the bridge asked for is pending carries no caret', async ({
+    helper,
+    page,
+  }) => {
+    // A click selects its block at once but reports it (BLOCK_SELECTED, with
+    // the caret) two frames later. Keys pressed in that gap — End, then Enter —
+    // reach the admin first, and the late report put the admin's caret back
+    // where it was before the Enter: its answer left the caret in the old list
+    // item and the next keys were typed there (a nested-lists failure on a
+    // busy runner). Until the admin answers, it owns the caret.
+    const field = await helper.getEditorLocator(BLOCK, 'value');
+    await startRecording(page, field);
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__blockSelectedCarets = [];
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'BLOCK_SELECTED' && e.data.selection !== undefined) {
+          w.__blockSelectedCarets.push(e.data.selection);
+        }
+      });
+      w.mockTransformDelay = 1500;
+    });
+    await page.keyboard.press('ControlOrMeta+b');
+    await expect.poll(() => transformPending(field)).toBe(true);
+
+    // The click's report comes due while the admin is still answering.
+    await field.evaluate((el) => {
+      const win = el.ownerDocument.defaultView as any;
+      win.__hydraBridge.selectBlock(el.closest('[data-block-uid]'));
+    });
+    await field.evaluate(
+      (el) =>
+        new Promise<void>((resolve) => {
+          const win = el.ownerDocument.defaultView as Window;
+          win.requestAnimationFrame(() => win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())));
+        }),
+    );
+    expect(await transformPending(field)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__blockSelectedCarets)).toEqual([]);
+  });
 });

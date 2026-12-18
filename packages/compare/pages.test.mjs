@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { blockSignatures, pageSource, slugOf } from "./pages.mjs";
+import { blockSignatures, pageSource, pairWithSource, slugOf } from "./pages.mjs";
 
 const OPTIONS = { types: ["Document"], stripPrefixes: [/^\/site/], addedByConversion: /^\/templates(\/|$)/ };
 
@@ -110,4 +110,43 @@ test("every page: the source's paths under its mount, without the pages the conv
 
 test("what a page is, and where pages live, are always said", () => {
   assert.throws(() => pageSource({ api: "", apiJson: async () => ({}), concurrency: 1 }), /types/);
+});
+
+test("a page is compared with the source page at its own path, when the settings name no other", () => {
+  assert.deepEqual(pairWithSource(["/", "/about"], undefined, {}), {
+    pairs: [
+      { p: "/", source: "/" },
+      { p: "/about", source: "/about" },
+    ],
+    noSource: [],
+  });
+});
+
+test("a page the conversion moved is compared with the source page at its old path", () => {
+  const findings = { moved: { "/old/place": "/new/place" } };
+  const sourcePathFor = (p, f) =>
+    Object.entries(f.moved).find(([, to]) => to === p)?.[0] ?? p;
+  assert.deepEqual(pairWithSource(["/new/place", "/stayed"], sourcePathFor, findings), {
+    pairs: [
+      { p: "/new/place", source: "/old/place" },
+      { p: "/stayed", source: "/stayed" },
+    ],
+    noSource: [],
+  });
+});
+
+test("a page with no source page is set apart to be named, not compared", () => {
+  const sourcePathFor = (p) => (p === "/private" ? null : p);
+  assert.deepEqual(pairWithSource(["/private", "/public"], sourcePathFor, {}), {
+    pairs: [{ p: "/public", source: "/public" }],
+    noSource: ["/private"],
+  });
+});
+
+test("a source path that is not a path stops the run, naming the page", () => {
+  assert.throws(
+    () => pairWithSource(["/a"], () => undefined, {}),
+    /sourcePathFor\(\/a\) gave undefined: a source path/,
+  );
+  assert.throws(() => pairWithSource(["/a"], () => "a", {}), /sourcePathFor\(\/a\) gave "a"/);
 });

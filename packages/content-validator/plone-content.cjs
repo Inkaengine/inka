@@ -48,12 +48,12 @@
 
 const path = require('path');
 const fs = require('fs');
-const { validate, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, idFieldMapFor, loadSchemas, formatReport } = require('./plone-content-validator.js');
+const { validate, resolveTemplateQueries, checkIntegrity, checkBlockSchemas, checkEditorRules, checkChooserGroups, checkFieldsetCoverage, checkReservedFields, checkFieldMappings, checkUndeclaredBlocks, fieldMapFromSchemas, idFieldMapFor, loadSchemas, formatReport } = require('./plone-content-validator.js');
 
 function usage() {
   console.error(
     'Usage: plone-content <validate|check|schema|all|search-text|field-mappings|convert-block|migrate-templates> [<content-dir>] ' +
-      '[--schemas <schemas.json>] [--content-types <types.json>] [--exempt-slot <slot>]... [--json <report.json>] [--allow-missing-blobs]',
+      '[--schemas <schemas.json>] [--content-types <types.json>] [--exempt-slot <slot>]... [--site-container <path>]... [--json <report.json>] [--allow-missing-blobs]',
   );
   process.exit(2);
 }
@@ -85,6 +85,10 @@ if (allowMissingBlobs) argv.splice(argv.indexOf('--allow-missing-blobs'), 1);
 const toType = takeFlag('--to');
 const exemptSlots = [];
 for (let slot = takeFlag('--exempt-slot'); slot; slot = takeFlag('--exempt-slot')) exemptSlots.push(slot);
+// Containers the site holds already, outside the content (a language's
+// folder the site makes itself): an item may go in one. Repeatable.
+const siteContainers = [];
+for (let p = takeFlag('--site-container'); p; p = takeFlag('--site-container')) siteContainers.push(p);
 
 (async () => {
 const schemas = schemasPath ? await loadSchemas(schemasPath) : null;
@@ -205,8 +209,17 @@ if (cmd === 'search-text') {
   }
   const { searchTextOptions, withSearchableText } = require('@volto-hydra/helpers/searchableText.js');
   const intl = { formatMessage: (m) => m?.defaultMessage || '' };
-  const pages = rewritePages(path.resolve(dirArg || 'content'), (page) =>
-    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined })),
+  const contentRoot = path.resolve(dirArg || 'content');
+  // A template id stored as a uid (resolveuid/<uid>), as its path: a region names its layouts by
+  // path, and only a layout's locked blocks are left out of a page's text.
+  const pathByUid = new Map();
+  for (const file of pageFiles(contentRoot)) {
+    const { UID, '@id': id } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (UID && typeof id === 'string') pathByUid.set(`resolveuid/${UID}`, id);
+  }
+  const templatePath = (id) => pathByUid.get(id) ?? id;
+  const pages = rewritePages(contentRoot, (page) =>
+    withSearchableText(page, searchTextOptions(schemas, intl, page, { format: searchTextFormat ?? undefined, templatePath })),
   );
   console.log(`search-text: ${pages} page(s) written`);
   return;
@@ -245,7 +258,7 @@ const contentDir = path.resolve(dirArg || 'content');
 let hasErrors = false;
 const report = {};
 if (cmd === 'validate' || cmd === 'all') {
-  const r = validate(contentDir, { allowMissingBlobs });
+  const r = validate(contentDir, { allowMissingBlobs, siteContainers });
   report.validate = r;
   console.log(formatReport('validate', r));
   if (r.errors.length) hasErrors = true;
@@ -261,8 +274,10 @@ if (cmd === 'check' || cmd === 'all') {
   if (cmd === 'all') console.log('');
   const r = checkIntegrity(contentDir, {
     allowMissingBlobs,
+    siteContainers,
     idFieldMap,
-    ...(schemas ? { schemasFor: () => schemas } : {}),
+    // Templates the schemas name by type, as the paths the content has.
+    ...(schemas ? { schemasFor: (() => { const resolved = resolveTemplateQueries(schemas, contentDir); return () => resolved; })() } : {}),
   });
   report.check = r;
   console.log(formatReport('check', r));

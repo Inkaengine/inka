@@ -578,10 +578,18 @@ export class AdminUIHelper {
    * has navigated to the new page).
    */
   async waitForIframeUrl(contentPath: string, timeout: number = 10000): Promise<void> {
-    await expect(async () => {
-      const src = await this.page.locator('#previewIframe').getAttribute('src');
-      expect(src).toContain(contentPath);
-    }).toPass({ timeout });
+    // The document the frame shows, not its src: a new src leaves the page
+    // before it on screen until the new one arrives, and that page's blocks
+    // would satisfy any wait for the preview that follows.
+    await expect
+      .poll(
+        async () => {
+          const frame = await (await this.page.locator('#previewIframe').elementHandle())?.contentFrame();
+          return frame ? frame.url() : '';
+        },
+        { timeout },
+      )
+      .toContain(contentPath);
   }
 
   /**

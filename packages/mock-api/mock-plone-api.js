@@ -27,6 +27,7 @@ import path from 'node:path';
 import querystring from 'node:querystring';
 import url from 'node:url';
 import { DeserializationError, jsonBody, renderUncaught } from './json-body.js';
+import { linksByUid, linksByPath, linkByPath } from './links-by-uid.js';
 import * as principalsAndRules from './mock-principals-and-rules.js';
 import { mintToken, verifyToken } from './mock-tokens.js';
 import { imageSize, pngOfSize, scaledSize } from './scaled-image.js';
@@ -869,6 +870,24 @@ function getPlaceholderImageScales(title, fieldName = 'image') {
 }
 
 /**
+ * The words plone_lexicon makes of a text, for indexing and searching alike
+ * (Products/CMFPlone/profiles/default/catalog.xml): its "Unicode Whitespace
+ * splitter" takes runs of Unicode word characters (`\w+`, re.UNICODE), so an
+ * accented letter stays in its word and a hyphen splits two; its "Unicode
+ * Ignoring Accents Case Normalizer" lowercases, and strips the accents of a
+ * word starting with a Latin letter (U+0041 to U+024F, baseNormalize). Not
+ * modelled: unidecode's transliterations beyond dropping marks (ß → ss), and
+ * the splitter's bigrams for Chinese, Japanese, Korean and Thai.
+ */
+function lexiconWords(text) {
+  return (String(text || '').normalize('NFKC').match(/[\p{L}\p{N}_]+/gu) || []).map((word) => {
+    const first = word.codePointAt(0);
+    const base = first >= 0x41 && first <= 0x24f ? word.normalize('NFD').replace(/\p{M}/gu, '') : word;
+    return base.toLowerCase();
+  });
+}
+
+/**
  * Match a SearchableText query against an item, mimicking Plone 6.2's
  * plone.app.querystring 3.0.0 `munge_search_term`: split the term on
  * whitespace, then each word must prefix-match a word token in any of
@@ -912,25 +931,17 @@ function searchableTextOperations() {
  * turns every word into a required prefix (matchSearchableText below).
  */
 function matchRawSearch(searchTerm, item, blocksText = '') {
-  const text = [item.title, item.description, item.id, blocksText]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  const tokens = text.split(/\W+/).filter(Boolean);
+  const tokens = lexiconWords([item.title, item.description, item.id, blocksText].filter(Boolean).join(' '));
+  const sequence = ` ${tokens.join(' ')} `;
   const matchesAlternative = (alt) => {
-    const phrases = [...alt.matchAll(/"([^"]+)"/g)].map((m) => m[1].toLowerCase());
+    const phrases = [...alt.matchAll(/"([^"]+)"/g)].map((m) => lexiconWords(m[1]).join(' '));
     const words = alt
       .replace(/"[^"]+"/g, ' ')
       .split(/\s+/)
-      .filter((w) => w && w.toUpperCase() !== 'AND')
-      .map((w) => w.toLowerCase());
+      .filter((w) => w && w.toUpperCase() !== 'AND');
     return (
-      phrases.every((ph) => text.includes(ph)) &&
-      words.every((w) =>
-        w.endsWith('*')
-          ? tokens.some((t) => t.startsWith(w.slice(0, -1)))
-          : tokens.includes(w),
-      )
+      phrases.every((ph) => sequence.includes(` ${ph} `)) &&
+      words.every((w) => matchesWords(w, tokens))
     );
   };
   return (searchTerm || '')
@@ -949,16 +960,27 @@ function matchRawSearch(searchTerm, item, blocksText = '') {
  * nothing, `Comp*` finds "Complaint…", `omplain` finds nothing.
  */
 function matchTextIndex(query, title) {
-  const words = String(title || '').toLowerCase().split(/\W+/).filter(Boolean);
+  const words = lexiconWords(title);
   return String(query)
-    .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
-    .every((term) =>
-      term.endsWith('*')
-        ? words.some((w) => w.startsWith(term.slice(0, -1)))
-        : words.includes(term),
-    );
+    .every((term) => matchesWords(term, words));
+}
+
+/**
+ * Whether one query term (whitespace-free) is in a text's lexicon words. The
+ * lexicon splits it as it splits the text ("never-dated" is two words, all
+ * required); a trailing `*` makes its last word a prefix.
+ */
+function matchesWords(term, words) {
+  const wild = term.endsWith('*');
+  const asked = lexiconWords(term);
+  return (
+    asked.length > 0 &&
+    asked.every((q, i) =>
+      wild && i === asked.length - 1 ? words.some((w) => w.startsWith(q)) : words.includes(q),
+    )
+  );
 }
 
 /**
@@ -1114,15 +1136,11 @@ function catalogComparator(sortOn) {
 }
 
 function rankByRelevance(searchTerm, items, textOf) {
-  const words = String(searchTerm || '')
-    .replace(/["*]/g, ' ')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w && w !== 'and' && w !== 'or' && w !== 'not');
+  const words = lexiconWords(searchTerm).filter((w) => w !== 'and' && w !== 'or' && w !== 'not');
   if (words.length === 0) {
     throw new Error(`rankByRelevance: no words to rank by in ${JSON.stringify(searchTerm)}`);
   }
-  const docs = items.map((item) => textOf(item).toLowerCase().split(/\W+/).filter(Boolean));
+  const docs = items.map((item) => lexiconWords(textOf(item)));
   const avgLength = docs.reduce((sum, d) => sum + d.length, 0) / Math.max(docs.length, 1) || 1;
   const counts = docs.map((tokens) => words.map((w) => tokens.filter((t) => t.startsWith(w)).length));
   const idf = words.map((_, i) => {
@@ -1149,16 +1167,11 @@ function searchableTextOf(content) {
 }
 
 function matchSearchableText(searchTerm, item, blocksText = '') {
-  const term = (searchTerm || '').replace(/\*+$/g, '').trim().toLowerCase();
-  if (!term) return true;
-  const parts = term.split(/\s+/).filter(Boolean);
+  // munge_search_term makes every word a required prefix (`word*`), its
+  // BAD_CHARS (? - + *) spaces; the lexicon then reads each word.
+  const parts = lexiconWords(searchTerm);
   if (parts.length === 0) return true;
-  const haystackTokens = [
-    ...(item.title || '').toLowerCase().split(/\W+/),
-    ...(item.description || '').toLowerCase().split(/\W+/),
-    ...(item.id || '').toLowerCase().split(/\W+/),
-    ...blocksText.toLowerCase().split(/\W+/),
-  ].filter(Boolean);
+  const haystackTokens = lexiconWords([item.title, item.description, item.id, blocksText].filter(Boolean).join(' '));
   return parts.every((p) => haystackTokens.some((tok) => tok.startsWith(p)));
 }
 
@@ -1252,7 +1265,7 @@ function previewImageLinkScales(content) {
   if (!value) return null;
   const ref = typeof value === 'string' ? value : value['@id'];
   if (typeof ref !== 'string') return null;
-  const uid = ref.match(/resolveuid\/([a-z0-9][-a-z0-9]*)/)?.[1];
+  const uid = ref.match(/resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/)?.[1];
   const linkedPath = uid ? uidToPathMap[uid] : ref.replace(/^https?:\/\/[^/]+/, '');
   if (!linkedPath) return null;
   const linked = loadRawContentFromDisk(linkedPath);
@@ -1403,6 +1416,8 @@ function objectBrowserEntry(content) {
  * Includes is_folderish for folder navigation in object browser
  * Includes hasPreviewImage for teaser blocks to show target's preview image
  */
+const UNSET_EFFECTIVE = '1969-12-31T00:00:00+00:00';
+
 function formatSearchItem(content, baseUrl) {
   const hasPreviewImage = hasServablePreviewImage(content);
 
@@ -1422,7 +1437,8 @@ function formatSearchItem(content, baseUrl) {
     'UID': content.UID,
     'is_folderish': content.is_folderish !== undefined ? content.is_folderish : true,
     'hasPreviewImage': hasPreviewImage,
-    'effective': content.effective || content.created || null,
+    // The catalog's floor for an item with no publishing date.
+    'effective': content.effective || UNSET_EFFECTIVE,
     'created': content.created || null,
     // Catalog brain attributes that nav-shaped listings rely on:
     // - getObjPositionInParent: position within immediate parent folder
@@ -1438,6 +1454,15 @@ function formatSearchItem(content, baseUrl) {
     // filter reads `item.Subject` for facet.Subject criteria. Populate from the
     // content's `subjects` field (the lowercase schema field).
     'Subject': content.subjects || [],
+    // The catalog's date columns, same story as Subject: capitalised brain
+    // names, filled from the item's own schema fields. They were in
+    // CATALOG_SCHEMA and in the sortable-index vocabulary, so the Contents
+    // listing offered "Last modified" and "Publishing date" and then printed
+    // "None" in every row of every test -- columns a real site always fills,
+    // and the only locale-formatted text in the admin's chrome.
+    'ModificationDate': content.modified || null,
+    'CreationDate': content.created || null,
+    'EffectiveDate': content.effective || null,
     ...catalogImageFields(content, baseUrl, hasPreviewImage),
     ...catalogFileFields(content),
   };
@@ -1742,9 +1767,15 @@ function siteFeaturesFor(sessionId) {
   );
 }
 
-/** Whether this session's site has plone.app.multilingual installed. */
+/**
+ * Whether this session's site has plone.app.multilingual installed: the whole
+ * site (MOCK_SITE_MULTILINGUAL=1), or this session's (/@mock-site-features).
+ * Listing several languages (MOCK_SITE_LANGUAGES) doesn't make a site
+ * multilingual, in Plone or here: a single-language site lists them for a
+ * translation widget.
+ */
 function isMultilingual(sessionId) {
-  return !!siteFeaturesFor(sessionId).multilingual;
+  return process.env.MOCK_SITE_MULTILINGUAL === '1' || !!siteFeaturesFor(sessionId).multilingual;
 }
 
 function translationGroupOf(urlPath, sessionId) {
@@ -1863,7 +1894,10 @@ function contentLanguageOf(urlPath, sessionId) {
     const own = stored ? tokenOf(stored.language) : undefined;
     return own == null ? '' : own;
   }
-  return tokenOf(rawContentForComponents(urlPath, sessionId)?.language) || root.slice(1);
+  // Inside a language folder an item takes the folder's language, unless it
+  // was set to none: plone.app.multilingual keeps that, wherever it is.
+  const own = tokenOf(rawContentForComponents(urlPath, sessionId)?.language);
+  return own == null ? root.slice(1) : own;
 }
 
 /**
@@ -1931,11 +1965,20 @@ function translationsByLanguage(urlPath, sessionId) {
   return out;
 }
 
-/** The other members of this item's translation group: `@id` and `language`, as pam.py lists them. */
+/**
+ * The other members of this item's translation group that the reader may
+ * view: `@id` and `language`, as pam.py lists them. plone.app.multilingual's
+ * get_restricted_translations leaves out what the reader can't open, so an
+ * anonymous reader isn't told about a private translation.
+ */
 function translationsOf(urlPath, baseUrl, sessionId) {
   const own = contentLanguageOf(urlPath, sessionId);
   return Object.entries(translationsByLanguage(urlPath, sessionId))
     .filter(([language]) => language !== own)
+    .filter(([, p]) => {
+      const item = rawContentForComponents(p, sessionId);
+      return !item || mayView(item, sessionId);
+    })
     .map(([language, p]) => ({ '@id': `${baseUrl}${p}`, language }))
     .sort((a, b) => a.language.localeCompare(b.language));
 }
@@ -2637,10 +2680,12 @@ function templateIdToPath(templateId) {
 /**
  * The search component (collective.restapi.searchexpansion): `?expand=search` runs the
  * catalog search its `expand.search.<index>` options spell and answers it inside the page
- * read. The mock answers the one search a frontend asks this way, its forced templates
- * (templateSearchParams in packages/helpers): a depth-0 search for one or more paths, as
- * full objects. SEARCH_OPTIONS lists those options; searchOptionsRefused names any other,
- * which the content GET refuses rather than ignore.
+ * read. The mock answers the two searches a frontend asks this way, as full objects: its
+ * forced templates by path (templateSearchParams in packages/helpers), a depth-0 search for
+ * one or more paths; and what one or more folders hold, a depth-1 search (a frontend
+ * finding the templates a site has made in its templates folders).
+ * SEARCH_OPTIONS lists those options; searchOptionsRefused names any other, which the
+ * content GET refuses rather than ignore.
  */
 const SEARCH_OPTIONS = new Set([
   'expand.search.path.query',
@@ -2653,8 +2698,8 @@ function searchOptionsRefused(params) {
   const refused = Object.keys(params).filter(
     (key) => key.startsWith('expand.search.') && !SEARCH_OPTIONS.has(key),
   );
-  if (params['expand.search.path.query'] !== undefined && params['expand.search.path.depth'] !== '0') {
-    refused.push('expand.search.path.depth (only 0)');
+  if (params['expand.search.path.query'] !== undefined && !['0', '1'].includes(params['expand.search.path.depth'])) {
+    refused.push('expand.search.path.depth (only 0 or 1)');
   }
   if (params['expand.search.path.query'] !== undefined && params['expand.search.fullobjects'] !== '1') {
     refused.push('expand.search.fullobjects (only 1)');
@@ -2664,9 +2709,13 @@ function searchOptionsRefused(params) {
 
 function buildSearchComponent(cleanPath, baseUrl, sessionId, params) {
   const fullUrl = cleanPath === '/' ? baseUrl : `${baseUrl}${cleanPath}`;
-  const paths = [params['expand.search.path.query'] ?? []].flat().map(String);
-  const items = paths
-    .map((path) => getContent(path.replace(/\/+$/, '') || '/', sessionId, []))
+  const paths = [params['expand.search.path.query'] ?? []].flat().map((path) => String(path).replace(/\/+$/, '') || '/');
+  // Depth 0: the paths themselves. Depth 1: what each folder holds.
+  const found = params['expand.search.path.depth'] === '1'
+    ? allContentPaths(sessionId).filter((itemPath) => paths.includes(itemPath.replace(/\/[^/]+$/, '') || '/'))
+    : paths;
+  const items = found
+    .map((path) => getContent(path, sessionId, []))
     .filter((content) => content != null && mayView(content, sessionId))
     // A full object minus its own @components, as the add-on serializes a result.
     .map(({ '@components': _own, ...item }) => item);
@@ -2766,7 +2815,10 @@ function generateComponents(urlPath, baseUrl, sessionId, params = {}) {
  */
 function resolveUidUrls(obj) {
   if (typeof obj === 'string') {
-    return obj.replace(/(?:\.\.\/)*resolveuid\/([a-z0-9][-a-z0-9]*)/g, (match, uid) => {
+    // A readable UID can hold a capital (`docs-examples-rssFeed-001`), so the
+    // alphabet is not lowercase-only: it used to stop at the capital and leave
+    // the rest of the UID in the page, which resolved to nothing.
+    return obj.replace(/(?:\.\.\/)*resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/g, (match, uid) => {
       const resolvedPath = uidToPathMap[uid];
       if (!resolvedPath) return match;
       return `http://localhost:${PORT}${resolvedPath}`;
@@ -3550,7 +3602,7 @@ async function reportServedContentProblems() {
 /** Reload one mount, format-agnostically -- the ContentSource.reload() seam that
  *  both the watcher and the cache-miss path call, so neither is JSON-specific. */
 function reloadMount(mount) {
-  if (isMarkdownMount(mount)) { loadMarkdownMount(mount); return; }
+  if (isMarkdownMount(mount)) { loadMarkdownMount(mount); storeMarkdownLinksByUid(); return; }
   if (mount.mountPath !== '/' && fs.existsSync(path.join(mount.dirPath, 'data.json'))) {
     contentDirMap[mount.mountPath] = { dirPath: mount.dirPath, dirName: path.basename(mount.dirPath), mount };
   }
@@ -3588,6 +3640,29 @@ async function getEngine() {
 const NOT_FOLDERISH_TYPES = new Set(['Image', 'File', 'Link', 'Collection']);
 const isFolderishType = (type) => !NOT_FOLDERISH_TYPES.has(type);
 
+/**
+ * Every link in the Markdown mounts' pages stored by the uid of the item it
+ * points at, exactly as the JSON export stores one (links-by-uid.js) -- a
+ * Markdown mount IS decoded through that conversion and then served as JSON
+ * content, so what it serves has to be the same shape.
+ *
+ * Plone holds a link an editor saved as `resolveuid/<uid>`, and its serializer
+ * answers with the item's URL; serving the authored path instead handed every
+ * frontend a shape production stopped sending when the export moved to uids,
+ * so a frontend that fails to flatten the URL rendered a link to the API and
+ * no test against this mock could see it.
+ *
+ * Runs once every mount is registered, so a link from one mount to another
+ * finds its item. Re-running is harmless: a uid is no longer a path.
+ */
+function storeMarkdownLinksByUid() {
+  const uidOf = (sitePath) => contentDirMap[sitePath]?.uid;
+  for (const [urlPath, item] of markdownItems) {
+    if (!item.blocks) continue;
+    markdownItems.set(urlPath, { ...item, blocks: linksByUid(item.blocks, uidOf) });
+  }
+}
+
 async function initMarkdownMounts() {
   const mounts = CONTENT_MOUNTS.filter(isMarkdownMount);
   if (!mounts.length) return;
@@ -3598,6 +3673,7 @@ async function initMarkdownMounts() {
     schemaFor: (type) => contentSchemas?.[type]?.blockSchema ?? null,
   };
   for (const mount of mounts) loadMarkdownMount(mount);
+  storeMarkdownLinksByUid();
 }
 
 // Scan content directories on startup (content loaded on-demand)
@@ -4192,6 +4268,13 @@ function exportRedirects(mounts, sitePath) {
   return Object.fromEntries(pairs.map(([from, to]) => [physical(from), physical(to)]));
 }
 
+/**
+ * The item a link names, for a step that has to read the target: a page holds
+ * its links by uid (`storeMarkdownLinksByUid`), as Plone does, so a plain path
+ * lookup finds nothing. A path is still accepted -- JSON content may hold one.
+ */
+const linkTarget = (id) => loadRawContentFromDisk(linkByPath(id, (uid) => uidToPathMap[uid]));
+
 function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath } = {}) {
   // Only genuine content-source mounts are exportable: a plone.exportimport tree
   // (has __metadata__.json) or a markdown tree (has index.md). A loose fixture
@@ -4207,7 +4290,7 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
   const asWritten = (urlPath, data) => (markdownItems.has(urlPath)
     ? mdRuntime.fromSchemas.withoutLinkSummaries(data, {
       schemaFor: mdRuntime.schemaFor,
-      targetOf: (id) => loadRawContentFromDisk(id),
+      targetOf: linkTarget,
       catalogEntry: objectBrowserEntry,
     })
     : data);
@@ -4219,6 +4302,13 @@ function buildDistributionFromMemory(dest, { allowMissingBlobs = false, sitePath
     if (data) items.push({ urlPath, data: asWritten(urlPath, data) });
   }
   if (!items.length) return null;
+  // Each link to an item in the export stored by the item's uid, as Plone
+  // stores a link an editor saves: its import keeps blocks as they are
+  // (links-by-uid.js).
+  const uidByPath = new Map(items.filter(({ data }) => data.UID).map(({ urlPath, data }) => [urlPath, data.UID]));
+  for (const item of items) {
+    if (item.data.blocks) item.data = { ...item.data, blocks: linksByUid(item.data.blocks, (p) => uidByPath.get(p)) };
+  }
 
   const blobSourceOf = (urlPath, _field, blobPath) => {
     if (markdownBlobs.has(urlPath)) return markdownBlobs.get(urlPath);
@@ -4517,9 +4607,12 @@ async function exportContent(req, res) {
         const own = contentSchemas
           ? withoutLinkSummaries(
             withoutSchemaDefaults(withoutDefaultSearchText(ownBlocks, contentSchemas, { format: SEARCHABLE_TEXT_FORMAT }), contentSchemas, { keep: statedDefaults(protos) }),
-            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: (id) => loadRawContentFromDisk(id), catalogEntry: objectBrowserEntry })
+            { schemaFor: (type) => contentSchemas[type]?.blockSchema ?? null, targetOf: linkTarget, catalogEntry: objectBrowserEntry })
           : ownBlocks;
-        const blocks = structuredClone(own.blocks);
+        // A served page holds its links by uid, as Plone does; the Markdown an
+        // author reads holds a relative path. Back to the served path first --
+        // that is what unresolve() knows how to make relative again.
+        const blocks = linksByPath(structuredClone(own.blocks), (uid) => uidToPathMap[uid]);
         unresolveBlocks(blocks, baseSegs, m);
         const { markdown } = emitPage(protos, { blocks, blocks_layout: own.blocks_layout });
         const used = collectTypes(c.blocks);
@@ -5533,10 +5626,10 @@ app.get('/@site', (req, res) => {
     // `config.settings.defaultLanguage` instead — the source moved from
     // frontend config to backend response, so the mock has to provide it.
     'plone.default_language': process.env.MOCK_SITE_DEFAULT_LANGUAGE || 'en',
-    // Defaults to a single-language site (['en']); set MOCK_SITE_LANGUAGES
-    // (comma-separated, e.g. "en,ar,vi,it") to report a multilingual site — the
-    // Google Translate selector only renders when the site advertises 2+
-    // languages. Env-driven so this stays configurable WITHOUT editing this
+    // Defaults to ['en']; set MOCK_SITE_LANGUAGES (comma-separated, e.g.
+    // "en,ar,vi,it") to list more — the Google Translate selector only renders
+    // when the site advertises 2+ languages. Listing them doesn't make the site
+    // multilingual: MOCK_SITE_MULTILINGUAL does (isMultilingual). Env-driven so this stays configurable WITHOUT editing this
     // (submodule) file per run; guarded by our repo's translate specs so a
     // submodule resync that drops it is caught.
     'plone.available_languages': availableLanguages(getSessionId(req)),
@@ -5553,18 +5646,13 @@ app.get('/@site', (req, res) => {
     'plone.robots_txt': 'User-agent: *\nDisallow: /\n',
     // What Volto gates every multilingual behaviour on: its `/` redirect, the
     // `translations` expander it adds to content GETs, and the toolbar's
-    // Manage Translations entry. Per SESSION, so a multilingual spec gets a
-    // multilingual site while the rest of the suite — which shares this
-    // server, in parallel — goes on seeing the single-language one it was
-    // written against.
+    // Manage Translations entry. True when plone.app.multilingual is
+    // installed: for the whole site, or for one session, so a multilingual
+    // spec gets a multilingual site while the rest of the suite — which
+    // shares this server, in parallel — goes on seeing the single-language
+    // one it was written against (isMultilingual).
     features: {
-      // A site configured with more than one language IS multilingual — that
-      // is what MOCK_SITE_LANGUAGES says. The per-session opt-in exists for
-      // the shared test server, where the default site has one language and
-      // every other spec expects it to stay that way.
-      multilingual:
-        siteFeaturesFor(getSessionId(req)).multilingual ||
-        availableLanguages().length > 1,
+      multilingual: isMultilingual(getSessionId(req)),
     },
   });
 });
@@ -5698,12 +5786,77 @@ app.get(/.*\/@workflow$/, (req, res) => {
   res.json(buildWorkflowComponent(cleanPath, `http://localhost:${PORT}`, getSessionId(req)));
 });
 
+/** A date as plone.restapi writes one: whole seconds, in UTC, "+00:00". */
+const ploneNow = () => new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
+
+/**
+ * CMFCore's WorkflowException. Its message is a msgid whose placeholders
+ * plone.restapi never fills in: it translates `str(e)`, the bare msgid.
+ */
+class WorkflowException extends Error {}
+
+/**
+ * Whether `state` is where a transition named `transitionId` leads
+ * (plone.restapi's is_same_state): making it again is then no error.
+ */
+const isSameState = (state, transitionId) =>
+  Object.values(SPW).some((moves) => moves.some((t) => t.id === transitionId && t.to === state));
+
+/**
+ * plone.restapi's recurse_transition for one item: the dates sent, null
+ * included, then now for an undated item, both kept even if the transition
+ * then fails (the service answers its 400 without raising, so the request
+ * commits). An item with no workflow stops there, its children unvisited.
+ */
+function transitionItem(path, step, sessionId) {
+  const content = getContent(path, sessionId);
+  if (!content) return;
+  const dated = { ...content, ...step.dates };
+  if (!dated.effective) dated.effective = step.now;
+  setSessionContent(sessionId, path, dated);
+  if (!isWorkflowed(dated['@type'])) return;
+
+  const from = reviewStateOf(dated);
+  const move = (SPW[from] ?? []).find((t) => t.id === step.transitionId);
+  if (move) {
+    const record = {
+      action: step.transitionId,
+      actor: 'admin',
+      comments: step.comment,
+      review_state: move.to,
+      time: step.now,
+      title: STATE_TITLES[move.to] ?? move.to,
+    };
+    setSessionContent(sessionId, path, {
+      ...dated,
+      review_state: move.to,
+      // Plone keeps the trail on the object, keyed by workflow id; @history
+      // reads it back from there. Written in Plone's shape so content that
+      // round-trips through the mock stays loadable by a real one.
+      workflow_history: {
+        ...(typeof dated.workflow_history === 'object' && !Array.isArray(dated.workflow_history)
+          ? dated.workflow_history
+          : {}),
+        [SPW_ID]: [...workflowTrail(dated), record],
+      },
+    });
+  } else if (!isSameState(from, step.transitionId)) {
+    throw new WorkflowException("No workflow provides the '${action_id}' action.");
+  }
+  if (step.includeChildren) {
+    for (const child of getFolderChildItems(path, '', sessionId)) {
+      transitionItem(child['@id'], step, sessionId);
+    }
+  }
+}
+
 /**
  * POST /:path/@workflow/:transition
  *
  * The body Plone accepts here is real, not invented — see
  * plone.restapi's recorded workflow_post_with_body request: comment,
- * effective, expires, include_children.
+ * effective, expires, include_children. What it does with it is
+ * services/workflow/transition.py's (transitionItem).
  */
 app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
   const raw = req.path.replace('/++api++', '');
@@ -5711,58 +5864,47 @@ app.post(/.*\/@workflow\/[^/]+$/, (req, res) => {
   const cleanPath = (raw.replace(/\/?@workflow\/[^/]+$/, '') || '/').replace(/\/+$/, '') || '/';
   const sessionId = getSessionId(req);
 
-  const content = getContent(cleanPath, sessionId);
-  if (!content) return res.status(404).json({ error: { type: 'NotFound' } });
-
-  // A type with no workflow has no transitions to make. The exact body a real
-  // Plone sends here is unverified — confirming it means POSTing a transition
-  // to a live site — so this says plainly what is wrong rather than guessing
-  // at Plone's wording.
-  if (!isWorkflowed(content['@type'])) {
-    return res.status(400).json({
-      error: {
-        type: 'BadRequest',
-        message: `${content['@type']} has no workflow, so it has no transitions`,
-      },
-    });
-  }
-  const from = reviewStateOf(content);
-  const move = (SPW[from] ?? []).find((t) => t.id === transitionId);
-  if (!move) {
-    return res.status(400).json({
-      error: { type: 'BadRequest', message: `Invalid transition '${transitionId}' from '${from}'` },
-    });
-  }
+  if (!getContent(cleanPath, sessionId)) return res.status(404).json({ error: { type: 'NotFound' } });
 
   const body = jsonBody(req);
-  const record = {
-    action: transitionId,
-    actor: 'admin',
-    comments: body.comment ?? '',
-    review_state: move.to,
-    time: new Date().toISOString(),
-    title: STATE_TITLES[move.to] ?? move.to,
-  };
-
-  const patch = {
-    review_state: move.to,
-    // Plone keeps the trail on the object, keyed by workflow id; @history reads
-    // it back from there. Written in Plone's shape so content that round-trips
-    // through the mock stays loadable by a real one.
-    workflow_history: {
-      ...(typeof content.workflow_history === 'object' &&
-      !Array.isArray(content.workflow_history)
-        ? content.workflow_history
-        : {}),
-      [SPW_ID]: [...workflowTrail(content), record],
-    },
-  };
+  const dates = {};
   for (const field of ['effective', 'expires']) {
-    if (body[field]) patch[field] = body[field];
+    if (field in body) dates[field] = body[field] || null;
   }
-  setSessionContent(sessionId, cleanPath, { ...content, ...patch });
+  const workflowError = (message) => res.status(400).json({ error: { type: 'WorkflowException', message } });
+  try {
+    transitionItem(
+      cleanPath,
+      {
+        transitionId,
+        dates,
+        comment: body.comment ?? '',
+        includeChildren: body.include_children === true,
+        now: ploneNow(),
+      },
+      sessionId,
+    );
+  } catch (e) {
+    if (e instanceof WorkflowException) return workflowError(e.message);
+    throw e;
+  }
 
-  res.json(record);
+  // The answer is the item's last review_history entry, which an item with
+  // no workflow doesn't have.
+  const content = getContent(cleanPath, sessionId);
+  if (!isWorkflowed(content['@type'])) return workflowError("No workflow provides '${name}' information.");
+  const last = workflowTrail(content).at(-1);
+  const state = reviewStateOf(content);
+  res.json(
+    last ?? {
+      action: null,
+      actor: 'admin',
+      comments: '',
+      review_state: state,
+      time: content.created ?? null,
+      title: STATE_TITLES[state] ?? state,
+    },
+  );
 });
 
 /**
@@ -6422,6 +6564,57 @@ if (process.env.VOCAB_SPEC) {
 }
 
 /**
+ * Terms' titles in the languages Plone translates them into, by vocabulary,
+ * language and token (plone.app.locales' own, as classic.demo.plone.org
+ * serves them). A title not here is the term's own, in English.
+ */
+const VOCAB_TRANSLATIONS = {
+  'plone.app.vocabularies.ReallyUserFriendlyTypes': {
+    de: { Document: 'Seite', 'News Item': 'Nachricht' },
+    es: { Document: 'Página', 'News Item': 'Noticia' },
+    fr: { Document: 'Page', 'News Item': 'Actualité' },
+  },
+};
+
+/**
+ * A vocabulary asked under content (`/fr/@vocabularies/…`), as plone.restapi
+ * serves it on any context: answered as at the root, with the context kept
+ * for the language (vocabularyLanguage).
+ */
+app.use((req, res, next) => {
+  if (req.method !== 'GET') return next();
+  const match = req.path.match(/^(\/.+?)\/@vocabularies(\/[^/]+)?\/?$/);
+  if (!match) return next();
+  req.vocabularyContext = match[1];
+  const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+  req.url = `/@vocabularies${match[2] ?? ''}${query}`;
+  next();
+});
+
+/**
+ * The language Plone negotiates for a vocabulary's titles: the language root
+ * folder it is asked under, whatever Accept-Language says; at the root,
+ * Accept-Language's first that is one of the site's languages; else the
+ * site's default. (Checked on classic.demo.plone.org: `/de/@vocabularies/…`
+ * is German with `Accept-Language: es`, and `fr` on a site without French is
+ * English.)
+ */
+function vocabularyLanguage(req) {
+  const sessionId = getSessionId(req);
+  const root = req.vocabularyContext ? languageRootFor(req.vocabularyContext, sessionId) : null;
+  if (root) return root.slice(1);
+  const site = availableLanguages(sessionId);
+  for (const part of String(req.get('accept-language') || '').split(',')) {
+    const tag = part.split(';')[0].trim().toLowerCase();
+    if (!tag) continue;
+    if (site.includes(tag)) return tag;
+    const base = tag.split('-')[0];
+    if (site.includes(base)) return base;
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+/**
  * GET /@vocabularies — the LISTING: every vocabulary this site has, the shape
  * plone.restapi answers with (`@id` + `title`, no token). A field that picks
  * WHICH vocabulary to use reads this.
@@ -6516,9 +6709,10 @@ app.get('/@vocabularies/:vocab', (req, res) => {
 
   // A term is a bare string where the token is its own title (keywords), or
   // `{ token, title }` where they differ.
-  const all = (VOCAB_ITEMS[req.params.vocab] || []).map((v) =>
-    typeof v === 'string' ? { token: v, title: v } : v,
-  );
+  const translated = VOCAB_TRANSLATIONS[req.params.vocab]?.[vocabularyLanguage(req)] ?? {};
+  const all = (VOCAB_ITEMS[req.params.vocab] || [])
+    .map((v) => (typeof v === 'string' ? { token: v, title: v } : v))
+    .map((v) => (translated[v.token] ? { ...v, title: translated[v.token] } : v));
   // `?title=` is a case-insensitive substring filter in plone.restapi's
   // serializer — what a type-ahead sends so the server does the narrowing.
   const title = String(req.query.title || '').toLowerCase();
@@ -6757,13 +6951,14 @@ app.get(/.*\/@navigation$/, (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@navigation$/, '') || '/').replace(/\/+$/, '') || '/';
   const baseUrl = `http://localhost:${PORT}`;
   // Real Plone honors `?expand.navigation.depth=N` and
-  // `?expand.navigation.root_path=/some/path`. Default: rooted at site
-  // root, depth 1 (matches the existing buildNavigationComponent behavior).
+  // `?expand.navigation.root_path=/some/path`. Default: rooted at the path's
+  // navigation root (the site, or the language folder for a path inside one),
+  // depth 1, as buildNavigationComponent is.
   const depthParam = req.query['expand.navigation.depth'];
   const rootPathParam = req.query['expand.navigation.root_path'];
   if (depthParam !== undefined || rootPathParam !== undefined) {
     const depth = depthParam !== undefined ? parseInt(depthParam, 10) : 1;
-    const rootPath = rootPathParam || '/';
+    const rootPath = rootPathParam || languageRootFor(cleanPath, getSessionId(req)) || '/';
     res.json({
       '@id': `${baseUrl}${cleanPath}/@navigation`,
       // No filtering here: getNavigationItems already drops what this
@@ -7417,7 +7612,8 @@ app.get('{/*path}/@search', (req, res) => {
     const target = pathQuery
       ? (String(pathQuery).startsWith('http') ? new URL(String(pathQuery)).pathname : String(pathQuery))
       : (searchPath || '/');
-    const content = loadContentFromDisk(target);
+    // The catalog's: what this session created, moved or deleted included.
+    const content = getContent(target, getSessionId(req));
     if (content) {
       items = [formatSearchItem(content, baseUrl)];
     } else {

@@ -1,0 +1,31 @@
+{
+  "@id": "/talk-with-transcript",
+  "@type": "Resource",
+  "UID": "talk-with-transcript-uid",
+  "id": "talk-with-transcript",
+  "title": "Talk with transcript",
+  "description": "A resource with two files and a preview image, and no primary field",
+  "is_folderish": false,
+  "review_state": "published",
+  "attachment": {
+    "content-type": "application/pdf",
+    "filename": "talk-slides.pdf",
+    "size": 2048,
+    "download": "@@download/attachment"
+  },
+  "transcript": {
+    "content-type": "text/plain",
+    "filename": "talk-transcript.txt",
+    "size": 512,
+    "download": "@@download/transcript"
+  },
+  "preview_image": {
+    "content-type": "image/png",
+    "filename": "talk.png",
+    "size": 300,
+    "width": 800,
+    "height": 600,
+    "download": "@@images/preview_image"
+  },
+  "exclude_from_nav": true
+}

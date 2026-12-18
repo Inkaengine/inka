@@ -36,6 +36,20 @@ function need(mapping, fn) {
 }
 
 /**
+ * Every rule that applies to a page: the ones the conversion recorded, the
+ * ones its settled review-list kinds bring, and the ones the page was decided
+ * by name. Both the regions and the blocks are planned from this one list, so
+ * a rule means the same wherever it came from.
+ */
+function appliedRules(path, entry, { reviewRules, decidedPages }) {
+  return [
+    ...(entry?.rules ?? []),
+    ...new Set((entry?.review ?? []).map((r) => reviewRules[r.kind]).filter(Boolean)),
+    ...(decidedPages[path] ?? []),
+  ];
+}
+
+/**
  * The regions to compare for one page, and the rules that removed the rest.
  *
  * Throws on a rule this file does not know. That is the point of naming rules
@@ -43,7 +57,7 @@ function need(mapping, fn) {
  * question, loudly, instead of being compared as if it had not happened.
  */
 export function regionsFor(path, findings, mapping) {
-  const { regions: REGIONS, rules: RULES, reviewRules: REVIEW_RULES, decidedPages: DECIDED_PAGES } = need(mapping, "regionsFor");
+  const { regions: REGIONS, rules: RULES } = need(mapping, "regionsFor");
   const entry = findings?.pages?.[path];
   if (!entry) {
     throw new Error(
@@ -52,11 +66,7 @@ export function regionsFor(path, findings, mapping) {
         `as a defect. Re-run the conversion, or drop the page from the worklist.`,
     );
   }
-  const applied = [
-    ...(entry.rules ?? []),
-    ...new Set((entry.review ?? []).map((r) => REVIEW_RULES[r.kind]).filter(Boolean)),
-    ...(DECIDED_PAGES[path] ?? []),
-  ];
+  const applied = appliedRules(path, entry, mapping);
   const unknown = applied.filter((rule) => !RULES[rule]);
   if (unknown.length) {
     throw new Error(
@@ -104,7 +114,7 @@ export function blockRegionsFor(path, findings, mapping, only = null) {
   // draws). A rule that only REFLOWS a page keeps waiting:
   // its blocks are on the source, and the wait is what makes them measured
   // once loaded.
-  const rules = findings?.pages?.[path]?.rules ?? [];
+  const rules = appliedRules(path, findings?.pages?.[path], mapping);
   const restructured = rules.some((rule) => RULES[rule]?.blocksAreOurs);
   // Block types a rule made from something else (`blocksMade`): the source
   // has none of them to wait for, while the rest of the page's blocks it has.
@@ -131,6 +141,21 @@ export function blockRegionsFor(path, findings, mapping, only = null) {
 export function unmappedBlockTypes(path, findings, mapping) {
   const { blockRegions: BLOCK_REGIONS, unmappedTypes } = need(mapping, "unmappedBlockTypes");
   return blockTypesOn(path, findings).filter((type) => !BLOCK_REGIONS[type] && !unmappedTypes.includes(type));
+}
+
+/**
+ * A finding for each block type the mapping has no selector for: a
+ * difference, not a pass. Where a rule leaves main content out (`precluded`),
+ * NOTHING compares the block — not a region above it, not a selector for it —
+ * and the verdict says so; it once also marked it unchecked, so it never
+ * failed its page and a new block type went uncompared on every run.
+ */
+export function unmappedFindings(types, precluded) {
+  const main = precluded.find((x) => x.name === "main content");
+  return types.map((t) => ({
+    name: `block:${t}`,
+    verdict: main ? `no selector — NOT COMPARED by anything here (main content precluded: ${main.rule})` : "no selector — unmapped",
+  }));
 }
 
 // A region's name without the `block:` prefix, which is how a block exception

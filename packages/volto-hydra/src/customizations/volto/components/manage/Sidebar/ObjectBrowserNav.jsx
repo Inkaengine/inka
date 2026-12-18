@@ -6,6 +6,8 @@
  * 3. Chevron icon on folderish items (visual hint that row navigates)
  * 4. Removed right-arrow-link-mode button (row click always navigates for folders)
  * 5. Removed handleDoubleClickOnItem (no longer needed)
+ * 6. An arrow on an item that isn't a folder but can be opened (its type has
+ *    files: its level lists its downloads); the row itself still selects it
  */
 import React from 'react';
 import { Segment, Popup, Loader } from 'semantic-ui-react';
@@ -69,6 +71,9 @@ const ObjectBrowserNav = ({
   view,
   navigateTo,
   isSelectable,
+  canOpen,
+  openItem,
+  openLabel,
 }) => {
   const intl = useIntl();
   const isSelected = (item) => {
@@ -239,6 +244,26 @@ const ObjectBrowserNav = ({
                   name={rightArrowSVG}
                   size="24px"
                 />
+              )}
+
+              {/* An item with downloads opens from its arrow; its row selects it. */}
+              {!item.is_folderish && canOpen?.(item) && (
+                <button
+                  type="button"
+                  className="ob-open-item"
+                  aria-label={`${openLabel} ${item.title}`}
+                  title={openLabel}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openItem(item);
+                  }}
+                >
+                  <Icon
+                    className="right-arrow-icon"
+                    name={rightArrowSVG}
+                    size="24px"
+                  />
+                </button>
               )}
 
             </li>

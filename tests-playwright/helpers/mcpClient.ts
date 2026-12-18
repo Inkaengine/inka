@@ -17,7 +17,7 @@ export async function connect(env: Record<string, string>): Promise<Client> {
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [SERVER],
-    env: { ...process.env, INKA_ADMIN_URL: URLS.voltoSsr, ...env } as Record<string, string>,
+    env: { ...process.env, INKA_ADMIN_URL: URLS.voltoSsr, INKA_API_URL: URLS.mockApi, ...env } as Record<string, string>,
   }));
   return client;
 }

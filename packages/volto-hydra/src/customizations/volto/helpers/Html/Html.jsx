@@ -1,6 +1,21 @@
 /**
  * Html helper.
  * @module helpers/Html
+ *
+ * VOLTO-HYDRA SHADOW, forked for TWO things.
+ *
+ * One: every script it writes carries the nonce of the request's Content
+ * Security Policy, when the proxy in front sent one
+ * (express-middleware/cspNonce.js): the inline `window.env`, `window.__data`
+ * and critical-CSS scripts, Helmet's scripts, the chunk scripts and their
+ * preloads. The admin's policy can then allow scripts by nonce, not
+ * `'unsafe-inline'`.
+ *
+ * Two: a bridge-backed admin is handed an honest "nothing loaded yet" in
+ * `window.__data` (clientInitialState, below).
+ *
+ * The Hydra additions are tagged with `HYDRA:` comments to keep
+ * upstream-rebase diffing trivial.
  */
 
 import React, { Component } from 'react';
@@ -12,6 +27,8 @@ import BodyClass from '@plone/volto/helpers/BodyClass/BodyClass';
 import { addSubpathPrefix } from '@plone/volto/helpers/Url/Url';
 import { runtimeConfig } from '@plone/volto/runtime_config';
 import config from '@plone/volto/registry';
+// HYDRA: the request's nonce (express-middleware/cspNonce.js).
+import { requestNonce } from '../../../../express-middleware/requestNonce';
 
 const CRITICAL_CSS_TEMPLATE = `function alter() {
   document.querySelectorAll("head link[rel='prefetch']").forEach(function(el) { el.rel = 'stylesheet'});
@@ -66,7 +83,7 @@ export const loadReducers = (state = {}) => {
  */
 
 /**
- * Hand the browser an honest "nothing loaded yet" when the admin is
+ * HYDRA: hand the browser an honest "nothing loaded yet" when the admin is
  * bridge-backed.
  *
  * asyncConnect skips its client-side load whenever reduxAsyncConnect.loaded is
@@ -116,6 +133,8 @@ class Html extends Component {
     const head = Helmet.rewind();
     const bodyClass = join(BodyClass.rewind(), ' ');
     const htmlAttributes = head.htmlAttributes.toComponent();
+    // HYDRA: undefined without a nonce, and React then writes no attribute.
+    const nonce = requestNonce();
 
     return (
       <html lang={htmlAttributes.lang}>
@@ -125,7 +144,12 @@ class Html extends Component {
           {head.title.toComponent()}
           {head.meta.toComponent()}
           {head.link.toComponent()}
-          {head.script.toComponent()}
+          {/* HYDRA: Helmet's scripts carry the nonce. */}
+          {React.Children.map(head.script.toComponent(), (elem) =>
+            React.isValidElement(elem)
+              ? React.cloneElement(elem, { nonce })
+              : elem,
+          )}
 
           {config.settings.cssLayers && (
             // Load the CSS layers from config, if any
@@ -135,6 +159,7 @@ class Html extends Component {
           {head.style.toComponent()}
 
           <script
+            nonce={nonce}
             dangerouslySetInnerHTML={{
               __html: `window.env = ${serialize({
                 ...runtimeConfig,
@@ -175,8 +200,12 @@ class Html extends Component {
             />
           )}
           {/* Add the crossorigin while in development */}
+          {/* HYDRA: the chunks' preloads carry the nonce, as their scripts
+              do. Under 'strict-dynamic' a script preload without it is
+              blocked (and reported), though its script then loads. */}
           {extractor.getLinkElements().map((elem) =>
             React.cloneElement(elem, {
+              nonce,
               crossOrigin:
                 process.env.NODE_ENV === 'production' ? undefined : 'true',
               rel: !criticalCss
@@ -192,6 +221,7 @@ class Html extends Component {
             criticalCss ? (
               <>
                 <script
+                  nonce={nonce}
                   dangerouslySetInnerHTML={{
                     __html: CRITICAL_CSS_TEMPLATE,
                   }}
@@ -219,6 +249,7 @@ class Html extends Component {
           <div id="main" dangerouslySetInnerHTML={{ __html: markup }} />
           <div role="complementary" aria-label="Sidebar" id="sidebar" />
           <script
+            nonce={nonce}
             dangerouslySetInnerHTML={{
               __html: `window.__data=${serialize(
                 loadReducers(clientInitialState(store.getState())),
@@ -227,8 +258,10 @@ class Html extends Component {
             charSet="UTF-8"
           />
           {/* Add the crossorigin while in development */}
+          {/* HYDRA: the chunk scripts carry the nonce. */}
           {extractor.getScriptElements().map((elem) =>
             React.cloneElement(elem, {
+              nonce,
               crossOrigin:
                 process.env.NODE_ENV === 'production' ? undefined : 'true',
             }),

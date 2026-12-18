@@ -35,7 +35,7 @@ function templateRefs(page) {
 
 /** The path `ref` (a path, or resolveuid/<uid>) names on `site`, or null when nothing has it. */
 async function pathOf(ref, site) {
-  const uid = ref.match(/resolveuid\/([a-z0-9][-a-z0-9]*)/);
+  const uid = ref.match(/resolveuid\/([A-Za-z0-9][-A-Za-z0-9]*)/);
   if (!uid) return ref;
   const found = await site.search({ uid: uid[1], limit: 1 });
   return found.total ? found.items[0].path : null;

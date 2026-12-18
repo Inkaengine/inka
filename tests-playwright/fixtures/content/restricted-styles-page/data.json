@@ -107,12 +107,10 @@
           "type": "p",
           "children": [
             {
-              "text": "kept ",
-              "highlight": true
+              "text": "kept "
             },
             {
-              "text": "and kept",
-              "underline": true
+              "text": "and kept"
             }
           ]
         }

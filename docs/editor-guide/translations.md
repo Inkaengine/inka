@@ -88,3 +88,9 @@ When you select a block inside a container, the container's row in the sidebar c
 </block>
 
 An out-of-date marker clears when you do the work: update the block to match the original and save. The record of that is kept in the page's content, so the marker stays cleared for everyone.
+
+## Machine translation
+
+A site can have some languages translated by a machine. A machine translation keeps itself up to date: when the original changes, the blocks that changed are translated again.
+
+When you change a block's words in a machine translation, the block becomes yours, and the machine never writes over it again. To give a block back to the machine, select it, open its **•••** menu and choose **Hand back to machine translation**, then save. The machine translates it afresh from the original. Until it does, the block is shown as not checked.

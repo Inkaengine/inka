@@ -654,6 +654,30 @@ describe('plone-content-validator checkIntegrity()', () => {
     assert.equal(r.stats.resolveuidBroken, 1);
   });
 
+  it('reads a readable UID that is not all lowercase', () => {
+    // Inka's docs give each page a UID made from its id, and an id can have a
+    // capital in it (`rssFeed` -> `docs-examples-rssFeed-001`). A lowercase-only
+    // alphabet stopped at the capital, took the piece before it for the whole
+    // UID, and then called the reference broken — naming a UID nothing holds.
+    const target = {
+      '@id': '/examples/rssFeed', '@type': 'Document', id: 'rssFeed',
+      UID: 'docs-examples-rssFeed-001',
+    };
+    const page = (uid) => ({
+      '@id': '/p', '@type': 'Document', id: 'p', UID: 'page-uid',
+      body: `See <a href="resolveuid/${uid}">the feed block</a>`,
+    });
+    const items = (uid) => [{ rel: '/examples/rssFeed', data: target }, { rel: '/p', data: page(uid) }];
+    const ok = checkIntegrity(items('docs-examples-rssFeed-001'));
+    assert.deepEqual(ok.errors.filter((e) => e.includes('resolveuid') || e.includes('reference form')), []);
+    assert.equal(ok.stats.resolveuidBroken, 0);
+    const bad = checkIntegrity(items('docs-examples-rssNope-001'));
+    assert.ok(
+      bad.errors.some((e) => e.includes('broken resolveuid/docs-examples-rssNope-001')),
+      bad.errors.join('\n'),
+    );
+  });
+
   it('resolves a readable UID the way the mock does, and flags one that names nothing', () => {
     // Test fixtures carry readable UIDs (`test-image-1-uid`); the mock resolves
     // `resolveuid/<[a-z0-9-]+>`. Matching only hex left these as "unrecognized
@@ -2196,4 +2220,34 @@ describe('a template keeps every slot, once', () => {
     const errs = errorsOf(layout({ m: slot('default') }, { main: ['m'], links: [] }));
     assert.ok(errs.some((e) => /links/.test(e) && /empty slot/.test(e)), errs.join('\n') || '(no error raised)');
   });
+});
+
+describe('containers the site holds already (siteContainers)', () => {
+  // A language's folder (/vi) is the site's own: the content goes in it and
+  // does not carry it.
+  function intoASiteFolder() {
+    const fixture = buildFixture({ dataFiles: ['plone_site_root/data.json', 'pageuid123456789/data.json'] });
+    fs.mkdirSync(path.join(fixture.contentDir, 'pageuid123456789'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fixture.contentDir, 'pageuid123456789', 'data.json'),
+      JSON.stringify({
+        '@id': '/vi/tieng-viet', '@type': 'Document', id: 'tieng-viet', UID: 'pageuid123456789', parent: { '@id': '/vi' },
+      }),
+    );
+    return fixture;
+  }
+  const missing = (r) => r.errors.filter((e) => e.includes('parent container missing'));
+
+  for (const [name, check] of [['validate', validate], ['checkIntegrity', checkIntegrity]]) {
+    it(`${name}: an item may go in one named, and only in one named`, () => {
+      const { root, contentDir } = intoASiteFolder();
+      const alone = check(contentDir);
+      const named = check(contentDir, { siteContainers: ['/vi'] });
+      const other = check(contentDir, { siteContainers: ['/el'] });
+      cleanup(root);
+      assert.equal(missing(alone).length, 1, alone.errors.join('\n'));
+      assert.deepEqual(missing(named), []);
+      assert.equal(missing(other).length, 1, other.errors.join('\n'));
+    });
+  }
 });

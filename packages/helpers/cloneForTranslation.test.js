@@ -10,10 +10,13 @@ import { cloneBlocksForTranslation } from './index.js';
  * that addresses a block by uid — selection, inline editing, the bridge —
  * cannot tell which page is meant.
  *
- * Every block gets a new id here, at every depth, reached through the same
- * container API the rest of the editor uses (regions AND object_list
- * children). `@canonical` records where each copy came from, which is what
- * tells a translator later which blocks still hold the original language.
+ * Every block in a region gets a new id here, at every depth, reached through
+ * the same container API the rest of the editor uses. An object_list's items
+ * keep theirs: other fields name them by id (a form's rules name the question
+ * they read, and its answers are filed by question), and a translation is a
+ * page of its own, so one id names one item on each page. `@canonical`
+ * records where each copy came from, which is what tells a translator later
+ * which blocks still hold the original language.
  */
 const ids = () => {
   let n = 0;
@@ -72,7 +75,7 @@ describe('cloneBlocksForTranslation', () => {
     });
   });
 
-  it('renames blocks held in an object_list, which is a container too', () => {
+  it('keeps the ids of the items in an object_list, recording their source', () => {
     const { blocks, layout } = cloneBlocksForTranslation(
       {
         slider: {
@@ -91,9 +94,7 @@ describe('cloneBlocksForTranslation', () => {
     );
 
     const slider = blocks[layout[0]];
-    const slideIds = slider.slides.map((s) => s['@id']);
-    expect(slideIds).not.toContain('sl1');
-    expect(slideIds).not.toContain('sl2');
+    expect(slider.slides.map((s) => s['@id'])).toEqual(['sl1', 'sl2']);
     expect(slider.slides[0]).toMatchObject({ title: 'First', '@canonical': 'sl1' });
     expect(slider.slides[1]).toMatchObject({ title: 'Second', '@canonical': 'sl2' });
   });
@@ -161,9 +162,9 @@ describe('what a copy records about its source', () => {
     );
 
     const grid = blocks[layout[0]];
-    expect(grid['@translation']).toEqual({ fingerprint: 'fp-grid' });
+    expect(grid['@translation']).toEqual({ fingerprint: 'fp-grid', by: 'manual' });
     const childId = grid.blocks_layout.items[0];
-    expect(grid.blocks[childId]['@translation']).toEqual({ fingerprint: 'fp-t1' });
+    expect(grid.blocks[childId]['@translation']).toEqual({ fingerprint: 'fp-t1', by: 'manual' });
   });
 
   it('records nothing when it cannot fingerprint, rather than a wrong one', () => {

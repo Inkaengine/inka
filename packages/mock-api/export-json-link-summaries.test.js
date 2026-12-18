@@ -1,5 +1,6 @@
 /**
- * A JSON export of a Markdown site ships its links as the content gives them.
+ * A JSON export of a Markdown site ships its links as the content gives them,
+ * stored by the target's uid as Plone stores a link (links-by-uid.js).
  *
  * A link's summary of its target (a text link's `data.item`, a link field's
  * title and the rest) is the editor's snapshot: Markdown leaves it out, and the
@@ -108,8 +109,8 @@ describe('@export (json) of markdown ships links as the content gives them', () 
     assert.equal(ordered(served)[1].href.title, 'Other page');
   });
 
-  it('a text link is exported without the summary loading put back', () => {
-    assert.deepEqual(Object.keys(textLink(exported).data), ['url']);
+  it('a text link is exported without the summary loading put back, by uid', () => {
+    assert.deepEqual(textLink(exported).data, { url: 'resolveuid/md-links-other-0001' });
   });
 
   it('a link to a place on the same page links to no item, so has no summary', () => {
@@ -117,11 +118,11 @@ describe('@export (json) of markdown ships links as the content gives them', () 
     assert.deepEqual(textLinks(exported)[1].data, { url: '#cookie-settings' });
   });
 
-  it("a link field is exported as the bare link it was written as", () => {
-    assert.deepEqual(ordered(exported)[1].href, { '@id': '/other' });
+  it("a link field is exported as the bare link it was written as, by uid", () => {
+    assert.deepEqual(ordered(exported)[1].href, { '@id': 'resolveuid/md-links-other-0001' });
   });
 
   it('a summary the content gives itself is kept', () => {
-    assert.deepEqual(ordered(exported)[2].href, [{ '@id': '/other', title: 'An older title' }]);
+    assert.deepEqual(ordered(exported)[2].href, [{ '@id': 'resolveuid/md-links-other-0001', title: 'An older title' }]);
   });
 });

@@ -22,10 +22,20 @@
       "hash": "d0f6104afb52c223c1392fdc76e1b81ec7e0a0f65f1f6f947a2f6023f1737167",
       "why": "Makes the sidebar's editor-shortcut listing collapsible, collapsed by default, to cut sidebar clutter. Content is otherwise upstream's. Same treatment as MarkdownIntroduction."
     },
+    "@plone/volto-slate/editor/extensions/normalizeNode.js": {
+      "upstream": "core/packages/volto-slate/src/editor/extensions/normalizeNode.js",
+      "hash": "d85dc333d7434b2bb51185475aaf88eea2369ed9b6bebe51cc29e934de82839c",
+      "why": "The list rule (only ol/ul/li inside a list) never fired: upstream's condition also required the list's own type to be outside the allowed types, which a ul/ol never is. So a list item given a block format (toggleFormatAsListItem, which relies on this to split the list) stayed inside the list as a heading or paragraph. Retire when upstream drops the second condition."
+    },
     "@plone/volto-slate/editor/plugins/Markdown/extensions.js": {
       "upstream": "core/packages/volto-slate/src/editor/plugins/Markdown/extensions.js",
       "hash": "58d6878852a802c683791a02e75e4cd97253bd65cf002d24e2aa939a328b726c",
       "why": "Fixes cursor placement after an autoformat wrap: upstream leaves the cursor INSIDE the new inline, so the trigger space lands inside <strong>/<em> instead of after it. Moves to the point after the inline, inserting an empty text node when the inline is the last child. Pure addition \u2014 upstream's logic above it is unchanged."
+    },
+    "@plone/volto-slate/editor/plugins/Markdown/utils.js": {
+      "upstream": "core/packages/volto-slate/src/editor/plugins/Markdown/utils.js",
+      "hash": "90916c99e7bf2430fe0bc6e7d7388f45429c13abcd995e278915cd69eec59c1c",
+      "why": "toggleList (the Markdown list shortcut) wraps paragraphs in a list and then makes each a list item, normalizing in between. With the list rule normalizeNode.js makes fire, the paragraph was lifted back out between the two steps, leaving a list item outside any list, so Enter in it split the block. Runs toggleList as one step (Editor.withoutNormalizing); upstream's code is otherwise unchanged. Retire when upstream's toggleList does the same."
     },
     "@plone/volto-slate/elementEditor/utils.js": {
       "upstream": "core/packages/volto-slate/src/elementEditor/utils.js",
@@ -93,6 +103,11 @@
       "hash": "aaa7d17a0109c7fe67090446dcd8918ed51883ad7a0e3d28298a7b865b0dd38c",
       "why": "Offers linking only where a translation is a separate DOCUMENT, which the adapter says, and reads the available languages from the site data a bridge session fetches. Upstream assumes Plone's multilingual model unconditionally."
     },
+    "volto/components/manage/Preferences/PersonalPreferences.jsx": {
+      "upstream": "core/packages/volto/src/components/manage/Preferences/PersonalPreferences.jsx",
+      "hash": "fc76b48906beca91eba8d812169be60155663defe3ceb7181e4e156eed275cd6",
+      "why": "The one place a language change is the EDITOR's own choice rather than a side effect of reading content, so the one place allowed to move the admin's language: it dispatches the marked action that middleware/adminLanguage.js lets through. It also offers only the languages this admin ships catalogues for — upstream builds the choices from Volto's whole Languages table in the component, with no hook to filter them, and puts the \"Saved\" toast outside the guard that declines the rest."
+    },
     "volto/components/manage/Sidebar/ObjectBrowserBody.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Sidebar/ObjectBrowserBody.jsx",
       "hash": "0beebb12d006ea4085ae38c8796a67bad48f2fa28076e652d5747eb2867b0657",
@@ -142,7 +157,7 @@
     "volto/components/manage/Widgets/QueryWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/QueryWidget.jsx",
       "hash": "604577686c72844bcf31bdc2c3c31aad8a3c1c4be299211fa7c1c2d3eb9cb354",
-      "why": "Gives the Relative path Location criterion a Depth, as Volto 19.5 (#7661) gave the Absolute path one. Upstream's RelativePathWidget is a menu of './' and '../' alone, and draws any other stored value ('.::1' a page's own children, '..', '../news') as an empty Select\u2026 while the query still runs it; picking from the menu then silently drops the depth. Only the RelativePathWidget case differs; parsing lives in utils/relativePath.js. Retire when Volto's widget keeps a depth and shows a path it does not offer."
+      "why": "Gives the Relative path Location criterion a Depth, as Volto 19.5 (#7661) gave the Absolute path one. Upstream's RelativePathWidget is a menu of './' and '../' alone, and draws any other stored value ('.::1' a page's own children, '..', '../news') as an empty Select… while the query still runs it; picking from the menu then silently drops the depth. Only the RelativePathWidget case differs; parsing lives in utils/relativePath.js. Retire when Volto's widget keeps a depth and shows a path it does not offer."
     },
     "volto/components/manage/Widgets/TextWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/TextWidget.jsx",
@@ -212,7 +227,12 @@
     "volto/helpers/Html/Html.jsx": {
       "upstream": "core/packages/volto/src/helpers/Html/Html.jsx",
       "hash": "a101d16560b11ad359a901d7e6400df68eded14a1e2da59096eb204dcbf98ab7",
-      "why": "Serialises reduxAsyncConnect.loaded as false in a bridge session. asyncConnect skips its client-side load when loaded is true, trusting a server fetch that cannot have happened \u2014 the adapter lives in an iframe the browser has not made yet \u2014 so the view waited forever for content nobody requested. Only the flag is reset."
+      "why": "Forked for two things. It puts the nonce of the request's Content Security Policy, sent by the proxy in front (express-middleware/cspNonce.js), on every script the page has: window.env, window.__data, the critical-CSS loader, Helmet's scripts, the chunks and their preloads \u2014 upstream's Html takes no nonce, so a policy for the admin had to allow 'unsafe-inline' scripts. It also serialises reduxAsyncConnect.loaded as false in a bridge session: asyncConnect skips its client-side load when loaded is true, trusting a server fetch that cannot have happened \u2014 the adapter lives in an iframe the browser has not made yet \u2014 so the view waited forever for content nobody requested. Only the flag is reset. Retire the nonce half when Volto's Html puts a nonce on its scripts itself."
+    },
+    "volto/helpers/Html/Html.test.jsx": {
+      "upstream": "core/packages/volto/src/helpers/Html/Html.test.jsx",
+      "hash": "7ce09b21559dacb7d47f2c11ab972d40ce913cf3793fd2e40f4b0f7becfa733a",
+      "why": "Only the nonce's cases: which scripts carry it, and none without a policy or outside a request. Upstream's snapshot cases are not aliased to the shadow: its Helmet mock returns '' for the scripts, where the real one returns elements."
     },
     "volto/helpers/Url/Url.js": {
       "upstream": "core/packages/volto/src/helpers/Url/Url.js",
@@ -240,6 +260,7 @@
   },
   "additive": [
     "volto/components/manage/Form/styles.css",
-    "volto/components/manage/Sidebar/Sidebar.css"
+    "volto/components/manage/Sidebar/Sidebar.css",
+    "volto/components/manage/Widgets/ImageWidget.external-url.test.jsx"
   ]
 }

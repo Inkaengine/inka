@@ -2218,6 +2218,28 @@ test.describe('Container Block Drag and Drop', () => {
     await helper.clickContainerBlockInIframe('grid-cell-1', { waitForToolbar: false });
     await helper.waitForSidebarCurrentBlock('Teaser');
 
+    // A drag is driven in viewport coordinates, and boundingBox() will hand
+    // out a box that is scrolled off the top of it without complaining. When
+    // the row sits at the very edge, the "centre of grid-cell-2" lands on the
+    // toolbar instead of the cell, and the indicator computed for it comes
+    // back horizontal: wide and short, which fails the shape asserted below.
+    // That is what happened on CI, where the trace has the move going to
+    // y=68. So put both ends of the drag where they can actually be hit.
+    const gridCell2 = iframe.locator('[data-block-uid="grid-cell-2"]');
+    // Not scrollIntoViewIfNeeded(), and not a bare toBeInViewport(): "needed"
+    // means no part of it is showing, and the assertion passes on a sliver, so
+    // a cell hanging half off the top satisfies both and nothing moves. Only
+    // asking for the whole of it reproduces as a failure and then fixes.
+    await gridCell2.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect(
+      gridCell1,
+      'all of the cell being dragged is on screen',
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      gridCell2,
+      'all of the cell it is dragged onto is on screen',
+    ).toBeInViewport({ ratio: 1 });
+
     // Start dragging
     const dragHandle = await helper.getDragHandle();
     const handleBox = await dragHandle.boundingBox();
@@ -2230,7 +2252,6 @@ test.describe('Container Block Drag and Drop', () => {
     await page.mouse.down();
 
     // Move to grid-cell-2 (sibling in horizontal layout)
-    const gridCell2 = iframe.locator('[data-block-uid="grid-cell-2"]');
     const cell2Box = await gridCell2.boundingBox();
     expect(cell2Box).not.toBeNull();
 

@@ -18,6 +18,13 @@ import { getContent, createContent } from '@plone/volto/actions/content/content'
 import { validateFileUploadSize } from '@plone/volto/helpers/FormValidation/FormValidation';
 import { buildAnchorTree } from '@volto-hydra/hydra-js';
 import { collectAnchorsFromContent } from '../../../../../utils/linkableAnchors';
+import {
+  downloadPick,
+  downloadTargets,
+  fileFieldsOf,
+  humanSize,
+  parseDownloadUrl,
+} from '../../../../../utils/downloadTargets';
 import { buildUploadPayload } from '../../../../../utils/uploadPayload';
 import Api from '@plone/volto/helpers/Api/Api';
 import { toast } from 'react-toastify';
@@ -44,10 +51,45 @@ import homeSVG from '@plone/volto/icons/home.svg';
 import iconsSVG from '@plone/volto/icons/apps.svg';
 import listSVG from '@plone/volto/icons/list-bullet.svg';
 import headingSVG from '@plone/volto/icons/heading.svg';
+import downloadSVG from '@plone/volto/icons/download.svg';
 
 import ObjectBrowserNav from '@plone/volto/components/manage/Sidebar/ObjectBrowserNav';
 
+// A type's schema, fetched once per type for every picker: which of its fields
+// are files decides whether its items have downloads. A failed fetch is not
+// cached, so the next picker asks again.
+const typeSchemas = new Map();
+function typeSchema(typeName) {
+  if (!typeSchemas.has(typeName)) {
+    const request = new Api().get(`/@types/${typeName}`);
+    typeSchemas.set(typeName, request);
+    request.catch(() => typeSchemas.delete(typeName));
+  }
+  return typeSchemas.get(typeName);
+}
+
+// A file's type as a reader knows it: its extension, "PDF".
+function fileTypeLabel(filename) {
+  const dot = filename.lastIndexOf('.');
+  return dot > 0 ? filename.slice(dot + 1).toUpperCase() : filename;
+}
+
+// The level a link opens the picker on: a download's own item (its Downloads
+// are listed there), or the folder anything else sits in.
+function levelOf(url) {
+  const download = parseDownloadUrl(url);
+  return download ? download.item : getParentURL(url);
+}
+
 const messages = defineMessages({
+  searchWithin: {
+    id: 'Search within',
+    defaultMessage: 'Search within',
+  },
+  wholeSite: {
+    id: 'Whole site (all languages)',
+    defaultMessage: 'Whole site (all languages)',
+  },
   SearchInputPlaceholder: {
     id: 'Search content',
     defaultMessage: 'Search content',
@@ -81,6 +123,8 @@ const messages = defineMessages({
   uploadingFile: { id: 'Uploading…', defaultMessage: 'Uploading…' },
   subItems: { id: 'Sub items', defaultMessage: 'Sub items' },
   fragments: { id: 'Fragments', defaultMessage: 'Fragments' },
+  downloads: { id: 'Downloads', defaultMessage: 'Downloads' },
+  openItem: { id: 'Open', defaultMessage: 'Open' },
   noFragments: {
     id: 'No fragments on this page',
     defaultMessage: 'No fragments on this page',
@@ -89,6 +133,28 @@ const messages = defineMessages({
 
 function getParentURL(url) {
   return flattenToAppURL(`${join(url.split('/').slice(0, -1), '/')}`) || '/';
+}
+
+/**
+ * The language folder a page is in, on a site split into language folders by
+ * plone.app.multilingual (`/de` for `/de/ueber-uns/edit`); null elsewhere, and
+ * on a single-language site, where a folder named after a language is just a
+ * folder.
+ */
+export function languageRootOf(path, { multilingual, languages } = {}) {
+  if (!multilingual) return null;
+  const first = flattenToAppURL(path || '').split('/').filter(Boolean)[0];
+  return first && (languages || []).includes(first) ? `/${first}` : null;
+}
+
+/** A language's name in itself: "Deutsch" for de. */
+function languageName(code) {
+  try {
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+    return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : code;
+  } catch {
+    return code;
+  }
 }
 
 /**
@@ -146,11 +212,19 @@ class ObjectBrowserBody extends Component {
   constructor(props) {
     super(props);
     const defaultMultiplePath = props.initialPath || '/';
+    // A link to a download opens the picker on the download itself (the link
+    // editor passes it as the context): browse its item, with it selected.
+    const contextDownload =
+      props.mode === 'link' && props.contextURL
+        ? parseDownloadUrl(props.contextURL)
+        : null;
     this.state = {
       currentFolder:
         this.props.mode === 'multiple'
           ? defaultMultiplePath
-          : this.props.contextURL || '/',
+          : contextDownload
+            ? contextDownload.item
+            : this.props.contextURL || '/',
       currentImageFolder:
         this.props.mode === 'multiple'
           ? defaultMultiplePath
@@ -173,10 +247,15 @@ class ObjectBrowserBody extends Component {
       selectedHref:
         this.props.mode === 'multiple'
           ? ''
-          : this.props.mode === 'link' && this.props.data?.href
-            ? flattenToAppURL(this.props.data.href)
-            : '',
+          : contextDownload
+            ? this.props.contextURL
+            : this.props.mode === 'link' && this.props.data?.href
+              ? flattenToAppURL(this.props.data.href)
+              : '',
       showSearchInput: false,
+      // Where Home goes and a search looks: the page's language folder on a
+      // multilingual site, which an editor can widen to the whole site.
+      searchWithin: this.languageRoot() || '/',
       // In image mode, the searchable types default to the image types which
       // can be overridden with the property if specified.
       // If selectableTypes are passed, the searchableTypes are the selectableTypes
@@ -198,6 +277,15 @@ class ObjectBrowserBody extends Component {
       // sub-items opens on its fragments instead of a dead empty list — but only
       // once, so switching back to Sub items by hand sticks.
       levelAutoDecided: false,
+      // The level's downloads (downloadTargets) and the item they belong to,
+      // loaded on entering a level, so its Downloads button shows only when it
+      // has any. `levelDownloadsFor` names the level they were loaded for.
+      levelContent: null,
+      levelDownloads: [],
+      levelDownloadsFor: null,
+      // Types in the listing whose items can have downloads: their rows get an
+      // arrow that opens the item's level, as a folder's row does.
+      typesWithFiles: [],
       // Upload-into-folder state.
       uploading: false,
     };
@@ -228,6 +316,7 @@ class ObjectBrowserBody extends Component {
    */
   componentDidMount() {
     this.initialSearch(this.props.mode);
+    this.loadLevelDownloads();
   }
 
   /**
@@ -235,7 +324,11 @@ class ObjectBrowserBody extends Component {
    * so open it on its fragments instead. Runs once per level — `levelAutoDecided`
    * means an explicit switch back to Sub items isn't undone on the next render.
    */
-  componentDidUpdate() {
+  componentDidUpdate(prevProps, prevState) {
+    if (this.state.currentFolder !== prevState.currentFolder) {
+      this.loadLevelDownloads();
+    }
+    this.findTypesWithFiles();
     if (
       this.props.mode !== 'link' ||
       this.state.showSearchInput ||
@@ -256,8 +349,153 @@ class ObjectBrowserBody extends Component {
       return;
     }
     this.setState({ levelAutoDecided: true });
-    this.setLevelMode('fragments');
+    this.openLeafLevel();
   }
+
+  /**
+   * A leaf level opens on what it has to link to: its fragments when it has
+   * any, else its downloads when it has any, else its (empty) fragments. A
+   * download link reopened opens on its downloads.
+   */
+  openLeafLevel = async () => {
+    const level = this.state.currentFolder;
+    const [anchors, downloads] = await Promise.all([
+      this.anchorsOf(flattenToAppURL(level)),
+      this.downloadsOf(level),
+    ]);
+    if (level !== this.state.currentFolder) return;
+    const reopenedDownload = downloads.some(
+      (target) => target.url === this.state.selectedHref,
+    );
+    if (downloads.length && (reopenedDownload || !anchors.length)) {
+      this.setState({ levelMode: 'downloads' });
+      return;
+    }
+    this.setState({
+      levelMode: 'fragments',
+      levelAnchors: anchors,
+      levelAnchorsLoading: false,
+    });
+  };
+
+  // The level's content: the page being edited from the live form, any other
+  // from the content API (its search entry has no blocks and no files).
+  levelContentOf = async (id) => {
+    const editingPath = this.props.pathname
+      ? this.props.pathname.replace(/\/(edit|add)$/, '')
+      : null;
+    if (
+      editingPath &&
+      flattenToAppURL(editingPath) === id &&
+      this.props.formData?.blocks
+    ) {
+      return this.props.formData;
+    }
+    return this.props.getContent(id, null, `level-${id}`);
+  };
+
+  anchorsOf = async (id) => {
+    const content = await this.levelContentOf(id);
+    return content
+      ? collectAnchorsFromContent(
+          content,
+          config.blocks.blocksConfig,
+          this.props.intl,
+        )
+      : [];
+  };
+
+  // The downloads of a level, loaded once per level into state.
+  downloadsOf = async (level) => {
+    if (this.state.levelDownloadsFor === level) return this.state.levelDownloads;
+    const id = flattenToAppURL(level);
+    const content = await this.levelContentOf(id);
+    const downloads = content
+      ? downloadTargets(
+          id,
+          content,
+          await typeSchema(content['@type']),
+          config.settings.imageObjects,
+        )
+      : [];
+    if (level === this.state.currentFolder) {
+      this.setState({
+        levelContent: content,
+        levelDownloads: downloads,
+        levelDownloadsFor: level,
+      });
+    }
+    return downloads;
+  };
+
+  // On entering a level, learn its downloads, so the switch can offer them.
+  loadLevelDownloads = () => {
+    if (
+      this.props.mode !== 'link' ||
+      this.state.showSearchInput ||
+      this.state.currentFolder === '/'
+    ) {
+      return;
+    }
+    this.downloadsOf(this.state.currentFolder);
+  };
+
+  // Learn which types in the listing have file fields, once per type, so their
+  // rows can be opened on their downloads.
+  findTypesWithFiles = () => {
+    if (this.props.mode !== 'link') return;
+    const items = this.listing()?.items;
+    if (!Array.isArray(items)) return;
+    this.typesAsked = this.typesAsked || new Set();
+    for (const item of items) {
+      const typeName = item['@type'];
+      if (item.is_folderish || !typeName || this.typesAsked.has(typeName)) continue;
+      this.typesAsked.add(typeName);
+      typeSchema(typeName).then((schema) => {
+        if (fileFieldsOf(schema, typeName, config.settings.imageObjects).length) {
+          this.setState((state) => ({
+            typesWithFiles: [...state.typesWithFiles, typeName],
+          }));
+        }
+      });
+    }
+  };
+
+  // Open a non-folderish item's level (its row itself selects it).
+  openItem = (item) => this.navigateTo(item['@id']);
+
+  // Pick one of the level's downloads: `<item>/@@download/<field>`.
+  onSelectDownload = (target) =>
+    this.selectItem(downloadPick(target, this.state.levelContent));
+
+  renderDownloads = () => (
+    <ul className="ob-download-list">
+      {this.state.levelDownloads.map((target) => (
+        <li
+          key={target.field}
+          className={`ob-download-item${
+            target.url === this.state.selectedHref ? ' selected' : ''
+          }`}
+          role="button"
+          tabIndex={0}
+          onClick={() => this.onSelectDownload(target)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              this.onSelectDownload(target);
+            }
+          }}
+        >
+          <Icon name={downloadSVG} size="24px" />
+          <span className="ob-download-title">{target.title}</span>
+          <span className="ob-download-file">
+            {target.filename} ({fileTypeLabel(target.filename)},{' '}
+            {humanSize(target.size)})
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 
   initialSearch = (mode) => {
     const currentSelected =
@@ -268,7 +506,7 @@ class ObjectBrowserBody extends Component {
           : this.state.selectedHref;
     if (currentSelected && isInternalURL(currentSelected)) {
       this.props.searchContent(
-        getParentURL(currentSelected),
+        levelOf(currentSelected),
         {
           'path.depth': 1,
           sort_on: 'getObjPositionInParent',
@@ -300,13 +538,19 @@ class ObjectBrowserBody extends Component {
     // Seed both from the level actually opened, which is the one just searched.
     const level =
       currentSelected && isInternalURL(currentSelected)
-        ? getParentURL(currentSelected)
+        ? levelOf(currentSelected)
         : this.state.currentFolder;
     this.setState({
       currentFolder: level || '/',
       parentFolder: getParentURL(level || '/'),
     });
   };
+
+  languageRoot = () =>
+    languageRootOf(this.props.contextURL || this.props.pathname, {
+      multilingual: this.props.multilingual,
+      languages: this.props.languages,
+    });
 
   navigateTo = (id) => {
     this.props.searchContent(
@@ -327,6 +571,8 @@ class ObjectBrowserBody extends Component {
       levelMode: 'items',
       levelAnchors: [],
       levelAutoDecided: false,
+      levelDownloads: [],
+      levelDownloadsFor: null,
     }));
   };
 
@@ -374,7 +620,7 @@ class ObjectBrowserBody extends Component {
     } else {
       text.length > 2
         ? this.props.searchContent(
-            '/',
+            this.state.searchWithin,
             {
               SearchableText: `${text}*`,
               metadata_fields: '_all',
@@ -383,7 +629,7 @@ class ObjectBrowserBody extends Component {
             `${this.props.block}-${this.props.mode}`,
           )
         : this.props.searchContent(
-            '/',
+            this.state.searchWithin,
             {
               'path.depth': 1,
               sort_on: 'getObjPositionInParent',
@@ -529,44 +775,15 @@ class ObjectBrowserBody extends Component {
   // the full list area instead of being squeezed in beside a row.
   setLevelMode = async (levelMode) => {
     if (levelMode === this.state.levelMode) return;
-    if (levelMode === 'items') {
-      this.setState({ levelMode: 'items' });
+    if (levelMode === 'items' || levelMode === 'downloads') {
+      this.setState({ levelMode });
       return;
     }
     this.setState({ levelMode: 'fragments', levelAnchorsLoading: true });
-    const id = flattenToAppURL(this.state.currentFolder);
-    // The page currently being edited → anchors from the live formData (hydra
-    // harvests them into the blocks as they're edited), ordered against its block
-    // layout. Any other page → the persisted content via getContent (whose
-    // dispatched promise resolves with the full body, blocks included — see
-    // Teaser/Data.jsx).
-    const editingPath = this.props.pathname
-      ? this.props.pathname.replace(/\/(edit|add)$/, '')
-      : null;
-    const isCurrentPage =
-      editingPath &&
-      flattenToAppURL(editingPath) === id &&
-      this.props.formData &&
-      this.props.formData.blocks;
-    let anchors;
-    if (isCurrentPage) {
-      // Anchors ride in the live formData (hydra harvests them into the blocks as
-      // they're edited), so a just-added heading is linkable without saving.
-      anchors = collectAnchorsFromContent(
-        this.props.formData,
-        config.blocks.blocksConfig,
-        this.props.intl,
-      );
-    } else {
-      const resp = await this.props.getContent(id, null, `anchors-${id}`);
-      anchors = resp
-        ? collectAnchorsFromContent(
-            resp,
-            config.blocks.blocksConfig,
-            this.props.intl,
-          )
-        : [];
-    }
+    // The page being edited gives its anchors from the live form (hydra
+    // harvests them into the blocks as they're edited), so a just-added heading
+    // is linkable without saving; any other page from its saved content.
+    const anchors = await this.anchorsOf(flattenToAppURL(this.state.currentFolder));
     this.setState({ levelAnchors: anchors, levelAnchorsLoading: false });
   };
 
@@ -809,7 +1026,7 @@ class ObjectBrowserBody extends Component {
                       <React.Fragment key={`divider-${item}-${index}`}>
                         {index === 0 ? (
                           <Breadcrumb.Section
-                            onClick={() => this.navigateTo('/')}
+                            onClick={() => this.navigateTo(this.languageRoot() || '/')}
                             role="button"
                             aria-label={this.props.intl.formatMessage(
                               messages.home,
@@ -844,7 +1061,7 @@ class ObjectBrowserBody extends Component {
                   })
               ) : (
                 <Breadcrumb.Section
-                  onClick={() => this.navigateTo('/')}
+                  onClick={() => this.navigateTo(this.languageRoot() || '/')}
                   aria-label={this.props.intl.formatMessage(messages.home)}
                 >
                   <Icon
@@ -864,6 +1081,27 @@ class ObjectBrowserBody extends Component {
                 defaultMessage="Search results"
               />
             </div>
+          )}
+          {this.languageRoot() && (
+            <select
+              className="ob-search-within"
+              aria-label={this.props.intl.formatMessage(messages.searchWithin)}
+              value={this.state.searchWithin}
+              onChange={(e) => {
+                const searchWithin = e.target.value;
+                this.setState({ searchWithin }, () => {
+                  const text = this.searchInputRef?.current?.inputRef?.current?.value;
+                  if (this.state.showSearchInput && text) this.doSearch(flattenToAppURL(text));
+                });
+              }}
+            >
+              <option value={this.languageRoot()}>
+                {languageName(this.languageRoot().slice(1))}
+              </option>
+              <option value="/">
+                {this.props.intl.formatMessage(messages.wholeSite)}
+              </option>
+            </select>
           )}
           {/* Switch what THIS level lists: its child items, or its deep-link
               fragments. Scoped to the level (not a row) so fragments get the
@@ -902,6 +1140,23 @@ class ObjectBrowserBody extends Component {
                     title={this.props.intl.formatMessage(messages.fragments)}
                   />
                 </button>
+                {this.state.levelDownloads.length > 0 && (
+                  <button
+                    type="button"
+                    className={`ob-level-mode-downloads${
+                      this.state.levelMode === 'downloads' ? ' active' : ''
+                    }`}
+                    aria-pressed={this.state.levelMode === 'downloads'}
+                    aria-label={this.props.intl.formatMessage(messages.downloads)}
+                    onClick={() => this.setLevelMode('downloads')}
+                  >
+                    <Icon
+                      name={downloadSVG}
+                      size="24px"
+                      title={this.props.intl.formatMessage(messages.downloads)}
+                    />
+                  </button>
+                )}
               </div>
             )}
         </Segment>
@@ -937,7 +1192,9 @@ class ObjectBrowserBody extends Component {
                     : this.props.intl.formatMessage(messages.upload)}
                 </button>
               </Segment>
-              {this.state.levelMode === 'fragments' ? (
+              {this.state.levelMode === 'downloads' ? (
+                <Segment className="ob-downloads">{this.renderDownloads()}</Segment>
+              ) : this.state.levelMode === 'fragments' ? (
                 <Segment className="ob-fragments">
                   {this.state.levelAnchorsLoading ? (
                     <div className="ob-fragments-loading">
@@ -987,6 +1244,9 @@ class ObjectBrowserBody extends Component {
           view={this.state.view}
           navigateTo={this.navigateTo}
           isSelectable={this.isSelectable}
+          canOpen={(item) => this.state.typesWithFiles.includes(item['@type'])}
+          openItem={this.openItem}
+          openLabel={this.props.intl.formatMessage(messages.openItem)}
               />
               )}
             </div>
@@ -1008,6 +1268,8 @@ export default compose(
       // come straight from the form rather than persisted content.
       formData: state.form.global,
       pathname: state.router?.location?.pathname,
+      multilingual: !!state.site?.data?.features?.multilingual,
+      languages: state.site?.data?.['plone.available_languages'],
     }),
     { searchContent, getContent, createContent },
   ),

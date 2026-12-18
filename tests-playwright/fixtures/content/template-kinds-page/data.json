@@ -1,0 +1,38 @@
+{
+  "@id": "http://localhost:8888/template-kinds-page",
+  "@type": "Document",
+  "UID": "template-kinds-page-uid",
+  "id": "template-kinds-page",
+  "title": "Template Kinds Page",
+  "description": "Its front end offers two kinds of template (settings.templateKinds): Make Layout and Make Snippet, each saved as its own type.",
+  "review_state": "published",
+  "parent": {
+    "@id": "http://localhost:8888",
+    "@type": "Plone Site",
+    "title": "Site"
+  },
+  "blocks": {
+    "title-block": {
+      "@type": "title"
+    },
+    "kinds-text": {
+      "@type": "slate",
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "A block to make a template of"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "blocks_layout": {
+    "items": [
+      "title-block",
+      "kinds-text"
+    ]
+  }
+}

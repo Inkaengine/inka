@@ -79,6 +79,60 @@ test.describe('Multilingual editing', () => {
     await expect(row).toContainText('/de/ueber-uns');
   });
 
+  test('the admin keeps the editor\'s own language when the page has another', async ({
+    page,
+  }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.enableMultilingual();
+
+    // The Contents listing prints each item's Last modified, formatted from
+    // the admin's locale by Intl itself: 12/17/2026 in English, 17.12.2026 in
+    // German. No message catalogue is involved -- Inka ships only
+    // locales/en.json -- so a date is what an editor can actually SEE of the
+    // language the admin is in.
+    const DAY_IN_ENGLISH = /\d{1,2}\/\d{1,2}\/\d{4}/;
+    const DAY_IN_GERMAN = /\d{1,2}\.\d{1,2}\.\d{4}/;
+    const listing = page.locator('table tbody');
+
+    // Opening the German folder's own listing is already a German content
+    // read, and a content read is the whole trigger: Volto dispatches
+    // changeLanguage whenever a response's language differs from the store's.
+    // So this first assertion is the one that catches it -- unwire the
+    // middleware and the rows read 1.1.2025, in the admin's own chrome.
+    await page.goto(`${helper.adminUrl}/de/contents`);
+    await expect(listing, 'the listing dates a German folder in English').toContainText(
+      DAY_IN_ENGLISH,
+      { timeout: 15000 },
+    );
+    await expect(listing).not.toContainText(DAY_IN_GERMAN);
+
+    // Then the way an editor actually meets it: the page itself.
+    await page.goto(`${helper.adminUrl}/de/ueber-uns`);
+    await expect(
+      page.locator('#toolbar'),
+      'the German page is open in the admin',
+    ).toBeVisible({ timeout: 15000 });
+
+    await page.goto(`${helper.adminUrl}/de/contents`);
+    await expect(listing, 'still English after reading a German page').toContainText(
+      DAY_IN_ENGLISH,
+      { timeout: 15000 },
+    );
+    await expect(listing).not.toContainText(DAY_IN_GERMAN);
+
+    // And it did not follow the editor home. changeLanguage writes
+    // I18N_LANGUAGE on its way past, and that cookie is the first thing the
+    // next boot negotiates from, so a switch that stuck here would open every
+    // later session in German too.
+    await page.reload();
+    await expect(listing, 'and still English on the next load').toContainText(
+      DAY_IN_ENGLISH,
+      { timeout: 15000 },
+    );
+    await expect(listing).not.toContainText(DAY_IN_GERMAN);
+  });
+
   test('a page with no translation offers to create one', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
@@ -755,6 +809,30 @@ test.describe('Multilingual editing', () => {
     ).not.toContain('Angebote');
   });
 
+  test('the site root takes an editor to the default language, as Volto does', async ({ page }) => {
+    // plone.app.multilingual sets the root's view to `language-switcher`, a
+    // classic Plone view; over the REST API the root is just the root, and
+    // Volto's MultilingualRedirector sends `/` to `/<default language>`. The
+    // root's own blocks are the home page as it was before the site had
+    // language folders: an editor landing there would edit a page no visitor
+    // sees.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.enableMultilingual();
+
+    await page.goto(`${helper.adminUrl}/`);
+    await expect(page).toHaveURL(new RegExp(`^${helper.adminUrl}/en/?$`), { timeout: 15000 });
+  });
+
+  test('on a single-language site the root stays the root', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+
+    await page.goto(`${helper.adminUrl}/`);
+    await helper.waitForIframeReady();
+    await expect(page).toHaveURL(new RegExp(`^${helper.adminUrl}/?$`));
+  });
+
   test('the frontend offers the page in its other language, and following it moves the admin', async ({
     page,
   }) => {
@@ -1138,10 +1216,19 @@ test.describe('Multilingual editing', () => {
     expect(slateUid, 'the copied paragraph is there').toBeTruthy();
     const fingerprintBefore = slateBefore['@translation'].fingerprint;
     expect(fingerprintBefore, 'the copy recorded what it was made from').toBeTruthy();
-    const untouched: any = Object.values(germanBefore.blocks).find(
-      (b: any) => b['@type'] === 'gridBlock',
-    );
+    // A block with words nobody touches: a teaser in the grid. (The grid
+    // itself holds no words of its own, so it has nothing to fingerprint.)
+    const teaserOf = (doc: any) => {
+      const grid: any = Object.values(doc.blocks).find(
+        (b: any) => b['@type'] === 'gridBlock',
+      );
+      return Object.values(grid.blocks).find(
+        (b: any) => b['@type'] === 'teaser' && JSON.stringify(b).includes('Design'),
+      ) as any;
+    };
+    const untouched = teaserOf(germanBefore);
     const untouchedFingerprint = untouched['@translation'].fingerprint;
+    expect(untouchedFingerprint, 'the teaser recorded what it was made from').toBeTruthy();
 
     // The English paragraph is rewritten, which is what makes the copy stale.
     const english = await read('/en/services');
@@ -1171,13 +1258,59 @@ test.describe('Multilingual editing', () => {
       'the block that was rewritten records the English it has caught up with',
     ).not.toBe(fingerprintBefore);
 
-    const untouchedAfter: any = Object.values(germanAfter.blocks).find(
-      (b: any) => b['@type'] === 'gridBlock',
-    );
+    const untouchedAfter = teaserOf(germanAfter);
     expect(
       untouchedAfter['@translation'].fingerprint,
       'a block nobody touched keeps the fingerprint it had',
     ).toBe(untouchedFingerprint);
+  });
+
+  test('a block a person wrote can be handed back to machine translation', async ({
+    page, urls,
+  }) => {
+    // Inka's Translate copies blocks as a person's (`by: "manual"`), which a
+    // machine translator never writes over. Handing one back makes it the
+    // machine's, with no fingerprint, so the machine translates it afresh.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.enableMultilingual();
+
+    await page.goto(`${helper.adminUrl}/en/services`);
+    await fromMoreMenu(page, /manage translations/i);
+    await page
+      .locator('#page-manage-translations tbody tr', { hasText: /deutsch/i })
+      .locator('a[href$="/create-translation"]')
+      .click();
+    await page.locator('#page-add #field-title').fill('Dienstleistungen');
+    await page.locator('#toolbar-save').click();
+    await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
+    await keepTheCopy(page, helper);
+
+    const auth = { Authorization: `Bearer ${helper.authToken}`, Accept: 'application/json' };
+    const read = async (path: string) =>
+      (await page.request.get(`${urls.mockApi}${path}`, { headers: auth })).json();
+    const slateOf = (doc: any) =>
+      Object.keys(doc.blocks).find(
+        (key) =>
+          doc.blocks[key]['@type'] === 'slate' &&
+          JSON.stringify(doc.blocks[key].value ?? '').includes('What we do'),
+      )!;
+
+    const before = await read('/de/dienstleistungen');
+    const slateUid = slateOf(before);
+    expect(before.blocks[slateUid]['@translation'].by, 'a copy is a person\'s').toBe('manual');
+
+    await page.goto(`${helper.adminUrl}/de/dienstleistungen/edit`);
+    await helper.waitForIframeReady();
+    await helper.clickBlockInIframe(slateUid);
+    await page.locator('.sidebar-section-header[data-is-current="true"] .menu-trigger').click();
+    await page.locator('[data-action="hand-back"]').click();
+    await page.locator('#toolbar-save').click();
+    await expect(page).toHaveURL(/\/de\/dienstleistungen$/, { timeout: 20000 });
+
+    const after = await read('/de/dienstleistungen');
+    expect(after.blocks[slateUid]['@translation']).toEqual({ by: 'machine' });
+    expect(after.blocks[slateUid]['@canonical']).toBe(before.blocks[slateUid]['@canonical']);
   });
 
   test('the markers do not wait for a comparison to be switched on', async ({

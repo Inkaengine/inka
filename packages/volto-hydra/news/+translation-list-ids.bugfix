@@ -1,0 +1,1 @@
+Translate keeps an object list's item ids in the copy (blocks in a region still get new ones), so whatever names an item by id still finds it in the translation: a form's rules name the question they read, and its answers are filed under each question's id.

@@ -130,7 +130,10 @@ export function contentState({ fetchJson, toPath }) {
       transitions.push({ id: 'cancel-checkout', label: 'Discard the draft', relocates: true });
     }
     return {
-      state: { name: workflow.state.id, label: workflow.state.title },
+      // A site root has no workflow chain, so @workflow answers `state: null`
+      // with no transitions. It is still an editable page — the homepage — so
+      // this says "no workflow" rather than throwing on `state.id`.
+      state: workflow.state ? { name: workflow.state.id, label: workflow.state.title } : null,
       ...(draft && { draft: { path: draft } }),
       transitions,
       effective: {
