@@ -15,11 +15,13 @@ import FrontendSwitcherPanel from './components/Toolbar/FrontendSwitcherPanel';
 import MobileSubmenuClose from './components/Toolbar/MobileSubmenuClose';
 import AgentSite from './components/AgentSite/AgentSite';
 import ConnectAgent from './components/ConnectAgent/ConnectAgent';
+import supportedLanguages from './supportedLanguages';
 import rememberedFrontendUrl from './utils/getRememberedFrontendUrl';
 import getSavedURLs, { getURlsFromEnv } from './utils/getSavedURLs';
 import getCurrentFrontendPublicUrl from './utils/getCurrentFrontendPublicUrl';
 import publicUrlSync from './middleware/publicUrlSync';
 import saveFailureMessage from './middleware/saveFailureMessage';
+import adminLanguage from './middleware/adminLanguage';
 import {
   getAllowedBlocksList,
   subscribeToAllowedBlocksListChanges,
@@ -179,11 +181,19 @@ const applyConfig = (config) => {
   // different frontend in the toolbar switcher. RAZZLE_PUBLIC_URL is
   // therefore inapplicable; the middleware listens for the same Redux
   // action FrontendSwitcherPanel already dispatches.
+  // The admin offers only the interface languages it ships the words for
+  // (supportedLanguages.js). A deployer who wants more adds the catalogues
+  // and widens this from their own addon.
+  config.settings.supportedLanguages = supportedLanguages;
+
   config.settings.storeExtenders = [
     ...(config.settings.storeExtenders || []),
     (stack) => [...stack, publicUrlSync],
     // A save the CMS crashed on says so in the author's words, not Python's.
     (stack) => [...stack, saveFailureMessage],
+    // The admin's language is the editor's own, never the content's
+    // (middleware/adminLanguage.js).
+    (stack) => [...stack, adminLanguage],
   ];
   if (typeof window !== 'undefined') {
     // Boot value: pick the frontend the editor was last viewing (cookie

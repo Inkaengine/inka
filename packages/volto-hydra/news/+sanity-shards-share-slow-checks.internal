@@ -1,0 +1,1 @@
+Block sanity shares its slow checks out across shards. Playwright's `--shard` gives each shard a contiguous run of tests, counted not timed, so a site's page checks (each loads a whole page in the editor) all landed in the first shard: 21 minutes there and 4 in each of the others. Every sanity section is now spread evenly along the run; test names are unchanged.

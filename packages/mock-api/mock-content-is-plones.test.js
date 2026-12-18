@@ -208,3 +208,24 @@ describe("a language's title", () => {
     });
   }
 });
+
+describe("a listing's date columns", () => {
+  // The Contents view asks for the capitalised catalog names and prints each
+  // as a date. The mock offered the columns -- they are in its catalog schema
+  // and its sortable-index vocabulary -- and answered nothing for every one of
+  // them, so every row read "None". A real site fills them from the item.
+  it("are the item's own dates, under the catalog's names", async () => {
+    const session = mintToken('admin');
+    const listed = await call(
+      '/en/@search?path=/en&metadata_fields=EffectiveDate&metadata_fields=ModificationDate',
+      { token: session },
+    );
+    const item = listed.data.items.find((i) => i.title === 'About us');
+    // What /en/about's own `effective` says.
+    assert.equal(item.EffectiveDate, '2025-01-01T00:00:00');
+    assert.ok(
+      'ModificationDate' in item,
+      'the column the listing asked for is answered, even when the item has never been edited',
+    );
+  });
+});

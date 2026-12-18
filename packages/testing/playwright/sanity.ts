@@ -36,6 +36,7 @@ import { test as base, expect } from './fixtures';
 import { AdminUIHelper } from './AdminUIHelper';
 import { verifyBlockRendering, revealBlock, checkEveryBlockOnPage, blocksToCheck, blockUidsShownAsText, regionFacts } from './BlockVerificationHelper';
 import { hiddenRegionOf } from '../hidden-regions';
+import { SpreadTests } from '../spread-tests';
 import { verifyPageIntegrity } from './PageIntegrityHelper';
 import { drainFieldCoverage } from '../field-coverage';
 import { measureTextStyles, recordTextStyles, slateStyles, drainStyleCoverage } from '../text-style-coverage';
@@ -305,6 +306,7 @@ async function measureBlockInformation(
  * Also checks each page's template slot structure, on the rendered page.
  */
 export function defineBlockSanityTests(options: SanityOptions): void {
+  const spread = new SpreadTests();
   const projects = new Set(options.projects);
   const sharedSources = new Set(options.sharedSources ?? ['(env)']);
   const where = addresses(options);
@@ -364,8 +366,42 @@ export function defineBlockSanityTests(options: SanityOptions): void {
     },
   });
 
-  test.describe('Block sanity (auto-discovered)', () => {
-    test.beforeEach(scopeAndDiscovery);
+  const blockSanity = (tests: () => void) =>
+    test.describe('Block sanity (auto-discovered)', () => {
+      test.beforeEach(scopeAndDiscovery);
+      // COVERAGE IS AGGREGATED IN THE REPORTER, NOT HERE. Field-editability and
+      // text-style coverage are both "at least one example anywhere proves it" —
+      // findings that only exist over the WHOLE corpus. block-sanity runs fully
+      // parallel, so no single worker sees the whole corpus: a former end-of-file
+      // aggregate test read only its own worker's records and flaked (a teaser with
+      // an empty href recorded `href` "missing" in one worker while a real teaser
+      // recorded it "seen" in another). So each test DRAINS what it measured and
+      // attaches it; the coverage reporter (main process, sees every worker's
+      // attachments) folds them together and runs the aggregates once in onEnd,
+      // failing the run there. The unexercisedOptions half is recomputed by the
+      // reporter from .discovered-blocks.json — it is identical in every worker, so
+      // there is nothing to attach.
+      test.afterEach(async ({}, testInfo) => {
+        const fields = drainFieldCoverage();
+        const styles = drainStyleCoverage();
+        const imageSizes = drainImageSizeCoverage();
+        const information = drainInformationCoverage();
+        // A skipped test measured nothing, so it attaches nothing. The spec is
+        // collected by every project that shares its directory, and in one
+        // outside `projects` every case skips: had they attached their empty
+        // measurement, the reporter would take a run of those projects alone for
+        // a block-sanity run that saw no styles, and fail it.
+        if (testInfo.status === 'skipped') return;
+        await testInfo.attach('coverage', {
+          body: JSON.stringify({ fields, styles, imageSizes, information }),
+          contentType: 'application/json',
+        });
+      });
+      tests();
+    });
+  const blockTest = spread.section(test, blockSanity);
+  const pageTest = spread.section(test, blockSanity);
+  {
     for (const block of discoveredBlocks) {
       // Run each discovered case only on the frontend it came from. Discovery is
       // per-frontend because they do not register the same blocks — one found via
@@ -386,7 +422,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       // blocksConfig fails as its own test (it renders as "Not implemented
       // Block") rather than blocking the whole suite.
       if (block.unregistered) {
-        test(`${block.blockType} block @type is registered in the frontend${src}`, ({}, testInfo) => {
+        blockTest(`${block.blockType} block @type is registered in the frontend${src}`, ({}, testInfo) => {
           test.skip(!belongsHere(testInfo.project.name), `discovered via ${block.frontend}`);
           throw new Error(
             `Block @type "${block.blockType}" is used in content (${block.occurrenceCount} ` +
@@ -400,7 +436,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       // A frontend-registered type with no content example — fails as its own
       // test (nothing to render) rather than blocking the suite.
       if (block.noExample) {
-        test(`${block.blockType} block has an editable content example to render${src}`, ({}, testInfo) => {
+        blockTest(`${block.blockType} block has an editable content example to render${src}`, ({}, testInfo) => {
           test.skip(!belongsHere(testInfo.project.name), `discovered via ${block.frontend}`);
           throw new Error(
             `Block @type "${block.blockType}" is registered in the frontend but no EDITABLE content ` +
@@ -421,7 +457,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
         // pagePath for the same reason the shape test carries it: one blockId can
         // repeat across pages, and two such entries would collide into a duplicate
         // title, which aborts the whole file before any test runs.
-        test(`${block.blockType} block [${block.blockId}] on ${block.pagePath} is allowed in its container${src}`, ({}, testInfo) => {
+        blockTest(`${block.blockType} block [${block.blockId}] on ${block.pagePath} is allowed in its container${src}`, ({}, testInfo) => {
           test.skip(!belongsHere(testInfo.project.name), `discovered via ${block.frontend}`);
           throw new Error(
             `Block "${block.blockType}" [${block.blockId}] on ${block.pagePath} is placed in a ` +
@@ -438,7 +474,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       // over fetched pages): broken resolveuid/link refs, blocks_layout entries
       // pointing at missing blocks, duplicate UIDs. One failing test per page.
       if (block.integrityIssue) {
-        test(`content integrity on ${block.pagePath}${src}`, ({}, testInfo) => {
+        blockTest(`content integrity on ${block.pagePath}${src}`, ({}, testInfo) => {
           test.skip(!belongsHere(testInfo.project.name), `discovered via ${block.frontend}`);
           throw new Error(
             `Content-graph integrity failures on ${block.pagePath}:\n` +
@@ -461,7 +497,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
         const seen = (seenShapeTitles.get(baseTitle) || 0) + 1;
         seenShapeTitles.set(baseTitle, seen);
         const title = seen > 1 ? `${baseTitle} (#${seen})` : baseTitle;
-        test(`${title}${src}`, () => {
+        blockTest(`${title}${src}`, () => {
           throw new Error(
             `Block "${block.blockType}" [${block.blockId}] on ${block.pagePath}` +
               (block.field ? ` field "${block.field}"` : '') +
@@ -482,7 +518,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       // test per (blockType, field) so each missing field is reported once. It
       // can't be edited in the sidebar until the schema declares it.
       if (block.undeclaredField) {
-        test(`${block.blockType} block declares field "${block.field}" in its schema${src}`, () => {
+        blockTest(`${block.blockType} block declares field "${block.field}" in its schema${src}`, () => {
           throw new Error(
             `Block "${block.blockType}" stores field "${block.field}" (e.g. on ` +
               `${block.pagePath}) but its schema does not declare it — the field can't be ` +
@@ -494,7 +530,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       // A block here only to show a text style no block case carries. Its type is
       // checked by its own case, so this one only measures the style.
       if (block.forStyle) {
-        test(`text style "${block.forStyle}" renders (${block.blockType} on ${block.pagePath})${src}`, async ({ page, helper }, testInfo) => {
+        blockTest(`text style "${block.forStyle}" renders (${block.blockType} on ${block.pagePath})${src}`, async ({ page, helper }, testInfo) => {
           test.skip(!belongsHere(testInfo.project.name), `discovered via ${block.frontend}`);
           const frontendUrl = where.frontend(testInfo.project.name);
           const frontend = frontendUrl ? `&frontend=${encodeURIComponent(frontendUrl)}` : '';
@@ -527,7 +563,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       // choice, and so is what a visitor sees (nothing, typically). Every listing
       // example, with its query swapped for one that matches no content.
       if (block.isListing) {
-        test(`${label} with no results still shows something to click while editing${src}`, async ({ page, helper }, testInfo) => {
+        blockTest(`${label} with no results still shows something to click while editing${src}`, async ({ page, helper }, testInfo) => {
           test.skip(!belongsHere(testInfo.project.name), `discovered via ${block.frontend}`);
           const frontendUrl = where.frontend(testInfo.project.name);
           const frontend = frontendUrl ? `&frontend=${encodeURIComponent(frontendUrl)}` : '';
@@ -611,7 +647,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
     // edit-text clicks are what an author does moving between blocks, and each
     // block's own check reveals what it needs, so they don't force a reload.
     for (const { pagePath, src, belongsHere, frontend, blocks } of renderPages.values()) {
-      test(`blocks on ${pagePath} render and have edit annotations${src}`, async ({ page, helper }, testInfo) => {
+      pageTest(`blocks on ${pagePath} render and have edit annotations${src}`, async ({ page, helper }, testInfo) => {
         test.skip(!belongsHere(testInfo.project.name), `discovered via ${frontend}`);
         // The consumer's timeout is set for one block; a page's test checks each.
         test.setTimeout(testInfo.timeout * blocks.length);
@@ -863,35 +899,7 @@ export function defineBlockSanityTests(options: SanityOptions): void {
       });
     }
 
-    // COVERAGE IS AGGREGATED IN THE REPORTER, NOT HERE. Field-editability and
-    // text-style coverage are both "at least one example anywhere proves it" —
-    // findings that only exist over the WHOLE corpus. block-sanity runs fully
-    // parallel, so no single worker sees the whole corpus: a former end-of-file
-    // aggregate test read only its own worker's records and flaked (a teaser with
-    // an empty href recorded `href` "missing" in one worker while a real teaser
-    // recorded it "seen" in another). So each test DRAINS what it measured and
-    // attaches it; the coverage reporter (main process, sees every worker's
-    // attachments) folds them together and runs the aggregates once in onEnd,
-    // failing the run there. The unexercisedOptions half is recomputed by the
-    // reporter from .discovered-blocks.json — it is identical in every worker, so
-    // there is nothing to attach.
-    test.afterEach(async ({}, testInfo) => {
-      const fields = drainFieldCoverage();
-      const styles = drainStyleCoverage();
-      const imageSizes = drainImageSizeCoverage();
-      const information = drainInformationCoverage();
-      // A skipped test measured nothing, so it attaches nothing. The spec is
-      // collected by every project that shares its directory, and in one
-      // outside `projects` every case skips: had they attached their empty
-      // measurement, the reporter would take a run of those projects alone for
-      // a block-sanity run that saw no styles, and fail it.
-      if (testInfo.status === 'skipped') return;
-      await testInfo.attach('coverage', {
-        body: JSON.stringify({ fields, styles, imageSizes, information }),
-        contentType: 'application/json',
-      });
-    });
-  });
+  }
 
   /**
    * Template slot structure, checked on the RENDERED page.
@@ -920,14 +928,19 @@ export function defineBlockSanityTests(options: SanityOptions): void {
    * chrome) or a single one (every content-layout-*) can never trip it. Only pages
    * carrying a multi-slot template have anything to check.
    */
-  test.describe('Template slots', () => {
-    test.beforeEach(scopeAndDiscovery);
+  const templateSlotTest = spread.section(test, (tests) =>
+    test.describe('Template slots', () => {
+      test.beforeEach(scopeAndDiscovery);
+      tests();
+    }),
+  );
+  {
     const pagesWithTemplates = [
       ...new Set(discoveredBlocks.map((b) => b.pagePath).filter(Boolean)),
     ].sort();
 
     for (const pagePath of pagesWithTemplates) {
-      test(`${pagePath} obeys the template slot rules`, async ({ page, helper }, testInfo) => {
+      templateSlotTest(`${pagePath} obeys the template slot rules`, async ({ page, helper }, testInfo) => {
         const frontendUrl = where.frontend(testInfo.project.name);
         const frontend = frontendUrl ? `&frontend=${encodeURIComponent(frontendUrl)}` : '';
         const apiOrigin = where.api();
@@ -967,16 +980,19 @@ export function defineBlockSanityTests(options: SanityOptions): void {
         ).toBe(true);
       });
     }
-  });
+  }
 
   // The rest of sanity, from the same discovery: every emptied region draws
   // what the editor seeds, every container that allows a listing has one in an
   // example, and every discovered page is whole. One call gives a frontend all
   // of it — a suite a consumer had to register separately was a suite most of
   // them never ran (PretaGov and the DDS docs site ran none of the three).
-  defineEmptyRegionTests(options);
-  defineListingContainerTests(options);
-  definePageIntegrityTests(options);
+  defineEmptyRegionTests(options, spread);
+  defineListingContainerTests(options, spread);
+  definePageIntegrityTests(options, spread);
+  // Defined last, each section spread along the run, so a shard's slice holds
+  // its share of the slow page checks (see spread-tests).
+  spread.define();
 }
 
 interface EmptyRegionCase {
@@ -1043,7 +1059,7 @@ function contentOfEmptyPlaceholder(root: Element): string[] {
   return found;
 }
 
-function defineEmptyRegionTests(options: SanityOptions): void {
+function defineEmptyRegionTests(options: SanityOptions, spread: SpreadTests): void {
   const projects = new Set(options.projects);
   const where = addresses(options);
   const onlyOn = describeProjects(projects);
@@ -1056,22 +1072,27 @@ function defineEmptyRegionTests(options: SanityOptions): void {
     },
   });
 
-  test.describe('Empty container region renders (auto-discovered)', () => {
-    // Inside the describe: block sanity shares the spec file (see there).
-    test.beforeEach(async ({}, testInfo) => {
-      // Scope first, environment second — see block-sanity for why the order matters.
-      if (!projects.has(testInfo.project.name)) {
-        testInfo.skip(true, `empty-region sanity only runs on ${onlyOn} (skipping ${testInfo.project.name})`);
-      }
-      requireEnvironment(
-        testInfo,
-        cases.length > 0,
-        'no .discovered-empty-regions.json — discovery needs DISCOVER_BLOCKS_API=<mock api url> in this job',
-      );
-    });
+  const emptyRegionTest = spread.section(test, (tests) =>
+    test.describe('Empty container region renders (auto-discovered)', () => {
+      // Inside the describe: block sanity shares the spec file (see there).
+      test.beforeEach(async ({}, testInfo) => {
+        // Scope first, environment second — see block-sanity for why the order matters.
+        if (!projects.has(testInfo.project.name)) {
+          testInfo.skip(true, `empty-region sanity only runs on ${onlyOn} (skipping ${testInfo.project.name})`);
+        }
+        requireEnvironment(
+          testInfo,
+          cases.length > 0,
+          'no .discovered-empty-regions.json — discovery needs DISCOVER_BLOCKS_API=<mock api url> in this job',
+        );
+      });
+      tests();
+    }),
+  );
+  {
     for (const c of cases) {
       const what = c.field === '*' ? `every ${c.parentType} region` : `${c.parentType}.${c.field}`;
-      test(`${what} draws what it is given when its region is emptied`, async ({ page, helper }, testInfo) => {
+      emptyRegionTest(`${what} draws what it is given when its region is emptied`, async ({ page, helper }, testInfo) => {
         const frontendUrl = where.frontend(testInfo.project.name);
         const frontend = frontendUrl ? `&frontend=${encodeURIComponent(frontendUrl)}` : '';
         const apiOrigin = where.api();
@@ -1142,7 +1163,7 @@ function defineEmptyRegionTests(options: SanityOptions): void {
         test.skip(checked === 0, `no region of ${c.parentType} [${c.blockId}] seeds anything when emptied`);
       });
     }
-  });
+  }
 }
 
 interface ListingContainerIssue {
@@ -1228,6 +1249,7 @@ function explain(c: ListingContainerIssue): string {
  */
 function defineListingContainerTests(
   options: Pick<SanityOptions, 'discoveryDir' | 'projects' | 'excludeBlockTypes' | 'excludeTypePrefixes'>,
+  spread: SpreadTests,
 ): void {
   const projects = new Set(options.projects);
   const onlyOn = describeProjects(projects);
@@ -1235,8 +1257,13 @@ function defineListingContainerTests(
   const cases = (found ?? []).filter((c) => inContract(c.parentType, options));
   const test = playwrightTest;
 
-  test.describe('Listing container sanity', () => {
-    test('discovery ran', ({}, testInfo) => {
+  const listingTest = spread.section(test, (tests) =>
+    test.describe('Listing container sanity', () => {
+      tests();
+    }),
+  );
+  {
+    listingTest('discovery ran', ({}, testInfo) => {
       testInfo.skip(
         !projects.has(testInfo.project.name),
         `listing-container sanity only runs on ${onlyOn} (skipping ${testInfo.project.name})`,
@@ -1258,7 +1285,7 @@ function defineListingContainerTests(
           : c.kind === 'pinned-type-not-allowed'
             ? `does not pin ${c.itemType}, which this container forbids`
             : `offers ${c.itemType}, which has a @default mapping`;
-      test(`${c.parentType}.${c.field} ${what}`, ({}, testInfo) => {
+      listingTest(`${c.parentType}.${c.field} ${what}`, ({}, testInfo) => {
         testInfo.skip(
           !projects.has(testInfo.project.name),
           `listing-container sanity only runs on ${onlyOn} (skipping ${testInfo.project.name})`,
@@ -1266,7 +1293,7 @@ function defineListingContainerTests(
         throw new Error(explain(c));
       });
     }
-  });
+  }
 }
 
 /**
@@ -1283,6 +1310,7 @@ function defineListingContainerTests(
  */
 function definePageIntegrityTests(
   options: Pick<SanityOptions, 'discoveryDir' | 'frontends' | 'apiUrl' | 'mockParentUrl' | 'exemptLinks'>,
+  spread: SpreadTests,
 ): void {
   const where = addresses(options);
   const test = playwrightTest;
@@ -1296,17 +1324,22 @@ function definePageIntegrityTests(
       .filter((p): p is string => !!p),
   ));
 
-  test.describe('Page integrity (auto-discovered)', () => {
-    test.beforeEach(async ({}, testInfo) => {
-      requireEnvironment(
-        testInfo,
-        uniquePages.length > 0,
-        'no .discovered-blocks.json — discovery needs DISCOVER_BLOCKS_API=<mock api url> in this job',
-      );
-    });
+  const integrityTest = spread.section(test, (tests) =>
+    test.describe('Page integrity (auto-discovered)', () => {
+      test.beforeEach(async ({}, testInfo) => {
+        requireEnvironment(
+          testInfo,
+          uniquePages.length > 0,
+          'no .discovered-blocks.json — discovery needs DISCOVER_BLOCKS_API=<mock api url> in this job',
+        );
+      });
+      tests();
+    }),
+  );
+  {
 
     for (const pagePath of uniquePages) {
-      test(`${pagePath}`, async ({ page }, testInfo) => {
+      integrityTest(`${pagePath}`, async ({ page }, testInfo) => {
         const frontendUrl = where.frontend(testInfo.project.name);
         // SCOPE, not environment: this check crawls a standalone frontend site,
         // and projects absent from the URL map have none to crawl — `mock` is
@@ -1320,5 +1353,5 @@ function definePageIntegrityTests(
         await verifyPageIntegrity(page, { apiUrl: where.api(), exemptLinks: options.exemptLinks });
       });
     }
-  });
+  }
 }
