@@ -1368,6 +1368,15 @@ function formatSearchItem(content, baseUrl) {
     // filter reads `item.Subject` for facet.Subject criteria. Populate from the
     // content's `subjects` field (the lowercase schema field).
     'Subject': content.subjects || [],
+    // The catalog's date columns, same story as Subject: capitalised brain
+    // names, filled from the item's own schema fields. They were in
+    // CATALOG_SCHEMA and in the sortable-index vocabulary, so the Contents
+    // listing offered "Last modified" and "Publishing date" and then printed
+    // "None" in every row of every test -- columns a real site always fills,
+    // and the only locale-formatted text in the admin's chrome.
+    'ModificationDate': content.modified || null,
+    'CreationDate': content.created || null,
+    'EffectiveDate': content.effective || null,
     ...catalogImageFields(content, baseUrl, hasPreviewImage),
     ...catalogFileFields(content),
   };

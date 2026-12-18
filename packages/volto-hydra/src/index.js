@@ -20,6 +20,7 @@ import getSavedURLs, { getURlsFromEnv } from './utils/getSavedURLs';
 import getCurrentFrontendPublicUrl from './utils/getCurrentFrontendPublicUrl';
 import publicUrlSync from './middleware/publicUrlSync';
 import saveFailureMessage from './middleware/saveFailureMessage';
+import adminLanguage from './middleware/adminLanguage';
 import {
   getAllowedBlocksList,
   subscribeToAllowedBlocksListChanges,
@@ -184,6 +185,9 @@ const applyConfig = (config) => {
     (stack) => [...stack, publicUrlSync],
     // A save the CMS crashed on says so in the author's words, not Python's.
     (stack) => [...stack, saveFailureMessage],
+    // The admin's language is the editor's own, never the content's
+    // (middleware/adminLanguage.js).
+    (stack) => [...stack, adminLanguage],
   ];
   if (typeof window !== 'undefined') {
     // Boot value: pick the frontend the editor was last viewing (cookie

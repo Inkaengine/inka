@@ -93,6 +93,11 @@
       "hash": "2f6f1bfd75842af8613ae6fd4a2d20e027037db09a128df1d7e97cd757314203",
       "why": "The admin's form around a preview iframe. Mounts <Iframe> and holds saveTemplatesRef / flushEditsRef, so a save FLUSHES the iframe's pending inline edits first — text typed on the canvas is not in Redux yet — then runs the template-save pre-pass and validateTemplatePlaceholders over the post-flush data. Resets formData when navigating to a different page, which upstream leaves to a remount that Hydra avoids. Adds field-level `readOnly`, answered by rendering the VALUE rather than a disabled control: a disabled form is only as locked as its least careful widget (Volto's object browser renders a typeable input for an empty field whatever isDisabled says), and Volto's own answer for language-independent fields is CSS pointer-events/opacity, which leaves the input keyboard-focusable and posted on save. Decided before the widget lookup deliberately, or widgets.id would claim a field like `subjects` whatever the schema asked for."
     },
+    "volto/components/manage/Preferences/PersonalPreferences.jsx": {
+      "upstream": "core/packages/volto/src/components/manage/Preferences/PersonalPreferences.jsx",
+      "hash": "fc76b48906beca91eba8d812169be60155663defe3ceb7181e4e156eed275cd6",
+      "why": "The one place a language change is the EDITOR's own choice rather than a side effect of reading content, so the one place allowed to move the admin's language: it dispatches the marked action that middleware/adminLanguage.js lets through. Only the dispatch differs from upstream."
+    },
     "volto/components/manage/Sidebar/ObjectBrowserBody.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Sidebar/ObjectBrowserBody.jsx",
       "hash": "0beebb12d006ea4085ae38c8796a67bad48f2fa28076e652d5747eb2867b0657",
@@ -132,7 +137,7 @@
     "volto/components/manage/Widgets/QueryWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/QueryWidget.jsx",
       "hash": "604577686c72844bcf31bdc2c3c31aad8a3c1c4be299211fa7c1c2d3eb9cb354",
-      "why": "Gives the Relative path Location criterion a Depth, as Volto 19.5 (#7661) gave the Absolute path one. Upstream's RelativePathWidget is a menu of './' and '../' alone, and draws any other stored value ('.::1' a page's own children, '..', '../news') as an empty Select\u2026 while the query still runs it; picking from the menu then silently drops the depth. Only the RelativePathWidget case differs; parsing lives in utils/relativePath.js. Retire when Volto's widget keeps a depth and shows a path it does not offer."
+      "why": "Gives the Relative path Location criterion a Depth, as Volto 19.5 (#7661) gave the Absolute path one. Upstream's RelativePathWidget is a menu of './' and '../' alone, and draws any other stored value ('.::1' a page's own children, '..', '../news') as an empty Select… while the query still runs it; picking from the menu then silently drops the depth. Only the RelativePathWidget case differs; parsing lives in utils/relativePath.js. Retire when Volto's widget keeps a depth and shows a path it does not offer."
     },
     "volto/components/manage/Widgets/TextWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/TextWidget.jsx",
@@ -210,6 +215,7 @@
   },
   "additive": [
     "volto/components/manage/Form/styles.css",
-    "volto/components/manage/Sidebar/Sidebar.css"
+    "volto/components/manage/Sidebar/Sidebar.css",
+    "volto/components/manage/Widgets/ImageWidget.external-url.test.jsx"
   ]
 }
