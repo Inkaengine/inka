@@ -178,6 +178,33 @@ export function registerAgentApi(live) {
   const properties = () => live.current.properties;
   // The home page's editor is at /edit: its path is "/", not "".
   const contentPath = () => window.location.pathname.replace(/\/edit\/?$/, '') || '/';
+  /**
+   * The path of the content the form actually HOLDS, or null when it holds a
+   * page that has none yet (one being added).
+   *
+   * `@id` is the content's own address. The admin stores it absolute or
+   * app-relative depending on who put it there, so both are read.
+   */
+  const loadedPath = () => {
+    const id = properties()?.['@id'];
+    if (typeof id !== 'string' || id === '') return null;
+    const path = id.startsWith('http') ? new URL(id).pathname : id;
+    return path.replace(/\/+$/, '') || '/';
+  };
+  /**
+   * Whether the form holds the page the route names.
+   *
+   * The route changes first and the content follows, so between the two the
+   * form still holds the page the admin was on. "There is some content" was
+   * read as "the editor is ready", and every caller that then asked got the
+   * OTHER page: view_page screenshotted the site root under
+   * /_test_data/test-page's path, with nothing failing anywhere, because the
+   * path came from the URL and the content from the form.
+   */
+  const holdsRoutedPage = () => {
+    const loaded = loadedPath();
+    return loaded === null || loaded === contentPath();
+  };
   /** Run `act`, then wait for the editor's state to take the change. */
   const commit = async (what, act) => {
     const before = properties();
@@ -193,7 +220,7 @@ export function registerAgentApi(live) {
   const api = {
     /** Whether the editor has its page yet: the API is there from the editor's mount, the page once loaded. */
     loaded() {
-      return !!properties();
+      return !!properties() && holdsRoutedPage();
     },
 
     /** The page as the editor holds it, and the version a save is checked against. */
@@ -205,6 +232,11 @@ export function registerAgentApi(live) {
     getPage() {
       const { properties: formData, blockPathMap, contentLock, sessionToken } = live.current;
       if (!formData) throw new Error(`the editor has no page loaded yet (${contentPath()}): wait for loaded()`);
+      if (!holdsRoutedPage()) {
+        throw new Error(
+          `the editor is on ${contentPath()} but still holds ${loadedPath()}: wait for loaded()`,
+        );
+      }
       return {
         path: contentPath(), version: formData.modified, formData,
         // The page is a block of its content type (see getBlockSchemas).
