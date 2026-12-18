@@ -3218,6 +3218,48 @@ export function inheritedLanguageFields(schema, content, defaultLanguage) {
     .map(([id]) => id);
 }
 
+/**
+ * The fields an item takes from its language folder: on a multilingual site,
+ * its Language. plone.app.multilingual sets it from the folder on create,
+ * whatever the form sends, and saves an edit that changes it as it is, which
+ * leaves the item in another language's folder and listings. So it is shown,
+ * not offered.
+ *
+ * @param {Object} schema - the content type's schema
+ * @param {boolean} multilingual - whether the site is multilingual
+ * @returns {string[]} field ids, empty on a single-language site
+ */
+export function folderLanguageFields(schema, multilingual) {
+  return multilingual && schema?.properties?.language ? ['language'] : [];
+}
+
+/**
+ * The language an item at `path` has on a multilingual site: its language
+ * root's, the folder at the site root named for one of the site's languages.
+ *
+ * @param {string} path - a path in the site, e.g. `/de/ueber-uns`
+ * @param {string[]} languages - the site's languages
+ * @returns {string|undefined} a language code, or nothing outside a language root
+ */
+export function languageRootOf(path, languages) {
+  const root = String(path ?? '').split('/').filter(Boolean)[0];
+  return root && languages?.includes(root) ? root : undefined;
+}
+
+/**
+ * The languages a site machine-translates: collective.blockpagetranslator
+ * adds them to plone.restapi's `@site` (an ISiteEndpointExpander), none while
+ * its translation is off. Their translations are the package's to make, so
+ * the admin offers no create for them. A site without the package has none.
+ *
+ * @param {Object} site - `@site`'s answer (`state.site.data`)
+ * @returns {string[]} language codes
+ */
+export function machineLanguagesOf(site) {
+  const languages = site?.['collective.blockpagetranslator.machine_languages'];
+  return Array.isArray(languages) ? languages : [];
+}
+
 // How loud each status is. A container holding both an error and an
 // untranslated copy shows the error: one stops a save, the other is work still
 // to do.
