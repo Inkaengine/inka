@@ -96,7 +96,7 @@
     "volto/components/manage/Preferences/PersonalPreferences.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Preferences/PersonalPreferences.jsx",
       "hash": "fc76b48906beca91eba8d812169be60155663defe3ceb7181e4e156eed275cd6",
-      "why": "The one place a language change is the EDITOR's own choice rather than a side effect of reading content, so the one place allowed to move the admin's language: it dispatches the marked action that middleware/adminLanguage.js lets through. Only the dispatch differs from upstream."
+      "why": "The one place a language change is the EDITOR's own choice rather than a side effect of reading content, so the one place allowed to move the admin's language: it dispatches the marked action that middleware/adminLanguage.js lets through. It also offers only the languages this admin ships catalogues for — upstream builds the choices from Volto's whole Languages table in the component, with no hook to filter them, and puts the \"Saved\" toast outside the guard that declines the rest."
     },
     "volto/components/manage/Sidebar/ObjectBrowserBody.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Sidebar/ObjectBrowserBody.jsx",
