@@ -112,8 +112,7 @@ test.describe('a save the CMS cannot take', () => {
     await expect(alert).not.toContainText('Required input is missing');
     await expect(page).toHaveURL(/\/edit(\?|$)/);
 
-    // The refusal selects the block, and says why in the row its toolbar is
-    // in, beside the toolbar and across the block.
+    // The refusal selects the block, and says why just above its toolbar.
     await helper.waitForBlockSelectedInAdmin(added);
     const toolbar = page.locator('.quanta-toolbar');
     const onBlock = page.locator('.quanta-toolbar-errors');
@@ -125,12 +124,9 @@ test.describe('a save the CMS cannot take', () => {
     await expect(onBlock.locator('.quanta-toolbar-errors-next')).toHaveCount(0);
     const toolbarBox = (await toolbar.boundingBox())!;
     const onBlockBox = (await onBlock.boundingBox())!;
-    expect(onBlockBox.x, 'right of the toolbar').toBeGreaterThanOrEqual(toolbarBox.x + toolbarBox.width);
-    // It ends with the toolbar's row and grows upward, never over the block.
-    expect(
-      Math.abs(onBlockBox.y + onBlockBox.height - (toolbarBox.y + toolbarBox.height)),
-      'ends with the toolbar\'s row',
-    ).toBeLessThanOrEqual(2);
+    expect(Math.abs(onBlockBox.x - toolbarBox.x), 'lined up with the toolbar').toBeLessThanOrEqual(1);
+    // It ends on the toolbar's top and grows upward, never over the block.
+    expect(onBlockBox.y + onBlockBox.height, 'above the toolbar').toBeLessThanOrEqual(toolbarBox.y + 1);
 
     // Once she changes the block, the message is the old save's, so it goes:
     // the next save checks again.
@@ -160,6 +156,9 @@ test.describe('a save the CMS cannot take', () => {
     await helper.selectBlockType('navItem');
     await expect.poll(navItems).toHaveLength(before.length + 2);
     const second = (await navItems()).find((uid) => !before.includes(uid) && uid !== first)!;
+    // The add has settled (the new block selected) before saving: a selection
+    // still on its way from the page would otherwise land after the refusal's.
+    await helper.waitForBlockSelectedInAdmin(second);
 
     await page.locator('#toolbar-save, button:has-text("Save")').first().click();
 
@@ -171,7 +170,7 @@ test.describe('a save the CMS cannot take', () => {
     const next = onBlock.locator('.quanta-toolbar-errors-next');
     await helper.waitForBlockSelectedInAdmin(first);
     await expect(onBlock).toContainText('1 of 2');
-    // Three lines now: still clear of the block it is about.
+    // Three lines now: it grows upward, still clear of the block it is about.
     // (A box inside the iframe is measured in the page's coordinates.)
     const blockTop = (await iframe.locator(`[data-block-uid="${first}"]`).boundingBox())!.y;
     const stepBox = (await onBlock.boundingBox())!;
