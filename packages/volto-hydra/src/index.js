@@ -15,6 +15,7 @@ import FrontendSwitcherPanel from './components/Toolbar/FrontendSwitcherPanel';
 import MobileSubmenuClose from './components/Toolbar/MobileSubmenuClose';
 import AgentSite from './components/AgentSite/AgentSite';
 import ConnectAgent from './components/ConnectAgent/ConnectAgent';
+import supportedLanguages from './supportedLanguages';
 import rememberedFrontendUrl from './utils/getRememberedFrontendUrl';
 import getSavedURLs, { getURlsFromEnv } from './utils/getSavedURLs';
 import getCurrentFrontendPublicUrl from './utils/getCurrentFrontendPublicUrl';
@@ -180,6 +181,11 @@ const applyConfig = (config) => {
   // different frontend in the toolbar switcher. RAZZLE_PUBLIC_URL is
   // therefore inapplicable; the middleware listens for the same Redux
   // action FrontendSwitcherPanel already dispatches.
+  // The admin offers only the interface languages it ships the words for
+  // (supportedLanguages.js). A deployer who wants more adds the catalogues
+  // and widens this from their own addon.
+  config.settings.supportedLanguages = supportedLanguages;
+
   config.settings.storeExtenders = [
     ...(config.settings.storeExtenders || []),
     (stack) => [...stack, publicUrlSync],
