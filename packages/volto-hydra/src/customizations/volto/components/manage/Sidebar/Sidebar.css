@@ -242,8 +242,26 @@
   border-radius: 4px;
 }
 
-.hydra-sidebar .block-actions-menu .menu-trigger:hover {
+.hydra-sidebar .block-actions-menu .menu-trigger:hover,
+.hydra-sidebar .block-actions-menu .parent-toggle:hover {
   background: #e9ecef;
+}
+
+/* Opens or closes a parent's settings */
+.hydra-sidebar .block-actions-menu .parent-toggle {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  color: #666;
+  border-radius: 4px;
+}
+
+/* A closed parent shows only its header */
+.hydra-sidebar .parent-block-settings[hidden] {
+  display: none !important;
 }
 
 /* Hide default tab structure */

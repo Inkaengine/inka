@@ -821,9 +821,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
 
     // Find the Grid section in sidebar (parent block settings)
     // Look for section with "Grid" nav title
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    }).first();
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection).toBeVisible({ timeout: 5000 });
 
     // Type widget should start empty (no default) - verify placeholder is shown
@@ -893,9 +891,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     const alignVisibleInitially = await helper.hasSidebarField('align');
 
     // Grid section should NOT show "Teaser Defaults" since no type selected
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    });
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection.getByText('Teaser Defaults')).not.toBeVisible();
 
     // PHASE 2: Select a type - children become controlled, fields hidden
@@ -941,9 +937,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     await helper.openSidebarTab('Block');
 
     // Find Grid section and select "teaser" as the item type
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    });
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection).toBeVisible({ timeout: 5000 });
 
     // Select "teaser" in Grid's variation dropdown
@@ -1026,9 +1020,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     await helper.openSidebarTab('Block');
 
     // Find Grid section and select "teaser" as the item type
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    });
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection).toBeVisible({ timeout: 5000 });
 
     // Select "teaser" in Grid's variation dropdown
@@ -1107,9 +1099,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     await expect(childBreadcrumb).toContainText('Teaser', { timeout: 5000 });
 
     // Find the Grid section in sidebar
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    }).first();
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection).toBeVisible({ timeout: 5000 });
 
     // Find the variation dropdown (type selector) and change to Image
@@ -1146,9 +1136,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     // Verify the listing block sidebar still shows listing settings
     // The listing's @type should still be "listing", only its variation changed to "image"
     // Look for the Listing section in parent blocks
-    const listingSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Listing/ }),
-    }).first();
+    const listingSection = await helper.openParentSettings(/Listing/);
     await expect(listingSection).toBeVisible();
 
     // Verify that the Listing does NOT show "Image Defaults" - since the parent (Grid)
@@ -1157,7 +1145,9 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     const listingForm = listingSection.locator('form');
     await expect(listingForm.locator('text=Image Defaults')).not.toBeVisible();
 
-    // Verify the Grid section still shows "Image Defaults" (parent owns the defaults)
+    // Verify the Grid section still shows "Image Defaults" (parent owns the defaults).
+    // Selecting the listing closed the grid's settings: open them again.
+    await helper.openParentSettings(/Grid/);
     await expect(gridSection.locator('text=Image Defaults')).toBeVisible();
   });
 
@@ -1182,9 +1172,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     await sidebarWrapper.evaluate((el) => el.scrollTo(0, 0));
 
     // Find the Grid section in sidebar
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    }).first();
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection).toBeVisible({ timeout: 5000 });
 
     // First set a variation to 'Teaser'
@@ -1233,9 +1221,7 @@ test.describe('Frontend-Driven Schema Enhancers', () => {
     await sidebarWrapper.evaluate((el) => el.scrollTo(0, 0));
 
     // Find the Grid section in sidebar
-    const gridSection = page.locator('.parent-block-section').filter({
-      has: page.locator('.parent-nav', { hasText: /Grid/ }),
-    }).first();
+    const gridSection = await helper.openParentSettings(/Grid/);
     await expect(gridSection).toBeVisible({ timeout: 5000 });
 
     // Set the variation to 'Teaser'
