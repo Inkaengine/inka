@@ -3570,6 +3570,26 @@ export class AdminUIHelper {
   }
 
   /**
+   * The sidebar section of a selected block's parent whose header names
+   * `title`, with its settings open. A parent's settings start closed each
+   * time a block is selected; its chevron opens them. A section that is the
+   * selected block itself has no chevron and is always open.
+   */
+  async openParentSettings(title: RegExp | string): Promise<Locator> {
+    const section = this.page
+      .locator('.parent-block-section')
+      .filter({ has: this.page.locator('.parent-nav', { hasText: title }) })
+      .first();
+    await expect(section).toBeVisible({ timeout: 5000 });
+    const toggle = section.locator('.parent-toggle');
+    if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) === 'false') {
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    }
+    return section;
+  }
+
+  /**
    * Get all fieldset titles in the sidebar (including accordions).
    * Searches for clickable elements that look like accordion headers.
    */

@@ -155,7 +155,9 @@ test.describe('Template Creation', () => {
     await expect(stickyHeaders).toHaveCount(3, { timeout: 5000 }); // Page > Template > Block
     await expect(stickyHeaders.nth(1)).toContainText(/Template:/i);
 
-    // Should have a name/title field for the template visible in sidebar
+    // Should have a name/title field for the template visible in sidebar,
+    // once the instance's settings are open (a parent's start closed).
+    await helper.openParentSettings(/Template:/i);
     const nameField = page.locator('.field-wrapper-title, .field').filter({ hasText: /Template Name/i });
     await expect(nameField).toBeVisible({ timeout: 5000 });
 
@@ -288,7 +290,9 @@ test.describe('Template Creation', () => {
     // Scoped to the template instance's own sidebar section. The content type
     // declares `id`, titled "Short name" too, and the page pane renders it in
     // the same sidebar at the same time — an unscoped `.field` matched both and
-    // strict mode refused the pair.
+    // strict mode refused the pair. The instance is the block's parent, and a
+    // parent's settings start closed: open them.
+    await helper.openParentSettings(/Template:/i);
     const shortName = page
       .locator('.parent-block-settings .field')
       .filter({ hasText: 'Short name' })

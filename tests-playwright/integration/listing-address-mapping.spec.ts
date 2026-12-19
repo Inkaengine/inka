@@ -143,10 +143,7 @@ test.describe('a listing saves its result address as getURL', () => {
     await helper.waitForSidebarOpen();
     await helper.openSidebarTab('Block');
     // Give the grid an item type, through its own settings in the sidebar.
-    const gridSection = page
-      .locator('.parent-block-section')
-      .filter({ has: page.locator('.parent-nav', { hasText: /Grid/ }) })
-      .first();
+    const gridSection = await helper.openParentSettings(/Grid/);
     await gridSection.locator('.react-select__control').first().click();
     await page.locator('.react-select__menu .react-select__option', { hasText: /^Teaser$/ }).click();
     await expect(gridSection.locator('text=Teaser Defaults')).toBeVisible();
