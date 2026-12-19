@@ -260,6 +260,19 @@
 }
 
 /* A closed parent shows only its header */
+/* Layouts' rows sit in the section's own 16px, not a second padded segment. */
+.hydra-sidebar #sidebar-layouts .ui.segment {
+  padding: 0;
+  margin: 0;
+  border: none;
+  box-shadow: none;
+}
+
+/* A settings box with nothing in it (the page selected) takes no room. */
+.hydra-sidebar .parent-block-settings:empty {
+  display: none !important;
+}
+
 .hydra-sidebar .parent-block-settings[hidden] {
   display: none !important;
 }

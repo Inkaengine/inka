@@ -119,7 +119,7 @@ The sidebar is the other way to navigate selection — useful when the block you
 
 When a block is selected, the sidebar shows the **chain of parent containers** from the root down to the block — one collapsible section per level. Each level has a `‹` arrow on the left.
 
-Each block you select starts with the page's fieldsets and every parent closed, so each level shows only its header and the selected block's settings come straight after them. A parent's chevron (on the right of its header) opens its settings; the next block you select closes them again.
+Each block you select starts with the page's fieldsets, Layouts and every parent closed, so each level shows only its header and the selected block's settings come straight after them. A parent's chevron (on the right of its header) opens its settings; the next block you select closes them again.
 
 ### Text
 
@@ -171,4 +171,4 @@ Some containers paginate their children — a slider only renders the active sli
 
 ## Selecting page-level fields
 
-The page itself has metadata fields (title, description, preview image). Some are inline-editable in the preview (e.g. clicking the rendered `<h1>` to edit the page title); all are editable from the sidebar when no block is selected. There, only the first fieldset (the page's main fields) is open; click another's title to open it.
+The page itself has metadata fields (title, description, preview image). Some are inline-editable in the preview (e.g. clicking the rendered `<h1>` to edit the page title); all are editable from the sidebar when no block is selected. There, only the first fieldset (the page's main fields) is open; click another's title, Layouts included, to open it.

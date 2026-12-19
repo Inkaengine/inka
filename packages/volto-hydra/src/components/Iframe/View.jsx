@@ -7388,6 +7388,7 @@ const Iframe = (props) => {
         onToggleTemplateEditMode={handleToggleTemplateEditMode}
       />
       <PageLayoutsSection
+        selectedBlock={selectedBlock}
         formData={properties}
         blockPathMap={iframeSyncState.blockPathMap}
         templateEditMode={iframeSyncState.templateEditMode}

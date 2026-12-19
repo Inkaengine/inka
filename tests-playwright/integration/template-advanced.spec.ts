@@ -23,6 +23,7 @@ test.describe('Fixed Editable Blocks', () => {
 
     // Apply the editable-fixed layout
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     const layoutSelector = page.locator('.layout-selector select');
     await expect(layoutSelector).toBeVisible({ timeout: 5000 });
     await layoutSelector.selectOption('Editable Fixed Layout');
@@ -59,6 +60,7 @@ test.describe('Fixed Editable Blocks', () => {
 
     // Apply the editable-fixed layout
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     const layoutSelector = page.locator('.layout-selector select');
     await expect(layoutSelector).toBeVisible({ timeout: 5000 });
     await layoutSelector.selectOption('Editable Fixed Layout');
@@ -93,6 +95,7 @@ test.describe('Fixed Editable Blocks', () => {
     // Apply the editable-fixed layout: its "Editable Header" is fixed:true with
     // NO readOnly — the fixed-but-editable case.
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     const layoutSelector = page.locator('.layout-selector select');
     await expect(layoutSelector).toBeVisible({ timeout: 5000 });
     await layoutSelector.selectOption('Editable Fixed Layout');
@@ -184,6 +187,7 @@ test.describe('Remove Layout', () => {
 
     // Apply header-footer layout
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     const layoutSelector = page.locator('.layout-selector select');
     await expect(layoutSelector).toBeVisible({ timeout: 5000 });
     await layoutSelector.selectOption('Header Footer Layout');
@@ -199,6 +203,7 @@ test.describe('Remove Layout', () => {
 
     // Now select "Layout" (no layout) to remove the layout
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await expect(layoutSelector).toBeVisible({ timeout: 5000 });
     await layoutSelector.selectOption('Layout');
 
@@ -269,6 +274,7 @@ test.describe('Non-matching Placeholder Content', () => {
 
     // Apply header-footer layout (which has a "default" slot)
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     const layoutSelector = page.locator('.layout-selector select');
     await expect(layoutSelector).toBeVisible({ timeout: 5000 });
     await layoutSelector.selectOption('Header Footer Layout');

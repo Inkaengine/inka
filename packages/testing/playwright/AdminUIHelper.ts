@@ -3570,6 +3570,21 @@ export class AdminUIHelper {
   }
 
   /**
+   * Open the page's Layouts section, which starts closed and closes again on
+   * every selection. Leaves the selection as it is. Returns the section.
+   */
+  async openPageLayouts(): Promise<Locator> {
+    const section = this.page.locator('#sidebar-layouts .page-layouts');
+    const title = section.locator('.title');
+    await expect(title).toBeVisible({ timeout: 5000 });
+    if (!/\bactive\b/.test((await title.getAttribute('class')) ?? '')) {
+      await title.click();
+      await expect(title).toHaveClass(/\bactive\b/);
+    }
+    return section;
+  }
+
+  /**
    * The sidebar section of a selected block's parent whose header names
    * `title`, with its settings open. A parent's settings start closed each
    * time a block is selected; its chevron opens them. A section that is the

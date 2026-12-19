@@ -2676,6 +2676,7 @@ test.describe('Template lock: only where locked, unlocked from the sidebar', () 
     await helper.navigateToEdit('/another-page');
     await helper.waitForIframeReady();
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await page.locator('.layout-selector select').selectOption('Editable Fixed Layout');
     await page.locator('.apply-layout-btn').click();
     const { blockId: editableHeaderId } = await helper.waitForBlockByContent('Editable Header');
@@ -2718,6 +2719,7 @@ test.describe('Template lock: only where locked, unlocked from the sidebar', () 
     await helper.navigateToEdit('/another-page');
     await helper.waitForIframeReady();
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await page.locator('.layout-selector select').selectOption('Header Footer Layout');
     await page.locator('.apply-layout-btn').click();
 

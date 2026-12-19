@@ -62,6 +62,7 @@ test.describe('allowedLayouts', () => {
 
       // Click to deselect blocks and show page-level sidebar
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
 
       // Verify Layout dropdown is visible in sidebar (first one is the page-level layout)
       const layoutSelector = page.locator('.layout-selector').first();
@@ -98,6 +99,7 @@ test.describe('allowedLayouts', () => {
       await helper.navigateToEdit('/test-page');
       await helper.waitForIframeReady();
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
 
       // The regions list is labelled, and offers no layouts of its own.
       const regions = page.locator('#sidebar-order .page-blocks-fields');
@@ -115,6 +117,7 @@ test.describe('allowedLayouts', () => {
       // Still there with a block selected.
       await helper.clickBlockInIframe('block-1-uuid');
       await helper.waitForBlockSelectedInAdmin('block-1-uuid');
+      await helper.openPageLayouts();
       await blocksRow.locator('.layout-selector select').selectOption('Header Only Layout');
       await blocksRow.locator('.apply-layout-btn').click();
       await expect(
@@ -134,6 +137,7 @@ test.describe('allowedLayouts', () => {
 
       // Show page-level sidebar
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
 
       // Open layout dropdown - wait for it to be visible first
       const layoutSelector = page.locator('.layout-selector select');
@@ -165,6 +169,7 @@ test.describe('allowedLayouts', () => {
 
       // Show page-level sidebar
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
 
       // Select header-footer-layout and apply
       const layoutSelector = page.locator('.layout-selector select');
@@ -198,6 +203,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -228,6 +234,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -257,6 +264,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -285,6 +293,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -321,6 +330,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -365,6 +375,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -411,6 +422,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply header-footer layout (has "default" placeholder)
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -443,6 +455,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply header-footer layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await expect(layoutSelector).toBeVisible({ timeout: 5000 });
       await layoutSelector.selectOption('Header Footer Layout');
@@ -457,6 +470,7 @@ test.describe('allowedLayouts', () => {
 
       // Switch to editable-fixed layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       await expect(layoutSelector).toBeVisible({ timeout: 5000 });
       await layoutSelector.selectOption('Editable Fixed Layout');
       await page.locator('.apply-layout-btn').click();
@@ -488,6 +502,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply header-footer layout (has header, default, footer placeholders)
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await expect(layoutSelector).toBeVisible({ timeout: 5000 });
       await layoutSelector.selectOption('Header Footer Layout');
@@ -499,6 +514,7 @@ test.describe('allowedLayouts', () => {
       // Switch to header-only layout (has header, default but NO footer placeholder)
       // Deselect block to show page sidebar with layout selector
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       await expect(layoutSelector).toBeVisible({ timeout: 10000 });
       await layoutSelector.selectOption('Header Only Layout');
       await page.locator('.apply-layout-btn').click();
@@ -523,6 +539,7 @@ test.describe('allowedLayouts', () => {
   test.describe('Switching to a layout without a slot', () => {
     const switchTo = async (page: Page, title: string) => {
       await page.locator('.sidebar-section-header .section-title').click();
+      await new AdminUIHelper(page).openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await expect(layoutSelector).toBeVisible({ timeout: 10000 });
       await layoutSelector.selectOption(title);
@@ -587,6 +604,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply header-only layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Only Layout');
       await page.locator('.apply-layout-btn').click();
@@ -614,6 +632,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply header-only layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Only Layout');
       await page.locator('.apply-layout-btn').click();
@@ -642,6 +661,7 @@ test.describe('allowedLayouts', () => {
 
       // Apply header-only layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Only Layout');
       await page.locator('.apply-layout-btn').click();
@@ -1229,6 +1249,7 @@ test.describe('allowedLayouts', () => {
 
       // Show page-level sidebar
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
 
       // Open layout dropdown
       const layoutSelector = page.locator('.layout-selector select');
@@ -1249,6 +1270,7 @@ test.describe('allowedLayouts', () => {
 
       // First apply a layout
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       const layoutSelector = page.locator('.layout-selector select');
       await layoutSelector.selectOption('Header Footer Layout');
       await page.locator('.apply-layout-btn').click();
@@ -1260,6 +1282,7 @@ test.describe('allowedLayouts', () => {
       // Now select None to remove the layout
       // Click Page to deselect block and show layout selector
       await page.locator('.sidebar-section-header .section-title').click();
+      await helper.openPageLayouts();
       await expect(layoutSelector).toBeVisible({ timeout: 10000 });
       await layoutSelector.selectOption({ label: 'None' });
       await page.locator('.apply-layout-btn').click();
