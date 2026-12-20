@@ -44,7 +44,8 @@ test.describe('Toolbar button bars', () => {
       await expect(toolbar).toBeVisible();
       const count = await toolbar.locator('.toolbar-button-bar[data-field="align"] button').count();
       expect([0, 4], `align bar at ${width}px`).toContain(count);
-      if (width === 1280) expect(count, 'room for the whole bar at 1280px').toBe(4);
+      // At 900px the toolbar has room for the bar: only what it draws counts.
+      if (width !== 1000) expect(count, `room for the whole bar at ${width}px`).toBe(4);
       const toolbarBox = await toolbar.boundingBox();
       const canvasBox = await page.locator('#previewIframe').boundingBox();
       expect(toolbarBox!.x + toolbarBox!.width, `toolbar inside the canvas at ${width}px`).toBeLessThanOrEqual(
@@ -127,4 +128,60 @@ test.describe('Toolbar button bars', () => {
     const eyeBox = await eye.boundingBox();
     expect(eyeBox!.x).toBeGreaterThan(barBox!.x);
   });
+
+  test('text typed just before a click on a bar is kept', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/locked-picture-page');
+    const iframe = helper.getIframe();
+    const heading = iframe.locator('[data-block-uid="aligned-heading"] [data-edit-text="heading"]');
+
+    await helper.clickBlockInIframe('aligned-heading');
+    await heading.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' now');
+    // Straight away, before the page sends what was typed.
+    await page.locator('.quanta-toolbar .toolbar-button-bar[data-field="alignment"]').getByRole('button', { name: 'Left' }).click();
+
+    await expect(
+      page.locator('.quanta-toolbar .toolbar-button-bar[data-field="alignment"]').getByRole('button', { name: 'Left' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(heading).toHaveText('Heading to align now');
+    await expect(page.locator('#sidebar-properties .field-wrapper-heading input')).toHaveValue('Heading to align now');
+  });
+
+  test('a bar never pushes the ⋯ menu out', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    // A picture in a right-hand column: its toolbar starts mid-canvas, so the
+    // room to the canvas's edge runs out as the window narrows.
+    await helper.navigateToEdit('/locked-picture-page');
+    await helper.clickBlockInIframe('right-col-picture');
+    const toolbar = page.locator('.quanta-toolbar');
+    const menu = toolbar.locator('.volto-hydra-menu-trigger');
+    const bar = toolbar.locator('.toolbar-button-bar[data-field="align"] button');
+    // Narrower step by step, through the widths where the alignment bar stops
+    // fitting: the image's own media and link buttons count too. (Where the
+    // column is too narrow even for those and the toolbar's own controls, the
+    // ⋯ is cut off with no bar at all: not the bars' doing, so only widths
+    // showing a bar are held to it.)
+    let sawBar = false;
+    let sawNoBar = false;
+    for (let width = 1400; width >= 600; width -= 4) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(async () => {
+          if ((await bar.count()) === 0) return true;
+          const t = await toolbar.boundingBox();
+          const m = await menu.boundingBox();
+          return !!t && !!m && m.x + m.width <= t.x + t.width + 1;
+        }, { message: `with a bar, ⋯ inside the toolbar at ${width}px`, timeout: 2000 })
+        .toBe(true);
+      const count = await bar.count();
+      sawBar ||= count === 4;
+      sawNoBar ||= count === 0;
+    }
+    expect(sawBar && sawNoBar, 'the widths cover the bar fitting and not fitting').toBe(true);
+  });
 });
+

@@ -224,7 +224,7 @@ const SyncedSlateToolbar = ({
   maxToolbarWidth,
   blockActions, // { toolbar: [...], dropdown: [...] } from pathMap.actions
   onBlockAction, // Handler for block actions: (actionId) => void
-  onChangeBlock, // The sidebar's block write: (blockId, newBlockData) => void
+  onChangeBlockField, // Set one field of a block, after flushing typed text: (blockId, field, value) => Promise
   onFieldLinkChange, // Handler for link field changes: (fieldName, url) => void
   flushEdits, // () => Promise: resolves once text typed on the canvas is in the form
   onOpenObjectBrowser, // Handler to open object browser for media fields
@@ -1479,13 +1479,37 @@ const SyncedSlateToolbar = ({
   const slotsForBlockActions = Math.max(0, availableSlots - slotsUsedBySlate);
   const visibleBlockActions = blockActionToolbarItems.slice(0, slotsForBlockActions);
   const overflowBlockActions = blockActionToolbarItems.slice(slotsForBlockActions);
-  // Show/Hide empty fields (the eye) is the least important control: it gets a
-  // slot only if one is left, last on the right, and is always in the ⋯ menu.
+  // Show format dropdown only if there's room for it plus at least 1 inline button
+  const showFormatDropdown = hasFormatDropdown && availableSlots >= formatDropdownSlots + 1;
+
+  const visibleButtons = allInlineButtons.slice(0, slotsForInlineButtons);
+  const overflowButtons = allInlineButtons.slice(slotsForInlineButtons);
+
   // Then the block's button-bar settings (alignment, size…), each whole or not
-  // at all, in the room left after the format buttons and block actions; then
-  // the eye if a slot is still free.
+  // at all, in the room what the toolbar DRAWS leaves: the format buttons only
+  // while text is edited (the slots above are reserved for them either way),
+  // the block actions, the media and link buttons, and the template lock while
+  // the template is unlocked. Then Show/Hide empty fields (the eye), the least
+  // important: a slot only if one is left, last on the right, and always in the
+  // ⋯ menu.
+  const drawnFormatSlots =
+    showFormatButtons && hasValidSlateValue
+      ? (showFormatDropdown ? formatDropdownSlots : 0) + visibleButtons.length
+      : 0;
+  const drawnFieldSlots = blockIsReadonly
+    ? 0
+    : (blockUI?.focusedLinkableField ? 1 : 0) + (blockUI?.focusedMediaField ? 1 : 0);
+  const drawnLockSlots =
+    toolbarTemplateInstanceId && onToggleTemplateEditMode && isEditingToolbarTemplate ? 1 : 0;
+  // What the toolbar's fixed controls take, measured: drag handle 22, step-up
+  // 32 (drawn on desktop too, which FIXED_WIDTH leaves out), ⋯ 26, the gaps
+  // between them and the toolbar's padding and border. The bars get only what
+  // is truly left, or the ⋯ is pushed out past the toolbar's edge.
+  const CHROME_WIDTH = isPhoneViewport ? FIXED_WIDTH : 92;
   const roomAfterActions =
-    availableForButtons - (slotsUsedBySlate + visibleBlockActions.length) * BUTTON_WIDTH;
+    constrainedMaxWidth -
+    CHROME_WIDTH -
+    (drawnFormatSlots + visibleBlockActions.length + drawnFieldSlots + drawnLockSlots) * BUTTON_WIDTH;
   const { shown: buttonBars, leftoverPx: roomAfterBars } =
     selectedBlock !== PAGE_BLOCK_UID && !blockIsReadonly && !isMultiSelected
       ? fitButtonBars(
@@ -1496,12 +1520,6 @@ const SyncedSlateToolbar = ({
       : { shown: [], leftoverPx: roomAfterActions };
   const revealOnToolbar =
     !!menuProps?.onToggleReveal && roomAfterBars >= BUTTON_WIDTH;
-
-  // Show format dropdown only if there's room for it plus at least 1 inline button
-  const showFormatDropdown = hasFormatDropdown && availableSlots >= formatDropdownSlots + 1;
-
-  const visibleButtons = allInlineButtons.slice(0, slotsForInlineButtons);
-  const overflowButtons = allInlineButtons.slice(slotsForInlineButtons);
 
 
 
@@ -1847,7 +1865,7 @@ const SyncedSlateToolbar = ({
       })()}
 
       {/* The block's button-bar settings: a click writes the field through the
-          sidebar's own block write, so the sidebar, undo and save agree. */}
+          sidebar's own block write (onChangeBlock), so the sidebar, undo and save agree. */}
       {buttonBars.map((bar) => (
         <div
           key={bar.field}
@@ -1871,10 +1889,7 @@ const SyncedSlateToolbar = ({
               aria-label={button.label}
               title={button.label}
               aria-pressed={button.pressed}
-              onClick={async () => {
-                await flushEdits();
-                onChangeBlock(selectedBlock, { ...getBlock(selectedBlock), [bar.field]: button.value });
-              }}
+              onClick={() => onChangeBlockField(selectedBlock, bar.field, button.value)}
               style={{
                 background: button.pressed ? '#e8e8e8' : 'none',
                 border: 'none',
