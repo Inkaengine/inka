@@ -7064,6 +7064,7 @@ const Iframe = (props) => {
             maxToolbarWidth={referenceElement?.getBoundingClientRect()?.width || 400}
             blockActions={iframeSyncState.blockPathMap?.[selectedBlock]?.actions}
             onBlockAction={(actionId) => handleBlockAction(actionId, selectedBlock)}
+            onChangeBlock={onChangeBlock}
             onFieldLinkChange={(fieldName, url, metadata) => {
               let updatedProperties;
 

@@ -33,6 +33,9 @@ import { createLog } from '../../utils/log';
 import { probeToolbarButtons } from '../../utils/toolbarButtonKinds';
 import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { FIX_BLOCK_HINT } from '../../utils/reportBlockErrors';
+import { useIntl } from 'react-intl';
+import { sidebarBlockSchema } from '../../utils/sidebarBlockSchema';
+import { buttonBarsOf, fitButtonBars } from '../../utils/toolbarButtonBars';
 
 const log = createLog('TOOLBAR');
 
@@ -221,6 +224,7 @@ const SyncedSlateToolbar = ({
   maxToolbarWidth,
   blockActions, // { toolbar: [...], dropdown: [...] } from pathMap.actions
   onBlockAction, // Handler for block actions: (actionId) => void
+  onChangeBlock, // The sidebar's block write: (blockId, newBlockData) => void
   onFieldLinkChange, // Handler for link field changes: (fieldName, url) => void
   flushEdits, // () => Promise: resolves once text typed on the canvas is in the form
   onOpenObjectBrowser, // Handler to open object browser for media fields
@@ -261,6 +265,7 @@ const SyncedSlateToolbar = ({
 
 
   // State for field link editor popup
+  const intl = useIntl();
   const [fieldLinkEditorOpen, setFieldLinkEditorOpen] = useState(false);
   const [fieldLinkEditorField, setFieldLinkEditorField] = useState(null);
 
@@ -1476,9 +1481,21 @@ const SyncedSlateToolbar = ({
   const overflowBlockActions = blockActionToolbarItems.slice(slotsForBlockActions);
   // Show/Hide empty fields (the eye) is the least important control: it gets a
   // slot only if one is left, last on the right, and is always in the ⋯ menu.
+  // Then the block's button-bar settings (alignment, size…), each whole or not
+  // at all, in the room left after the format buttons and block actions; then
+  // the eye if a slot is still free.
+  const roomAfterActions =
+    availableForButtons - (slotsUsedBySlate + visibleBlockActions.length) * BUTTON_WIDTH;
+  const { shown: buttonBars, leftoverPx: roomAfterBars } =
+    selectedBlock !== PAGE_BLOCK_UID && !blockIsReadonly && !isMultiSelected
+      ? fitButtonBars(
+          buttonBarsOf(sidebarBlockSchema(blockPathMap, selectedBlock), block, intl),
+          roomAfterActions,
+          { buttonWidth: BUTTON_WIDTH },
+        )
+      : { shown: [], leftoverPx: roomAfterActions };
   const revealOnToolbar =
-    !!menuProps?.onToggleReveal &&
-    slotsForBlockActions - visibleBlockActions.length > 0;
+    !!menuProps?.onToggleReveal && roomAfterBars >= BUTTON_WIDTH;
 
   // Show format dropdown only if there's room for it plus at least 1 inline button
   const showFormatDropdown = hasFormatDropdown && availableSlots >= formatDropdownSlots + 1;
@@ -1828,6 +1845,56 @@ const SyncedSlateToolbar = ({
           </div>
         );
       })()}
+
+      {/* The block's button-bar settings: a click writes the field through the
+          sidebar's own block write, so the sidebar, undo and save agree. */}
+      {buttonBars.map((bar) => (
+        <div
+          key={bar.field}
+          role="group"
+          className="toolbar-button-bar"
+          data-field={bar.field}
+          aria-label={bar.title}
+          style={{
+            pointerEvents: 'auto',
+            display: 'flex',
+            alignItems: 'center',
+            borderLeft: '1px solid #e0e0e0',
+            paddingLeft: '3px',
+            flexShrink: 0,
+          }}
+        >
+          {bar.buttons.map((button) => (
+            <button
+              key={button.name}
+              type="button"
+              aria-label={button.label}
+              title={button.label}
+              aria-pressed={button.pressed}
+              onClick={async () => {
+                await flushEdits();
+                onChangeBlock(selectedBlock, { ...getBlock(selectedBlock), [bar.field]: button.value });
+              }}
+              style={{
+                background: button.pressed ? '#e8e8e8' : 'none',
+                border: 'none',
+                width: `${BUTTON_WIDTH}px`,
+                height: '26px',
+                padding: 0,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: '2px',
+                fontSize: '12px',
+                color: '#222',
+              }}
+            >
+              {button.icon ? <Icon name={button.icon} size="18px" /> : button.text}
+            </button>
+          ))}
+        </div>
+      ))}
 
       {/* Show/Hide empty fields (#296, #765): the eye, last of the block's own
           controls. Rendered only when the block has an empty field marked
