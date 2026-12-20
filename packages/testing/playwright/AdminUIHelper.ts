@@ -3570,6 +3570,25 @@ export class AdminUIHelper {
   }
 
   /**
+   * Open the page fieldset that holds `field` (a schema field id, e.g.
+   * 'subjects'). Only the page's first fieldset starts open, and only with the
+   * page selected; the rest stay closed until clicked. Leaves the selection as
+   * it is. Returns the field's wrapper.
+   */
+  async openPageFieldsetOf(field: string): Promise<Locator> {
+    const fieldset = this.page
+      .locator('#sidebar-metadata [id^="metadataform-fieldset-"]')
+      .filter({ has: this.page.locator(`.field-wrapper-${field}`) });
+    const title = fieldset.locator('.title').first();
+    await expect(title).toBeAttached({ timeout: 10000 });
+    if (!/\bactive\b/.test((await title.getAttribute('class')) ?? '')) {
+      await title.click();
+      await expect(title).toHaveClass(/\bactive\b/);
+    }
+    return fieldset.locator(`.field-wrapper-${field}`);
+  }
+
+  /**
    * Open the page's Layouts section, which starts closed and closes again on
    * every selection. Leaves the selection as it is. Returns the section.
    */

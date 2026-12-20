@@ -63,8 +63,11 @@ test('an open Layouts is followed by the Regions list, with no blank space', asy
     .evaluate((el) => el.getBoundingClientRect().top);
   expect(regionsTop - layoutsBottom).toBeLessThanOrEqual(1);
   // And Layouts' own padding is the sections' 16px, not doubled.
-  const selectBottom = await select.evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(layoutsBottom - selectBottom).toBeLessThanOrEqual(24);
+  const rowBottom = await page
+    .locator('#sidebar-layouts .page-layout-row')
+    .last()
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(layoutsBottom - rowBottom).toBeLessThanOrEqual(17);
 
   // Selecting a block closes Layouts with the rest of the page.
   await helper.clickBlockInIframe('text-1a');

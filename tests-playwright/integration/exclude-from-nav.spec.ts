@@ -34,9 +34,11 @@ test.describe('exclude from navigation', () => {
       'the page settings offer a control for keeping the page out of the menu',
     ).toHaveCount(1, { timeout: 10000 });
 
-    // No clicking the fieldset open: the metadata accordion renders every
-    // section `active` already. Clicking the "Settings" title CLOSES it — which
-    // is what made this look like a field the schema never declared, twice.
+    // Its fieldset starts closed (only the page's first is open): open it.
+    // Clicking the title of one already open CLOSES it — which is what once
+    // made this look like a field the schema never declared — so the helper
+    // clicks only a closed one.
+    await helper.openPageFieldsetOf('exclude_from_nav');
     // Semantic UI hides the real <input> and renders a styled label over it, so
     // the input is never clickable — click what an author clicks. The input is
     // still what carries the state.

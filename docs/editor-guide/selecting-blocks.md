@@ -119,7 +119,7 @@ The sidebar is the other way to navigate selection — useful when the block you
 
 When a block is selected, the sidebar shows the **chain of parent containers** from the root down to the block — one collapsible section per level. Each level has a `‹` arrow on the left.
 
-Each block you select starts with the page's fieldsets, Layouts and every parent closed, so each level shows only its header and the selected block's settings come straight after them. A parent's chevron (on the right of its header) opens its settings; the next block you select closes them again.
+Each block you select starts with the page's fieldsets, Layouts and every parent closed, so each level shows only its header and the selected block's settings come straight after them. A parent's chevron (on the right of its header) opens its settings; the next block you select closes them again. An unlocked template is the exception: you are editing it, so its settings start open.
 
 ### Text
 

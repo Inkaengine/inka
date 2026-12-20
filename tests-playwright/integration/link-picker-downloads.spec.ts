@@ -70,12 +70,15 @@ test.describe('link picker downloads', () => {
     const browse = await helper.getLinkEditorBrowseButton();
     await browse.click();
     // It opens on the item, not the site root that waitForObjectBrowser expects.
-    await expect(page.locator('.object-browser')).toBeVisible();
-    await expect(page.locator('.ob-level-mode-downloads')).toHaveAttribute(
+    // The newest browser is the last: the one closed by picking the download
+    // stays in the page for its 500ms exit, so a quick reopen finds two.
+    const ob = page.locator('.object-browser').last();
+    await expect(ob).toBeVisible();
+    await expect(ob.locator('.ob-level-mode-downloads')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await expect(page.locator('.ob-download-item.selected')).toContainText(
+    await expect(ob.locator('.ob-download-item.selected')).toContainText(
       'Transcript',
     );
   });

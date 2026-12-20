@@ -918,12 +918,18 @@ const ParentBlocksWidget = ({
   const isMultiSelected = multiSelected.length > 1;
   const [isClient, setIsClient] = React.useState(false);
   const prevSelectedBlockRef = React.useRef(null);
-  // The parents whose settings the author opened. Each block selected starts
-  // with them all closed: the selected block's settings come straight after
-  // a header per parent, not at the bottom of every parent's form.
+  // The parents whose chevron the author clicked. Each block selected starts
+  // with its parents closed: the selected block's settings come straight
+  // after a header per parent, not at the bottom of every parent's form. An
+  // unlocked template is the exception: it is being edited (Make template
+  // leaves the new one unlocked for its name), so it starts open. A click
+  // flips a parent from where it started.
   const [openParents, setOpenParents] = React.useState({ for: null, ids: [] });
-  const openParentIds =
+  const toggledParentIds =
     openParents.for === selectedBlock ? openParents.ids : [];
+  const isParentOpen = (parentId) =>
+    (templateEditMode || []).includes(parentId) !==
+    toggledParentIds.includes(parentId);
   const toggleParentOpen = React.useCallback(
     (parentId) =>
       setOpenParents((prev) => {
@@ -1130,7 +1136,7 @@ const ParentBlocksWidget = ({
                 parentId={grandparentId}
                 index={index}
                 isCurrentBlock={false}
-                open={openParentIds.includes(parentId)}
+                open={isParentOpen(parentId)}
                 onToggleOpen={toggleParentOpen}
                 onSelectBlock={onSelectBlock}
                 onChangeBlock={handleBlockChange}
