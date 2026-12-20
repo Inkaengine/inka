@@ -114,8 +114,10 @@ test.describe('Toolbar button bars', () => {
   test('the eye stays last', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
-    await helper.navigateToEdit('/iframe-block-page');
-    await helper.clickBlockInIframe('video-embed-1');
+    // A video with no address: its Alignment bar and its empty preview image
+    // (optional on the canvas, so the eye) — and no embed to load.
+    await helper.navigateToEdit('/locked-picture-page');
+    await helper.clickBlockInIframe('plain-video');
 
     const lastBarButton = page.locator('.quanta-toolbar .toolbar-button-bar[data-field="align"] button').last();
     const eye = page.locator('.quanta-toolbar .optional-fields-toggle');

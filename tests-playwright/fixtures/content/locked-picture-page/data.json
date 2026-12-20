@@ -3,7 +3,7 @@
   "@type": "Document",
   "id": "locked-picture-page",
   "title": "Locked Picture Page",
-  "description": "A page holding an instance of the locked picture snippet",
+  "description": "A page holding an instance of the locked picture snippet, and a video with no address",
   "blocks": {
     "intro": {
       "@type": "slate",
@@ -47,13 +47,17 @@
         "fixed": false,
         "readOnly": false
       }
+    },
+    "plain-video": {
+      "@type": "video"
     }
   },
   "blocks_layout": {
     "items": [
       "intro",
       "page-locked-picture",
-      "page-editable-picture"
+      "page-editable-picture",
+      "plain-video"
     ]
   },
   "@components": {
