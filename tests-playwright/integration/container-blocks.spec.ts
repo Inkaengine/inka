@@ -963,7 +963,10 @@ test.describe('Hierarchical Sidebar', () => {
     await expect(sidebarParents).toBeVisible({ timeout: 5000 });
 
     // Find all title input fields in the parent blocks sidebar
-    // Each parent block (Columns, Column) should have a title field
+    // Each parent block (Columns, Column) should have a title field, once its
+    // settings are open (a parent's start closed).
+    await helper.openParentSettings(/^Columns$/);
+    await helper.openParentSettings(/^Column$/);
     // Wait for at least 2 title fields to appear (may take time on nuxt)
     const parentTitleInputs = sidebarParents.locator(
       'input[name="title"], .field-wrapper-title input',
@@ -4321,8 +4324,11 @@ test.describe('Multi-Container Field Operations', () => {
     await helper.clickBlockInIframe('facet-type');
     const sidebar = page.locator('.sidebar-container');
     // Confirm the facet's sidebar is up before escape (Title field is on
-    // checkboxFacet's schema).
-    await expect(sidebar.getByLabel('Title').first()).toBeVisible({ timeout: 5_000 });
+    // checkboxFacet's schema). In its own settings: the page has a Title too,
+    // and getByLabel found only the page's (the block's label is not linked).
+    await expect(
+      page.locator('#sidebar-properties .field-wrapper-title input').first(),
+    ).toBeVisible({ timeout: 5_000 });
 
     // Escape → search parent. Search block has the Headline field which
     // facet children don't have.
@@ -4347,9 +4353,9 @@ test.describe('Multi-Container Field Operations', () => {
     // Press Escape to navigate to parent (columns)
     await helper.escapeToParent();
 
-    // Verify the columns block is now selected - Title field should be editable
-    const sidebar = page.locator('.sidebar-container');
-    await expect(sidebar.getByLabel('Title')).toBeVisible();
+    // Verify the columns block is now selected - its Title field editable
+    await helper.waitForSidebarCurrentBlock('Columns');
+    await expect(page.locator('#sidebar-properties .field-wrapper-title input')).toBeVisible();
   });
 
   test('clicking block in sidebar ChildBlocksWidget selects it in iframe', async ({
@@ -4375,7 +4381,8 @@ test.describe('Multi-Container Field Operations', () => {
 
     // Wait for sidebar to show columns block with child blocks widget
     const sidebar = page.locator('.sidebar-container');
-    await expect(sidebar.getByLabel('Title')).toBeVisible();
+    await helper.waitForSidebarCurrentBlock('Columns');
+    await expect(page.locator('#sidebar-properties .field-wrapper-title input')).toBeVisible();
 
     // ChildBlocksWidget lists each column child as a row button. Click
     // the first Column entry — col-1 — to navigate sidebar focus.

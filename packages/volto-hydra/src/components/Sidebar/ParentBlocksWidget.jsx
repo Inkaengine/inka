@@ -31,6 +31,8 @@ import config from '@plone/volto/registry';
 import { BlockDataForm } from '@plone/volto/components/manage/Form';
 import { Icon } from '@plone/volto/components';
 import leftArrowSVG from '@plone/volto/icons/left-key.svg';
+import upSVG from '@plone/volto/icons/up-key.svg';
+import downSVG from '@plone/volto/icons/down-key.svg';
 import TemplateLockToggle from '../Toolbar/TemplateLockToggle';
 import { SidebarPortalTargetContext } from './SidebarPortalTargetContext';
 import DropdownMenu from '../Toolbar/DropdownMenu';
@@ -322,6 +324,8 @@ const ParentBlockSection = ({
   onToggleTemplateEditMode,
   templatePermissions,
   onChangeFormData,
+  open = true, // a parent's settings are shown (the current block's always are)
+  onToggleOpen,
 }) => {
   // Get intl from context if not passed (needed for getTemplateInstanceSchema)
   const contextIntl = useIntl();
@@ -555,6 +559,20 @@ const ParentBlockSection = ({
               variant="sidebar"
             />
           )}
+          {/* A parent's settings are closed when a block is selected, so the
+              block's own come first; this opens them again. */}
+          {!isCurrentBlock && onToggleOpen && (
+            <button
+              className="parent-toggle"
+              aria-expanded={open}
+              aria-controls={targetId}
+              title={open ? 'Hide settings' : 'Show settings'}
+              aria-label={open ? 'Hide settings' : 'Show settings'}
+              onClick={() => onToggleOpen(blockId)}
+            >
+              <Icon name={open ? upSVG : downSVG} size="20px" />
+            </button>
+          )}
           <button
             ref={menuButtonRef}
             className="menu-trigger"
@@ -578,10 +596,13 @@ const ParentBlockSection = ({
 
       {/* Portal target for parent blocks only - they render their own sidebar content
           Current block's #sidebar-properties is a static element in Sidebar.jsx */}
+      {/* Hidden rather than removed when closed: the parent's Edit component
+          stays mounted and keeps portalling into it. */}
       {!isCurrentBlock && (
         <div
           id={targetId}
           className="sidebar-section-content parent-block-settings"
+          hidden={!open}
         />
       )}
 
@@ -897,6 +918,31 @@ const ParentBlocksWidget = ({
   const isMultiSelected = multiSelected.length > 1;
   const [isClient, setIsClient] = React.useState(false);
   const prevSelectedBlockRef = React.useRef(null);
+  // The parents whose chevron the author clicked. Each block selected starts
+  // with its parents closed: the selected block's settings come straight
+  // after a header per parent, not at the bottom of every parent's form. An
+  // unlocked template is the exception: it is being edited (Make template
+  // leaves the new one unlocked for its name), so it starts open. A click
+  // flips a parent from where it started.
+  const [openParents, setOpenParents] = React.useState({ for: null, ids: [] });
+  const toggledParentIds =
+    openParents.for === selectedBlock ? openParents.ids : [];
+  const isParentOpen = (parentId) =>
+    (templateEditMode || []).includes(parentId) !==
+    toggledParentIds.includes(parentId);
+  const toggleParentOpen = React.useCallback(
+    (parentId) =>
+      setOpenParents((prev) => {
+        const ids = prev.for === selectedBlock ? prev.ids : [];
+        return {
+          for: selectedBlock,
+          ids: ids.includes(parentId)
+            ? ids.filter((id) => id !== parentId)
+            : [...ids, parentId],
+        };
+      }),
+    [selectedBlock],
+  );
   const intl = useIntl();
   const location = useLocation();
   const pathname = location?.pathname || '';
@@ -1090,6 +1136,8 @@ const ParentBlocksWidget = ({
                 parentId={grandparentId}
                 index={index}
                 isCurrentBlock={false}
+                open={isParentOpen(parentId)}
+                onToggleOpen={toggleParentOpen}
                 onSelectBlock={onSelectBlock}
                 onChangeBlock={handleBlockChange}
                 onBlockAction={onBlockAction}

@@ -155,7 +155,9 @@ test.describe('Template Creation', () => {
     await expect(stickyHeaders).toHaveCount(3, { timeout: 5000 }); // Page > Template > Block
     await expect(stickyHeaders.nth(1)).toContainText(/Template:/i);
 
-    // Should have a name/title field for the template visible in sidebar
+    // Should have a name/title field for the template visible in sidebar:
+    // the new instance is unlocked, and an unlocked template's settings start
+    // open though other parents' start closed.
     const nameField = page.locator('.field-wrapper-title, .field').filter({ hasText: /Template Name/i });
     await expect(nameField).toBeVisible({ timeout: 5000 });
 
@@ -288,7 +290,8 @@ test.describe('Template Creation', () => {
     // Scoped to the template instance's own sidebar section. The content type
     // declares `id`, titled "Short name" too, and the page pane renders it in
     // the same sidebar at the same time — an unscoped `.field` matched both and
-    // strict mode refused the pair.
+    // strict mode refused the pair. The instance is the block's parent, and
+    // unlocked, so its settings are open.
     const shortName = page
       .locator('.parent-block-settings .field')
       .filter({ hasText: 'Short name' })
@@ -2672,6 +2675,7 @@ test.describe('Template lock: only where locked, unlocked from the sidebar', () 
     await helper.navigateToEdit('/another-page');
     await helper.waitForIframeReady();
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await page.locator('.layout-selector select').selectOption('Editable Fixed Layout');
     await page.locator('.apply-layout-btn').click();
     const { blockId: editableHeaderId } = await helper.waitForBlockByContent('Editable Header');
@@ -2714,6 +2718,7 @@ test.describe('Template lock: only where locked, unlocked from the sidebar', () 
     await helper.navigateToEdit('/another-page');
     await helper.waitForIframeReady();
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await page.locator('.layout-selector select').selectOption('Header Footer Layout');
     await page.locator('.apply-layout-btn').click();
 

@@ -3570,6 +3570,60 @@ export class AdminUIHelper {
   }
 
   /**
+   * Open the page fieldset that holds `field` (a schema field id, e.g.
+   * 'subjects'). Only the page's first fieldset starts open, and only with the
+   * page selected; the rest stay closed until clicked. Leaves the selection as
+   * it is. Returns the field's wrapper.
+   */
+  async openPageFieldsetOf(field: string): Promise<Locator> {
+    const fieldset = this.page
+      .locator('#sidebar-metadata [id^="metadataform-fieldset-"]')
+      .filter({ has: this.page.locator(`.field-wrapper-${field}`) });
+    const title = fieldset.locator('.title').first();
+    await expect(title).toBeAttached({ timeout: 10000 });
+    if (!/\bactive\b/.test((await title.getAttribute('class')) ?? '')) {
+      await title.click();
+      await expect(title).toHaveClass(/\bactive\b/);
+    }
+    return fieldset.locator(`.field-wrapper-${field}`);
+  }
+
+  /**
+   * Open the page's Layouts section, which starts closed and closes again on
+   * every selection. Leaves the selection as it is. Returns the section.
+   */
+  async openPageLayouts(): Promise<Locator> {
+    const section = this.page.locator('#sidebar-layouts .page-layouts');
+    const title = section.locator('.title');
+    await expect(title).toBeVisible({ timeout: 5000 });
+    if (!/\bactive\b/.test((await title.getAttribute('class')) ?? '')) {
+      await title.click();
+      await expect(title).toHaveClass(/\bactive\b/);
+    }
+    return section;
+  }
+
+  /**
+   * The sidebar section of a selected block's parent whose header names
+   * `title`, with its settings open. A parent's settings start closed each
+   * time a block is selected; its chevron opens them. A section that is the
+   * selected block itself has no chevron and is always open.
+   */
+  async openParentSettings(title: RegExp | string): Promise<Locator> {
+    const section = this.page
+      .locator('.parent-block-section')
+      .filter({ has: this.page.locator('.parent-nav', { hasText: title }) })
+      .first();
+    await expect(section).toBeVisible({ timeout: 5000 });
+    const toggle = section.locator('.parent-toggle');
+    if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) === 'false') {
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    }
+    return section;
+  }
+
+  /**
    * Get all fieldset titles in the sidebar (including accordions).
    * Searches for clickable elements that look like accordion headers.
    */
