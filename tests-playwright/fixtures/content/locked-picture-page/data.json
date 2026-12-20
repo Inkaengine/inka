@@ -1,0 +1,81 @@
+{
+  "@id": "/locked-picture-page",
+  "@type": "Document",
+  "id": "locked-picture-page",
+  "title": "Locked Picture Page",
+  "description": "A page holding an instance of the locked picture snippet",
+  "blocks": {
+    "intro": {
+      "@type": "slate",
+      "value": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Regular block before snippet"
+            }
+          ]
+        }
+      ]
+    },
+    "page-locked-picture": {
+      "@type": "picture",
+      "url": {
+        "@id": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Crect width='100%25' height='100%25' fill='%2377aadd'/%3E%3Ctext x='50%25' y='50%25' fill='white' text-anchor='middle' font-size='24'%3ETest Image%3C/text%3E%3C/svg%3E"
+      },
+      "alt": "locked picture",
+      "align": "center",
+      "@template": {
+        "@id": "resolveuid/locked-picture-snippet-uid",
+        "instance": "locked-picture-inst-1",
+        "slot": "locked-picture",
+        "fixed": true,
+        "readOnly": true
+      }
+    },
+    "page-editable-picture": {
+      "@type": "picture",
+      "url": {
+        "@id": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Crect width='100%25' height='100%25' fill='%2377aadd'/%3E%3Ctext x='50%25' y='50%25' fill='white' text-anchor='middle' font-size='24'%3ETest Image%3C/text%3E%3C/svg%3E"
+      },
+      "alt": "editable picture",
+      "align": "center",
+      "@template": {
+        "@id": "resolveuid/locked-picture-snippet-uid",
+        "instance": "locked-picture-inst-1",
+        "slot": "editable-picture",
+        "fixed": false,
+        "readOnly": false
+      }
+    }
+  },
+  "blocks_layout": {
+    "items": [
+      "intro",
+      "page-locked-picture",
+      "page-editable-picture"
+    ]
+  },
+  "@components": {
+    "actions": {
+      "@id": "/locked-picture-page/@actions",
+      "object": [
+        {
+          "@id": "/locked-picture-page/edit",
+          "id": "edit",
+          "title": "Edit"
+        }
+      ],
+      "object_buttons": []
+    },
+    "breadcrumbs": {
+      "@id": "/locked-picture-page/@breadcrumbs",
+      "items": [
+        {
+          "@id": "/locked-picture-page",
+          "title": "Inserted Template Test Page"
+        }
+      ]
+    }
+  }
+}
