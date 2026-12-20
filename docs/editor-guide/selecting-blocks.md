@@ -80,6 +80,14 @@ Press `Escape` again to **deselect** (or go up to the parent container if this b
 
 </block>
 
+## Settings on the toolbar
+
+A setting drawn in the sidebar as a row of buttons (an image's alignment or size, a grid's number of columns) is on the block toolbar too, after the formatting buttons and the block's own actions, in the order the sidebar lists them. The pressed button is the current choice; clicking another sets it, exactly as the sidebar's buttons do.
+
+- A row goes on the toolbar only if all its buttons fit. One that doesn't fit stays in the sidebar only.
+- A setting the sidebar hides (by a rule on another field) isn't on the toolbar either.
+- A locked template block, and a selection of several blocks, show none.
+
 ## Multi-selection
 
 You can select multiple blocks at once and operate on the group.
