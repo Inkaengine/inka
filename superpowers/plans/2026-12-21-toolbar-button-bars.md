@@ -8,7 +8,7 @@
 
 **Tech Stack:** React (Volto 18 admin), vitest (unit), Playwright admin-mock (integration).
 
-**Spec:** `docs/superpowers/specs/2026-12-21-toolbar-button-bars-design.md`
+**Spec:** `superpowers/specs/2026-12-21-toolbar-button-bars-design.md`
 
 ## Global Constraints
 
