@@ -98,7 +98,12 @@
 
 **Files:**
 - Modify: `tests-playwright/integration/toolbar-button-bars.spec.ts`
+- Create: `tests-playwright/fixtures/content/templates/locked-picture-snippet/data.json` — modelled on `templates/snippet-template` (UID `locked-picture-snippet-uid`, instance `locked-picture-def-instance`): `locked-picture` (`picture` with a data-URL image, `align: "center"`, `@template` slot `locked-picture`, `fixed: true`, `readOnly: true`) and `editable-picture` (`picture`, slot `editable-picture`, `fixed: false`).
+- Create: `tests-playwright/fixtures/content/locked-picture-page/data.json` — modelled on `inserted-template-test-page`: one instance `locked-picture-instance` of the snippet holding both pictures, plus a text block before it.
+- Modify (if any test counts the templates or snippets offered): that test's expected count, with a line in the commit saying why.
 - Modify (only if a test fails for a real reason): `SyncedSlateToolbar.jsx`
+
+The fixture comes first: a locked template block with a button-bar setting exists nowhere in the fixtures today (locked ones are text, slider, grid, columns and dates). Before adding it, `grep -rn "templates/\|snippet" tests-playwright/integration` for tests that count templates in a picker, and run those after adding it.
 
 **Interfaces:**
 - Consumes: Task 2's DOM.
@@ -106,6 +111,7 @@
 - [ ] **Step 1: Write the tests:**
   - `never part of a bar, never past the canvas` — for viewport widths 1280, 1000, 900: select `block-2-uuid`; the align bar has 0 or 4 buttons; the `.quanta-toolbar` right edge ≤ `#previewIframe` right edge + 1; at 1280 it has 4.
   - `a bar hidden by a field rule leaves the toolbar` — select the picture, clear its image in the sidebar; the picture's rule hides `align` without a url, so the sidebar's align field and the toolbar's align bar are both gone.
+  - `none on a locked template block, back once the template is unlocked` — uses the new fixture below. Select the locked picture: `.toolbar-button-bar` count 0 (and the sidebar shows it read-only). Select the editable picture of the same instance: the align bar is there. Unlock the template (`.quanta-toolbar .template-lock-toggle`), select the formerly locked picture: its align bar is there.
   - `none with several blocks selected` — select `block-2-uuid`, escape, Meta/Control+click `block-5-linked-image`, `waitForMultiSelectOutlines(2)`; `.toolbar-button-bar` count 0.
   - `the eye stays last` — on a block with a revealable field and a bar (pick from fixtures: a picture with an `optionalOnCanvas` field, else skip this bullet and say so in the commit), the reveal toggle's x is greater than the last bar button's.
 
