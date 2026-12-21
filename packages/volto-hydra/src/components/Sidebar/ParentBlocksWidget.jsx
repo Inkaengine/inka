@@ -43,8 +43,9 @@ import { findTypeField } from '../../utils/blockSync';
 import BlockTypeMenu from './BlockTypeMenu';
 import { nestedStatus } from '@volto-hydra/helpers';
 import { buildIdFieldMap } from '../../utils/blockPath';
+import { sidebarBlockSchema } from '../../utils/sidebarBlockSchema';
 import { PAGE_BLOCK_UID } from '@volto-hydra/hydra-js';
-import { isObjectListRegion, isRegionField } from '@volto-hydra/helpers/regionWidgets.js';
+import { isRegionField } from '@volto-hydra/helpers/regionWidgets.js';
 import { isBlockReadonly, templateIdToPath } from '@volto-hydra/helpers';
 import LayoutSelector from './LayoutSelector';
 import { flattenToAppURL } from '@plone/volto/helpers';
@@ -110,68 +111,6 @@ const getParentChain = (blockId, blockPathMap) => {
   }
 
   return parents;
-};
-
-
-/**
- * Filter out container fields from schema (widget: 'blocksid_list', or an
- * object_list region). These fields display as [object Object] and should be
- * managed via the block hierarchy instead. A plain list (`subBlocks: false`)
- * stays: Volto's object-list widget edits it here.
- */
-const filterBlocksFields = (schema) => {
-  if (!schema) return null;
-
-  const containerFields = new Set();
-  for (const [fieldId, fieldDef] of Object.entries(schema.properties || {})) {
-    if (fieldDef?.widget === 'blocksid_list' || isObjectListRegion(fieldDef)) {
-      containerFields.add(fieldId);
-    }
-  }
-
-  // If no container fields, return schema as-is
-  if (containerFields.size === 0) return schema;
-
-  // Filter out container fields from fieldsets and properties
-  return {
-    ...schema,
-    fieldsets: schema.fieldsets?.map((fieldset) => ({
-      ...fieldset,
-      fields: fieldset.fields?.filter((f) => !containerFields.has(f)),
-    })),
-    properties: Object.fromEntries(
-      Object.entries(schema.properties || {}).filter(
-        ([key]) => !containerFields.has(key),
-      ),
-    ),
-  };
-};
-
-/**
- * Get the block schema for a block type, filtered for sidebar display.
- * Returns filtered schema (without blocks-type fields) or null.
- * For object_list items, uses the cached itemSchema from blockPathMap.
- */
-const getFilteredBlockSchema = (blockType, intl, blockPathMap, blockId, blockData) => {
-  const pathInfo = blockPathMap?.[blockId];
-
-  // For object_list items (like table rows/cells), use itemSchema from blockPathMap
-  if (pathInfo?.isObjectListItem && pathInfo.itemSchema?.fieldsets) {
-    return filterBlocksFields({
-      ...pathInfo.itemSchema,
-      required: pathInfo.itemSchema.required || [],
-    });
-  }
-
-  // Use cached enhanced schema from pathMap (built during buildBlockPathMap)
-  const schema = getResolvedSchema(pathInfo, blockPathMap);
-  if (!schema) {
-    console.error(`[getFilteredBlockSchema] No cached resolvedBlockSchema for '${blockId}' (type: ${blockType})`);
-    return null;
-  }
-
-  // Filter out blocks-type fields (container fields) for sidebar display
-  return filterBlocksFields(schema);
 };
 
 // getTemplateBlockSettingsSchema (a single `kind` dropdown replacing the fixed + readOnly
@@ -410,7 +349,7 @@ const ParentBlockSection = ({
   const BlockEdit = useSchemaOnly || isReadonly ? null : blockConfig?.edit;
 
   // Get schema for fallback rendering (when no Edit component or disableCustomSidebarEditForm)
-  const schema = !BlockEdit ? getFilteredBlockSchema(blockType, intl, blockPathMap, blockId, blockData) : null;
+  const schema = !BlockEdit ? sidebarBlockSchema(blockPathMap, blockId) : null;
 
   // Field rules that SAY something rather than refuse it. A warning is
   // deliberately not a validator — it must not block the save — so it has no

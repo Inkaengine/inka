@@ -7064,6 +7064,16 @@ const Iframe = (props) => {
             maxToolbarWidth={referenceElement?.getBoundingClientRect()?.width || 400}
             blockActions={iframeSyncState.blockPathMap?.[selectedBlock]?.actions}
             onBlockAction={(actionId) => handleBlockAction(actionId, selectedBlock)}
+            onChangeBlockField={async (blockId, field, value) => {
+              // Text typed on the canvas is held for a moment before it is
+              // sent: flush it, then write from the page as it is NOW (refs set
+              // on the render the flush caused), not this render's copy, which
+              // would drop what was just typed.
+              await flushIframeEdits();
+              const props = propertiesRef.current;
+              const liveBlock = getBlockById(props, buildBlockPathMap(props, config.blocks.blocksConfig, intl), blockId);
+              agentLiveRef.current.onChangeBlock(blockId, { ...liveBlock, [field]: value });
+            }}
             onFieldLinkChange={(fieldName, url, metadata) => {
               let updatedProperties;
 
