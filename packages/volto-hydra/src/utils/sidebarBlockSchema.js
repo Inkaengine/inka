@@ -43,8 +43,9 @@ export const filterBlocksFields = (schema) => {
 };
 
 /**
- * The sidebar's schema for one block, or null (logged) when the path map has
- * none for it.
+ * The sidebar's schema for one block, or null: quietly for a template
+ * instance, which has none, and logged for any other block the path map has
+ * none for.
  */
 export const sidebarBlockSchema = (blockPathMap, blockId) => {
   const pathInfo = blockPathMap?.[blockId];
@@ -56,6 +57,10 @@ export const sidebarBlockSchema = (blockPathMap, blockId) => {
       required: pathInfo.itemSchema.required || [],
     });
   }
+
+  // A template instance is a virtual entry that groups a template's blocks:
+  // it has no fields, so no schema, and that is not a fault.
+  if (pathInfo?.isTemplateInstance) return null;
 
   // Use cached enhanced schema from pathMap (built during buildBlockPathMap)
   const schema = getResolvedSchema(pathInfo, blockPathMap);

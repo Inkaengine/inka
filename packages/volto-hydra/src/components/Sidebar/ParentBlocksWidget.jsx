@@ -26,7 +26,7 @@ import {
 } from './templateSettingsSchema';
 import { useIntl } from 'react-intl';
 import { useLocation } from 'react-router-dom';
-import { set, get, toPath, cloneDeep, isEqual } from 'lodash';
+import { cloneDeep, isEqual } from 'lodash';
 import config from '@plone/volto/registry';
 import { BlockDataForm } from '@plone/volto/components/manage/Form';
 import { Icon } from '@plone/volto/components';
@@ -630,15 +630,11 @@ const ParentBlockSection = ({
                 // reaches here anyway (a widget that ignores `isDisabled`) is
                 // not written to a block the page may not edit.
                 if (isReadonly) return;
-                // Use lodash set for nested paths like 'itemDefaults.overwrite'
-                const newBlockData = cloneDeep(blockData);
-                set(newBlockData, fieldId, value);
+                // A field id is the schema's property name: a plain key in the
+                // block, never a path (dots are for field rules and markers).
                 // An image widget hands over the image's metadata as well; it
                 // goes beside the field, as the canvas's image editor puts it.
-                const holderPath = toPath(fieldId).slice(0, -1);
-                const holder = holderPath.length ? get(newBlockData, holderPath) : newBlockData;
-                const withMetadata = withImageMetadata(holder, value, itemInfo);
-                onChangeBlock(blockId, holderPath.length ? set(newBlockData, holderPath, withMetadata) : withMetadata);
+                onChangeBlock(blockId, withImageMetadata({ ...blockData, [fieldId]: value }, value, itemInfo));
               }}
               onChangeBlock={(id, data) => {
                 onChangeBlock(id, data);

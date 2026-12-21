@@ -1,0 +1,1 @@
+A toolbar button with a long text label is as wide as its label, and the toolbar counts that width when deciding which button rows fit. Stepping up to a template instance no longer logs "No cached resolvedBlockSchema" on every render.
