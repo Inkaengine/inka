@@ -82,16 +82,33 @@ export function buttonBarsOf(schema, blockData, intl) {
   return bars;
 }
 
+// Room each side of a text label inside its button.
+export const TEXT_PADDING = 12;
+
 /**
- * The bars that fit in `leftoverPx`, in order: a bar costs a slot per button
- * and its separator. One that does not fit is skipped whole, and the next is
- * tried.
+ * A button's width: the standard one, or for a text label too long for it,
+ * the text's own width (`textWidth(text)` measures it) and its padding. The
+ * toolbar draws each button at this width, so the room counted is the room
+ * taken.
  */
-export function fitButtonBars(bars, leftoverPx, { buttonWidth = 32, separatorWidth = 8 } = {}) {
+export function buttonWidthOf(button, { buttonWidth = 32, textWidth } = {}) {
+  if (!button.text) return buttonWidth;
+  if (!textWidth) throw new Error('buttonWidthOf: a text button needs textWidth to measure it');
+  return Math.max(buttonWidth, Math.ceil(textWidth(button.text)) + TEXT_PADDING);
+}
+
+/**
+ * The bars that fit in `leftoverPx`, in order: a bar costs its buttons'
+ * widths and its separator. One that does not fit is skipped whole, and the
+ * next is tried.
+ */
+export function fitButtonBars(bars, leftoverPx, { buttonWidth = 32, separatorWidth = 8, textWidth } = {}) {
   const shown = [];
   let left = leftoverPx;
   for (const bar of bars) {
-    const cost = bar.buttons.length * buttonWidth + separatorWidth;
+    const cost =
+      bar.buttons.reduce((sum, button) => sum + buttonWidthOf(button, { buttonWidth, textWidth }), 0) +
+      separatorWidth;
     if (cost <= left) {
       shown.push(bar);
       left -= cost;

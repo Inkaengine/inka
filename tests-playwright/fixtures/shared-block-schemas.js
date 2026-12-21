@@ -697,6 +697,13 @@ export const sharedBlocksConfig = {
         blockSchema: {
             properties: {
                 alignment: { title: 'Alignment', widget: 'align' },
+                // Buttons with long text labels, for the toolbar's button bars.
+                spacing: {
+                    title: 'Spacing',
+                    widget: 'buttons',
+                    actions: ['none', 'extra-spacious'],
+                    actionsInfoMap: { none: ['None', 'No extra space'], 'extra-spacious': ['Extra spacious', 'Extra spacious'] },
+                },
                 tag: { title: 'Tag', widget: 'select', choices: [['h1','h1'],['h2','h2'],['h3','h3'],['h4','h4'],['h5','h5'],['h6','h6']], default: 'h2' }, heading: { title: 'Heading', type: 'string' } },
         },
     },

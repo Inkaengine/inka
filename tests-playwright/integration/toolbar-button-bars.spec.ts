@@ -150,6 +150,41 @@ test.describe('Toolbar button bars', () => {
     await expect(page.locator('#sidebar-properties .field-wrapper-heading input')).toHaveValue('Heading to align now');
   });
 
+  test('a text button is as wide as its label, and the ⋯ still fits', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/locked-picture-page');
+    await helper.clickBlockInIframe('aligned-heading');
+    const toolbar = page.locator('.quanta-toolbar');
+    const wide = toolbar.locator('.toolbar-button-bar[data-field="spacing"]').getByRole('button', { name: 'Extra spacious' });
+    await expect(wide).toHaveText('Extra spacious');
+    // The whole label shows inside its button: nothing spills over its edge.
+    const fits = await wide.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(fits).toBe(true);
+    const menuBox = await toolbar.locator('.volto-hydra-menu-trigger').boundingBox();
+    const toolbarBox = await toolbar.boundingBox();
+    expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(toolbarBox!.x + toolbarBox!.width);
+
+    await wide.click();
+    await expect(wide).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('stepping up to a template instance logs no error', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/locked-picture-page');
+    await helper.clickBlockInIframe('page-editable-picture');
+    await page.locator('.quanta-toolbar .step-up-btn').click();
+    // The template instance is selected: its settings are in the sidebar.
+    await expect(page.locator('.quanta-toolbar .toolbar-button-bar')).toHaveCount(0);
+    await expect(page.locator('#sidebar-properties')).toContainText('Unlock template');
+    expect(errors.filter((e) => e.includes('No cached resolvedBlockSchema'))).toEqual([]);
+  });
+
   test('a bar never pushes the ⋯ menu out', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();

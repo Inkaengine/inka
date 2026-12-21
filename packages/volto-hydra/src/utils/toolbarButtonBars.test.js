@@ -6,7 +6,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import { createIntl } from 'react-intl';
 
-import { buttonBarsOf, fitButtonBars, BUTTON_BAR_WIDGETS } from './toolbarButtonBars.js';
+import { buttonBarsOf, fitButtonBars, buttonWidthOf, BUTTON_BAR_WIDGETS } from './toolbarButtonBars.js';
 import { sidebarBlockSchema } from './sidebarBlockSchema.js';
 
 // The admin's build loads an .svg as an icon object { attributes, content };
@@ -160,6 +160,27 @@ describe('buttonBarsOf', () => {
   });
 });
 
+describe('a text button is as wide as its text', () => {
+  // A fake measure: 7px a character.
+  const textWidth = (text) => text.length * 7;
+
+  test('an icon or short text keeps the standard width', () => {
+    expect(buttonWidthOf({ icon: {}, text: null }, { textWidth })).toBe(32);
+    expect(buttonWidthOf({ icon: null, text: 'S' }, { textWidth })).toBe(32);
+  });
+
+  test('a long text label widens its button to the text and its padding', () => {
+    expect(buttonWidthOf({ icon: null, text: 'Extra large' }, { textWidth })).toBe(11 * 7 + 12);
+  });
+
+  test('fitButtonBars charges a text bar what its buttons really take', () => {
+    const wide = { field: 'w', title: 'w', buttons: [{ text: 'Extra large' }, { text: 'S' }] };
+    const cost = 11 * 7 + 12 + 32 + 8;
+    expect(fitButtonBars([wide], cost, { textWidth }).shown).toHaveLength(1);
+    expect(fitButtonBars([wide], cost - 1, { textWidth }).shown).toHaveLength(0);
+  });
+});
+
 describe('fitButtonBars', () => {
   const bar = (field, n) => ({ field, title: field, buttons: Array.from({ length: n }, (_, i) => ({ name: String(i) })) });
 
@@ -206,5 +227,20 @@ describe('sidebarBlockSchema', () => {
     const schema = sidebarBlockSchema(map, 'b1');
     expect(schema.fieldsets[0].fields).toEqual(['align']);
     expect(Object.keys(schema.properties)).toEqual(['align']);
+  });
+
+  test('a template instance has no schema of its own: none, and nothing logged', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const map = { inst1: { isTemplateInstance: true, path: null, blockData: { '@type': 'Template: X' } }, _schemas: {} };
+    expect(sidebarBlockSchema(map, 'inst1')).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  test('a real block with no schema is still logged', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(sidebarBlockSchema({ b1: { path: ['blocks', 'b1'] }, _schemas: {} }, 'b1')).toBeNull();
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
   });
 });
