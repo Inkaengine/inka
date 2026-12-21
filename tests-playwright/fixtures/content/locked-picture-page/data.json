@@ -3,7 +3,7 @@
   "@type": "Document",
   "id": "locked-picture-page",
   "title": "Locked Picture Page",
-  "description": "A page holding an instance of the locked picture snippet, a video with no address, a heading, and a picture in a right-hand column",
+  "description": "A page holding an instance of the locked picture snippet, a video with no preview image, a heading, and a picture in a right-hand column",
   "blocks": {
     "intro": {
       "@type": "slate",
@@ -49,7 +49,12 @@
       }
     },
     "plain-video": {
-      "@type": "video"
+      "@type": "video",
+      "url": [
+        {
+          "@id": "/videos/no-such-clip.mp4"
+        }
+      ]
     },
     "aligned-heading": {
       "@type": "heading",

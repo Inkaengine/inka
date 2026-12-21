@@ -115,8 +115,9 @@ test.describe('Toolbar button bars', () => {
   test('the eye stays last', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
-    // A video with no address: its Alignment bar and its empty preview image
-    // (optional on the canvas, so the eye) — and no embed to load.
+    // A video with a local address and no preview image: its Alignment bar
+    // and its empty preview image (optional on the canvas, so the eye), and no
+    // embed to load from elsewhere.
     await helper.navigateToEdit('/locked-picture-page');
     await helper.clickBlockInIframe('plain-video');
 
@@ -133,8 +134,7 @@ test.describe('Toolbar button bars', () => {
     const helper = new AdminUIHelper(page);
     await helper.login();
     await helper.navigateToEdit('/locked-picture-page');
-    const iframe = helper.getIframe();
-    const heading = iframe.locator('[data-block-uid="aligned-heading"] [data-edit-text="heading"]');
+    const heading = await helper.getEditorLocator('aligned-heading', 'heading');
 
     await helper.clickBlockInIframe('aligned-heading');
     await heading.click();
