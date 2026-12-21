@@ -1073,12 +1073,28 @@ const ParentBlocksWidget = ({
     if (prevSelectedBlockRef.current === selectedBlock) return undefined;
     prevSelectedBlockRef.current = selectedBlock;
 
-    const scroller = document.querySelector('.sidebar-content-wrapper');
-    const settings = document.getElementById('sidebar-properties');
-    if (!scroller || !settings) return undefined;
-    return holdSettingsInView(scroller, settings, {
-      tail: selectedBlock !== PAGE_BLOCK_UID,
-    });
+    // A block selected as the editor opens (the page's title) comes before
+    // the sidebar has drawn its settings: wait for them, a frame at a time.
+    let stop = null;
+    let frame = null;
+    let tries = 0;
+    const start = () => {
+      frame = null;
+      const scroller = document.querySelector('.sidebar-content-wrapper');
+      const settings = document.getElementById('sidebar-properties');
+      if (!scroller || !settings) {
+        if (++tries < 120) frame = requestAnimationFrame(start);
+        return;
+      }
+      stop = holdSettingsInView(scroller, settings, {
+        tail: selectedBlock !== PAGE_BLOCK_UID,
+      });
+    };
+    start();
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (stop) stop();
+    };
   }, [isClient, selectedBlock]);
 
   // Mineral: as the author scrolls up from the selected block's settings
