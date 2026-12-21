@@ -9,6 +9,11 @@ test.describe('Authentication and Access Control', () => {
     const name = page.getByRole('heading', { level: 2 }).getByRole('link', { name: 'Inka', exact: true });
     await expect(name).toHaveAttribute('href', 'https://inka.sh');
     await expect(page.getByText('Hydra', { exact: true })).toHaveCount(0);
+    // Beside the name, Inka's mark (four blocks in a grid), not a letter.
+    const mark = page.locator('.mineral-login-mark');
+    await expect(mark.locator('svg rect')).toHaveCount(1);
+    await expect(mark.locator('svg g path')).toHaveCount(4);
+    await expect(mark).toHaveText('');
   });
 
   test('Login form accepts admin/admin and redirects to dashboard', async ({ page, urls }) => {
@@ -191,6 +196,29 @@ test.describe('Authentication and Access Control', () => {
       '#toolbar button.user, #toolbar #toolbar-personal',
     );
     await expect(personalToolsButton).toBeVisible({ timeout: 5000 });
+  });
+
+  test("the rail's top shows Inka's mark, not a letter", async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(helper.contentUrl('/test-page'));
+    const body = page.locator('#toolbar #toolbar-body .toolbar-body');
+    await expect(body).toBeVisible({ timeout: 10000 });
+    const mark = await body.evaluate((el) => {
+      const style = getComputedStyle(el, '::before');
+      return {
+        content: style.content,
+        mask: style.maskImage || style.webkitMaskImage,
+        width: style.width,
+      };
+    });
+    // Drawn as a mask in the accent: no text, and the mark's own drawing.
+    expect(mark.content).toMatch(/^(""|'')$/);
+    expect(mark.mask).toContain('svg');
+    // The mark's centre cross, as written (V29.4) or as the production build
+    // minifies it (v26.8).
+    expect(decodeURIComponent(mark.mask)).toMatch(/M16 2\.6 ?(V29\.4|v26\.8)/);
+    expect(mark.width).toBe('40px');
   });
 
   test('Edit page toolbar shows Save/Cancel buttons', async ({ page }) => {

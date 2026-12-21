@@ -11,10 +11,19 @@ const ShortcutListing = (props) => {
   const hotkeys = config.settings?.slate?.hotkeys;
 
   return (
-    <div>
+    <div className="mineral-help-section">
       <header
         className="header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setExpanded(!expanded);
+          }
+        }}
         style={{ cursor: 'pointer', opacity: expanded ? 1 : 0.7 }}
       >
         <h2>Editor shortcuts {expanded ? '▾' : '▸'}</h2>

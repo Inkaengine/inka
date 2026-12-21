@@ -1745,7 +1745,9 @@ test.describe('Admin layout — mobile (≤767px)', () => {
     {
       label: 'Save',
       selector: '#toolbar-body .save',
-      // Save persists + navigates to view mode.
+      // Save opens the save panel (keep draft / a transition); committing it
+      // persists + navigates to view mode.
+      commitSavePanel: true,
       expectUrlNotEndsWith: '/edit',
     },
   ] as const;
@@ -1775,6 +1777,16 @@ test.describe('Admin layout — mobile (≤767px)', () => {
       const beforeUrl = page.url();
       await btnLoc.click();
       await page.waitForTimeout(800);
+
+      if ('commitSavePanel' in btn && btn.commitSavePanel) {
+        const panel = page.locator('.mineral-save-panel');
+        await expect(panel, 'Save must open the save panel').toBeVisible({ timeout: 3000 });
+        const commit = panel.locator('.mineral-save-commit');
+        const commitBox = await commit.boundingBox();
+        expect(commitBox, "the save panel's commit button is on screen").not.toBeNull();
+        expect(commitBox!.x + commitBox!.width).toBeLessThanOrEqual(376);
+        await commit.click();
+      }
 
       if ('expectUrlNotEndsWith' in btn && btn.expectUrlNotEndsWith) {
         await page.waitForURL((u) => !u.toString().endsWith(btn.expectUrlNotEndsWith!), {

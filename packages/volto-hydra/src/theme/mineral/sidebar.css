@@ -1,0 +1,792 @@
+/* Mineral — the sidebar (Paper "03 · Shell › Sidebar").
+ *
+ * Inka's sidebar is a hierarchy, not tabs: the page's row on top, then one
+ * sticky row per parent of the selected block, then the selected block's own
+ * row, its settings, and the blocks inside it. Here the rows above the
+ * selected one read as the trail (13px, muted), and the selected block's
+ * name is the sidebar's title, in the display face. Same buttons, same order,
+ * same behaviour; Sidebar.css keeps the structure, this file the look.
+ */
+
+.hydra-sidebar {
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+}
+
+.hydra-sidebar .sidebar-section {
+  border-bottom: 1px solid var(--color-line-soft);
+}
+
+.hydra-sidebar .sidebar-section-header {
+  min-height: 48px;
+  padding: 10px 18px 10px 22px;
+  border-bottom: 1px solid var(--color-line-soft);
+  background: var(--color-surface);
+  gap: var(--spacing-2);
+}
+
+/* The page's row: the trail's first step. */
+.hydra-sidebar .sidebar-section-header.page-header {
+  min-height: 62px;
+  padding-top: 18px;
+  padding-bottom: 12px;
+  border-bottom: 0;
+}
+
+.hydra-sidebar .sidebar-section-header .section-title,
+.hydra-sidebar .sidebar-section-header .nav-title {
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+  color: var(--color-ink-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-xs);
+}
+
+.hydra-sidebar .sidebar-section-header .section-title:hover,
+.hydra-sidebar .sidebar-section-header .nav-title:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+/* A parent's row: a step of the trail. */
+.hydra-sidebar
+  .parent-block-section
+  .sidebar-section-header:not([data-is-current='true']) {
+  min-height: 40px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 0;
+}
+
+/* The selected block's row: the sidebar's title. */
+.hydra-sidebar .sidebar-section-header[data-is-current='true'] {
+  min-height: 64px;
+  padding-top: 8px;
+  padding-bottom: 14px;
+  background: var(--color-surface);
+}
+
+/* One line: a long name (a template's id has no spaces) is cut with an
+ * ellipsis, not wrapped over the fields under it. */
+.hydra-sidebar .sidebar-section-header[data-is-current='true'] .nav-title {
+  overflow: hidden;
+  min-width: 0;
+  padding: 0 4px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-2xl);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hydra-sidebar
+  .sidebar-section-header[data-is-current='true']
+  .nav-title
+  > span {
+  color: var(--color-ink-faint);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+}
+
+.hydra-sidebar .sidebar-section-header .parent-nav {
+  min-width: 0;
+  gap: 2px;
+}
+
+.hydra-sidebar .sidebar-section-header .nav-back,
+.hydra-sidebar .sidebar-close-button,
+.hydra-sidebar .block-actions-menu .menu-trigger {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-ink-muted);
+  transition:
+    background-color var(--motion-press) var(--ease-out),
+    color var(--motion-press) var(--ease-out);
+}
+
+.hydra-sidebar .sidebar-close-button {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+.hydra-sidebar .sidebar-section-header .nav-back:hover,
+.hydra-sidebar .sidebar-close-button:hover,
+.hydra-sidebar .block-actions-menu .menu-trigger:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+.hydra-sidebar .sidebar-close-button:hover {
+  background: var(--color-line-soft);
+}
+
+.hydra-sidebar .sidebar-section-header .nav-back svg.icon,
+.hydra-sidebar .sidebar-close-button svg.icon {
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor;
+}
+
+.hydra-sidebar .block-actions-menu .menu-trigger {
+  font-size: var(--text-base);
+  letter-spacing: 1px;
+}
+
+/* The settings under the title. */
+.hydra-sidebar .sidebar-section-content.parent-block-settings,
+.hydra-sidebar #sidebar-properties {
+  padding: 4px 22px 22px;
+}
+
+.hydra-sidebar .hydra-block-about {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.hydra-sidebar .hydra-field-error {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.hydra-sidebar .hydra-field-warning {
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+}
+
+/* The blocks inside: rows 36 high, radius 8, hover sunken. */
+.hydra-sidebar .child-blocks-widget .widget-header {
+  padding: 14px 22px 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.hydra-sidebar .child-blocks-widget .widget-header .widget-title,
+.hydra-sidebar .child-blocks-widget .regions-heading {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.hydra-sidebar .child-blocks-widget .widget-header .widget-actions button {
+  height: var(--control-sm);
+  padding: 0 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.hydra-sidebar
+  .child-blocks-widget
+  .widget-header
+  .widget-actions
+  button:hover {
+  border-color: var(--color-ink-faint);
+  background: var(--color-surface-sunken);
+}
+
+.hydra-sidebar .child-blocks-list {
+  padding: 0 10px 10px;
+}
+
+.hydra-sidebar .child-block-item {
+  min-height: var(--control-md);
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  gap: var(--spacing-2);
+  transition: background-color var(--motion-press) var(--ease-out);
+}
+
+.hydra-sidebar .child-block-item:hover {
+  background: var(--color-surface-sunken);
+}
+
+.hydra-sidebar .child-block-item .drag-handle {
+  margin-right: 0;
+  color: var(--color-ink-faint);
+}
+
+.hydra-sidebar .child-block-item .block-type {
+  color: var(--color-ink);
+  font-size: var(--text-base);
+}
+
+/* Sidebar.css draws this arrow #999; inka-fixes.cjs looks for that rule as
+ * it is, so it stays there and is overruled here. */
+.hydra-sidebar .child-blocks-list .child-block-item .nav-arrow {
+  color: var(--color-ink-faint);
+}
+
+/* Sections of the page's settings (Paper 4.1): a closed section is a 44px
+ * row on the sunken surface; the open one a raised card with a line round
+ * it, its fields inside. */
+.hydra-sidebar #sidebar-metadata > form,
+.hydra-sidebar #sidebar-layouts > form {
+  display: flex;
+  flex-direction: column;
+  padding: 0 22px 22px;
+  gap: 8px;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion {
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  margin: 0;
+  background: var(--color-surface-sunken);
+  box-shadow: none;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion:has(> div > .title.active),
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion:has(.title.active) {
+  border-color: var(--color-line);
+  background: var(--color-surface-raised);
+}
+
+/* A calendar or a list that opens from a field reaches past the card. */
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion:focus-within,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion:focus-within {
+  overflow: visible;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion
+  > div
+  > .title,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion .title {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px !important;
+  border: 0 !important;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink) !important;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion
+  > div
+  > .title:hover,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion .title:hover {
+  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion
+  > div
+  > .title
+  svg,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion .title svg {
+  width: 16px !important;
+  height: 16px !important;
+  color: var(--color-ink-faint);
+  fill: currentColor !important;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion
+  > div
+  > .content,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion .content {
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata > form, .parent-block-settings > .ui.form)
+  > .ui.styled.accordion
+  > div
+  > .content
+  > .ui.segment,
+.hydra-sidebar #sidebar-layouts .ui.styled.accordion .content .ui.segment {
+  padding: 2px 14px;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* A block's own fieldsets: AnimateHeight wraps the segment, and the block
+ * settings zero its padding from an id, with !important. */
+.hydra-sidebar
+  :is(#sidebar-properties, .parent-block-settings)
+  > .ui.form
+  > .ui.styled.accordion
+  > div
+  > .content
+  > :is(.rah-static, .rah-animating)
+  > div
+  > .ui.segment {
+  padding: 2px 14px !important;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Fields in the sidebar (Paper 4.1, 4.3): the label above in ink, 13/600,
+ * the hint under it muted, 13px. Form/styles.css sets the sidebar's labels
+ * 12px grey with !important, so these answer with !important too. */
+.hydra-sidebar #sidebar-properties,
+.hydra-sidebar .parent-block-settings {
+  padding: 4px 22px 22px !important;
+}
+
+.hydra-sidebar #sidebar-properties .field,
+.hydra-sidebar #sidebar-metadata .field,
+.hydra-sidebar .parent-block-settings .field {
+  margin-bottom: 14px !important;
+}
+
+.hydra-sidebar #sidebar-properties .field .wrapper > label,
+.hydra-sidebar #sidebar-metadata .field .wrapper > label,
+.hydra-sidebar .parent-block-settings .field .wrapper > label {
+  margin-bottom: 6px !important;
+  color: var(--color-ink) !important;
+  font-size: var(--text-sm) !important;
+  font-weight: var(--font-weight-semibold) !important;
+}
+
+.hydra-sidebar #sidebar-properties .ui.checkbox label,
+.hydra-sidebar #sidebar-metadata .ui.checkbox label,
+.hydra-sidebar .parent-block-settings .ui.checkbox label {
+  margin-bottom: 0 !important;
+  color: var(--color-ink) !important;
+  font-size: var(--text-base) !important;
+}
+
+.hydra-sidebar #sidebar-properties p.help,
+.hydra-sidebar #sidebar-metadata p.help,
+.hydra-sidebar .parent-block-settings p.help {
+  margin: 6px 0 0 !important;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm) !important;
+  line-height: var(--leading-sm);
+}
+
+.hydra-sidebar #sidebar-properties .field .wrapper,
+.hydra-sidebar .parent-block-settings .field .wrapper {
+  border-bottom: 0;
+}
+
+/* A rich-text field in the sidebar reads as the other inputs: sunken. */
+.hydra-sidebar .field .slate_wysiwyg_box {
+  box-sizing: border-box !important;
+  padding: 10px 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+.hydra-sidebar .field .slate_wysiwyg_box:focus-within {
+  border-color: var(--color-accent);
+  background: var(--color-surface-raised);
+}
+
+/* The text block's help (editor and markdown shortcuts): closed sections,
+ * as in the page's settings. */
+.hydra-sidebar .mineral-help-section {
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  margin-top: 8px;
+  background: var(--color-surface-sunken);
+}
+
+.hydra-sidebar .mineral-help-section:has(.segment) {
+  border-color: var(--color-line);
+  background: var(--color-surface-raised);
+}
+
+.hydra-sidebar .mineral-help-section > header.header {
+  display: flex;
+  height: auto;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 14px;
+  border: 0;
+  opacity: 1 !important;
+}
+
+.hydra-sidebar .mineral-help-section > header.header:hover {
+  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+}
+
+.hydra-sidebar .mineral-help-section > header.header h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-xs);
+  text-transform: none;
+}
+
+.hydra-sidebar .mineral-help-section > .ui.segment {
+  padding: 0 14px 14px;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.hydra-sidebar .template-locked-info {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+
+/* A list of items in a field (Volto's object list: related products,
+ * sources): read as the blocks list above. Its name an eyebrow and its add
+ * button a small pill on one line; each item a 36px row, the grip and the
+ * tools faint; the open item a raised card with a line round it, its fields
+ * inside. Volto draws the list with a stacked shadow and a pink remove icon,
+ * both inline, so those answer with !important. */
+.hydra-sidebar .objectlist-widget {
+  margin-bottom: 14px;
+}
+
+.hydra-sidebar .objectlist-widget > .field {
+  margin-bottom: 6px !important;
+}
+
+.hydra-sidebar .objectlist-widget > .field > .ui.grid {
+  margin: 0;
+}
+
+.hydra-sidebar .objectlist-widget > .field > .ui.grid > .row {
+  padding: 0;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  > .field
+  > .ui.grid
+  > .row:first-child {
+  display: flex;
+  flex-direction: row !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  > .field
+  > .ui.grid
+  > .row
+  > .column {
+  width: auto !important;
+  padding: 0 !important;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  > .field
+  > .ui.grid
+  > .row
+  > .column.stretched {
+  width: 100% !important;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  > .field
+  .wrapper
+  > label {
+  margin: 0 !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-xs) !important;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.hydra-sidebar .objectlist-widget .field .add-item-button-wrapper {
+  padding: 0;
+}
+
+.hydra-sidebar .objectlist-widget .field .add-item-button-wrapper .ui.button {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  height: var(--control-sm);
+  align-items: center;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  margin: 0;
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  gap: 2px;
+  opacity: 1;
+  white-space: nowrap;
+}
+
+.hydra-sidebar
+  .objectlist-widget
+  .field
+  .add-item-button-wrapper
+  .ui.button:hover {
+  border-color: var(--color-ink-faint);
+  background: var(--color-surface-sunken);
+}
+
+.hydra-sidebar
+  .objectlist-widget
+  .field
+  .add-item-button-wrapper
+  .ui.button
+  svg {
+  width: 16px !important;
+  height: 16px !important;
+  color: var(--color-accent);
+}
+
+.hydra-sidebar .objectlist-widget [data-rbd-droppable-id] {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  box-shadow: none !important;
+  gap: 2px;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .ui.styled.accordion {
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .ui.styled.accordion:has(> .title.active) {
+  border-color: var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .ui.styled.accordion
+  > .title {
+  display: flex;
+  min-height: var(--control-md);
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 8px 0 6px !important;
+  border: 0 !important;
+  background: transparent;
+  color: var(--color-ink) !important;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-regular);
+  gap: var(--spacing-2);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .ui.styled.accordion
+  > .title:hover {
+  background: var(--color-surface-sunken);
+}
+
+.hydra-sidebar .objectlist-widget .ui.styled.accordion > .title.active {
+  font-weight: var(--font-weight-semibold);
+}
+
+.hydra-sidebar .objectlist-widget .accordion-title-wrapper {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hydra-sidebar .objectlist-widget .title .drag.handle,
+.hydra-sidebar .objectlist-widget .accordion-tools {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--color-ink-faint);
+  gap: 4px;
+}
+
+.hydra-sidebar .objectlist-widget .title .drag.handle {
+  cursor: grab;
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .title
+  svg.icon {
+  width: 16px !important;
+  height: 16px !important;
+  color: var(--color-ink-faint);
+  fill: currentColor !important;
+}
+
+.hydra-sidebar .objectlist-widget .accordion-tools button {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+}
+
+.hydra-sidebar .objectlist-widget .accordion-tools button:hover {
+  background: var(--color-surface-sunken);
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .accordion-tools
+  button:hover
+  svg.icon {
+  color: var(--color-danger);
+}
+
+.hydra-sidebar
+  :is(#sidebar-metadata, #sidebar-properties, .parent-block-settings)
+  .objectlist-widget
+  .ui.styled.accordion
+  > .content
+  > .ui.segment {
+  padding: 4px 12px 0;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The multi-select bar (several blocks picked). */
+.hydra-sidebar .multi-select-bar {
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+}
+
+/* Inka's layout chooser is the browser's own select: drawn as Mineral's
+ * select (the sunken well, the chevron at the right, the accent edge on
+ * focus); its list stays the system's. Apply, when shown, a small accent
+ * button. */
+body .layout-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Doubled: the Layouts card is a Semantic .ui.form too, whose select rule
+ * would win. */
+body .layout-selector.layout-selector select {
+  min-width: 0;
+  height: 36px;
+  flex: 1;
+  padding: 0 34px 0 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  appearance: none;
+  background: var(--color-surface-sunken)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%236b7275' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 10px center / 16px;
+  color: var(--color-ink);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+body .layout-selector.layout-selector select:focus {
+  border-color: var(--color-accent);
+  background-color: var(--color-surface-raised);
+  outline: none;
+}
+
+body .layout-selector .apply-layout-btn {
+  height: 32px;
+  flex: none;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-on-accent, #fff);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+body .layout-selector .forced-layout-label {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* The Layouts card is put straight into its slot, not inside a form like
+ * the page's settings: the same inset as theirs. */
+.hydra-sidebar #sidebar-layouts:has(> .page-layouts) {
+  padding: 0 22px 8px;
+}
+
+.hydra-sidebar #sidebar-layouts .page-layout-region {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}

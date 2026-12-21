@@ -7,7 +7,9 @@ import Icon from '@plone/volto/components/theme/Icon/Icon';
 import Toast from '@plone/volto/components/manage/Toast/Toast';
 import { Field } from '@plone/volto/components/manage/Form';
 import BlocksToolbar from '@plone/volto/components/manage/Form/BlocksToolbar';
-import UndoToolbar from '@plone/volto/components/manage/Form/UndoToolbar';
+// Mineral: Volto's UndoToolbar, plugged into the action dock (same undo
+// manager, buttons and hotkeys), with the page's state beside it.
+import UndoToolbar from '../../../../../components/Toolbar/ActionDock';
 import FormValidation from '@plone/volto/helpers/FormValidation/FormValidation';
 import {
   getBlocksFieldname,
@@ -1211,6 +1213,11 @@ class Form extends Component {
               // Form state — setState(state) wrote phantom fields), so dropping
               // them loses nothing and makes each undo map to one edit.
               state={{ formData }}
+              // Names the page's fields in the list of unsaved changes.
+              schema={this.props.schema}
+              // What was typed on the canvas reaches the form before Cancel
+              // asks whether anything is unsaved.
+              flushEdits={() => this.flushEditsRef.current?.()}
               enableHotKeys
               onUndoRedo={({ state }) => {
                 if (this.props.global) {
@@ -1456,15 +1463,17 @@ class Form extends Component {
                       primary
                       floated="right"
                       type="submit"
+                      // Volto's reset pages put their label in the schema
+                      // (schema.submitLabel); read it there too.
                       aria-label={
-                        this.props.submitLabel
-                          ? this.props.submitLabel
-                          : this.props.intl.formatMessage(messages.save)
+                        this.props.submitLabel ||
+                        this.props.schema?.submitLabel ||
+                        this.props.intl.formatMessage(messages.save)
                       }
                       title={
-                        this.props.submitLabel
-                          ? this.props.submitLabel
-                          : this.props.intl.formatMessage(messages.save)
+                        this.props.submitLabel ||
+                        this.props.schema?.submitLabel ||
+                        this.props.intl.formatMessage(messages.save)
                       }
                       loading={this.props.loading}
                     >

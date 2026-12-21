@@ -208,7 +208,7 @@ test.describe('save as draft', () => {
       );
     await expect.poll(drafted, { timeout: 15000 }).toBe(true);
 
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await page.waitForURL((url) => !url.pathname.endsWith('/edit'), {
       timeout: 15000,
     });

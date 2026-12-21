@@ -55,10 +55,7 @@ test.describe('save validation', () => {
     await expect(label).toHaveText('Contact us');
 
     // …and save straight away, inside the debounce. It saves.
-    await page
-      .locator('#toolbar-save, button:has-text("Save")')
-      .first()
-      .click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).not.toHaveURL(/\/edit(\?|$)/, { timeout: 15000 });
 
     // …with the label typed. The mock keeps a save in the session of the token

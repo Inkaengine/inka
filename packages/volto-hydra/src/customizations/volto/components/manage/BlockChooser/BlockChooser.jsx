@@ -26,7 +26,14 @@ const messages = defineMessages({
     id: 'Unfold',
     defaultMessage: 'Unfold',
   },
+  all: {
+    id: 'All',
+    defaultMessage: 'All',
+  },
 });
+
+// Every group open at once: the chooser's first view (Paper 3.2, "All").
+const ALL = -2;
 
 const BlockChooser = ({
   currentBlock,
@@ -106,7 +113,9 @@ const BlockChooser = ({
   // Card away).
   const allowedInOrder = hasAllowedBlocks
     ? filter(
-        map(allowedBlocks, (id) => filteredBlocksConfig.find((b) => b.id === id)),
+        map(allowedBlocks, (id) =>
+          filteredBlocksConfig.find((b) => b.id === id),
+        ),
         Boolean,
       )
     : [];
@@ -120,13 +129,29 @@ const BlockChooser = ({
   const showAllAllowed =
     hasAllowedBlocks && allowedInOrder.length <= FLAT_ROWS * BUTTONS_PER_ROW;
 
-  const [activeIndex, setActiveIndex] = React.useState(0);
+  // "Most used" stands above the groups as tiles (Paper 3.2), always in
+  // view; the other groups are chips that narrow the list under them to
+  // one group, and "All" (the start) lists every group. They stay Volto's
+  // accordion underneath, each group a title and its content.
+  // A block among the tiles is not listed again under the chips (Paper
+  // 3.2 lists what the tiles do not hold), and a group left with nothing
+  // gets no chip.
+  const mostUsedGroup = groupBlocksOrder.find((item) => item.id === 'mostUsed');
+  const listedBlocks = (groupId) =>
+    filter(
+      blocksAvailable[groupId],
+      (block) => !(mostUsedGroup && block.mostUsed),
+    );
+  const listedGroups = filter(
+    groupBlocksOrder,
+    (item) => item.id !== 'mostUsed' && listedBlocks(item.id).length > 0,
+  );
+  const [activeIndex, setActiveIndex] = React.useState(ALL);
+  const isOpen = (index) => activeIndex === ALL || activeIndex === index;
 
   function handleClick(e, titleProps) {
     const { index } = titleProps;
-    const newIndex = activeIndex === index ? -1 : index;
-
-    setActiveIndex(newIndex);
+    setActiveIndex(activeIndex === index ? ALL : index);
   }
   const [filterValue, setFilterValue] = React.useState('');
 
@@ -216,52 +241,83 @@ const BlockChooser = ({
           ))}
         </div>
       ) : (
-        <Accordion fluid styled className="form">
-          {map(groupBlocksOrder, (groupName, index) => (
-            <React.Fragment key={groupName.id}>
-              <Accordion.Title
-                aria-label={
-                  activeIndex === index
-                    ? `${intl.formatMessage(messages.fold)} ${
-                        groupName.title
-                      } blocks`
-                    : `${intl.formatMessage(messages.unfold)} ${
-                        groupName.title
-                      } blocks`
-                }
-                active={activeIndex === index}
-                index={index}
-                onClick={handleClick}
-              >
+        <>
+          {mostUsedGroup && (
+            <div className="blocks-chooser-most-used">
+              <div className="blocks-chooser-eyebrow">
                 {intl.formatMessage({
-                  id: groupName.id,
-                  defaultMessage: groupName.title,
+                  id: mostUsedGroup.id,
+                  defaultMessage: mostUsedGroup.title,
                 })}
-                <div className="accordion-tools">
-                  {activeIndex === 0 ? (
-                    <Icon name={upSVG} size="20px" />
-                  ) : (
-                    <Icon name={downSVG} size="20px" />
-                  )}
-                </div>
-              </Accordion.Title>
-              <Accordion.Content
-                className={groupName.id}
-                active={activeIndex === index}
+              </div>
+              <div className="blocks-chooser-tiles">
+                {map(blocksAvailable.mostUsed, (block) => (
+                  <ButtonGroup block={block} key={block.id} />
+                ))}
+              </div>
+            </div>
+          )}
+          <Accordion
+            fluid
+            styled
+            className={`form${activeIndex === ALL ? ' all-open' : ''}`}
+          >
+            {listedGroups.length > 1 && (
+              <button
+                type="button"
+                className="blocks-chooser-all"
+                aria-pressed={activeIndex === ALL}
+                onClick={() => setActiveIndex(ALL)}
               >
-                <AnimateHeight
-                  animateOpacity
-                  duration={500}
-                  height={activeIndex === index ? 'auto' : 0}
+                {intl.formatMessage(messages.all)}
+              </button>
+            )}
+            {map(listedGroups, (groupName, index) => (
+              <React.Fragment key={groupName.id}>
+                <Accordion.Title
+                  aria-label={
+                    isOpen(index)
+                      ? `${intl.formatMessage(messages.fold)} ${
+                          groupName.title
+                        } blocks`
+                      : `${intl.formatMessage(messages.unfold)} ${
+                          groupName.title
+                        } blocks`
+                  }
+                  active={isOpen(index)}
+                  index={index}
+                  onClick={handleClick}
                 >
-                  {map(blocksAvailable[groupName.id], (block) => (
-                    <ButtonGroup block={block} key={block.id} />
-                  ))}
-                </AnimateHeight>
-              </Accordion.Content>
-            </React.Fragment>
-          ))}
-        </Accordion>
+                  {intl.formatMessage({
+                    id: groupName.id,
+                    defaultMessage: groupName.title,
+                  })}
+                  <div className="accordion-tools">
+                    {isOpen(index) ? (
+                      <Icon name={upSVG} size="20px" />
+                    ) : (
+                      <Icon name={downSVG} size="20px" />
+                    )}
+                  </div>
+                </Accordion.Title>
+                <Accordion.Content
+                  className={groupName.id}
+                  active={isOpen(index)}
+                >
+                  <AnimateHeight
+                    animateOpacity
+                    duration={500}
+                    height={isOpen(index) ? 'auto' : 0}
+                  >
+                    {map(listedBlocks(groupName.id), (block) => (
+                      <ButtonGroup block={block} key={block.id} />
+                    ))}
+                  </AnimateHeight>
+                </Accordion.Content>
+              </React.Fragment>
+            ))}
+          </Accordion>
+        </>
       )}
     </div>
   );

@@ -1,0 +1,639 @@
+/* Mineral — the chrome drawn over the site while editing (Paper "03 · Shell
+ * › Block on canvas" and screen 3.1): the format bar above the selected
+ * block, its menus, and the dialogs the canvas opens.
+ *
+ * The selection ring, add button and handles are drawn inline in View.jsx
+ * (they follow the block); the format bar's own box in SyncedSlateToolbar.jsx.
+ * This file gives the buttons inside them their look. Iframe/styles.css sets
+ * those with !important, so these do too, one step more specific.
+ */
+
+/* ── Format bar buttons: 32px circles, ink icons, the on state in accent ── */
+
+body .quanta-toolbar .ui.basic.button,
+body .quanta-toolbar .button,
+body .quanta-toolbar > div > button:not(.format-dropdown-trigger),
+body .quanta-toolbar .volto-hydra-menu-trigger {
+  display: inline-flex !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 7px !important;
+  border: 0 !important;
+  border-radius: var(--radius-full) !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink) !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-base) !important;
+}
+
+body .quanta-toolbar .ui.basic.button:hover,
+body .quanta-toolbar .button:hover,
+body .quanta-toolbar > div > button:not(.format-dropdown-trigger):hover,
+body .quanta-toolbar .volto-hydra-menu-trigger:hover {
+  background: var(--color-surface-sunken) !important;
+  color: var(--color-ink) !important;
+}
+
+body .quanta-toolbar .ui.basic.button.active,
+body .quanta-toolbar .button.active {
+  background: var(--color-accent) !important;
+  color: var(--color-on-accent) !important;
+}
+
+body .quanta-toolbar .button svg.icon,
+body .quanta-toolbar button svg.icon {
+  fill: currentColor;
+}
+
+body .quanta-toolbar .volto-hydra-menu-trigger {
+  color: var(--color-ink-muted) !important;
+}
+
+/* A line between the formatting and the block's own actions. */
+body .quanta-toolbar .volto-hydra-menu-trigger::before {
+  position: relative;
+  left: -7px;
+  width: 1px;
+  height: 18px;
+  margin-right: 4px;
+  background: var(--color-line);
+  content: '';
+}
+
+body .quanta-toolbar .format-dropdown-trigger svg.icon {
+  fill: currentColor;
+}
+
+/* ── Menus opened from the canvas: rows 36 high, radius 8 ──────────────── */
+
+.format-dropdown-menu > *,
+.style-dropdown-menu > *,
+.volto-hydra-dropdown-menu > div:not([style*='height: 1px']) {
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+}
+
+.volto-hydra-dropdown-menu {
+  padding: 6px;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+}
+
+/* The block menu's items (Paper 4.3): 14px ink, an 18px line icon, 10px
+ * between; Remove in the danger colour. DropdownMenu.jsx sets 15px/500
+ * and padding 10 inline, hence !important. */
+.volto-hydra-dropdown-menu .volto-hydra-dropdown-item {
+  box-sizing: border-box;
+  padding: 0 10px !important;
+  color: var(--color-ink);
+  font-size: var(--text-base) !important;
+  font-weight: var(--font-weight-regular) !important;
+  gap: 10px;
+}
+
+.volto-hydra-dropdown-menu .volto-hydra-dropdown-item svg.icon {
+  flex-shrink: 0;
+  color: var(--color-ink-muted);
+  fill: currentColor;
+}
+
+.volto-hydra-dropdown-menu
+  .volto-hydra-dropdown-item[data-action='delete-block'],
+.volto-hydra-dropdown-menu
+  .volto-hydra-dropdown-item[data-action='delete-block']
+  svg.icon {
+  color: var(--color-danger);
+}
+
+/* ── Template decisions (unlock, lock, save gate): the Mineral dialog ─── */
+
+body .template-edit-modal-overlay {
+  background: var(--color-scrim);
+}
+
+body .template-edit-modal {
+  padding: 28px;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-dock);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+}
+
+body .template-edit-modal h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--leading-xl);
+}
+
+body .template-edit-modal p {
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+/* ── The block chooser ("+", Paper 3.2) ─────────────────────────────────
+ * A raised popover, 420 wide, radius 18, 12 round and between its parts:
+ * the search as a sunken pill with its magnifier; "Most used" as an
+ * eyebrow over sunken tiles, three to a row (icon over the name); the
+ * groups as chips, All first (BlockChooser.jsx), the dark one the open
+ * one; under them the blocks as 44px rows, the icon in a sunken 32px
+ * square, the block's description (its title) under its name. Same
+ * buttons, same order. */
+
+.add-new-block-popup .blocks-chooser {
+  overflow: hidden auto;
+  width: 420px;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-ui);
+}
+
+.blocks-chooser > .ui.form {
+  padding: 0 0 12px !important;
+}
+
+.blocks-chooser .field.searchbox {
+  display: flex;
+  height: auto !important;
+  align-items: center;
+  margin: 0 !important;
+  gap: 4px;
+}
+
+.blocks-chooser .field.searchbox .clear-search-button {
+  display: inline-flex;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  margin: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+
+.blocks-chooser .field.searchbox .clear-search-button:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+.blocks-chooser .field.searchbox .clear-search-button svg.icon {
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor;
+}
+
+.blocks-chooser .field.searchbox .ui.input {
+  position: relative;
+  width: 100%;
+}
+
+/* The magnifier, in the pill's left end. */
+.blocks-chooser .field.searchbox .ui.input::before {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  background: var(--color-ink-faint);
+  content: '';
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  pointer-events: none;
+}
+
+.blocks-chooser .field.searchbox .ui.input > input {
+  width: 100% !important;
+  height: 40px !important;
+  padding: 0 14px 0 40px !important;
+  border: 2px solid transparent;
+  border-radius: 20px;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.blocks-chooser .field.searchbox .ui.input > input::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.blocks-chooser .field.searchbox .ui.input > input:focus {
+  border-color: var(--color-accent);
+  background: var(--color-surface-raised);
+}
+
+/* Most used: an eyebrow, then tiles three to a row. */
+.blocks-chooser-most-used {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+  gap: 12px;
+}
+
+.blocks-chooser-eyebrow {
+  padding: 0 4px;
+  color: var(--color-ink-faint);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.blocks-chooser .blocks-chooser-tiles {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.blocks-chooser .blocks-chooser-tiles .ui.buttons > .ui.button {
+  display: flex !important;
+  min-height: 70px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 12px !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--color-surface-sunken) !important;
+  font-size: 13px !important;
+  font-weight: var(--font-weight-medium) !important;
+  gap: 10px;
+  line-height: 16px;
+}
+
+.blocks-chooser .blocks-chooser-tiles .ui.buttons > .ui.button:hover,
+.blocks-chooser .blocks-chooser-tiles .ui.buttons > .ui.button:focus-visible {
+  background: var(--color-accent-wash) !important;
+  box-shadow: 0 0 0 1.5px var(--color-accent) !important;
+}
+
+.blocks-chooser .blocks-chooser-tiles .ui.buttons > .ui.button svg.icon {
+  width: 20px !important;
+  height: 20px !important;
+  padding: 0;
+  background: transparent;
+  color: var(--color-ink);
+}
+
+.blocks-chooser .blocks-chooser-tiles .ui.buttons > .ui.button::after {
+  display: none;
+}
+
+/* The groups: chips in one row (All, then each group's title), the open
+ * group's blocks under them. */
+.blocks-chooser .ui.styled.accordion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  column-gap: 6px;
+}
+
+.blocks-chooser .ui.styled.accordion > .blocks-chooser-all,
+.blocks-chooser .ui.styled.accordion > .title {
+  display: inline-flex;
+  height: 30px !important;
+  min-height: 0 !important;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  order: 0;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 15px;
+  margin: 0;
+  background: transparent !important;
+  color: var(--color-ink-muted) !important;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 13px !important;
+  font-weight: var(--font-weight-semibold) !important;
+  letter-spacing: 0;
+  line-height: 16px;
+  text-transform: none;
+}
+
+.blocks-chooser .ui.styled.accordion > .blocks-chooser-all:hover,
+.blocks-chooser .ui.styled.accordion > .title:hover {
+  background: var(--color-surface-sunken) !important;
+  color: var(--color-ink) !important;
+}
+
+.blocks-chooser .ui.styled.accordion.all-open > .blocks-chooser-all,
+.blocks-chooser .ui.styled.accordion:not(.all-open) > .title.active {
+  background: var(--color-inverse) !important;
+  color: var(--color-on-inverse) !important;
+}
+
+.blocks-chooser .ui.styled.accordion > .title .accordion-tools {
+  display: none;
+}
+
+.blocks-chooser .ui.styled.accordion > .content {
+  width: 100%;
+  flex: 0 0 100%;
+  order: 1;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+/* A little room between the chips and the first open group. */
+.blocks-chooser .ui.styled.accordion::after {
+  height: 8px;
+  flex: 0 0 100%;
+  order: 0;
+  content: '';
+}
+
+/* Rows: one block a line. Only in an open group: a folded one is hidden by
+ * its height animation (display: none), which this must not undo. */
+.blocks-chooser .ui.styled.accordion > .content.active > div > div {
+  display: flex !important;
+  flex-direction: column;
+}
+
+.blocks-chooser .ui.buttons {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+
+.blocks-chooser .ui.buttons > .ui.button {
+  display: grid !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 44px;
+  align-items: center;
+  padding: 6px 8px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink) !important;
+  column-gap: 12px;
+  font-family: var(--font-ui);
+  font-size: 14px !important;
+  font-weight: var(--font-weight-medium) !important;
+  grid-template-columns: 32px 1fr;
+  line-height: 18px;
+  text-align: left;
+  text-transform: none !important;
+}
+
+.blocks-chooser .ui.buttons > .ui.button:hover,
+.blocks-chooser .ui.buttons > .ui.button:focus-visible {
+  background: var(--color-surface-sunken) !important;
+}
+
+.blocks-chooser .ui.buttons > .ui.button svg.icon {
+  width: 32px !important;
+  height: 32px !important;
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: 8px;
+  margin: 0 !important;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  fill: currentColor !important;
+}
+
+/* With a description the icon stands beside both lines. */
+.blocks-chooser .ui.buttons > .ui.button[title]:not([title='']) svg.icon {
+  grid-row: span 2;
+}
+
+.blocks-chooser .ui.buttons > .ui.button:hover svg.icon {
+  background: var(--color-surface-raised);
+}
+
+.blocks-chooser .ui.buttons > .ui.button[title]:not([title=''])::after {
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  content: attr(title);
+  font-size: 12px;
+  font-weight: var(--font-weight-regular);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── The link editor (Paper 3.3) ───────────────────────────────────────
+ * Volto-slate's add-link form takes the format bar's place inside it: the
+ * address in a sunken 30px pill, the object browser and submit as 28px
+ * circles, nothing drawn round them (the bar is the popover). Its box
+ * and parts carry inline styles, hence !important. */
+
+.slate-inline-toolbar.add-link .link-form-container {
+  height: 32px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-family: var(--font-ui);
+  gap: 2px !important;
+}
+
+.slate-inline-toolbar.add-link .link-form-container .link-input {
+  height: 30px !important;
+  padding: 0 12px !important;
+  border: 2px solid transparent !important;
+  border-radius: var(--radius-full) !important;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base) !important;
+}
+
+.slate-inline-toolbar.add-link .link-form-container .link-input:focus {
+  border-color: var(--color-accent) !important;
+  background: var(--color-surface-raised);
+}
+
+.slate-inline-toolbar.add-link .link-form-container .link-input::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.slate-inline-toolbar.add-link .link-form-container .ui.button {
+  display: inline-flex !important;
+  width: 28px;
+  min-width: 28px;
+  height: 28px !important;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink-muted) !important;
+}
+
+.slate-inline-toolbar.add-link .link-form-container .ui.button:hover {
+  background: var(--color-surface-sunken) !important;
+  color: var(--color-ink) !important;
+}
+
+.slate-inline-toolbar.add-link .link-form-container .ui.primary.button {
+  background: var(--color-accent) !important;
+  color: var(--color-on-accent) !important;
+}
+
+.slate-inline-toolbar.add-link .link-form-container .ui.primary.button svg {
+  fill: currentColor !important;
+}
+
+.slate-inline-toolbar.add-link
+  .link-form-container
+  .ui.primary.button.disabled {
+  opacity: 0.4 !important;
+}
+
+.slate-inline-toolbar.add-link .link-form-container .ui.button svg.icon {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+/* ── The empty image (Paper 3.5) ────────────────────────────────────────
+ * An image field with no image: Inka lays its picker over the field on the
+ * canvas (.empty-image-overlay) and in the sidebar (.image-upload-widget).
+ * Both are the add-link form in image mode: choose from the site, upload,
+ * or paste an address. On the canvas the field is ringed in a dashed accent
+ * line and the form floats as a raised pill; choosing from the site is the
+ * primary action, in the accent. Inline styles, hence !important. */
+
+.empty-image-overlay:has(.empty-image-icon) {
+  gap: 4px;
+}
+
+/* The drop zone's dashed line, 8px inside the selected ring. */
+.empty-image-overlay:has(.empty-image-icon)::before {
+  position: absolute;
+  border: 1.5px dashed var(--inka-selection);
+  border-radius: var(--radius-sm);
+  content: '';
+  inset: 8px;
+  pointer-events: none;
+}
+
+.empty-image-overlay .empty-image-icon {
+  width: 44px !important;
+  height: 44px !important;
+  margin-bottom: 8px !important;
+  background: var(--color-accent-soft) !important;
+  color: var(--color-accent-strong);
+}
+
+.empty-image-overlay .link-form-container,
+.image-upload-widget .link-form-container {
+  height: 44px !important;
+  padding: 4px !important;
+  border: 1px solid var(--color-line) !important;
+  border-radius: var(--radius-full) !important;
+  background: var(--color-surface-raised) !important;
+  box-shadow: var(--shadow-popover) !important;
+  font-family: var(--font-ui);
+  gap: 4px !important;
+}
+
+.image-upload-widget .link-form-container {
+  box-shadow: none !important;
+}
+
+.empty-image-overlay .link-form-container .link-input,
+.image-upload-widget .link-form-container .link-input {
+  min-width: 0;
+  height: 34px !important;
+  padding: 0 14px !important;
+  border: 2px solid transparent !important;
+  border-radius: var(--radius-full) !important;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base) !important;
+}
+
+.empty-image-overlay .link-form-container .link-input:focus,
+.image-upload-widget .link-form-container .link-input:focus {
+  border-color: var(--color-accent) !important;
+  background: var(--color-surface-raised);
+}
+
+.empty-image-overlay .link-form-container .link-input::placeholder,
+.image-upload-widget .link-form-container .link-input::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.empty-image-overlay .link-form-container .ui.button,
+.image-upload-widget .link-form-container .ui.button {
+  display: inline-flex !important;
+  width: 34px;
+  min-width: 34px;
+  height: 34px !important;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink-muted) !important;
+}
+
+.empty-image-overlay .link-form-container .ui.button:hover,
+.image-upload-widget .link-form-container .ui.button:hover {
+  background: var(--color-surface-sunken) !important;
+  color: var(--color-ink) !important;
+}
+
+/* The first button opens the site's images: the primary way in. */
+.empty-image-overlay .link-form-container > .ui.button:first-child,
+.image-upload-widget .link-form-container > .ui.button:first-child,
+.empty-image-overlay .link-form-container .ui.primary.button,
+.image-upload-widget .link-form-container .ui.primary.button {
+  background: var(--color-accent) !important;
+  color: var(--color-on-accent) !important;
+}
+
+.empty-image-overlay .link-form-container > .ui.button:first-child:hover,
+.image-upload-widget .link-form-container > .ui.button:first-child:hover {
+  background: var(--color-accent-strong) !important;
+  color: var(--color-on-accent) !important;
+}
+
+.empty-image-overlay .link-form-container .ui.button svg,
+.image-upload-widget .link-form-container .ui.button svg {
+  width: 18px !important;
+  height: 18px !important;
+  fill: currentColor !important;
+}
+
+.empty-image-overlay .link-form-container .ui.primary.button.disabled,
+.image-upload-widget .link-form-container .ui.primary.button.disabled {
+  opacity: 0.4 !important;
+}

@@ -84,19 +84,19 @@ export default function TemplateLockToggle({
         cursor: enabled ? 'pointer' : 'not-allowed',
         opacity: enabled ? 1 : 0.5,
         padding: toolbar ? '4px 6px' : '4px',
-        background: toolbar ? '#f5f5f5' : 'none',
+        background: toolbar ? 'var(--color-surface-sunken)' : 'none',
       }}
       onMouseEnter={(e) =>
-        enabled && (e.currentTarget.style.background = '#e8e8e8')
+        enabled && (e.currentTarget.style.background = 'var(--color-surface-sunken)')
       }
       onMouseLeave={(e) =>
-        (e.currentTarget.style.background = toolbar ? '#f5f5f5' : 'none')
+        (e.currentTarget.style.background = toolbar ? 'var(--color-surface-sunken)' : 'none')
       }
     >
       <Icon
         name={editing ? unlockSVG : lockSVG}
         size={toolbar ? '16px' : '20px'}
-        color={editing ? '#0b78d0' : '#684cc9'}
+        color={editing ? 'var(--color-accent)' : 'var(--color-ink-muted)'}
       />
     </button>
   );

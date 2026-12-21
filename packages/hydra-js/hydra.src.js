@@ -2178,7 +2178,7 @@ export class Bridge {
       growthBox.className = 'volto-hydra-edge-growth';
       Object.assign(growthBox.style, {
         position: 'fixed',
-        background: 'rgba(0, 126, 177, 0.08)',
+        background: 'color-mix(in srgb, #2F7F73 8%, transparent)',
         zIndex: '10000',
         pointerEvents: 'none',
         display: 'none',
@@ -2198,8 +2198,8 @@ export class Bridge {
         position: 'fixed',
         left: `${r.left}px`, top: `${r.top}px`,
         width: `${r.width}px`, height: `${r.height}px`,
-        background: 'rgba(0, 126, 177, 0.15)',
-        outline: '2px dashed rgba(0, 126, 177, 0.6)',
+        background: 'color-mix(in srgb, #2F7F73 15%, transparent)',
+        outline: '2px dashed color-mix(in srgb, #2F7F73 60%, transparent)',
         outlineOffset: '-2px',
         zIndex: '10000', pointerEvents: 'none',
       });
@@ -2264,7 +2264,7 @@ export class Bridge {
         growthBox.style.height = `${Math.max(0, bottom - top)}px`;
         const moving = edge === 'top' ? 'borderTopWidth' : 'borderBottomWidth';
         growthBox.style[moving] = valid ? '6px' : '1px';
-        growthBox.style.borderColor = '#007eb1';
+        growthBox.style.borderColor = '#2F7F73';
         growthBox.style.borderStyle = 'solid';
       } else {
         const left = Math.min(edge === 'left' ? endCoord : cRect.right,
@@ -2277,12 +2277,12 @@ export class Bridge {
         growthBox.style.width = `${Math.max(0, right - left)}px`;
         const moving = edge === 'left' ? 'borderLeftWidth' : 'borderRightWidth';
         growthBox.style[moving] = valid ? '6px' : '1px';
-        growthBox.style.borderColor = '#007eb1';
+        growthBox.style.borderColor = '#2F7F73';
         growthBox.style.borderStyle = 'solid';
       }
       // Visually distinguish expel from absorb.
       growthBox.style.background = dragKindIsExpel
-        ? 'rgba(220, 53, 69, 0.06)' : 'rgba(0, 126, 177, 0.08)';
+        ? 'rgba(220, 53, 69, 0.06)' : 'color-mix(in srgb, #2F7F73 8%, transparent)';
       growthBox.style.display = 'block';
     };
 
@@ -3903,17 +3903,18 @@ export class Bridge {
       // Inline and self-contained: this sits in the frontend's page, whose
       // CSS must not restyle it.
       label.style.cssText =
-        'position:absolute;white-space:nowrap;padding:1px 6px;border-radius:3px;' +
-        'background:#007bff;color:#fff;font:600 11px/16px system-ui,sans-serif;' +
-        'letter-spacing:normal;text-transform:none;pointer-events:none;';
+        'position:absolute;white-space:nowrap;padding:6px 10px;border-radius:14px;' +
+        'background:#23282B;color:#FBFAF7;font:600 12px/16px Inter,system-ui,sans-serif;' +
+        'letter-spacing:normal;text-transform:none;pointer-events:none;' +
+        'box-shadow:0 1px 2px #23282b1a,0 10px 28px #23282b24;';
       el.appendChild(label);
     }
     label.textContent = `Into ${container}`;
     // Off the line, so it never hides what it labels: above a horizontal line,
     // at the top beside a vertical one.
     Object.assign(label.style, isHorizontal
-      ? { left: '6px', top: '0', bottom: 'auto' }
-      : { left: '0', top: 'auto', bottom: '6px' });
+      ? { left: '8px', top: '0', bottom: 'auto' }
+      : { left: '0', top: 'auto', bottom: '10px' });
   }
 
   getAllBlockElements(blockUid, options = {}) {
@@ -11346,8 +11347,8 @@ export class Bridge {
         draggedBlock = document.createElement('div');
         draggedBlock.classList.add('dragging', 'multi-element-ghost');
         draggedBlock.style.cssText = `
-          background: rgba(0, 123, 255, 0.2);
-          border: 2px dashed rgba(0, 123, 255, 0.5);
+          background: rgba(47, 127, 115, 0.12);
+          border: 2px dashed rgba(47, 127, 115, 0.5);
           border-radius: 4px;
         `;
       } else {
@@ -11374,6 +11375,20 @@ export class Bridge {
         pointerEvents: 'none',
         zIndex: '10000',
       });
+      if (!draggedBlock.classList.contains('multi-element-ghost')) {
+        // Mineral (Paper 3.4): the block lifted as a card, ringed in the accent
+        // on a soft shadow. A see-through block keeps the page's own colour
+        // behind it, so its text stays readable over the page it passes.
+        const own = getComputedStyle(allElements[0]).backgroundColor;
+        const clear = !own || own === 'transparent' || own === 'rgba(0, 0, 0, 0)';
+        Object.assign(draggedBlock.style, {
+          opacity: '0.96',
+          borderRadius: '10px',
+          overflow: 'hidden',
+          boxShadow: '0 0 0 2px #2F7F73, 0 12px 32px #23282B47',
+          ...(clear ? { backgroundColor: getComputedStyle(document.body).backgroundColor || '#fff' } : {}),
+        });
+      }
 
       document.body.appendChild(draggedBlock);
 
@@ -11660,7 +11675,7 @@ export class Bridge {
             if (!shade) {
               shade = document.createElement('div');
               shade.className = 'volto-hydra-drop-shade';
-              shade.style.cssText = 'position:absolute;background:rgba(0,123,255,0.15);border:2px dashed #007bff;border-radius:4px;pointer-events:none;z-index:9998;';
+              shade.style.cssText = 'position:absolute;background:color-mix(in srgb, #2F7F73 8%, transparent);border:1.5px dashed #2F7F73;border-radius:12px;pointer-events:none;z-index:9998;';
               document.body.appendChild(shade);
             }
             const shadeRect = emptyShadeEl.getBoundingClientRect();
@@ -11777,8 +11792,9 @@ export class Bridge {
             Object.assign(dropIndicator.style, {
               left: `${indicatorPos}px`, top: `${rect.top + window.scrollY}px`,
               width: `${indicatorSize}px`, height: `${rect.height}px`,
-              borderTop: 'none', borderLeft: '3px dashed #007bff', display: 'block'
+              borderTop: 'none', borderLeft: '3px solid #2F7F73', borderRadius: '0', display: 'block'
             });
+            dropIndicator.dataset.axis = 'x';
           } else {
             const edge = insertAt === 0 ? rect.top : rect.bottom;
             const siblingEdge = siblingRect ? (insertAt === 0 ? siblingRect.bottom : siblingRect.top) : edge;
@@ -11788,8 +11804,9 @@ export class Bridge {
             Object.assign(dropIndicator.style, {
               top: `${indicatorPos}px`, left: `${rect.left}px`,
               width: `${rect.width}px`, height: `${indicatorSize}px`,
-              borderLeft: 'none', borderTop: '3px dashed #007bff', display: 'block'
+              borderLeft: 'none', borderTop: '3px solid #2F7F73', borderRadius: '0', display: 'block'
             });
+            dropIndicator.dataset.axis = 'y';
           }
           // The indicator shows where the drop goes: a place the author can't
           // see is no drop. Walked up to a container's far edge, out of the
@@ -15666,6 +15683,19 @@ export class Bridge {
         .grabbing .volto-hydra-block-outline {
           pointer-events: none !important;
         }
+        .volto-hydra-drop-indicator::before,
+        .volto-hydra-drop-indicator::after {
+          content: '';
+          position: absolute;
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #2F7F73;
+        }
+        .volto-hydra-drop-indicator[data-axis='y']::before { top: -5.5px; left: -4px; }
+        .volto-hydra-drop-indicator[data-axis='y']::after { top: -5.5px; right: -4px; }
+        .volto-hydra-drop-indicator[data-axis='x']::before { left: -5.5px; top: -4px; }
+        .volto-hydra-drop-indicator[data-axis='x']::after { left: -5.5px; bottom: -4px; }
         .dragging {
           position: fixed !important;
           opacity: 0.5;
