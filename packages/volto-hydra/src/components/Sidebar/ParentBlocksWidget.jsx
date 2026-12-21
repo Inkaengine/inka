@@ -621,7 +621,8 @@ const ParentBlockSection = ({
                 // reaches here anyway (a widget that ignores `isDisabled`) is
                 // not written to a block the page may not edit.
                 if (isReadonly) return;
-                // Use lodash set for nested paths like 'itemDefaults.overwrite'
+                // A field id is the schema's property name: a plain key in the
+                // block, never a path (dots are for field rules and markers).
                 const newBlockData = cloneDeep(blockData);
                 set(newBlockData, fieldId, value);
                 // An image widget hands over the image's metadata as well; it
