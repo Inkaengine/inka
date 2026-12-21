@@ -5219,6 +5219,9 @@ export class Bridge {
           this.multiSelectedBlockUids = [];
           // Ack back to admin so it can clear selectionMode
           this.sendMessageToParent({ type: 'EXIT_SELECTION_MODE' });
+        } else if (event.data.type === 'HIGHLIGHT_BLOCK') {
+          // The parent whose settings the author is reading in the sidebar.
+          this.highlightBlock(event.data.uid || null);
         } else if (event.data.type === 'STEP_UP') {
           // Admin-side ⬆ button (mobile, where no Escape key exists)
           // routes through the same state machine as the desktop
@@ -13402,6 +13405,63 @@ export class Bridge {
    * @param {string} uid - The block uid to search for
    * @returns {HTMLElement|null}
    */
+  /**
+   * Line a block lightly, as the one whose settings the author is reading in
+   * the sidebar (scrolled up from the selected block's to a parent's). A
+   * dashed teal line with a pale one round it, so it shows on light and dark
+   * pages, and nothing else: it is not the selection. Null takes it away.
+   *
+   * @param {string|null} uid
+   */
+  highlightBlock(uid) {
+    if (typeof document === 'undefined') return;
+    const place = () => {
+      const mark = document.querySelector('.volto-hydra-in-view-outline');
+      const el = this._inViewUid ? this.queryBlockElement(this._inViewUid) : null;
+      if (!mark || !el) return;
+      const r = el.getBoundingClientRect();
+      Object.assign(mark.style, {
+        left: `${r.left - 4}px`,
+        top: `${r.top - 4}px`,
+        width: `${r.width + 8}px`,
+        height: `${r.height + 8}px`,
+      });
+    };
+    let mark = document.querySelector('.volto-hydra-in-view-outline');
+    const el = uid ? this.queryBlockElement(uid) : null;
+    if (!el) {
+      if (mark) mark.remove();
+      this._inViewUid = null;
+      if (this._inViewPlace) {
+        window.removeEventListener('scroll', this._inViewPlace, true);
+        window.removeEventListener('resize', this._inViewPlace);
+        this._inViewPlace = null;
+      }
+      return;
+    }
+    this._inViewUid = uid;
+    if (!mark) {
+      mark = document.createElement('div');
+      mark.className = 'volto-hydra-in-view-outline';
+      Object.assign(mark.style, {
+        position: 'fixed',
+        pointerEvents: 'none',
+        zIndex: '9997',
+        boxSizing: 'border-box',
+        border: '1.5px dashed #2F7F73',
+        borderRadius: '12px',
+        boxShadow: '0 0 0 1.5px #cdeee6',
+      });
+      document.body.appendChild(mark);
+    }
+    if (!this._inViewPlace) {
+      this._inViewPlace = place;
+      window.addEventListener('scroll', place, true);
+      window.addEventListener('resize', place);
+    }
+    place();
+  }
+
   queryBlockElement(uid) {
     let all = document.querySelectorAll(`[data-block-uid="${uid}"]`);
     if (all.length === 0) {

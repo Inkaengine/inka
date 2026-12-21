@@ -143,10 +143,23 @@ test('scrolling up from a selected block reads outward: its parent, then the pag
   await scroller(page).evaluate((el, y) => el.scrollTo(0, y - 120), columnTop);
   await expect(columnSettings).toBeInViewport();
   expect(await scroller(page).evaluate((el) => el.scrollTop)).toBeLessThan(top);
+  // The column is marked as the one being read: its row, and a light line
+  // round it in the page. Only a mark: the block stays selected.
+  const iframe = helper.getIframe();
+  const inViewLine = iframe.locator('.volto-hydra-in-view-outline');
+  await expect(column.locator('.sidebar-section-header')).toHaveAttribute('data-in-view', 'true');
+  await expect(inViewLine).toBeVisible();
+  const lineBox = await inViewLine.boundingBox();
+  const columnBox = await iframe.locator('[data-block-uid="col-1"]').first().boundingBox();
+  expect(Math.abs(lineBox!.x + 4 - columnBox!.x)).toBeLessThan(2);
+  expect(Math.abs(lineBox!.width - 8 - columnBox!.width)).toBeLessThan(2);
+  await helper.waitForBlockSelectedInAdmin('text-1a');
 
-  // All the way up: the page's settings, open.
+  // All the way up: the page's settings, open, and no block marked.
   await scroller(page).evaluate((el) => el.scrollTo(0, 0));
   await expect(openPageFieldsets(page).first()).toBeInViewport();
+  await expect(page.locator('.sidebar-section-header[data-in-view]')).toHaveCount(0);
+  await expect(inViewLine).toHaveCount(0);
   // Nothing moved the selection.
   await helper.waitForBlockSelectedInAdmin('text-1a');
 });

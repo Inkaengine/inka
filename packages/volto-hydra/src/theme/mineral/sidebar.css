@@ -800,3 +800,13 @@ body .layout-selector .forced-layout-label {
   height: var(--inka-sidebar-tail, 0);
   content: '';
 }
+
+/* The parent whose settings the author has scrolled up to: its row in the
+ * accent, as its block is lined in the page (ParentBlocksWidget). */
+.hydra-sidebar .sidebar-section-header[data-in-view='true'] .nav-title {
+  color: var(--color-accent);
+}
+
+.hydra-sidebar .sidebar-section-header[data-in-view='true'] {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}

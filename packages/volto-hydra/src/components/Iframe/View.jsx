@@ -398,7 +398,7 @@ import { flattenToAppURL, isInternalURL } from '@plone/volto/helpers/Url/Url';
 import { searchContent } from '@plone/volto/actions/search/search';
 import PageLayoutsSection from '../Sidebar/PageLayoutsSection';
 import ChildBlocksWidget from '../Sidebar/ChildBlocksWidget';
-import ParentBlocksWidget from '../Sidebar/ParentBlocksWidget';
+import ParentBlocksWidget, { IN_VIEW_EVENT } from '../Sidebar/ParentBlocksWidget';
 import { allowNextLeave } from '../Toolbar/leaving';
 import { expandSidebar } from '../Sidebar/expandSidebar';
 import {
@@ -6198,6 +6198,21 @@ const Iframe = (props) => {
     }));
     postTemplateEditMode(nextEdit);
   };
+
+  // Mineral: the parent whose settings the author has scrolled up to in the
+  // sidebar is lined lightly in the page (HIGHLIGHT_BLOCK; null clears it).
+  // Only a mark: the selection stays where it is.
+  useEffect(() => {
+    const onInView = (event) => {
+      if (!iframeOriginRef.current) return;
+      document.getElementById('previewIframe')?.contentWindow?.postMessage(
+        { type: 'HIGHLIGHT_BLOCK', uid: event.detail || null },
+        iframeOriginRef.current,
+      );
+    };
+    window.addEventListener(IN_VIEW_EVENT, onInView);
+    return () => window.removeEventListener(IN_VIEW_EVENT, onInView);
+  }, []);
 
   // Show or hide a block's empty optional fields on the canvas (#296, #765).
   // Hydra owns which blocks are revealed — it's edit state that must never reach

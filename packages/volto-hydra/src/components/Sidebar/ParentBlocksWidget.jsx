@@ -394,6 +394,7 @@ const ParentBlockSection = ({
       <div
         className="sidebar-section-header sticky-header"
         data-is-current={isCurrentBlock}
+        data-block-id={blockId}
       >
         <div className="parent-nav">
           {blockId !== PAGE_BLOCK_UID && (
@@ -953,6 +954,32 @@ export function holdSettingsInView(scroller, settings, { tail = false } = {}) {
   return stop;
 }
 
+/** The parent whose settings the author is reading changed (detail: its uid, or null). */
+export const IN_VIEW_EVENT = 'inka-block-in-view';
+
+/**
+ * Which parent's settings the author is reading, scrolled up from the
+ * selected block's (Mineral): the deepest open parent whose settings have
+ * come down to the upper third of the sidebar. Null while the selected
+ * block's own settings are there, or once the page's are.
+ */
+export function parentInView(scroller) {
+  const line =
+    scroller.getBoundingClientRect().top + scroller.clientHeight / 3;
+  const own = document.getElementById('sidebar-properties');
+  if (own && own.getBoundingClientRect().top <= line) return null;
+  const parents = [...scroller.querySelectorAll('.parent-block-settings')];
+  for (let i = parents.length - 1; i >= 0; i--) {
+    const settings = parents[i];
+    // Closed, or nothing in it: the author reads no settings of it.
+    if (settings.hidden || !settings.offsetParent) continue;
+    if (settings.getBoundingClientRect().top <= line) {
+      return settings.id.replace(/^parent-sidebar-/, '');
+    }
+  }
+  return null;
+}
+
 /**
  * ParentBlocksWidget - Main component
  * Renders the parent chain for the selected block with settings forms
@@ -1052,6 +1079,59 @@ const ParentBlocksWidget = ({
     return holdSettingsInView(scroller, settings, {
       tail: selectedBlock !== PAGE_BLOCK_UID,
     });
+  }, [isClient, selectedBlock]);
+
+  // Mineral: as the author scrolls up from the selected block's settings
+  // into a parent's, that parent's row is marked (data-in-view) and the page
+  // is told (IN_VIEW_EVENT, sent on by View as HIGHLIGHT_BLOCK) to draw a
+  // light line round it. Only a mark: the selection, and the toolbar with
+  // it, stay on the block the author picked, so scrolling back down still
+  // finds its settings.
+  React.useEffect(() => {
+    if (!isClient) return undefined;
+    const scroller = document.querySelector('.sidebar-content-wrapper');
+    if (!scroller) return undefined;
+    let frame = null;
+    let shown = null;
+    const mark = (uid) => {
+      scroller
+        .querySelectorAll('.sidebar-section-header[data-in-view]')
+        .forEach((header) => header.removeAttribute('data-in-view'));
+      if (!uid) return;
+      scroller
+        .querySelectorAll('.sidebar-section-header[data-block-id]')
+        .forEach((header) => {
+          if (header.getAttribute('data-block-id') === uid) {
+            header.setAttribute('data-in-view', 'true');
+          }
+        });
+    };
+    const tell = (uid) =>
+      window.dispatchEvent(new CustomEvent(IN_VIEW_EVENT, { detail: uid }));
+    const update = () => {
+      frame = null;
+      const uid =
+        selectedBlock && selectedBlock !== PAGE_BLOCK_UID
+          ? parentInView(scroller)
+          : null;
+      if (uid === shown) return;
+      shown = uid;
+      mark(uid);
+      tell(uid);
+    };
+    const onScroll = () => {
+      if (frame === null) frame = requestAnimationFrame(update);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    update();
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (shown) {
+        mark(null);
+        tell(null);
+      }
+    };
   }, [isClient, selectedBlock]);
 
   if (!isClient) {
