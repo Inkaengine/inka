@@ -35,7 +35,19 @@ import { templateIdOf } from '@volto-hydra/helpers/templateMembership.js';
 import { FIX_BLOCK_HINT } from '../../utils/reportBlockErrors';
 import { useIntl } from 'react-intl';
 import { sidebarBlockSchema } from '../../utils/sidebarBlockSchema';
-import { buttonBarsOf, fitButtonBars } from '../../utils/toolbarButtonBars';
+import { buttonBarsOf, buttonWidthOf, fitButtonBars } from '../../utils/toolbarButtonBars';
+
+// The font a bar's text button draws its label in, and measures it in: one
+// font for both, so a button is drawn exactly as wide as the room counted.
+const BAR_TEXT_FONT = '12px system-ui, sans-serif';
+let barTextContext = null;
+const barTextWidth = (text) => {
+  if (!barTextContext) {
+    barTextContext = document.createElement('canvas').getContext('2d');
+    barTextContext.font = BAR_TEXT_FONT;
+  }
+  return barTextContext.measureText(text).width;
+};
 
 const log = createLog('TOOLBAR');
 
@@ -1515,7 +1527,7 @@ const SyncedSlateToolbar = ({
       ? fitButtonBars(
           buttonBarsOf(sidebarBlockSchema(blockPathMap, selectedBlock), block, intl),
           roomAfterActions,
-          { buttonWidth: BUTTON_WIDTH, separatorWidth: SEPARATOR_WIDTH },
+          { buttonWidth: BUTTON_WIDTH, separatorWidth: SEPARATOR_WIDTH, textWidth: barTextWidth },
         )
       : { shown: [], leftoverPx: roomAfterActions };
   // After a bar the eye is set apart by a separator of its own.
@@ -1905,15 +1917,16 @@ const SyncedSlateToolbar = ({
               style={{
                 background: button.pressed ? '#e8e8e8' : 'none',
                 border: 'none',
-                width: `${BUTTON_WIDTH}px`,
+                width: `${buttonWidthOf(button, { buttonWidth: BUTTON_WIDTH, textWidth: barTextWidth })}px`,
                 height: '26px',
                 padding: 0,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderRadius: '2px',
-                fontSize: '12px',
+                font: BAR_TEXT_FONT,
                 color: '#222',
               }}
             >
