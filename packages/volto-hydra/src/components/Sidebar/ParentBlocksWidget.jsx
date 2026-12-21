@@ -961,18 +961,15 @@ const ParentBlocksWidget = ({
   const isMultiSelected = multiSelected.length > 1;
   const [isClient, setIsClient] = React.useState(false);
   const prevSelectedBlockRef = React.useRef(null);
-  // The parents whose chevron the author clicked. Each block selected starts
-  // with its parents closed: the selected block's settings come straight
-  // after a header per parent, not at the bottom of every parent's form. An
-  // unlocked template is the exception: it is being edited (Make template
-  // leaves the new one unlocked for its name), so it starts open. A click
-  // flips a parent from where it started.
+  // The parents whose chevron the author clicked. Mineral: each block
+  // selected starts with its parents' settings open, just above its own,
+  // which the sidebar brings to its top; scrolling up reads outward, parent
+  // by parent, to the page, with nothing to click open. A click on a
+  // parent's chevron closes it, until the next block is selected.
   const [openParents, setOpenParents] = React.useState({ for: null, ids: [] });
   const toggledParentIds =
     openParents.for === selectedBlock ? openParents.ids : [];
-  const isParentOpen = (parentId) =>
-    (templateEditMode || []).includes(parentId) !==
-    toggledParentIds.includes(parentId);
+  const isParentOpen = (parentId) => !toggledParentIds.includes(parentId);
   const toggleParentOpen = React.useCallback(
     (parentId) =>
       setOpenParents((prev) => {

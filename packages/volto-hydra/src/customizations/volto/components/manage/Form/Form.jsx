@@ -140,6 +140,16 @@ const FormField = (props) =>
 const firstFieldset = (schema) =>
   schema?.fieldsets?.length ? [schema.fieldsets[0].id] : [];
 
+/**
+ * Mineral: with a block selected, every one of the page's fieldsets is open.
+ * The sidebar is one column the author scrolls: the selected block's
+ * settings are brought to its top, its parents' settings are just above
+ * them, and the page's above those, so scrolling up reads outward from the
+ * block to the page, with nothing to click open on the way.
+ */
+const allFieldsets = (schema) =>
+  schema?.fieldsets ? schema.fieldsets.map((fieldset) => fieldset.id) : [];
+
 class Form extends Component {
   /**
    * Property types.
@@ -247,7 +257,7 @@ class Form extends Component {
 
     this.props.setMetadataFieldsets(
       props.uiState?.selected && props.uiState.selected !== PAGE_BLOCK_UID
-        ? []
+        ? allFieldsets(schema)
         : firstFieldset(schema),
     );
 
@@ -415,8 +425,8 @@ class Form extends Component {
     }
 
     // The page's fieldsets: on the page, only the first (Default) is open;
-    // each block selected closes them all, so the block's own settings come
-    // straight after a row per section, not under the whole page form.
+    // with a block selected all are, above the block's own settings, which
+    // the sidebar brings to its top (Mineral: scroll up to the page).
     const selected = this.props.uiState?.selected;
     const onPage = !selected || selected === PAGE_BLOCK_UID;
     const prevSelected = prevProps.uiState?.selected;
@@ -428,7 +438,7 @@ class Form extends Component {
       this.props.setMetadataFieldsets(
         onPage
           ? firstFieldset(this.removeBlocksLayoutFields(this.props.schema))
-          : [],
+          : allFieldsets(this.removeBlocksLayoutFields(this.props.schema)),
       );
     }
 
