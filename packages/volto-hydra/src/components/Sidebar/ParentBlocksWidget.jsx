@@ -860,8 +860,29 @@ const SETTLE_MAX_MS = 8000;
  * moved the settings away again. Placed in a layout effect, and again from a
  * ResizeObserver (which runs after layout and before paint) as each section
  * fills in, the settings are where they belong in every frame drawn.
+ *
+ * With `tail` (a block selected, Mineral), the sidebar is given room under
+ * the settings, --inka-sidebar-tail, so that however short they are they can
+ * be brought to its top: the parents' and the page's settings, open above
+ * them, are then reached by scrolling up. Without it (the page selected) the
+ * room is taken away.
  */
-export function holdSettingsInView(scroller, settings) {
+export function holdSettingsInView(scroller, settings, { tail = false } = {}) {
+  const TAIL = '--inka-sidebar-tail';
+  const makeRoom = (stuck) => {
+    if (!tail) {
+      scroller.style.removeProperty(TAIL);
+      return;
+    }
+    const had = parseFloat(scroller.style.getPropertyValue(TAIL)) || 0;
+    const settingsTop =
+      settings.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop;
+    const below = scroller.scrollHeight - had - settingsTop;
+    const need = Math.max(0, Math.ceil(scroller.clientHeight - stuck - below));
+    if (need !== had) scroller.style.setProperty(TAIL, `${need}px`);
+  };
   const place = () => {
     const headers = scroller.querySelectorAll(
       '.sidebar-section-header.sticky-header',
@@ -874,6 +895,7 @@ export function holdSettingsInView(scroller, settings) {
       stuck += header.offsetHeight;
       if (header === current) break;
     }
+    makeRoom(stuck);
     const offset =
       settings.getBoundingClientRect().top -
       scroller.getBoundingClientRect().top -
@@ -1027,7 +1049,9 @@ const ParentBlocksWidget = ({
     const scroller = document.querySelector('.sidebar-content-wrapper');
     const settings = document.getElementById('sidebar-properties');
     if (!scroller || !settings) return undefined;
-    return holdSettingsInView(scroller, settings);
+    return holdSettingsInView(scroller, settings, {
+      tail: selectedBlock !== PAGE_BLOCK_UID,
+    });
   }, [isClient, selectedBlock]);
 
   if (!isClient) {

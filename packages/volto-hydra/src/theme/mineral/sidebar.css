@@ -790,3 +790,13 @@ body .layout-selector .forced-layout-label {
   color: var(--color-ink);
   font-size: var(--text-sm);
 }
+
+/* Room under a selected block's settings, so that however short they are
+ * they can be scrolled to the top, its parents' and the page's settings
+ * above them (holdSettingsInView sets the height). */
+#sidebar .hydra-sidebar .sidebar-content-wrapper::after {
+  display: block;
+  flex-shrink: 0;
+  height: var(--inka-sidebar-tail, 0);
+  content: '';
+}

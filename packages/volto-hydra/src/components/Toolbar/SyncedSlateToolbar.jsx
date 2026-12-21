@@ -39,7 +39,9 @@ import { buttonBarsOf, buttonWidthOf, fitButtonBars } from '../../utils/toolbarB
 
 // The font a bar's text button draws its label in, and measures it in: one
 // font for both, so a button is drawn exactly as wide as the room counted.
-const BAR_TEXT_FONT = '12px system-ui, sans-serif';
+// Mineral: its UI face (theme/mineral/tokens.css --font-ui); canvas.css draws
+// these buttons in it, with no padding of their own.
+const BAR_TEXT_FONT = "12px 'Instrument Sans', system-ui, sans-serif";
 let barTextContext = null;
 const barTextWidth = (text) => {
   if (!barTextContext) {

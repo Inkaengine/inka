@@ -31,6 +31,15 @@ body .quanta-toolbar .volto-hydra-menu-trigger {
   font-size: var(--text-base) !important;
 }
 
+/* A button-bar's buttons are as wide as the toolbar counted them, their label
+ * in the face it measured (SyncedSlateToolbar's BAR_TEXT_FONT): no padding
+ * of their own, 12px Instrument Sans. */
+body .quanta-toolbar > .toolbar-button-bar > button {
+  padding: 0 !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+}
+
 body .quanta-toolbar .ui.basic.button:hover,
 body .quanta-toolbar .button:hover,
 body .quanta-toolbar > div > button:not(.format-dropdown-trigger):hover,

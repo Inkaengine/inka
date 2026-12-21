@@ -124,7 +124,15 @@ test('scrolling up from a selected block reads outward: its parent, then the pag
   await expect.poll(() => scroller(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
   const column = parentSection(page, /Left Column|Column/).last();
   const columnSettings = column.locator('.parent-block-settings');
-  await expect(columnSettings).not.toBeInViewport();
+  // ...and the column's settings are above it, behind the stuck rows.
+  const current = page.locator('.sidebar-section-header[data-is-current="true"]');
+  await expect
+    .poll(async () => {
+      const settingsBottom = await columnSettings.evaluate((el) => el.getBoundingClientRect().bottom);
+      const currentTop = await current.evaluate((el) => el.getBoundingClientRect().top);
+      return settingsBottom <= currentTop + 1;
+    })
+    .toBe(true);
 
   // A little up: the column's settings, the block's parent.
   const top = await scroller(page).evaluate((el) => el.scrollTop);
