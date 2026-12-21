@@ -1440,11 +1440,13 @@ const SyncedSlateToolbar = ({
 
   // Calculate how many buttons fit based on constrained width.
   // The toolbar reserves fixed-width affordances at both ends:
-  //   - Desktop: drag handle (30) + menu/⋯ button (30) + gaps (10) = 70
+  //   - Desktop, measured: drag handle 22 + step-up 32 (rendered whenever a
+  //     block is selected, on desktop too) + menu/⋯ 26 + the gaps, padding and
+  //     border = 92, plus the separator before step-up (SEPARATOR_WIDTH) = 102
   //   - Mobile  (@media max-width:767px): mobile-tablet.css HIDES the drag
   //     handle and SHOWS chevron-up/down (~64). And step-up-btn
   //     (~32) is rendered when any block is selected. Plus menu/⋯ (30) +
-  //     gaps (10) = 136.
+  //     gaps (10) = 136, plus the separator = 146.
   // If we use the desktop number on mobile, the slot system thinks more
   // buttons fit than actually do → inline format buttons spill past the
   // toolbar's max-width → `overflow: hidden` clips the rightmost ones,
@@ -1458,7 +1460,9 @@ const SyncedSlateToolbar = ({
     typeof window !== 'undefined' &&
     window.matchMedia &&
     window.matchMedia('(max-width: 767px)').matches;
-  const FIXED_WIDTH = isPhoneViewport ? 136 : 70;
+  // A separator between groups: 1px line, 3px margin each side, the flex gap.
+  const SEPARATOR_WIDTH = 10;
+  const FIXED_WIDTH = (isPhoneViewport ? 136 : 92) + SEPARATOR_WIDTH;
   const availableForButtons = constrainedMaxWidth - FIXED_WIDTH;
 
   // Format dropdown counts as ~1.5 buttons worth of space
@@ -1501,25 +1505,34 @@ const SyncedSlateToolbar = ({
     : (blockUI?.focusedLinkableField ? 1 : 0) + (blockUI?.focusedMediaField ? 1 : 0);
   const drawnLockSlots =
     toolbarTemplateInstanceId && onToggleTemplateEditMode && isEditingToolbarTemplate ? 1 : 0;
-  // What the toolbar's fixed controls take, measured: drag handle 22, step-up
-  // 32 (drawn on desktop too, which FIXED_WIDTH leaves out), ⋯ 26, the gaps
-  // between them and the toolbar's padding and border. The bars get only what
-  // is truly left, or the ⋯ is pushed out past the toolbar's edge.
-  const CHROME_WIDTH = isPhoneViewport ? FIXED_WIDTH : 92;
+  // The bars get only what is truly left, or the ⋯ is pushed out past the
+  // toolbar's edge.
   const roomAfterActions =
-    constrainedMaxWidth -
-    CHROME_WIDTH -
+    availableForButtons -
     (drawnFormatSlots + visibleBlockActions.length + drawnFieldSlots + drawnLockSlots) * BUTTON_WIDTH;
   const { shown: buttonBars, leftoverPx: roomAfterBars } =
     selectedBlock !== PAGE_BLOCK_UID && !blockIsReadonly && !isMultiSelected
       ? fitButtonBars(
           buttonBarsOf(sidebarBlockSchema(blockPathMap, selectedBlock), block, intl),
           roomAfterActions,
-          { buttonWidth: BUTTON_WIDTH },
+          { buttonWidth: BUTTON_WIDTH, separatorWidth: SEPARATOR_WIDTH },
         )
       : { shown: [], leftoverPx: roomAfterActions };
+  // After a bar the eye is set apart by a separator of its own.
+  // Only when it has something to toggle, as OptionalFieldsToggle draws
+  // nothing otherwise (its box and a separator would show empty).
   const revealOnToolbar =
-    !!menuProps?.onToggleReveal && roomAfterBars >= BUTTON_WIDTH;
+    !!menuProps?.onToggleReveal &&
+    (!!menuProps.revealableFields?.length || !!menuProps.revealed) &&
+    roomAfterBars >= BUTTON_WIDTH + (buttonBars.length ? SEPARATOR_WIDTH : 0);
+  const separator = (key) => (
+    <div
+      key={key}
+      className="toolbar-separator"
+      aria-hidden="true"
+      style={{ width: '1px', alignSelf: 'stretch', margin: '3px', background: '#e0e0e0', flexShrink: 0 }}
+    />
+  );
 
 
 
@@ -1866,7 +1879,8 @@ const SyncedSlateToolbar = ({
 
       {/* The block's button-bar settings: a click writes the field through the
           sidebar's own block write (onChangeBlock), so the sidebar, undo and save agree. */}
-      {buttonBars.map((bar) => (
+      {buttonBars.map((bar) => [
+        separator(`sep-${bar.field}`),
         <div
           key={bar.field}
           role="group"
@@ -1877,8 +1891,6 @@ const SyncedSlateToolbar = ({
             pointerEvents: 'auto',
             display: 'flex',
             alignItems: 'center',
-            borderLeft: '1px solid #e0e0e0',
-            paddingLeft: '3px',
             flexShrink: 0,
           }}
         >
@@ -1908,13 +1920,14 @@ const SyncedSlateToolbar = ({
               {button.icon ? <Icon name={button.icon} size="18px" /> : button.text}
             </button>
           ))}
-        </div>
-      ))}
+        </div>,
+      ])}
 
       {/* Show/Hide empty fields (#296, #765): the eye, last of the block's own
           controls. Rendered only when the block has an empty field marked
           optionalOnCanvas. pointerEvents re-enabled: the toolbar sets 'none' so
           drag events reach the iframe's invisible drag button underneath. */}
+      {revealOnToolbar && buttonBars.length > 0 && separator('sep-reveal')}
       {revealOnToolbar && (
         <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center' }}>
           <OptionalFieldsToggle
@@ -1935,6 +1948,8 @@ const SyncedSlateToolbar = ({
        *
        * Visible whenever ANY block is selected (including top-level)
        * so a touch editor always has a way back. */}
+      {/* The right-hand controls (step-up, ⋯), set apart from the block's own. */}
+      {separator('sep-right')}
       {selectedBlock && (
         <button
           type="button"

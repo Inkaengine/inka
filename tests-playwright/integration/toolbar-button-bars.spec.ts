@@ -183,5 +183,43 @@ test.describe('Toolbar button bars', () => {
     }
     expect(sawBar && sawNoBar, 'the widths cover the bar fitting and not fitting').toBe(true);
   });
+
+  test('separators set each bar apart, and the right-hand controls from the rest', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/locked-picture-page');
+    // What the toolbar holds, left to right: a separator as '|', a bar as its
+    // field, the eye, step-up and ⋯; the drag handle and the media and link
+    // buttons as 'other'.
+    const sequence = () =>
+      page.locator('.quanta-toolbar').evaluate((t) =>
+        [...t.children]
+          .filter((c) => getComputedStyle(c).display !== 'none')
+          .map((c) =>
+            c.classList.contains('toolbar-separator')
+              ? '|'
+              : c.classList.contains('toolbar-button-bar')
+                ? (c as HTMLElement).dataset.field
+                : c.querySelector('.optional-fields-toggle')
+                  ? 'eye'
+                  : c.classList.contains('step-up-btn')
+                    ? 'step-up'
+                    : c.classList.contains('volto-hydra-menu-trigger')
+                      ? '⋯'
+                      : 'other',
+          )
+          .filter((x, i, all) => !(x === 'other' && all[i - 1] === 'other')),
+      );
+
+    await helper.clickBlockInIframe('page-editable-picture');
+    await expect.poll(sequence).toEqual(['other', '|', 'align', '|', 'step-up', '⋯']);
+
+    await helper.clickBlockInIframe('plain-video');
+    await expect.poll(sequence).toEqual(['other', '|', 'align', '|', 'eye', '|', 'step-up', '⋯']);
+
+    // A text block: formatting, then the right-hand controls set apart.
+    await helper.clickBlockInIframe('intro');
+    await expect.poll(sequence).toEqual(['other', '|', 'step-up', '⋯']);
+  });
 });
 
