@@ -11,7 +11,8 @@ the toolbar, when they fit, makes the choice one click on the block.
 ## What the author sees
 
 Selecting an image block: its toolbar shows the three alignment buttons, and
-the five Size buttons too if the block is wide enough for them. The selected
+the five Size buttons too if there is room for them between the toolbar's
+start and the canvas's edge. The selected
 choice is pressed. Clicking another sets the field, exactly as the sidebar's
 buttons do; the sidebar shows the same value, and undo and save treat it the
 same. On a block too narrow for a bar, that setting stays in the sidebar only.
@@ -30,7 +31,8 @@ same. On a block too narrow for a bar, that setting stays in the sidebar only.
   sidebar only (not in the ⋯ menu: a row of choices does not read as a menu
   item). Show/Hide empty fields stays last, as now.
 - **Budget:** one slot (32px) per button, from the toolbar's existing slot
-  count, so the toolbar never grows past the block's width or the canvas.
+  count, measured to the canvas's edge, as the format buttons are (decided:
+  not the block's width), so the toolbar never grows past the canvas.
 - **Each button** shows what the sidebar's shows: the action's icon, or its
   short label (Size's "XL"), with its title as the tooltip and accessible name.
   A separator sets the bar apart from the other buttons.
@@ -54,5 +56,5 @@ Where the bar's buttons are read from the schema (shared with the sidebar's
 schema, not a second derivation); how a value is normalised (a `buttons`
 action can be an object with a `style`, as in Volto's ButtonsWidget); the
 tests: an image block shows its alignment and size bars, a click sets the
-field and the sidebar follows, a narrow block leaves Size off whole, a locked
+field and the sidebar follows, a toolbar near the canvas's edge leaves a bar off whole, a locked
 block shows none.
