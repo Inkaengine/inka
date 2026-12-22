@@ -22,7 +22,7 @@ import {
   applyBlockDefaults,
 } from '@plone/volto/helpers';
 import { validateAndLog, validateTemplatePlaceholders } from '@volto-hydra/helpers/formDataValidation.js';
-import { reportBlockErrors } from '../../utils/reportBlockErrors';
+import { reportBlockErrors, blockErrorReasons, hasFieldErrors } from '../../utils/reportBlockErrors';
 import { toast } from 'react-toastify';
 import { getIframeUrlCookieName } from '../../utils/cookieNames';
 import rememberedFrontendUrl from '../../utils/getRememberedFrontendUrl';
@@ -856,6 +856,7 @@ const Iframe = (props) => {
     onEditorLoaded,
     multiSelected = [], // Array of block UIDs in multi-selection
     blocksErrors = {}, // blockId → { field: [messages] } from a refused save
+    blocksErrorTitles = {}, // blockId → { field: title }, for saying them
     onSetMultiSelected, // Callback to set multi-selection in Redux
   } = props;
 
@@ -1297,6 +1298,35 @@ const Iframe = (props) => {
     pendingFormatRequestId: null, // requestId to include in next FORM_DATA (for Enter key, etc.)
     templateEditMode: [], // v2: array of unlocked template instance ids (multiple at once)
   }));
+
+  // A refused save's (or template lock's) errors, each kept with its block as
+  // it was refused: once the author changes that block, its message is the old
+  // save's, so it goes (the next save checks again). Read when the errors
+  // arrive, not after.
+  const blockJson = (id) =>
+    JSON.stringify(getBlockById(iframeSyncState.formData, iframeSyncState.blockPathMap, id) ?? null);
+  const refused = useMemo(() => {
+    const errors = { ...blocksErrors, ...templateBlocksErrors };
+    return Object.keys(errors).map((id) => ({ id, errors, at: blockJson(id) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocksErrors, templateBlocksErrors]);
+  // The blocks still to fix, in the order they were reported, and why the
+  // selected one was refused: its toolbar says so, with "1 of 3" and Next.
+  const toFix = refused.filter(({ id, at }) => blockJson(id) === at).map(({ id }) => id);
+  const selectedAt = toFix.indexOf(selectedBlock);
+  const selectedBlockErrors =
+    selectedAt === -1
+      ? null
+      : (() => {
+          const errors = refused[0].errors[selectedBlock];
+          return {
+            reasons: blockErrorReasons(errors, blocksErrorTitles?.[selectedBlock]),
+            fieldErrors: hasFieldErrors(errors),
+            position: selectedAt + 1,
+            total: toFix.length,
+            onNext: () => onSelectBlock(toFix[(selectedAt + 1) % toFix.length]),
+          };
+        })();
 
   // Undo/redo asked for by the page (SLATE_UNDO_REQUEST / SLATE_REDO_REQUEST),
   // run once everything the page sent before them has committed. A synthetic
@@ -1852,9 +1882,6 @@ const Iframe = (props) => {
     if (Object.keys(ours).length === 0) return false;
     reportBlockErrors({
       blocksErrors: ours,
-      formData,
-      blockPathMap,
-      blocksConfig: config.blocks.blocksConfig,
       title,
       goToBlock: (blockId) => {
         onSelectBlock(blockId);
@@ -7057,6 +7084,7 @@ const Iframe = (props) => {
 
       {/* Quanta Toolbar — renders for both single and multi-select */}
       <SyncedSlateToolbar
+            blockErrors={selectedBlockErrors}
             selectedBlock={selectedBlock}
             form={iframeSyncState.formData}
             blockPathMap={iframeSyncState.blockPathMap}
@@ -7163,6 +7191,16 @@ const Iframe = (props) => {
             maxToolbarWidth={referenceElement?.getBoundingClientRect()?.width || 400}
             blockActions={iframeSyncState.blockPathMap?.[selectedBlock]?.actions}
             onBlockAction={(actionId) => handleBlockAction(actionId, selectedBlock)}
+            onChangeBlockField={async (blockId, field, value) => {
+              // Text typed on the canvas is held for a moment before it is
+              // sent: flush it, then write from the page as it is NOW (refs set
+              // on the render the flush caused), not this render's copy, which
+              // would drop what was just typed.
+              await flushIframeEdits();
+              const props = propertiesRef.current;
+              const liveBlock = getBlockById(props, buildBlockPathMap(props, config.blocks.blocksConfig, intl), blockId);
+              agentLiveRef.current.onChangeBlock(blockId, { ...liveBlock, [field]: value });
+            }}
             onFieldLinkChange={(fieldName, url, metadata) => {
               let updatedProperties;
 
@@ -7487,6 +7525,7 @@ const Iframe = (props) => {
         onToggleTemplateEditMode={handleToggleTemplateEditMode}
       />
       <PageLayoutsSection
+        selectedBlock={selectedBlock}
         formData={properties}
         blockPathMap={iframeSyncState.blockPathMap}
         templateEditMode={iframeSyncState.templateEditMode}

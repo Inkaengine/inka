@@ -1391,7 +1391,7 @@ test.describe('Multilingual editing', () => {
     // there it is an ordinary field.
     await page.goto(`${helper.adminUrl}/en/about/edit`);
     await helper.openSidebarTab('Page');
-    const englishTags = page.locator('#sidebar-metadata .field-wrapper-subjects');
+    const englishTags = await helper.openPageFieldsetOf('subjects');
     await expect(
       englishTags.locator('input').first(),
       'the default language owns it, and can change it',

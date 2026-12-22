@@ -80,6 +80,14 @@ Press `Escape` again to **deselect** (or go up to the parent container if this b
 
 </block>
 
+## Settings on the toolbar
+
+A setting drawn in the sidebar as a row of buttons (an image's alignment or size, a grid's number of columns) is on the block toolbar too, after the formatting buttons and the block's own actions, in the order the sidebar lists them. The pressed button is the current choice; clicking another sets it, exactly as the sidebar's buttons do.
+
+- A row goes on the toolbar only if all its buttons fit. One that doesn't fit stays in the sidebar only.
+- A setting the sidebar hides (by a rule on another field) isn't on the toolbar either.
+- A locked template block, and a selection of several blocks, show none.
+
 ## Multi-selection
 
 You can select multiple blocks at once and operate on the group.
@@ -119,18 +127,18 @@ The sidebar is the other way to navigate selection — useful when the block you
 
 When a block is selected, the sidebar shows the **chain of parent containers** from the root down to the block — one collapsible section per level. Each level has a `‹` arrow on the left.
 
+Each block you select starts with the page's fieldsets, Layouts and every parent closed, so each level shows only its header and the selected block's settings come straight after them. A parent's chevron (on the right of its header) opens its settings; the next block you select closes them again. An unlocked template is the exception: you are editing it, so its settings start open.
+
 ### Text
 
 ```text
-‹ Columns          ← click ‹ to deselect (go to page level)
-   [Columns settings]
-   ‹ Column        ← click ‹ to select Columns
-      [Column settings]
+‹ Columns       ⌄  ← click ‹ to deselect (go to page level); ⌄ opens its settings
+   ‹ Column     ⌄  ← click ‹ to select Columns
       ‹ Text       ← current block, highlighted
          [Text body, …]
 ```
 
-Click any `‹` arrow to **navigate up** to that level. This does the same thing as pressing `Escape` repeatedly, but visibly — you can see what each parent is named, jump several levels in one click, and edit the parent's own settings (alignment, padding, …) inline without leaving the current selection.
+Click any `‹` arrow to **navigate up** to that level. This does the same thing as pressing `Escape` repeatedly, but visibly — you can see what each parent is named, jump several levels in one click, and, after opening it with its chevron, edit the parent's own settings (alignment, padding, …) without leaving the current selection.
 
 <block is="picture">
 
@@ -171,4 +179,4 @@ Some containers paginate their children — a slider only renders the active sli
 
 ## Selecting page-level fields
 
-The page itself has metadata fields (title, description, preview image). Some are inline-editable in the preview (e.g. clicking the rendered `<h1>` to edit the page title); all are editable from the sidebar when no block is selected.
+The page itself has metadata fields (title, description, preview image). Some are inline-editable in the preview (e.g. clicking the rendered `<h1>` to edit the page title); all are editable from the sidebar when no block is selected. There, only the first fieldset (the page's main fields) is open; click another's title, Layouts included, to open it.

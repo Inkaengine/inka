@@ -56,6 +56,7 @@ import {
   restampTranslatedBlocks,
   sourceFingerprint,
 } from '@volto-hydra/helpers';
+import { PAGE_BLOCK_UID } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import Api from '@plone/volto/helpers/Api/Api';
 import { flattenToAppURL } from '@plone/volto/helpers/Url/Url';
 import {
@@ -130,6 +131,13 @@ const FormField = (props) =>
  * @class Form
  * @extends Component
  */
+/**
+ * The fieldsets open when the page's form is shown: only the first, the
+ * page's main fields (Default). The rest open on a click.
+ */
+const firstFieldset = (schema) =>
+  schema?.fieldsets?.length ? [schema.fieldsets[0].id] : [];
+
 class Form extends Component {
   /**
    * Property types.
@@ -236,7 +244,9 @@ class Form extends Component {
     const schema = this.removeBlocksLayoutFields(originalSchema);
 
     this.props.setMetadataFieldsets(
-      schema?.fieldsets ? schema.fieldsets.map((fieldset) => fieldset.id) : [],
+      props.uiState?.selected && props.uiState.selected !== PAGE_BLOCK_UID
+        ? []
+        : firstFieldset(schema),
     );
 
     if (!props.isEditForm) {
@@ -402,11 +412,21 @@ class Form extends Component {
       });
     }
 
-    if (!isEqual(prevProps.schema, this.props.schema)) {
+    // The page's fieldsets: on the page, only the first (Default) is open;
+    // each block selected closes them all, so the block's own settings come
+    // straight after a row per section, not under the whole page form.
+    const selected = this.props.uiState?.selected;
+    const onPage = !selected || selected === PAGE_BLOCK_UID;
+    const prevSelected = prevProps.uiState?.selected;
+    const wasOnPage = !prevSelected || prevSelected === PAGE_BLOCK_UID;
+    if (
+      !isEqual(prevProps.schema, this.props.schema) ||
+      (onPage ? !wasOnPage : selected !== prevSelected)
+    ) {
       this.props.setMetadataFieldsets(
-        this.removeBlocksLayoutFields(this.props.schema).fieldsets.map(
-          (fieldset) => fieldset.id,
-        ),
+        onPage
+          ? firstFieldset(this.removeBlocksLayoutFields(this.props.schema))
+          : [],
       );
     }
 
@@ -414,7 +434,19 @@ class Form extends Component {
       this.props.metadataFieldFocus !== '' &&
       !isEqual(prevProps.metadataFieldFocus, this.props.metadataFieldFocus)
     ) {
-      // Scroll into view
+      // Open the field's fieldset, which may be closed, then scroll to it.
+      const focusFieldset = this.props.schema?.fieldsets?.find((fieldset) =>
+        fieldset.fields.includes(this.props.metadataFieldFocus),
+      );
+      if (
+        focusFieldset &&
+        !this.props.metadataFieldsets.includes(focusFieldset.id)
+      ) {
+        this.props.setMetadataFieldsets([
+          ...this.props.metadataFieldsets,
+          focusFieldset.id,
+        ]);
+      }
       document
         .querySelector(`.field-wrapper-${this.props.metadataFieldFocus}`)
         .scrollIntoView();
@@ -809,17 +841,14 @@ class Form extends Component {
       // Changes the focus to the metadata tab in the sidebar if error
       this.props.setSidebarTab(0);
     } else if (keys(blocksErrors).length > 0) {
-      // Block errors — say that the save is blocked, name every block that
-      // blocks it, and make each one a link that opens it.
+      // Block errors — say that the save is blocked and how many blocks to
+      // fix, and go to the first; each says why beside its toolbar.
       this.setState({
         errors: { blocks: blocksErrors },
+        blocksErrorTitles: schemaValidation.fieldTitles || {},
       });
       reportBlockErrors({
         blocksErrors,
-        formData: persistedFormData,
-        blockPathMap: schemaValidation.blockPathMap || {},
-        blocksConfig: config.blocks.blocksConfig,
-        fieldTitles: schemaValidation.fieldTitles,
         goToBlock: (blockId) => {
           this.props.setUIState({
             selected: blockId,
@@ -1202,6 +1231,7 @@ class Form extends Component {
             // sidebar can mark the field. The toast names the block; this is
             // what shows the author WHICH field and why, where they fix it.
             blocksErrors={this.state.errors?.blocks}
+            blocksErrorTitles={this.state.blocksErrorTitles}
             schema={this.props.schema}
             onChangeFormData={this.onIframeChangeFormData}
             onChangeField={this.onChangeField}

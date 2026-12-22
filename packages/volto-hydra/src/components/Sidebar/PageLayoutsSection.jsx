@@ -4,6 +4,8 @@
  * layout choice. Page settings are in the sidebar whatever is selected, so a
  * layout can be switched from anywhere; the page's Regions list (its blocks)
  * no longer carries the choice. A locked layout's own section offers it too.
+ * Like the page's other sections after its first, it starts closed, and
+ * closes again whenever another block (or the page) is selected.
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -18,13 +20,17 @@ import { getAllContainerFields } from '../../utils/blockPath';
 import LayoutSelector from './LayoutSelector';
 
 const PageLayoutsSection = ({
+  selectedBlock,
   formData,
   blockPathMap,
   templateEditMode,
   onChangeFormData,
 }) => {
   const intl = useIntl();
-  const [open, setOpen] = React.useState(true);
+  // Open only for the selection it was opened under.
+  const [openFor, setOpenFor] = React.useState(undefined);
+  const open = openFor !== undefined && openFor === selectedBlock;
+  const toggle = () => setOpenFor(open ? undefined : selectedBlock);
   const [isClient, setIsClient] = React.useState(false);
   React.useEffect(() => setIsClient(true), []);
   if (!isClient || !blockPathMap) return null;
@@ -43,7 +49,7 @@ const PageLayoutsSection = ({
 
   return createPortal(
     <Accordion fluid styled className="form page-layouts">
-      <Accordion.Title active={open} onClick={() => setOpen(!open)}>
+      <Accordion.Title active={open} onClick={toggle}>
         Layouts
         <Icon name={open ? upSVG : downSVG} size="20px" />
       </Accordion.Title>

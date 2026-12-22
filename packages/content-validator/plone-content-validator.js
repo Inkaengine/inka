@@ -35,6 +35,7 @@ import {
 } from '@volto-hydra/helpers/templateMembership.js';
 import { buildBlockPathMap, buildIdFieldMap, getResolvedSchema } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import { storedImageShape, storedLinkShape } from '@volto-hydra/helpers/mappingConversions.js';
+import { isValidValue } from '@volto-hydra/helpers/schemaValidation.js';
 import { fieldMappingProblems, reservedFieldProblems } from '@volto-hydra/helpers/conversionValidation.js';
 import { INKA_BLOCK_TYPES, undeclaredBlockProblems } from '@volto-hydra/helpers/inkaBlocks.js';
 import { collectFieldRules, fieldsRulesMayAdd } from '@volto-hydra/helpers/fieldRules.js';
@@ -940,6 +941,24 @@ function imageDimensions(file) {
               }
             });
           }
+        } else if (offeredChoices(def)) {
+          // The editor empties a value its field does not offer when the page
+          // loads, without a word (applySchemaDefaultsToBlock), and the page
+          // draws the default. Its own test decides, so the two agree.
+          if (!isValidValue(v, def)) {
+            fail(rel, `  ${rel}: block ${bid} (${block['@type']}) field "${field}" holds ${JSON.stringify(v)}, which is not one of its choices (${offeredChoices(def).map((t) => JSON.stringify(t)).join(', ')}) — the editor empties it on load`);
+          }
+        } else if (VALUE_OF_TYPE[def.type] && (!def.widget || def.widget === 'textarea')) {
+          // A field with no widget of its own holds what its `type` names. Any
+          // other widget decides its own stored shape, whatever `type` says.
+          if (!VALUE_OF_TYPE[def.type](v)) {
+            const held = def.type === 'integer' && typeof v === 'number' ? v : shape(v);
+            fail(rel, `  ${rel}: block ${bid} (${block['@type']}) field "${field}" is type:${def.type} but its value is ${held}`);
+          } else if (def.type === 'string' && !def.widget && /[\r\n]/.test(v)) {
+            // Edited with a one-line input, which neither makes nor shows a line
+            // break: the rest of the text is there, and nobody editing sees it.
+            fail(rel, `  ${rel}: block ${bid} (${block['@type']}) field "${field}" is a single-line text field but its value has a line break — declare \`widget: 'textarea'\` if it holds several lines`);
+          }
         }
       }
     }
@@ -1723,6 +1742,23 @@ const REFERENCE_WIDGETS = new Set(['object_browser', 'url', 'image']);
 // `@id` whatever the field is called; a bare uid string in any other field
 // reaches the frontend unresolved.
 const PLONE_RESOLVES_BY_NAME = new Set(['url', 'href', 'preview_image']);
+
+// Whether a value is what a field's plain `type` names.
+const VALUE_OF_TYPE = {
+  string: (v) => typeof v === 'string',
+  boolean: (v) => typeof v === 'boolean',
+  number: (v) => typeof v === 'number',
+  integer: (v) => Number.isInteger(v),
+  array: (v) => Array.isArray(v),
+  object: (v) => typeof v === 'object' && !Array.isArray(v),
+};
+
+/** The values a field offers, wherever its schema lists them, or null. */
+function offeredChoices(def) {
+  const choices = def.choices ?? def.items?.choices;
+  if (choices) return choices.map((c) => (Array.isArray(c) ? c[0] : (c?.value ?? c?.token ?? c)));
+  return def.actions ?? def.enum ?? null;
+}
 
 // The widgets whose value IS an array, and the shape of one entry. The schema
 // names the field's widget and the widget fixes the shape, whatever the block

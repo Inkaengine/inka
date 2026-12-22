@@ -89,7 +89,7 @@ test.describe('Agent API parity with the editor', () => {
   test("changing the page's summary: the sidebar's page fields, and an update on the page block", async ({ page, browser, urls }) => {
     const summary = 'Where our templates are tried out';
     const person = await editing(page);
-    const field = page.locator('#sidebar-metadata .field-wrapper-description textarea');
+    const field = (await person.openPageFieldsetOf('description')).locator('textarea');
     await expect(field).toBeVisible();
     await field.fill(summary);
     await person.saveContent();

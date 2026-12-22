@@ -155,7 +155,9 @@ test.describe('Template Creation', () => {
     await expect(stickyHeaders).toHaveCount(3, { timeout: 5000 }); // Page > Template > Block
     await expect(stickyHeaders.nth(1)).toContainText(/Template:/i);
 
-    // Should have a name/title field for the template visible in sidebar
+    // Should have a name/title field for the template visible in sidebar:
+    // the new instance is unlocked, and an unlocked template's settings start
+    // open though other parents' start closed.
     const nameField = page.locator('.field-wrapper-title, .field').filter({ hasText: /Template Name/i });
     await expect(nameField).toBeVisible({ timeout: 5000 });
 
@@ -288,7 +290,8 @@ test.describe('Template Creation', () => {
     // Scoped to the template instance's own sidebar section. The content type
     // declares `id`, titled "Short name" too, and the page pane renders it in
     // the same sidebar at the same time — an unscoped `.field` matched both and
-    // strict mode refused the pair.
+    // strict mode refused the pair. The instance is the block's parent, and
+    // unlocked, so its settings are open.
     const shortName = page
       .locator('.parent-block-settings .field')
       .filter({ hasText: 'Short name' })
@@ -1246,7 +1249,8 @@ test.describe('Template Edit Mode - Validation', () => {
     await page.locator('.template-lock-modal .template-commit').click();
 
     // Should show validation error about non-contiguous slots (prevents lock)
-    const errorMessage = page.locator('.toast-error, .Toastify__toast--error').filter({ hasText: /slot|contiguous|adjacent|position/i });
+    // Why, beside the toolbar of the block at fault (the alert only says it was refused).
+    const errorMessage = page.locator('.quanta-toolbar-errors').filter({ hasText: /slot|contiguous|adjacent|position/i });
     await expect(errorMessage).toBeVisible({ timeout: 5000 });
 
     // Still unlocked — the commit was refused (the refusal selects the block at fault).
@@ -1293,7 +1297,8 @@ test.describe('Template Edit Mode - Validation', () => {
     await page.locator('.template-lock-modal .template-commit').click();
 
     // Should show validation error about adjacent slot groups needing fixed block (prevents lock)
-    const errorMessage = page.locator('.toast-error, .Toastify__toast--error').filter({ hasText: /slot|fixed|separated/i });
+    // Why, beside the toolbar of the block at fault (the alert only says it was refused).
+    const errorMessage = page.locator('.quanta-toolbar-errors').filter({ hasText: /slot|fixed|separated/i });
     await expect(errorMessage).toBeVisible({ timeout: 5000 });
 
     // Still unlocked — the commit was refused (the refusal selects the block at fault).
@@ -1327,10 +1332,7 @@ test.describe('Template Edit Mode - Validation', () => {
     await editToggle.click();
     await page.locator('.template-lock-modal .template-commit').click();
 
-    // The refusal links to the block…
-    const open = page.locator('.Toastify__toast--error .block-save-error-link');
-    await expect(open).toHaveText(/Open the .* block/);
-    await open.click();
+    // The refusal goes to the block…
     await helper.waitForBlockSelectedInAdmin(USER_CONTENT_2);
     // …and says what is wrong where it is fixed.
     await expect(page.locator('.field-wrapper-slotId .form-error-label')).toContainText(/separated by a fixed block/);
@@ -2673,6 +2675,7 @@ test.describe('Template lock: only where locked, unlocked from the sidebar', () 
     await helper.navigateToEdit('/another-page');
     await helper.waitForIframeReady();
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await page.locator('.layout-selector select').selectOption('Editable Fixed Layout');
     await page.locator('.apply-layout-btn').click();
     const { blockId: editableHeaderId } = await helper.waitForBlockByContent('Editable Header');
@@ -2715,6 +2718,7 @@ test.describe('Template lock: only where locked, unlocked from the sidebar', () 
     await helper.navigateToEdit('/another-page');
     await helper.waitForIframeReady();
     await page.locator('.sidebar-section-header .section-title').click();
+    await helper.openPageLayouts();
     await page.locator('.layout-selector select').selectOption('Header Footer Layout');
     await page.locator('.apply-layout-btn').click();
 

@@ -26,11 +26,13 @@ import {
 } from './templateSettingsSchema';
 import { useIntl } from 'react-intl';
 import { useLocation } from 'react-router-dom';
-import { set, get, toPath, cloneDeep, isEqual } from 'lodash';
+import { cloneDeep, isEqual } from 'lodash';
 import config from '@plone/volto/registry';
 import { BlockDataForm } from '@plone/volto/components/manage/Form';
 import { Icon } from '@plone/volto/components';
 import leftArrowSVG from '@plone/volto/icons/left-key.svg';
+import upSVG from '@plone/volto/icons/up-key.svg';
+import downSVG from '@plone/volto/icons/down-key.svg';
 import TemplateLockToggle from '../Toolbar/TemplateLockToggle';
 import { SidebarPortalTargetContext } from './SidebarPortalTargetContext';
 import DropdownMenu from '../Toolbar/DropdownMenu';
@@ -41,8 +43,9 @@ import { findTypeField } from '../../utils/blockSync';
 import BlockTypeMenu from './BlockTypeMenu';
 import { nestedStatus } from '@volto-hydra/helpers';
 import { buildIdFieldMap } from '../../utils/blockPath';
+import { sidebarBlockSchema } from '../../utils/sidebarBlockSchema';
 import { PAGE_BLOCK_UID } from '@volto-hydra/hydra-js';
-import { isObjectListRegion, isRegionField } from '@volto-hydra/helpers/regionWidgets.js';
+import { isRegionField } from '@volto-hydra/helpers/regionWidgets.js';
 import { isBlockReadonly, templateIdToPath } from '@volto-hydra/helpers';
 import LayoutSelector from './LayoutSelector';
 import { flattenToAppURL } from '@plone/volto/helpers';
@@ -108,68 +111,6 @@ const getParentChain = (blockId, blockPathMap) => {
   }
 
   return parents;
-};
-
-
-/**
- * Filter out container fields from schema (widget: 'blocksid_list', or an
- * object_list region). These fields display as [object Object] and should be
- * managed via the block hierarchy instead. A plain list (`subBlocks: false`)
- * stays: Volto's object-list widget edits it here.
- */
-const filterBlocksFields = (schema) => {
-  if (!schema) return null;
-
-  const containerFields = new Set();
-  for (const [fieldId, fieldDef] of Object.entries(schema.properties || {})) {
-    if (fieldDef?.widget === 'blocksid_list' || isObjectListRegion(fieldDef)) {
-      containerFields.add(fieldId);
-    }
-  }
-
-  // If no container fields, return schema as-is
-  if (containerFields.size === 0) return schema;
-
-  // Filter out container fields from fieldsets and properties
-  return {
-    ...schema,
-    fieldsets: schema.fieldsets?.map((fieldset) => ({
-      ...fieldset,
-      fields: fieldset.fields?.filter((f) => !containerFields.has(f)),
-    })),
-    properties: Object.fromEntries(
-      Object.entries(schema.properties || {}).filter(
-        ([key]) => !containerFields.has(key),
-      ),
-    ),
-  };
-};
-
-/**
- * Get the block schema for a block type, filtered for sidebar display.
- * Returns filtered schema (without blocks-type fields) or null.
- * For object_list items, uses the cached itemSchema from blockPathMap.
- */
-const getFilteredBlockSchema = (blockType, intl, blockPathMap, blockId, blockData) => {
-  const pathInfo = blockPathMap?.[blockId];
-
-  // For object_list items (like table rows/cells), use itemSchema from blockPathMap
-  if (pathInfo?.isObjectListItem && pathInfo.itemSchema?.fieldsets) {
-    return filterBlocksFields({
-      ...pathInfo.itemSchema,
-      required: pathInfo.itemSchema.required || [],
-    });
-  }
-
-  // Use cached enhanced schema from pathMap (built during buildBlockPathMap)
-  const schema = getResolvedSchema(pathInfo, blockPathMap);
-  if (!schema) {
-    console.error(`[getFilteredBlockSchema] No cached resolvedBlockSchema for '${blockId}' (type: ${blockType})`);
-    return null;
-  }
-
-  // Filter out blocks-type fields (container fields) for sidebar display
-  return filterBlocksFields(schema);
 };
 
 // getTemplateBlockSettingsSchema (a single `kind` dropdown replacing the fixed + readOnly
@@ -322,6 +263,8 @@ const ParentBlockSection = ({
   onToggleTemplateEditMode,
   templatePermissions,
   onChangeFormData,
+  open = true, // a parent's settings are shown (the current block's always are)
+  onToggleOpen,
 }) => {
   // Get intl from context if not passed (needed for getTemplateInstanceSchema)
   const contextIntl = useIntl();
@@ -406,7 +349,7 @@ const ParentBlockSection = ({
   const BlockEdit = useSchemaOnly || isReadonly ? null : blockConfig?.edit;
 
   // Get schema for fallback rendering (when no Edit component or disableCustomSidebarEditForm)
-  const schema = !BlockEdit ? getFilteredBlockSchema(blockType, intl, blockPathMap, blockId, blockData) : null;
+  const schema = !BlockEdit ? sidebarBlockSchema(blockPathMap, blockId) : null;
 
   // Field rules that SAY something rather than refuse it. A warning is
   // deliberately not a validator — it must not block the save — so it has no
@@ -555,6 +498,20 @@ const ParentBlockSection = ({
               variant="sidebar"
             />
           )}
+          {/* A parent's settings are closed when a block is selected, so the
+              block's own come first; this opens them again. */}
+          {!isCurrentBlock && onToggleOpen && (
+            <button
+              className="parent-toggle"
+              aria-expanded={open}
+              aria-controls={targetId}
+              title={open ? 'Hide settings' : 'Show settings'}
+              aria-label={open ? 'Hide settings' : 'Show settings'}
+              onClick={() => onToggleOpen(blockId)}
+            >
+              <Icon name={open ? upSVG : downSVG} size="20px" />
+            </button>
+          )}
           <button
             ref={menuButtonRef}
             className="menu-trigger"
@@ -578,10 +535,13 @@ const ParentBlockSection = ({
 
       {/* Portal target for parent blocks only - they render their own sidebar content
           Current block's #sidebar-properties is a static element in Sidebar.jsx */}
+      {/* Hidden rather than removed when closed: the parent's Edit component
+          stays mounted and keeps portalling into it. */}
       {!isCurrentBlock && (
         <div
           id={targetId}
           className="sidebar-section-content parent-block-settings"
+          hidden={!open}
         />
       )}
 
@@ -661,15 +621,11 @@ const ParentBlockSection = ({
                 // reaches here anyway (a widget that ignores `isDisabled`) is
                 // not written to a block the page may not edit.
                 if (isReadonly) return;
-                // Use lodash set for nested paths like 'itemDefaults.overwrite'
-                const newBlockData = cloneDeep(blockData);
-                set(newBlockData, fieldId, value);
+                // A field id is the schema's property name: a plain key in the
+                // block, never a path (dots are for field rules and markers).
                 // An image widget hands over the image's metadata as well; it
                 // goes beside the field, as the canvas's image editor puts it.
-                const holderPath = toPath(fieldId).slice(0, -1);
-                const holder = holderPath.length ? get(newBlockData, holderPath) : newBlockData;
-                const withMetadata = withImageMetadata(holder, value, itemInfo);
-                onChangeBlock(blockId, holderPath.length ? set(newBlockData, holderPath, withMetadata) : withMetadata);
+                onChangeBlock(blockId, withImageMetadata({ ...blockData, [fieldId]: value }, value, itemInfo));
               }}
               onChangeBlock={(id, data) => {
                 onChangeBlock(id, data);
@@ -897,6 +853,31 @@ const ParentBlocksWidget = ({
   const isMultiSelected = multiSelected.length > 1;
   const [isClient, setIsClient] = React.useState(false);
   const prevSelectedBlockRef = React.useRef(null);
+  // The parents whose chevron the author clicked. Each block selected starts
+  // with its parents closed: the selected block's settings come straight
+  // after a header per parent, not at the bottom of every parent's form. An
+  // unlocked template is the exception: it is being edited (Make template
+  // leaves the new one unlocked for its name), so it starts open. A click
+  // flips a parent from where it started.
+  const [openParents, setOpenParents] = React.useState({ for: null, ids: [] });
+  const toggledParentIds =
+    openParents.for === selectedBlock ? openParents.ids : [];
+  const isParentOpen = (parentId) =>
+    (templateEditMode || []).includes(parentId) !==
+    toggledParentIds.includes(parentId);
+  const toggleParentOpen = React.useCallback(
+    (parentId) =>
+      setOpenParents((prev) => {
+        const ids = prev.for === selectedBlock ? prev.ids : [];
+        return {
+          for: selectedBlock,
+          ids: ids.includes(parentId)
+            ? ids.filter((id) => id !== parentId)
+            : [...ids, parentId],
+        };
+      }),
+    [selectedBlock],
+  );
   const intl = useIntl();
   const location = useLocation();
   const pathname = location?.pathname || '';
@@ -1090,6 +1071,8 @@ const ParentBlocksWidget = ({
                 parentId={grandparentId}
                 index={index}
                 isCurrentBlock={false}
+                open={isParentOpen(parentId)}
+                onToggleOpen={toggleParentOpen}
                 onSelectBlock={onSelectBlock}
                 onChangeBlock={handleBlockChange}
                 onBlockAction={onBlockAction}
