@@ -29,7 +29,7 @@ import Toast from '@plone/volto/components/manage/Toast/Toast';
 import { getContent, getWorkflow } from '@plone/volto/actions';
 import { TRANSITION_WORKFLOW } from '@plone/volto/constants/ActionTypes';
 import { flattenToAppURL, getBaseUrl } from '@plone/volto/helpers/Url/Url';
-import { afterSave, saveNow } from './leaving';
+import { saveNow } from './leaving';
 
 const messages = defineMessages({
   save: { id: 'Save', defaultMessage: 'Save' },
@@ -196,38 +196,41 @@ const SavePanel = ({ changesNow, flush, title }) => {
 
   const commit = useCallback(() => {
     setOpen(false);
-    if (chosen) {
-      const id = transitionId(chosen);
-      const data =
-        publishes(id) && when ? { effective: new Date(when).toISOString() } : {};
-      afterSave(store, () => {
-        Promise.resolve(
-          dispatch({
-            type: TRANSITION_WORKFLOW,
-            request: {
-              op: 'post',
-              path: flattenToAppURL(chosen['@id']),
-              data,
-            },
-          }),
-        )
-          .then(() => {
-            dispatch(getContent(path));
-            dispatch(getWorkflow(path));
-          })
-          .catch(() => {
-            toast.error(
-              <Toast
-                error
-                title={intl.formatMessage(messages.failed, {
-                  transition: chosen.title,
-                })}
-              />,
-            );
-          });
-      });
+    if (!chosen) {
+      saveNow();
+      return;
     }
-    saveNow();
+    const id = transitionId(chosen);
+    const data =
+      publishes(id) && when ? { effective: new Date(when).toISOString() } : {};
+    const then = () => {
+      Promise.resolve(
+        dispatch({
+          type: TRANSITION_WORKFLOW,
+          request: {
+            op: 'post',
+            path: flattenToAppURL(chosen['@id']),
+            data,
+          },
+        }),
+      )
+        .then(() => {
+          dispatch(getContent(path));
+          dispatch(getWorkflow(path));
+        })
+        .catch(() => {
+          toast.error(
+            <Toast
+              error
+              title={intl.formatMessage(messages.failed, {
+                transition: chosen.title,
+              })}
+            />,
+          );
+        });
+    };
+    // The panel asks on a page being edited only (`asks`).
+    saveNow({ store, isEditForm: true, then });
   }, [chosen, when, store, dispatch, path, intl]);
 
   if (!asks || !open || !place) return null;

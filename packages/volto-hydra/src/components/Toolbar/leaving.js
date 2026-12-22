@@ -23,45 +23,79 @@ export const takeLeaveAllowance = () => {
   return was;
 };
 
-/** Whether a save of this edit has gone through since `mark`. */
-export const savedSince = (store, mark) => {
-  const update = store.getState().content?.update;
-  return Boolean(update && update !== mark && update.loaded && !update.error);
+/**
+ * The request a save makes, in Volto's content reducer: `update` for a page
+ * being edited, `create` for one being added.
+ */
+export const saveRequest = (store, isEditForm) =>
+  store.getState().content?.[isEditForm ? 'update' : 'create'];
+
+/** Whether a save of this form has gone through since `mark`. */
+export const savedSince = (store, isEditForm, mark) => {
+  const request = saveRequest(store, isEditForm);
+  return Boolean(
+    request && request !== mark && request.loaded && !request.error,
+  );
+};
+
+let stopWaiting = null;
+
+/**
+ * Run `then` once the save about to be sent has gone through; drop it if the
+ * server refuses it. Outlives the editor, which a save closes.
+ */
+const followSave = ({ store, isEditForm, then }) => {
+  stopWaiting?.();
+  const mark = saveRequest(store, isEditForm);
+  const unsubscribe = store.subscribe(() => {
+    const request = saveRequest(store, isEditForm);
+    if (request === mark || request?.loading) return;
+    stopWaiting();
+    if (request?.loaded && !request.error) setTimeout(then, 0);
+  });
+  stopWaiting = () => {
+    unsubscribe();
+    stopWaiting = null;
+  };
+};
+
+// What the save being asked for right now is followed by (saveNow).
+let asked = null;
+
+/**
+ * Save, as Ctrl+S does: at once, leaving the page's state as it is.
+ *
+ * `followUp` (`{ store, isEditForm, then }`) runs `then` once that save has
+ * gone through, and only that one: the form takes it with the save it starts
+ * (takeFollowUp), so a save the form or the server refuses takes it along,
+ * and the author's next save starts with none.
+ */
+export const saveNow = (followUp = null) => {
+  asked = followUp;
+  try {
+    // Dispatched synchronously: the form has taken `asked` when this returns.
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 's',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  } finally {
+    asked = null;
+  }
 };
 
 /**
- * Run `then` once the save now starting has gone through; drop it if the
- * save is refused. Outlives the editor, which a save closes.
+ * What the save now starting is followed by, for the form's submit: a function
+ * to call right before the request is sent, when nothing can refuse the save
+ * any more but the server.
  */
-export const afterSave = (store, then) => {
-  const mark = store.getState().content?.update;
-  let started = false;
-  const unsubscribe = store.subscribe(() => {
-    const update = store.getState().content?.update;
-    if (update === mark) return;
-    if (update?.loading) {
-      started = true;
-      return;
-    }
-    if (!started && !update?.loaded && !update?.error) return;
-    unsubscribe();
-    if (update?.loaded && !update?.error) setTimeout(then, 0);
-  });
-  // A save that never starts (a field the form refuses) leaves nothing armed.
-  setTimeout(() => {
-    if (!started && store.getState().content?.update === mark) unsubscribe();
-  }, 10000);
-  return unsubscribe;
-};
-
-/** Save, as Ctrl+S does: at once, leaving the page's state as it is. */
-export const saveNow = () => {
-  document.dispatchEvent(
-    new KeyboardEvent('keydown', {
-      key: 's',
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+export const takeFollowUp = () => {
+  const followUp = asked;
+  asked = null;
+  return () => {
+    if (followUp) followSave(followUp);
+  };
 };

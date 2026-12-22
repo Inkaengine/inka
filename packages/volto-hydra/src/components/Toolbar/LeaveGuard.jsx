@@ -19,8 +19,8 @@ import { useStore } from 'react-redux';
 import { useHistory } from 'react-router-dom';
 import { Button, Modal } from 'semantic-ui-react';
 import {
-  afterSave,
   saveNow,
+  saveRequest,
   savedSince,
   takeLeaveAllowance,
   allowNextLeave,
@@ -102,7 +102,7 @@ export const ChangeList = ({ changes, max = 6 }) => {
 
 const CANCEL = '#toolbar button.cancel';
 
-const LeaveGuard = ({ changesNow, flush }) => {
+const LeaveGuard = ({ changesNow, flush, isEditForm }) => {
   const intl = useIntl();
   const history = useHistory();
   const store = useStore();
@@ -123,21 +123,23 @@ const LeaveGuard = ({ changesNow, flush }) => {
     button?.click();
     passing.current = false;
   }, []);
-  const saveMark = useRef(store.getState().content?.update);
+  // The save as it was when this form opened, to tell one made since.
+  const saveMark = useRef(saveRequest(store, isEditForm));
 
   // Leaving by the editor's own ways: asked, when anything is unsaved then.
   useEffect(() => {
     const unblock = history.block((location, action) => {
       if (takeLeaveAllowance()) return undefined;
-      // Saving closes the editor: that way out needs no question.
-      if (savedSince(store, saveMark.current)) return undefined;
+      // Saving closes the editor (adding goes on to the new page's own):
+      // that way out needs no question.
+      if (savedSince(store, isEditForm, saveMark.current)) return undefined;
       const changes = latest.current();
       if (!changes.length) return undefined;
       setPending({ location, action, changes });
       return false;
     });
     return unblock;
-  }, [history, store]);
+  }, [history, store, isEditForm]);
 
   // Cancel clears the form before it leaves, so it is asked before it runs:
   // after what was just typed on the page has reached the form, as Save does.
@@ -191,10 +193,11 @@ const LeaveGuard = ({ changesNow, flush }) => {
     const where = pending;
     setPending(null);
     // Saving leaves for the page's view; going elsewhere follows it.
-    if (!where.cancel && where.action !== 'POP') {
-      afterSave(store, () => history.push(where.location));
-    }
-    saveNow();
+    saveNow(
+      !where.cancel && where.action !== 'POP'
+        ? { store, isEditForm, then: () => history.push(where.location) }
+        : null,
+    );
   };
 
   if (!pending) return null;

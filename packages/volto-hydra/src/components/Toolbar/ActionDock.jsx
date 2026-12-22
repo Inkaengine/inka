@@ -23,7 +23,10 @@ import Icon from '@plone/volto/components/theme/Icon/Icon';
 import { Button } from 'semantic-ui-react';
 import useUndoManager from '@plone/volto/helpers/UndoManager/useUndoManager';
 import config from '@plone/volto/registry';
-import { describeChanges, textOf } from './describeChanges';
+import { applySchemaDefaults } from '@plone/volto/helpers/Blocks/Blocks';
+import { buildBlockPathMap } from '../../utils/blockPath';
+import { resolveEffectiveBlockSchema } from '../../utils/blockSync';
+import { describeChanges, startOnceLoaded, textOf } from './describeChanges';
 import LeaveGuard from './LeaveGuard';
 import SavePanel from './SavePanel';
 
@@ -55,27 +58,15 @@ const humanize = (name) =>
     ? name.charAt(0).toUpperCase() + name.slice(1).replace(/[_-]+/g, ' ')
     : '';
 
-/**
- * Whether `next` only sets what `prev` had not set yet: every value of
- * `prev` is still there, unchanged, and anything else is new.
- */
-const onlyFills = (prev, next) => {
-  if (prev === undefined || prev === null) return true;
-  if (
-    typeof prev === 'object' &&
-    typeof next === 'object' &&
-    next !== null &&
-    !Array.isArray(prev) &&
-    !Array.isArray(next)
-  ) {
-    return Object.keys(prev).every(
-      (key) => key in next && onlyFills(prev[key], next[key]),
-    );
-  }
-  return JSON.stringify(prev) === JSON.stringify(next);
-};
-
-const ActionDock = ({ state, onUndoRedo, maxUndoLevels, schema, flushEdits }) => {
+const ActionDock = ({
+  state,
+  onUndoRedo,
+  maxUndoLevels,
+  schema,
+  flushEdits,
+  isEditForm,
+  pageAsLoaded,
+}) => {
   const intl = useIntl();
   const undoLevels = maxUndoLevels ?? config.settings.maxUndoLevels;
 
@@ -92,39 +83,40 @@ const ActionDock = ({ state, onUndoRedo, maxUndoLevels, schema, flushEdits }) =>
   // Save's corner, the save panel's title and the leave dialog's list are all
   // this one list.
   //
-  // A page that opens fills in its blocks' defaults (an image's size and
-  // alignment, say) by itself. Those are not the editor's changes: until the
-  // editor first clicks or types here, a change that only fills in what was
-  // not set yet moves the starting point instead of counting. (Edits in the
-  // page's frame change what is there, so they count from the first.)
+  // A page that opens is changed by the editor itself: its blocks' defaults
+  // are filled in, its templates merged. That is not the author's work, so
+  // what is unsaved is counted from the page as the editor loaded it, the
+  // same page a draft is measured from (Form's onEditorLoaded).
   const baseline = useRef();
   const seen = useRef();
-  const touched = useRef(false);
-  useEffect(() => {
-    const touch = () => {
-      touched.current = true;
-    };
-    document.addEventListener('pointerdown', touch, true);
-    document.addEventListener('keydown', touch, true);
-    return () => {
-      document.removeEventListener('pointerdown', touch, true);
-      document.removeEventListener('keydown', touch, true);
-    };
-  }, []);
+  const loadTaken = useRef();
 
   const names = useMemo(
     () => ({
       fieldTitle: (name) =>
         schema?.properties?.[name]?.title || humanize(name),
-      blockTitle: (block) => {
-        const type = block?.['@type'];
+      blockTitle: (block, type) => {
         const title =
           config.blocks?.blocksConfig?.[type]?.title || humanize(type || '');
         const words = type === 'slate' ? textOf(block, 32) : '';
         return words ? `${title} “${words}”` : title;
       },
+      pathMapOf: (page) =>
+        buildBlockPathMap(page, config.blocks.blocksConfig, intl),
+      defaultsOf: (id, page, pathMap) => {
+        const blockSchema = resolveEffectiveBlockSchema(
+          id,
+          page,
+          pathMap,
+          config.blocks.blocksConfig,
+          intl,
+        );
+        return blockSchema
+          ? applySchemaDefaults({ data: {}, schema: blockSchema, intl })
+          : {};
+      },
     }),
-    [schema],
+    [schema, intl],
   );
 
   // Since when each change has been there: kept by the thing it names, and
@@ -135,12 +127,18 @@ const ActionDock = ({ state, onUndoRedo, maxUndoLevels, schema, flushEdits }) =>
     if (formData === undefined) return undefined;
     const before = seen.current;
     seen.current = formData;
-    if (baseline.current === undefined) {
-      baseline.current = formData;
-      return undefined;
-    }
-    if (!touched.current && before !== undefined && onlyFills(before, formData)) {
-      baseline.current = formData;
+    if (baseline.current === undefined) baseline.current = formData;
+    if (pageAsLoaded && pageAsLoaded !== loadTaken.current) {
+      baseline.current = startOnceLoaded(
+        {
+          start: baseline.current,
+          before: before ?? formData,
+          loaded: pageAsLoaded,
+          first: !loadTaken.current,
+        },
+        names,
+      );
+      loadTaken.current = pageAsLoaded;
     }
     // Typing changes the page at every key: the list follows when it pauses.
     const timer = setTimeout(() => {
@@ -162,7 +160,7 @@ const ActionDock = ({ state, onUndoRedo, maxUndoLevels, schema, flushEdits }) =>
       );
     }, 150);
     return () => clearTimeout(timer);
-  }, [formData, names]);
+  }, [formData, pageAsLoaded, names]);
   const unsaved = changes.length;
 
   // The list as it is this moment, for a question asked now (leaving,
@@ -185,7 +183,11 @@ const ActionDock = ({ state, onUndoRedo, maxUndoLevels, schema, flushEdits }) =>
 
   return (
     <>
-      <LeaveGuard changesNow={changesNow} flush={flushEdits} />
+      <LeaveGuard
+        changesNow={changesNow}
+        flush={flushEdits}
+        isEditForm={isEditForm}
+      />
       <SavePanel
         changesNow={changesNow}
         flush={flushEdits}

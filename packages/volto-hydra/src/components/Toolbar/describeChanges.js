@@ -4,19 +4,22 @@
  *
  * It compares two copies of a page's form data, the one it had when nothing
  * was unsaved and the one it has now, and says per thing what happened to it:
- * a field changed, a block added, removed, edited or moved. A block is any
- * object with an `@type` in a map of blocks (`blocks`, or any `<name>` beside
- * a `<name>_layout`) or in a list of items with an `@id`, at any depth, so a
- * block inside a container is named for itself, not as an edit of the
- * container.
+ * a field changed, a block added, removed, edited or moved.
  *
- * Pure: names come from the two lookups it is given.
+ * What a block is, where it is and which it is in is the editor's own block
+ * map (buildBlockPathMap), read from the schemas. It is never told from the
+ * data: a link or an image chosen in a field is an object with an `@id` and
+ * an `@type` too. A block inside a container is so named for itself, not as
+ * an edit of the container; an item with no type of its own (a table's row, an
+ * accordion's panel) is part of the block it is in.
+ *
+ * Pure: names and the block map come from the lookups it is given.
  */
+import { BLOCK_BOOKKEEPING_KEYS } from '@volto-hydra/helpers/storedFields.js';
+import { PULL_FROM_KEY } from '@volto-hydra/helpers/copyFromTargetMapping.js';
 
 const isPlainObject = (v) =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
-
-const isBlock = (v) => isPlainObject(v) && typeof v['@type'] === 'string';
 
 /** Keys of a page that are not its content and never count as a change. */
 const NOT_CONTENT = new Set([
@@ -38,103 +41,149 @@ const NOT_CONTENT = new Set([
   'layout',
 ]);
 
-/**
- * The block maps and block lists directly inside `node`, each with its blocks
- * in the order they are drawn.
- */
-function blockGroupsOf(node) {
-  const groups = [];
-  Object.entries(node).forEach(([key, value]) => {
-    if (isPlainObject(value)) {
-      const entries = Object.entries(value);
-      if (entries.length && entries.every(([, b]) => isBlock(b))) {
-        const layout =
-          node[`${key}_layout`]?.items ||
-          (key === 'blocks' ? node.blocks_layout?.items : null);
-        const order = Array.isArray(layout)
-          ? layout.filter((id) => id in value)
-          : [];
-        Object.keys(value).forEach((id) => {
-          if (!order.includes(id)) order.push(id);
-        });
-        groups.push({ key, ids: order, get: (id) => value[id] });
-      }
-    } else if (Array.isArray(value) && value.length) {
-      if (value.every((b) => isBlock(b) && typeof b['@id'] === 'string')) {
-        const byId = Object.fromEntries(value.map((b) => [b['@id'], b]));
-        groups.push({
-          key,
-          ids: value.map((b) => b['@id']),
-          get: (id) => byId[id],
-        });
-      }
-    }
-  });
-  return groups;
-}
+/** What the editor writes anywhere in a block: ids in text, and anchors. */
+const EDITORS_OWN = new Set(['nodeId', '_linkableAnchors']);
+
+const at = (node, path) => path.reduce((n, key) => n?.[key], node);
+
+const isEmpty = (v) =>
+  v === undefined ||
+  (typeof v === 'object' && v !== null && Object.keys(v).length === 0);
+
+const isBlank = (v) => v === null || v === '' || isEmpty(v);
+
+const NONE = new Set();
 
 /**
- * A block's own content, without the blocks inside it and without the ids
- * the editor adds to text (`nodeId`), as a string to compare.
+ * `node`'s own content as a string to compare: without the blocks at
+ * `blockPaths` (they are compared for themselves), their order, what the
+ * editor writes by itself, and its own keys in `skip`. A region with nothing
+ * left of its own is dropped, so a container's first or last block is not an
+ * edit of the container.
  */
-function ownSignature(node, groupKeys) {
-  const strip = (value) => {
-    if (Array.isArray(value)) return value.map(strip);
+function signatureOf(node, path, blockPaths, skip = NONE) {
+  const own = (value, here) => {
+    if (Array.isArray(value)) {
+      return value
+        .map((v, i) => [v, [...here, i]])
+        .filter(([, p]) => !blockPaths.has(JSON.stringify(p)))
+        .map(([v, p]) => own(v, p) ?? null);
+    }
     if (!isPlainObject(value)) return value;
     const out = {};
     Object.keys(value)
       .sort()
-      .forEach((k) => {
-        if (k === 'nodeId') return;
-        out[k] = strip(value[k]);
+      .forEach((key) => {
+        if (EDITORS_OWN.has(key) || key === 'blocks_layout') return;
+        if (here.length === path.length && skip.has(key)) return;
+        const p = [...here, key];
+        if (blockPaths.has(JSON.stringify(p))) return;
+        const kept = own(value[key], p);
+        if (!isEmpty(kept)) out[key] = kept;
       });
     return out;
   };
-  const own = {};
-  Object.keys(node).forEach((k) => {
-    if (groupKeys.has(k) || groupKeys.has(k.replace(/_layout$/, ''))) return;
-    own[k] = node[k];
-  });
-  return JSON.stringify(strip(own));
+  const kept = own(node, path);
+  return JSON.stringify(isEmpty(kept) ? null : kept);
 }
 
-/** Every block of a page: id → its type, parent, place and own content. */
-export function blocksOf(formData) {
-  const out = new Map();
-  const walk = (node, parent) => {
-    const groups = blockGroupsOf(node);
-    groups.forEach((group) => {
-      group.ids.forEach((id, index) => {
-        const block = group.get(id);
-        const inner = blockGroupsOf(block);
-        out.set(id, {
-          id,
-          block,
-          type: block['@type'],
-          parent: `${parent}/${group.key}`,
-          index,
-          signature: ownSignature(block, new Set(inner.map((g) => g.key))),
-        });
-        walk(block, id);
-      });
-    });
+/**
+ * The fields of a block that follow a link (`_pullFrom`, link → fields) and so
+ * are not the author's words: the editor fills them from the page linked to
+ * when the block is selected, taking on those still empty when nothing was
+ * recorded. `was` and `now` are the block before and after.
+ */
+function followedFields(was, now) {
+  const before = was[PULL_FROM_KEY] || {};
+  return Object.entries(now[PULL_FROM_KEY] || {}).flatMap(([link, owned]) =>
+    owned.filter((name) =>
+      before[link] ? before[link].includes(name) : isBlank(was[name]),
+    ),
+  );
+}
+
+/** `data` with the values of `defaults` where it has none, at any depth. */
+function filled(data, defaults) {
+  const out = { ...data };
+  Object.entries(defaults).forEach(([key, value]) => {
+    if (out[key] === undefined) out[key] = value;
+    else if (isPlainObject(out[key]) && isPlainObject(value)) {
+      out[key] = filled(out[key], value);
+    }
+  });
+  return out;
+}
+
+/**
+ * Whether the author changed a block's own content from `was` to `now`. A
+ * field not set stands for its default: a block's settings write theirs into
+ * it as they open, when it is selected.
+ */
+function wasEdited(was, now) {
+  if (was.signature === now.signature) return false;
+  const followed = followedFields(was.block, now.block);
+  // What follows a link is the author's to say, once anything is recorded.
+  const recorded = was.block[PULL_FROM_KEY] !== undefined;
+  const skip = new Set(
+    [...BLOCK_BOOKKEEPING_KEYS, ...followed].filter(
+      (key) => key !== PULL_FROM_KEY || !recorded,
+    ),
+  );
+  return was.own(skip) !== now.own(skip);
+}
+
+/**
+ * A page read through its block map: `blocks`, id → the block, its type, the
+ * block it is inside (`within`), its list of blocks and its place there, and
+ * its own content; and `fields`, the page's own, name → content.
+ */
+function read(formData, { pathMapOf, defaultsOf }) {
+  const blocks = new Map();
+  const fields = {};
+  if (!isPlainObject(formData)) return { blocks, fields };
+  const map = pathMapOf(formData);
+  const isOwnBlock = (id) => {
+    const info = map[id];
+    return Boolean(
+      info?.path?.length && !info.isTemplateInstance && !info.isVirtualBlockType,
+    );
   };
-  if (isPlainObject(formData)) walk(formData, '');
-  return out;
-}
+  const ids = Object.keys(map).filter(isOwnBlock);
+  const blockPaths = new Set(ids.map((id) => JSON.stringify(map[id].path)));
 
-/** The page's own fields: everything that is not a block map, list or layout. */
-function fieldsOf(formData) {
-  if (!isPlainObject(formData)) return {};
-  const groupKeys = new Set(blockGroupsOf(formData).map((g) => g.key));
-  const out = {};
-  Object.keys(formData).forEach((k) => {
-    if (NOT_CONTENT.has(k) || k.startsWith('@')) return;
-    if (groupKeys.has(k) || groupKeys.has(k.replace(/_layout$/, ''))) return;
-    if (k === 'blocks' || k === 'blocks_layout') return;
-    out[k] = JSON.stringify(formData[k] ?? null);
+  ids.forEach((id) => {
+    const { path, region, blockType, isObjectListItem } = map[id];
+    // A template's blocks are listed under it; they are where it is.
+    let parent = map[id].parentId;
+    while (map[parent]?.isTemplateInstance) parent = map[parent].parentId;
+    let within = parent;
+    while (map[within] && !isOwnBlock(within)) within = map[within].parentId;
+    const block = at(formData, path);
+    blocks.set(id, {
+      id,
+      block,
+      type: blockType,
+      within: isOwnBlock(within) ? within : null,
+      list: `${parent ?? ''}/${region}`,
+      index: isObjectListItem
+        ? path[path.length - 1]
+        : (at(formData, path.slice(0, -2))?.blocks_layout?.[region] || []).indexOf(id),
+      own: (skip) =>
+        signatureOf(
+          filled(block, defaultsOf(id, formData, map)),
+          path,
+          blockPaths,
+          skip,
+        ),
+      signature: signatureOf(block, path, blockPaths),
+    });
   });
-  return out;
+  Object.keys(formData).forEach((key) => {
+    if (NOT_CONTENT.has(key) || key.startsWith('@')) return;
+    if (key === 'blocks' || key === 'blocks_layout') return;
+    fields[key] = signatureOf(formData[key], [key], blockPaths);
+  });
+  return { blocks, fields };
 }
 
 /** The ids of `a` that stay in the same order in `b`: the longest run. */
@@ -187,15 +236,22 @@ export function textOf(block, max = 40) {
  * - `key` names the thing (`field:title`, `block:<id>`), so a caller can
  *   remember since when it has been changed;
  * - `kind` is `field`, `added`, `removed`, `edited` or `moved`;
- * - `name` is what the author knows it by (`blockTitle(block)`,
+ * - `name` is what the author knows it by (`blockTitle(block, type)`,
  *   `fieldTitle(name)`);
  * - `signature` changes whenever the thing changes again.
+ *
+ * `pathMapOf(formData)` is the page's block map (buildBlockPathMap), and
+ * `defaultsOf(id, formData, pathMap)` the defaults of a block's fields.
  */
-export function describeChanges(before, after, { fieldTitle, blockTitle }) {
+export function describeChanges(
+  before,
+  after,
+  { fieldTitle, blockTitle, ...editor },
+) {
   const changes = [];
 
-  const fieldsBefore = fieldsOf(before);
-  const fieldsAfter = fieldsOf(after);
+  const { blocks: blocksBefore, fields: fieldsBefore } = read(before, editor);
+  const { blocks: blocksAfter, fields: fieldsAfter } = read(after, editor);
   const fieldNames = [
     ...new Set([...Object.keys(fieldsAfter), ...Object.keys(fieldsBefore)]),
   ];
@@ -205,31 +261,29 @@ export function describeChanges(before, after, { fieldTitle, blockTitle }) {
     if (was === now) return;
     // A field the page only gained, empty, is not something the author did.
     if (was === undefined && (now === 'null' || now === '""')) return;
+    // Nor is one the form no longer holds at all: a restored draft has the
+    // fields of the page's form alone. One the author emptied is still there.
+    if (now === undefined) return;
     changes.push({
       key: `field:${name}`,
       kind: 'field',
       name: fieldTitle(name),
-      signature: now ?? '',
+      signature: now,
     });
   });
-
-  const blocksBefore = blocksOf(before);
-  const blocksAfter = blocksOf(after);
 
   // Moves, per list of blocks: those that did not keep their order among the
   // blocks the list had both times.
   const moved = new Map();
-  const parents = new Set(
-    [...blocksAfter.values()].map((b) => b.parent),
-  );
-  parents.forEach((parent) => {
+  const lists = new Set([...blocksAfter.values()].map((b) => b.list));
+  lists.forEach((list) => {
     const inOrder = (map) =>
       [...map.values()]
-        .filter((b) => b.parent === parent)
+        .filter((b) => b.list === list)
         .sort((x, y) => x.index - y.index)
         .map((b) => b.id);
     const now = inOrder(blocksAfter).filter(
-      (id) => blocksBefore.get(id)?.parent === parent,
+      (id) => blocksBefore.get(id)?.list === list,
     );
     const was = inOrder(blocksBefore).filter((id) => now.includes(id));
     const kept = keptInOrder(was, now);
@@ -245,25 +299,25 @@ export function describeChanges(before, after, { fieldTitle, blockTitle }) {
       changes.push({
         key: `block:${id}`,
         kind: 'added',
-        name: blockTitle(b.block),
+        name: blockTitle(b.block, b.type),
         signature: b.signature,
       });
       return;
     }
-    if (was.parent !== b.parent) {
+    if (was.list !== b.list) {
       changes.push({
         key: `block:${id}`,
         kind: 'moved',
-        name: blockTitle(b.block),
-        signature: `${b.parent}:${b.signature}`,
+        name: blockTitle(b.block, b.type),
+        signature: `${b.list}:${b.signature}`,
       });
       return;
     }
-    if (was.signature !== b.signature) {
+    if (wasEdited(was, b)) {
       changes.push({
         key: `block:${id}`,
         kind: 'edited',
-        name: blockTitle(b.block),
+        name: blockTitle(b.block, b.type),
         signature: b.signature,
       });
       return;
@@ -273,7 +327,7 @@ export function describeChanges(before, after, { fieldTitle, blockTitle }) {
         key: `block:${id}`,
         kind: 'moved',
         direction: moved.get(id),
-        name: blockTitle(b.block),
+        name: blockTitle(b.block, b.type),
         signature: `${b.index}`,
       });
     }
@@ -281,22 +335,42 @@ export function describeChanges(before, after, { fieldTitle, blockTitle }) {
   blocksBefore.forEach((b, id) => {
     if (blocksAfter.has(id)) return;
     // Inside a block that went too: the block that went says it.
-    const parentId = b.parent.split('/').slice(-2, -1)[0];
-    if (parentId && blocksBefore.has(parentId) && !blocksAfter.has(parentId))
-      return;
+    if (b.within && !blocksAfter.has(b.within)) return;
     changes.push({
       key: `block:${id}`,
       kind: 'removed',
-      name: blockTitle(b.block),
+      name: blockTitle(b.block, b.type),
       signature: 'removed',
     });
   });
   // Inside a block that came: the block that came says it.
   return changes.filter((c) => {
     if (c.kind !== 'added') return true;
-    const parentId = blocksAfter.get(c.key.slice(6))?.parent
-      .split('/')
-      .slice(-2, -1)[0];
-    return !(parentId && blocksAfter.has(parentId) && !blocksBefore.has(parentId));
+    const { within } = blocksAfter.get(c.key.slice('block:'.length));
+    return !within || blocksBefore.has(within);
   });
+}
+
+/**
+ * The page with nothing unsaved, once the editor has loaded it: `loaded`, with
+ * its blocks' defaults filled in, its templates merged and its empty regions
+ * seeded. None of that is the author's work.
+ *
+ * What the author did before the page loaded stays a change: `start` is the
+ * page with nothing unsaved until now, `before` the form right before it
+ * loaded. The first time (`first`) only the page's fields can have been
+ * changed, as its blocks are edited once it has loaded; another front end
+ * loading the page later finds edited blocks too, and changes nothing here
+ * then.
+ */
+export function startOnceLoaded({ start, before, loaded, first }, lookups) {
+  const changes = describeChanges(start, before, lookups);
+  if (!first && changes.some((c) => c.kind !== 'field')) return start;
+  const out = { ...loaded };
+  changes.forEach((c) => {
+    if (c.kind !== 'field') return;
+    const name = c.key.slice('field:'.length);
+    out[name] = start[name];
+  });
+  return out;
 }
