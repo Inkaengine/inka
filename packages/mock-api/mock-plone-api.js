@@ -485,7 +485,7 @@ function setSessionContent(sessionId, urlPath, content) {
   // (`<uid>-en`, `<uid>-de`), which resolves to that path; the bare UID
   // resolves nowhere (checked on Plone 6.2).
   const roots = languageRootFolders(sessionId);
-  const languages = roots.map((root) => root.slice(1));
+  const languages = roots.map((root) => rootLanguage(root, sessionId));
   const suffix = languages.find((language) => String(content.UID || '').endsWith(`-${language}`));
   const base = content.UID
     ? suffix
@@ -494,7 +494,7 @@ function setSessionContent(sessionId, urlPath, content) {
     : randomUUID().replace(/-/g, '');
   for (const root of roots) {
     const itemPath = `${root}/${ASSETS_ID}${parts.rest}`;
-    const UID = `${base}-${root.slice(1)}`;
+    const UID = `${base}-${rootLanguage(root, sessionId)}`;
     // The caller's own object keeps the UID of the path it wrote, so a create
     // answers with the UID it was made at.
     sessionContent[sessionId][itemPath] = itemPath === urlPath ? Object.assign(content, { UID }) : { ...content, UID };
@@ -1641,6 +1641,15 @@ function resolveContentReference(reference, sessionId) {
 }
 
 /**
+ * The languages plone.app.multilingual's setUpLanguage doesn't name a folder
+ * by their code, with the id it gives the folder instead. No folder can be
+ * called `id` (every object keeps its own id under that name), so
+ * Indonesian's is `id-id`. Its language is `id` all the same, and it is a
+ * navigation root like any other language's.
+ */
+const PLONE_LANGUAGE_FOLDER_IDS = { id: 'id-id' };
+
+/**
  * The language root folder a path lives under, or null.
  *
  * plone.app.multilingual puts each language in its own top-level folder and
@@ -1656,13 +1665,21 @@ function languageRootFor(urlPath, sessionId) {
   const folder = rawContentForComponents(candidate, sessionId);
   if (!folder || folder.is_folderish === false) return null;
   // A language root folder is a top-level folder that IS a language: /en whose
-  // own language is `en`. Asked of the content rather than of the site's
-  // configured list, because the folders are the fact — a session that has not
-  // asked for a multilingual site still sees /en as /en's tree, and an
-  // ordinary folder like /_test_data (no language of its own) is never one.
+  // own language is `en`, or /id-id whose own language is `id`, the id
+  // plone.app.multilingual gives Indonesian's (PLONE_LANGUAGE_FOLDER_IDS).
+  // Asked of the content rather than of the site's configured list, because
+  // the folders are the fact — a session that has not asked for a
+  // multilingual site still sees /en as /en's tree, and an ordinary folder
+  // like /_test_data (no language of its own) is never one.
   const language =
     typeof folder.language === 'object' ? folder.language?.token : folder.language;
-  return language === first ? candidate : null;
+  if (!language) return null;
+  return language === first || PLONE_LANGUAGE_FOLDER_IDS[language] === first ? candidate : null;
+}
+
+/** The language of a language root folder (a path languageRootFor gave): its own. */
+function rootLanguage(root, sessionId) {
+  return tokenOf(rawContentForComponents(root, sessionId)?.language) || root.slice(1);
 }
 
 /** sessionId -> { multilingual, languages } */
@@ -1742,7 +1759,7 @@ function assetsPathParts(urlPath, sessionId) {
   if (!match || match[2] !== ASSETS_ID) return null;
   const root = `/${match[1]}`;
   if (languageRootFor(root, sessionId) !== root) return null;
-  return { language: match[1], rest: match[3] || '' };
+  return { language: rootLanguage(root, sessionId), rest: match[3] || '' };
 }
 
 /**
@@ -1811,7 +1828,7 @@ function contentLanguageOf(urlPath, sessionId) {
   // Inside a language folder an item takes the folder's language, unless it
   // was set to none: plone.app.multilingual keeps that, wherever it is.
   const own = tokenOf(rawContentForComponents(urlPath, sessionId)?.language);
-  return own == null ? root.slice(1) : own;
+  return own == null ? rootLanguage(root, sessionId) : own;
 }
 
 /**
@@ -1828,7 +1845,7 @@ function languageForNewItemIn(folderPath, sessionId) {
   const parts = assetsPathParts(folderPath, sessionId);
   if (parts) return null;
   const root = languageRootFor(folderPath, sessionId);
-  return root ? root.slice(1) : '';
+  return root ? rootLanguage(root, sessionId) : '';
 }
 
 /** `language` as plone.restapi serialises it: a vocabulary term, or '' / null. */
@@ -6337,7 +6354,7 @@ app.use((req, res, next) => {
 function vocabularyLanguage(req) {
   const sessionId = getSessionId(req);
   const root = req.vocabularyContext ? languageRootFor(req.vocabularyContext, sessionId) : null;
-  if (root) return root.slice(1);
+  if (root) return rootLanguage(root, sessionId);
   const site = availableLanguages(sessionId);
   for (const part of String(req.get('accept-language') || '').split(',')) {
     const tag = part.split(';')[0].trim().toLowerCase();
