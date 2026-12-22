@@ -1275,10 +1275,11 @@ body .Toastify__progress-bar {
 }
 
 /* The draft offer (Paper 3.6) is the one toast that is a light card: a
- * question with two answers, Discard and the accent Restore draft. Its parts
- * are laid on a grid: title and Volto's question on the left, the answers
- * on the right. */
-body .Toastify__toast:has(.mineral-draft-offer) {
+ * question with two answers. It is Volto's own (withSaveAsDraft, the one user
+ * of .toast-box-center), only laid out here, on a grid: its title and question
+ * on the left, then its two buttons, the accent one restoring the draft and
+ * the quiet one dropping it. */
+body .Toastify__toast:has(.toast-box-center) {
   width: 640px;
   max-width: calc(100vw - 32px);
   padding: 16px 18px;
@@ -1288,7 +1289,7 @@ body .Toastify__toast:has(.mineral-draft-offer) {
   color: var(--color-ink) !important;
 }
 
-body .Toastify__toast:has(.mineral-draft-offer) .Toastify__toast-body {
+body .Toastify__toast:has(.toast-box-center) .Toastify__toast-body {
   display: flex;
   align-items: center;
   padding: 0;
@@ -1297,7 +1298,7 @@ body .Toastify__toast:has(.mineral-draft-offer) .Toastify__toast-body {
 }
 
 body
-  .Toastify__toast:has(.mineral-draft-offer)
+  .Toastify__toast:has(.toast-box-center)
   .Toastify__toast-body
   > svg.icon {
   box-sizing: content-box;
@@ -1308,77 +1309,77 @@ body
   color: var(--color-info);
 }
 
-body .Toastify__toast:has(.mineral-draft-offer) .toast-inner-content {
+body .Toastify__toast:has(.toast-box-center) .toast-inner-content {
   display: grid;
   flex: 1;
   align-items: center;
   color: var(--color-ink);
-  column-gap: 14px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   row-gap: 2px;
 }
 
-body .Toastify__toast:has(.mineral-draft-offer) .toast-inner-content > div,
-body .mineral-draft-offer {
+body .Toastify__toast:has(.toast-box-center) .toast-inner-content > div,
+body .toast-box-center {
   display: contents;
 }
 
-body .Toastify__toast:has(.mineral-draft-offer) .toast-inner-content h4 {
+body .Toastify__toast:has(.toast-box-center) .toast-inner-content h4 {
   color: var(--color-ink);
   font-size: 15px;
   grid-column: 1;
   line-height: 20px;
 }
 
-body .mineral-draft-offer-message {
+body .toast-box-center > div {
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
   grid-column: 1;
   line-height: 18px;
 }
 
-body .mineral-draft-offer-actions {
+body .toast-box-center .ui.button.toast-box {
   display: flex;
+  width: 36px;
+  height: 36px;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  margin: 0 !important;
+  background: var(--color-accent) !important;
+  box-shadow: none !important;
+  color: var(--color-on-accent) !important;
   grid-column: 2;
   grid-row: 1 / span 2;
 }
 
-body .mineral-draft-offer-actions .ui.button {
-  height: 36px;
-  padding: 0 16px !important;
-  border: 0 !important;
-  border-radius: var(--radius-full) !important;
-  margin: 0 !important;
-  box-shadow: none !important;
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  font-weight: var(--font-weight-semibold);
+body .toast-box-center .ui.button.toast-box:hover {
+  background: var(--color-accent-strong) !important;
 }
 
-body .mineral-draft-offer-actions .ui.basic.button {
+body .toast-box-center .ui.button.toast-box ~ .ui.button.toast-box {
   background: transparent !important;
   color: var(--color-ink-muted) !important;
+  grid-column: 3;
 }
 
-body .mineral-draft-offer-actions .ui.basic.button:hover {
+body .toast-box-center .ui.button.toast-box ~ .ui.button.toast-box:hover {
   background: var(--color-surface-sunken) !important;
   color: var(--color-ink) !important;
 }
 
-body .mineral-draft-offer-actions .ui.primary.button {
-  padding: 0 18px !important;
-  background: var(--color-accent) !important;
-  color: var(--color-on-accent) !important;
+body .toast-box-center .ui.button.toast-box svg.icon {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  color: inherit;
+  fill: currentColor;
 }
 
-body .mineral-draft-offer-actions .ui.primary.button:hover {
-  background: var(--color-accent-strong) !important;
-}
-
-body .Toastify__toast:has(.mineral-draft-offer) .Toastify__close-button,
-body .Toastify__toast:has(.mineral-draft-offer) .toast-dismiss-action {
+body .Toastify__toast:has(.toast-box-center) .Toastify__close-button,
+body .Toastify__toast:has(.toast-box-center) .toast-dismiss-action {
   display: none;
 }
 
