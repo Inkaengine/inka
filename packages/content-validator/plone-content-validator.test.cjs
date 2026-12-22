@@ -2029,6 +2029,93 @@ describe('validating against a site\'s schemas', () => {
 });
 
 
+describe("a field's value is what its schema declares", () => {
+  // The widgets whose value is a structure (slate, richtext, object_list) and
+  // the reference widgets have rules of their own. These are the ordinary
+  // declarations: a plain `type`, and a field offering a set of choices.
+  const errorsFor = (properties, fields) =>
+    checkIntegrity(
+      [{ rel: 'content/x', data: { blocks: { b: { '@type': 'thing', ...fields } } } }],
+      { schemasFor: () => ({ thing: { blockSchema: { properties } } }) },
+    ).errors.join('\n');
+
+  it('reports a string field holding an array', () => {
+    // What a slate field leaves behind when its schema becomes plain text.
+    assert.match(
+      errorsFor(
+        { description: { type: 'string' } },
+        { description: [{ type: 'p', children: [{ text: 'one' }] }] },
+      ),
+      /field "description" is type:string but its value is an array/,
+    );
+  });
+
+  for (const [type, value] of [
+    ['boolean', 'yes'], ['number', 'half'], ['integer', '7'], ['array', 'a,b'], ['object', 'x'],
+  ]) {
+    it(`reports a ${type} field holding a string`, () => {
+      assert.match(
+        errorsFor({ f: { type } }, { f: value }),
+        new RegExp(`field "f" is type:${type} but its value is string`),
+      );
+    });
+  }
+
+  it('reports a fraction in an integer field', () => {
+    assert.match(errorsFor({ f: { type: 'integer' } }, { f: 1.5 }), /field "f" is type:integer but its value is 1\.5/);
+  });
+
+  it('accepts a value of the declared type, and a field left empty', () => {
+    const properties = {
+      s: { type: 'string' }, b: { type: 'boolean' }, n: { type: 'number' },
+      i: { type: 'integer' }, a: { type: 'array' }, o: { type: 'object' }, empty: { type: 'integer' },
+    };
+    assert.equal(errorsFor(properties, { s: '', b: false, n: 0.5, i: 0, a: [], o: {}, empty: null }), '');
+  });
+
+  it('leaves a widget that stores its own shape alone', () => {
+    assert.equal(errorsFor({ q: { type: 'string', widget: 'querystring' } }, { q: { query: [] } }), '');
+  });
+
+  it('reports a line break in a single-line text field', () => {
+    // Edited with a one-line input, which neither makes nor shows a line break.
+    assert.match(
+      errorsFor({ heading: { type: 'string' } }, { heading: 'one\ntwo' }),
+      /field "heading" is a single-line text field but its value has a line break/,
+    );
+  });
+
+  it('accepts a line break in a textarea', () => {
+    assert.equal(errorsFor({ note: { type: 'string', widget: 'textarea' } }, { note: 'one\ntwo' }), '');
+  });
+
+  for (const [how, def] of [
+    ['choices', { type: 'string', choices: [['single', 'Single'], ['three-up', 'Three']] }],
+    ['actions', { type: 'string', widget: 'buttons', actions: ['single', 'three-up'] }],
+    ['enum', { type: 'string', enum: ['single', 'three-up'] }],
+  ]) {
+    it(`reports a value outside a field's ${how}, and accepts one inside`, () => {
+      assert.match(
+        errorsFor({ layout: def }, { layout: 'carousel' }),
+        /field "layout" holds "carousel", which is not one of its choices \("single", "three-up"\)/,
+      );
+      assert.equal(errorsFor({ layout: def }, { layout: 'single' }), '');
+    });
+  }
+
+  it('judges each entry of a field that takes several choices', () => {
+    const def = { type: 'array', items: { choices: [['a', 'A'], ['b', 'B']] } };
+    assert.equal(errorsFor({ tags: def }, { tags: ['a', 'b'] }), '');
+    assert.match(errorsFor({ tags: def }, { tags: ['a', 'z'] }), /holds \["a","z"\], which is not one of its choices/);
+  });
+
+  it("accepts the field's own default, though its choices don't list it", () => {
+    // As the editor does (isValidValue): "nothing chosen" is a value it makes.
+    const def = { type: 'string', default: '', choices: [['a', 'A']] };
+    assert.equal(errorsFor({ f: def }, { f: '' }), '');
+  });
+});
+
 /**
  * A TEMPLATE's own slot arrangement is checkable here, statically.
  *
