@@ -9,6 +9,7 @@
  * - double click to select block and word
  * - triple click to select paragraph
  */
+import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 
@@ -471,6 +472,81 @@ test.describe('Inline Editing - Basic', () => {
     await helper.waitForEditorText(mergedEditor, /First block JOINED Second block/);
   });
 
+  /** Every re-render from here on takes 1.5s before it draws. */
+  const drawSlowly = (editor: Locator) => editor.evaluate(() => {
+    const draw = (window as any).renderContent;
+    (window as any).renderContent = async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return draw(...args);
+    };
+  });
+
+  // The page may take longer than a moment to draw the join. The bridge used to
+  // wait ~1s, put the caret in the paragraph still on the page and let typing
+  // resume: the page then drew the joined paragraph in its place, and the caret
+  // went with the old one. What was typed next was lost, or landed at the start.
+  for (const when of ['at once', 'when the join shows'] as const) {
+    test(`text typed ${when} after joining blocks goes at the join when the page draws slowly`, async ({ page }) => {
+      const helper = new AdminUIHelper(page);
+      await helper.login();
+      await helper.navigateToEdit('/test-page');
+
+      const editor = await helper.enterEditMode('block-1-uuid');
+      await helper.selectAllTextInEditor(editor);
+      await editor.pressSequentially('First block', { delay: 10 });
+      await helper.waitForEditorText(editor, /First block/);
+      const blocks = await helper.getStableBlockCount();
+      await editor.press('Enter');
+      await helper.waitForBlockCountToBe(blocks + 1, 5000);
+      const order = await helper.getBlockOrder();
+      const newBlockUid = order[order.indexOf('block-1-uuid') + 1];
+      await helper.waitForIframeBlockHandle(newBlockUid);
+      const newEditor = await helper.getEditorLocator(newBlockUid);
+      await newEditor.pressSequentially('Second block', { delay: 10 });
+      await helper.waitForEditorText(newEditor, /Second block/);
+      await helper.moveCursorToStart(newEditor);
+
+      await drawSlowly(newEditor);
+
+      await newEditor.press('Backspace');
+      const joined = await helper.getEditorLocator('block-1-uuid');
+      if (when === 'when the join shows') {
+        await expect(joined).toContainText('First blockSecond block', { timeout: 10000 });
+      }
+      // Typed as an author types, wherever the caret is: pressSequentially would
+      // focus the paragraph first, and hide a lost caret.
+      await page.keyboard.type(' JOINED ', { delay: 10 });
+      await helper.waitForEditorText(joined, /^First block JOINED Second block$/, { timeout: 10000 });
+    });
+  }
+
+  // The same slow page after Enter: with the new paragraph not drawn within ~1s
+  // the bridge went back to the old one, and what was typed next was lost.
+  for (const when of ['at once', 'when the new block shows'] as const) {
+    test(`text typed ${when} after Enter goes in the new block when the page draws slowly`, async ({ page }) => {
+      const helper = new AdminUIHelper(page);
+      await helper.login();
+      await helper.navigateToEdit('/test-page');
+
+      const editor = await helper.enterEditMode('block-1-uuid');
+      await helper.selectAllTextInEditor(editor);
+      await editor.pressSequentially('First block', { delay: 10 });
+      await helper.waitForEditorText(editor, /First block/);
+      const blocks = await helper.getStableBlockCount();
+      await drawSlowly(editor);
+
+      await editor.press('Enter');
+      if (when === 'when the new block shows') await helper.waitForBlockCountToBe(blocks + 1, 10000);
+      await page.keyboard.type('Second block', { delay: 10 });
+
+      await helper.waitForBlockCountToBe(blocks + 1, 10000);
+      const order = await helper.getBlockOrder();
+      const text = (uid: string) => helper.getIframe().locator(`[data-block-uid="${uid}"]`);
+      await expect(text(order[order.indexOf('block-1-uuid') + 1])).toHaveText('Second block', { timeout: 10000 });
+      await expect(text('block-1-uuid')).toHaveText('First block');
+    });
+  }
+
   test('Delete over selected text deletes it, as Backspace does', async ({ page }) => {
     // The select-all selection ends on the field element itself. Delete
     // treated that as a caret to move into the text, collapsed the selection,
@@ -785,28 +861,30 @@ test.describe('Inline Editing - Basic', () => {
     const blocksBeforeBackspace = await helper.getStableBlockCount();
 
     // The cursor where Backspace needs it: collapsed at the start of the second
-    // item. It is placed through the DOM, which the editor only takes in on its
-    // next selection update — a re-render before then puts its old cursor
-    // back — so place it until it holds.
+    // item. The editor learns of a cursor placed through the DOM from the
+    // selectionchange event, which the browser dispatches after the cursor has
+    // moved: a Backspace before it acts on the editor's old cursor, and takes
+    // the last letter off the item. A re-render can also put the old cursor
+    // back. So place it until the event has seen it there and it has held.
     await expect(async () => {
-      const where = await sidebarEditor.evaluate((el: HTMLElement) => {
+      const held = await sidebarEditor.evaluate(async (el: HTMLElement) => {
         const secondLi = el.querySelectorAll('li')[1];
         const sel = window.getSelection()!;
+        const atStart = () =>
+          sel.isCollapsed && secondLi.contains(sel.anchorNode) && sel.anchorOffset === 0;
+        const seen = new Promise<boolean>((resolve) => {
+          document.addEventListener('selectionchange', () => resolve(atStart()), { once: true });
+        });
         const firstText = document.createTreeWalker(secondLi, NodeFilter.SHOW_TEXT).nextNode();
-        const range = document.createRange();
-        range.setStart(firstText!, 0);
-        range.collapse(true);
+        // Moved off first: a cursor already there would fire no event.
         sel.removeAllRanges();
-        sel.addRange(range);
-        return new Promise<string | number>((resolve) =>
-          requestAnimationFrame(() => {
-            const now = window.getSelection()!;
-            resolve(now.isCollapsed && now.anchorNode && secondLi.contains(now.anchorNode) ? now.anchorOffset : 'moved');
-          }),
-        );
+        sel.collapse(firstText, 0);
+        const editorSawIt = await seen;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return editorSawIt && atStart();
       });
-      expect(where).toBe(0);
-    }).toPass();
+      expect(held, 'the editor saw the cursor at the start of the item, and it stayed there').toBe(true);
+    }).toPass({ timeout: 5000 });
 
     // Press Backspace — should demote second item and split the block
     await page.keyboard.press('Backspace');
@@ -1100,10 +1178,9 @@ test.describe('Inline Editing - Basic', () => {
 
     // Verify entire text is selected
     await expect(async () => {
-      const selectedText = await editor.evaluate(() => {
-        return window.getSelection()?.toString() || '';
-      });
-      expect(selectedText).toBe('Hello beautiful world');
+      // Without the invisible characters the bridge keeps in the text as caret
+      // targets: they are in the browser's selection, never in what is copied.
+      expect(await helper.getCleanSelectionText(editor)).toBe('Hello beautiful world');
     }).toPass({ timeout: 2000 });
   });
 
