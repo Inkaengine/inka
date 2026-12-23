@@ -762,28 +762,30 @@ test.describe('Inline Editing - Basic', () => {
     const blocksBeforeBackspace = await helper.getStableBlockCount();
 
     // The cursor where Backspace needs it: collapsed at the start of the second
-    // item. It is placed through the DOM, which the editor only takes in on its
-    // next selection update — a re-render before then puts its old cursor
-    // back — so place it until it holds.
+    // item. The editor learns of a cursor placed through the DOM from the
+    // selectionchange event, which the browser dispatches after the cursor has
+    // moved: a Backspace before it acts on the editor's old cursor, and takes
+    // the last letter off the item. A re-render can also put the old cursor
+    // back. So place it until the event has seen it there and it has held.
     await expect(async () => {
-      const where = await sidebarEditor.evaluate((el: HTMLElement) => {
+      const held = await sidebarEditor.evaluate(async (el: HTMLElement) => {
         const secondLi = el.querySelectorAll('li')[1];
         const sel = window.getSelection()!;
+        const atStart = () =>
+          sel.isCollapsed && secondLi.contains(sel.anchorNode) && sel.anchorOffset === 0;
+        const seen = new Promise<boolean>((resolve) => {
+          document.addEventListener('selectionchange', () => resolve(atStart()), { once: true });
+        });
         const firstText = document.createTreeWalker(secondLi, NodeFilter.SHOW_TEXT).nextNode();
-        const range = document.createRange();
-        range.setStart(firstText!, 0);
-        range.collapse(true);
+        // Moved off first: a cursor already there would fire no event.
         sel.removeAllRanges();
-        sel.addRange(range);
-        return new Promise<string | number>((resolve) =>
-          requestAnimationFrame(() => {
-            const now = window.getSelection()!;
-            resolve(now.isCollapsed && now.anchorNode && secondLi.contains(now.anchorNode) ? now.anchorOffset : 'moved');
-          }),
-        );
+        sel.collapse(firstText, 0);
+        const editorSawIt = await seen;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return editorSawIt && atStart();
       });
-      expect(where).toBe(0);
-    }).toPass();
+      expect(held, 'the editor saw the cursor at the start of the item, and it stayed there').toBe(true);
+    }).toPass({ timeout: 5000 });
 
     // Press Backspace — should demote second item and split the block
     await page.keyboard.press('Backspace');
@@ -1077,10 +1079,9 @@ test.describe('Inline Editing - Basic', () => {
 
     // Verify entire text is selected
     await expect(async () => {
-      const selectedText = await editor.evaluate(() => {
-        return window.getSelection()?.toString() || '';
-      });
-      expect(selectedText).toBe('Hello beautiful world');
+      // Without the invisible characters the bridge keeps in the text as caret
+      // targets: they are in the browser's selection, never in what is copied.
+      expect(await helper.getCleanSelectionText(editor)).toBe('Hello beautiful world');
     }).toPass({ timeout: 2000 });
   });
 
