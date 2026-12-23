@@ -13175,8 +13175,20 @@ export class Bridge {
     // - Target not visible, no navigation possible → wait for framework to
     //   render. On timeout, give up without selecting (block never appeared).
     let navigationTriggered = false;
+    let navigationPossible = false; // a control on the page leads to the target
     let contentRetryBudget = 0; // set when target becomes visible after navigation
     const CONTENT_RETRIES = 60; // ~1s at rAF rate
+    // The author's own Enter or Backspace adds or deletes a block. Is the page
+    // still the one from before it? It is while the deleted block is on it, or
+    // the added one is not and no control leads there (as one would to another
+    // page of a paged list).
+    const transformNotDrawn = () => {
+      if (!this.pendingTransform) return false;
+      const deletedStillThere = !!blockId && !this.getBlockData(blockId) && !!this.queryBlockElement(blockId);
+      const newBlockId = afterRenderOptions.adminSelectedBlockUid;
+      const addedNotThere = !!newBlockId && !navigationPossible && !this.queryBlockElement(newBlockId);
+      return deletedStillThere || addedNotThere;
+    };
     // How long a render may take to draw the node a transform's caret goes in.
     const TRANSFORM_RENDER_LIMIT_MS = 10000;
     const NAV_CONTENT_RETRIES = 60; // fresh budget after navigation completes
@@ -13194,9 +13206,7 @@ export class Bridge {
 
       // Target not visible — try navigation (once)
       if (newBlockId && !result.targetVisible && !navigationTriggered) {
-        if (!this._navigatingToBlock) {
-          this.tryMakeBlockVisible(newBlockId);
-        }
+        navigationPossible = !!this._navigatingToBlock || this.tryMakeBlockVisible(newBlockId);
         navigationTriggered = true;
       }
 
@@ -13219,6 +13229,18 @@ export class Bridge {
         }
       } else if (retries <= 0) {
         const elapsed = this._renderStartTime ? (performance.now() - this._renderStartTime).toFixed(0) : '?';
+        // Enter or Backspace on a slow frontend. Proceeding before it draws put
+        // the caret in the old paragraph and unblocked typing, and what was
+        // typed next was lost when the frontend drew. Input is still blocked
+        // and keys are buffered, so wait, up to a limit that fails loudly.
+        if (transformNotDrawn()) {
+          if (performance.now() - this._renderStartTime < TRANSFORM_RENDER_LIMIT_MS) {
+            requestAnimationFrame(() => pollBlocksReady(0));
+            return;
+          }
+          console.error(`[HYDRA] The frontend did not draw an added or deleted block within ${TRANSFORM_RENDER_LIMIT_MS / 1000}s:`,
+            JSON.stringify({ selected: blockId, target: newBlockId }));
+        }
         // The admin sent a caret position with this render (Ctrl+B with no
         // selection puts it in a new, empty bold node). It can only go into a
         // node the frontend has drawn. Proceeding before then put it back where

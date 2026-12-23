@@ -1,0 +1,1 @@
+What you type after Enter, or after Backspace joins two paragraphs, is no longer lost when the page takes more than a second to redraw. The bridge waits for the page to draw the change, and then types it in the right place. @djay
