@@ -1089,7 +1089,18 @@ const SyncedSlateToolbar = ({
         const format = buttonToFormat[buttonName];
 
         if (format) {
-          applyInlineFormat(format, requestId);
+          // Sent here, not left to Slate's own onChange, which comes a moment
+          // later: a render in between (the page reporting its selected block)
+          // ran the sync above, found the editor ahead of the form, and put the
+          // form's text back over the format. The click was lost, and with no
+          // change sent the page stayed blocked for typing.
+          editor._batchingTransform = true;
+          try {
+            applyInlineFormat(format, requestId);
+          } finally {
+            editor._batchingTransform = false;
+          }
+          handleChange(editor.children);
         } else {
           // Non-format button (link editor, etc.) - flush already synced text.
           // Re-dispatch the click. Set activeFormatRequestIdRef so the next

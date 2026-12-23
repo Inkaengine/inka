@@ -138,6 +138,46 @@ test.describe('Inline Editing - Formatting', () => {
     expect(await editor.textContent()).toContain('Bold and italic text');
   });
 
+  // On a busy machine the page's report of the selected block arrives just as
+  // the toolbar has applied the format: the render it caused put the old text
+  // back over it. The click was lost, and the page stayed blocked for typing.
+  test('a format clicked as the page reports its block is applied, and typing goes on', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/test-page');
+    const editor = await helper.enterEditMode('block-1-uuid');
+    await helper.selectAllTextInEditor(editor);
+    await editor.pressSequentially('Bold and italic text', { delay: 10 });
+    await helper.selectAllTextInEditor(editor);
+    // The page's last report, again and again once it has handed over its text
+    // for the next format, so that one lands wherever the toolbar has got to.
+    await page.evaluate(() => {
+      let report: MessageEvent | null = null;
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'BLOCK_SELECTED' && e.isTrusted) report = e;
+        if (e.data?.type !== 'BUFFER_FLUSHED') return;
+        const { port1, port2 } = new MessageChannel();
+        let left = 200;
+        port1.onmessage = () => {
+          const { data, origin, source } = report!;
+          window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
+          if (--left) port2.postMessage(null);
+        };
+        port2.postMessage(null);
+      });
+    });
+
+    await helper.clickFormatButton('bold');
+    await helper.waitForFormattedText(editor, /Bold and italic text/, 'bold');
+    await helper.clickFormatButton('italic');
+    await helper.waitForFormattedText(editor, /Bold and italic text/, 'italic');
+    await helper.waitForFormattedText(editor, /Bold and italic text/, 'bold');
+
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.type('!');
+    await helper.waitForEditorText(editor, /^Bold and italic text!$/);
+  });
+
   test('format button shows active state for formatted text', async ({ page }) => {
     const helper = new AdminUIHelper(page);
 
