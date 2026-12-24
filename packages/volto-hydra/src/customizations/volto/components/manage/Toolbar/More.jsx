@@ -13,6 +13,10 @@
  * copies are state changes, so they are entries in the state menu now, and
  * their old entries are gone rather than duplicated.
  *
+ * **Only for an adapter.** The state menu asks the adapter, so an admin that
+ * talks to Plone directly would show nothing there, and lose Sharing and working
+ * copies with it. That admin gets Volto's own menu (`More`, at the end).
+ *
  * Copied from core rather than patched there: core/ is a separate repository
  * and gitignored, so an edit to it would not travel with this work. Re-check on
  * each Volto upgrade.
@@ -39,6 +43,7 @@ import {
 import { flattenToAppURL, getBaseUrl } from '@plone/volto/helpers/Url/Url';
 import { usePrevious } from '@plone/volto/helpers/Utils/usePrevious';
 import config from '@plone/volto/registry';
+import VoltoMore from '@plone/volto-original/components/manage/Toolbar/More';
 import { canTranslate } from '../../../../../components/Toolbar/translationsMode';
 import useAdapterInfo from '../../../../../bridge/useAdapterInfo';
 import rightArrowSVG from '@plone/volto/icons/right-key.svg';
@@ -126,7 +131,7 @@ const messages = defineMessages({
   },
 });
 
-const More = (props) => {
+const AdapterMore = (props) => {
   const dispatch = useDispatch();
   const intl = useIntl();
   const history = useHistory();
@@ -390,9 +395,16 @@ const More = (props) => {
   );
 };
 
-More.propTypes = {
+AdapterMore.propTypes = {
   loadComponent: PropTypes.func.isRequired,
   closeMenu: PropTypes.func.isRequired,
 };
+
+const More = (props) =>
+  config.settings.useBridgeBackend ? (
+    <AdapterMore {...props} />
+  ) : (
+    <VoltoMore {...props} />
+  );
 
 export default More;

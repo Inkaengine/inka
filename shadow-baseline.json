@@ -142,7 +142,7 @@
     "volto/components/manage/Toolbar/More.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Toolbar/More.jsx",
       "hash": "04e5bad87d6c9da3b0da1377ac648cb2c7178f0997f45713a43e7c1372ebed4c",
-      "why": "Passes `dependencies` to the action-gated Plugs. A Plug registers its children once, at mount, and with no SSR in a bridge session the menu mounts while @actions is still in flight \u2014 so Rules and URL Management registered as false and never came back."
+      "why": "Passes `dependencies` to the action-gated Plugs. A Plug registers its children once, at mount, and with no SSR in a bridge session the menu mounts while @actions is still in flight \u2014 so Rules and URL Management registered as false and never came back. Also drops Sharing and the working-copy buttons, which the adapters' state menu carries. Without an adapter it renders upstream's own menu."
     },
     "volto/components/manage/Toolbar/PersonalTools.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Toolbar/PersonalTools.jsx",
@@ -175,7 +175,7 @@
     "volto/components/manage/Workflow/Workflow.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Workflow/Workflow.jsx",
       "hash": "2a5cb8edebd49dea057e6c3619d9fdd99c42ecc99174b07b61c0b403c36fd75c",
-      "why": "Replaces the react-select state menu, which fires a transition on the change event and lists the state the document is already in. A transition names what it does, nothing fires on the click that opens the menu, and the adapter says which transitions exist."
+      "why": "Replaces the react-select state menu, which fires a transition on the change event and lists the state the document is already in. A transition names what it does, nothing fires on the click that opens the menu, and the adapter says which transitions exist. Without an adapter it renders upstream's own."
     },
     "volto/components/theme/App/App.jsx": {
       "upstream": "core/packages/volto/src/components/theme/App/App.jsx",

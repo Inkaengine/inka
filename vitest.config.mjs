@@ -50,6 +50,8 @@ const ploneAliases = {
   ...shadowAliases,
   '@plone/volto-slate': path.resolve(__dirname, 'core/packages/volto-slate/src'),
   '@plone/volto': path.resolve(__dirname, 'core/packages/volto/src'),
+  // Volto's own copy of a module this addon shadows, as in Volto's razzle.config.
+  '@plone/volto-original': path.resolve(__dirname, 'core/packages/volto/src'),
   '@plone/components': path.resolve(__dirname, 'core/packages/components/src'),
   '@plone/registry': path.resolve(__dirname, 'core/packages/registry/src'),
 };
@@ -110,6 +112,8 @@ function redirectUpstreamSuitesToShadows() {
 
 export default defineConfig({
   plugins: [redirectUpstreamSuitesToShadows()],
+  // As the admin's own build: Volto's newer files use JSX without importing React.
+  esbuild: { jsx: 'automatic' },
   resolve: {
     alias: ploneAliases,
   },
