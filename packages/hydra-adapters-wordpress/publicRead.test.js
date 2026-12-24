@@ -208,14 +208,16 @@ describe('wpFetchItems', () => {
   });
 
   it("turns a visitor's facets into WordPress's own parameters", async () => {
-    // The generic reader threw on a facet, so a public search block on
-    // WordPress could not filter at all.
+    // As ploneFetchItems takes them: criteria the frontend built, here in
+    // WordPress's index names and operations.
     const fake = fakeWordPress({ terms: { categories: [{ id: 5, slug: 'weather' }] } });
 
     await fetchFor(fake, {
       SearchableText: 'rain',
-      'facet.categories': ['weather'],
-      'facet.date.after': '2026-01-01',
+      criteria: [
+        { i: 'categories', o: 'selection.any', v: ['weather'] },
+        { i: 'date', o: 'date.after', v: '2026-01-01' },
+      ],
     })({ querystring: { query: [] } }, { start: 0, size: 10 });
 
     const url = fake.collection();
@@ -225,6 +227,52 @@ describe('wpFetchItems', () => {
     expect(url).toContain('categories=5');
     // ISO 8601, which is the only date form `?after=` accepts.
     expect(url).toContain('after=2026-01-01T00%3A00%3A00');
+  });
+
+  it('refuses a facet.* key, which nothing reads', async () => {
+    const fake = fakeWordPress();
+    await expect(
+      fetchFor(fake, { 'facet.categories': ['weather'] })({ querystring: {} }, { start: 0, size: 10 }),
+    ).rejects.toThrow(/facet\.categories.*criteria/);
+  });
+
+  describe("a visitor's facet narrows what the listing allows", () => {
+    const terms = {
+      categories: [
+        { id: 5, slug: 'weather' },
+        { id: 6, slug: 'sport' },
+        { id: 8, slug: 'money' },
+      ],
+    };
+    const listed = (stored, visitor) => {
+      const fake = fakeWordPress({ terms, posts: [post()] });
+      return fetchFor(fake, { criteria: visitor })(
+        { querystring: { query: stored } },
+        { start: 0, size: 10 },
+      ).then((result) => ({ result, asked: fake.asked, params: new URL(fake.collection() ?? 'http://none').searchParams }));
+    };
+    const any = (...v) => ({ i: 'categories', o: 'selection.any', v });
+
+    it('to the values both allow', async () => {
+      const { params } = await listed([any('weather', 'sport')], [any('sport', 'money')]);
+      expect(params.get('categories')).toBe('6');
+    });
+
+    it('to nothing, unasked, when they share none', async () => {
+      const { result, asked } = await listed([any('weather')], [any('money')]);
+      expect(result).toEqual({ items: [], total: 0 });
+      expect(asked).toEqual([]);
+    });
+
+    it('to the later start and the earlier end of two date ranges', async () => {
+      const range = (after, before) => [
+        { i: 'date', o: 'date.after', v: after },
+        { i: 'date', o: 'date.before', v: before },
+      ];
+      const { params } = await listed(range('2026-03-01', '2026-12-31'), range('2026-01-01', '2026-06-30'));
+      expect(params.get('after')).toBe('2026-03-01T00:00:00');
+      expect(params.get('before')).toBe('2026-06-30T00:00:00');
+    });
   });
 
   it('lists what is in this page when a listing names no criteria', async () => {

@@ -318,6 +318,42 @@ export function createPublicReader({ cmsBaseUrl, fetch: fetchImpl = globalThis.f
 }
 
 /**
+ * A listing's criteria with the visitor's narrowing them, or null when no page
+ * can match both.
+ *
+ * WordPress takes one value per parameter, so two criteria asking the same of
+ * one index are combined here. Sent as they come, the visitor's would replace
+ * the listing's, and a facet would show pages the listing leaves out.
+ */
+function narrowCriteria(stored, visitor) {
+  const list = (v) => (Array.isArray(v) ? v : [v]);
+  const combined = [...stored];
+  for (const c of visitor) {
+    const at = combined.findIndex((own) => own.i === c.i && own.o === c.o);
+    if (at === -1) {
+      combined.push(c);
+      continue;
+    }
+    const own = combined[at];
+    let v;
+    if (c.o === 'selection.any') {
+      v = list(own.v).filter((value) => list(c.v).includes(value));
+      if (!v.length) return null;
+    } else if (c.o === 'selection.none') {
+      v = [...new Set([...list(own.v), ...list(c.v)])];
+    } else if (c.o === 'date.after' || c.o === 'date.before') {
+      const [a, b] = [list(own.v)[0], list(c.v)[0]];
+      const ownIsLater = new Date(a) > new Date(b);
+      v = ownIsLater === (c.o === 'date.after') ? a : b;
+    } else {
+      throw new Error(`wpFetchItems: the listing and a facet both ask '${c.o}' of '${c.i}'`);
+    }
+    combined[at] = { ...own, v };
+  }
+  return combined;
+}
+
+/**
  * A listing block's items, read from WordPress as a VISITOR.
  *
  * The peer of `ploneFetchItems`: same `fetchItems(block, {start, size})`
@@ -336,8 +372,10 @@ export function createPublicReader({ cmsBaseUrl, fetch: fetchImpl = globalThis.f
  * @param {string} [options.contextPath] The page the listing is on, which is
  *   what an unconfigured listing means by "what is in this page".
  * @param {Record<string, unknown>} [options.extraCriteria] What the VISITOR
- *   asked for: `SearchableText`, `facet.<index>`, `facet.<index>.after|before`,
- *   `sort_on`, `sort_order`.
+ *   asked for: `SearchableText`, `sort_on`, `sort_order`, and `criteria`: the
+ *   search block's facets as `{ i, o, v }` in WordPress's index names and
+ *   operations, as ploneFetchItems takes them in Plone's. Each narrows what the
+ *   listing allows.
  * @param {typeof globalThis.fetch} [options.fetch]
  */
 export function wpFetchItems({
@@ -431,6 +469,14 @@ export function wpFetchItems({
 
   return async function fetchItems(block, { start = 0, size = 25 } = {}) {
     const stored = block?.querystring ?? {};
+    const facetKey = Object.keys(extraCriteria).find((key) => key.startsWith('facet.'));
+    if (facetKey) {
+      throw new Error(
+        `wpFetchItems: '${facetKey}' is not read. Build the facet's criterion ({ i, o, v }) and pass it in extraCriteria.criteria`,
+      );
+    }
+    const query = narrowCriteria(stored.query ?? [], extraCriteria.criteria ?? []);
+    if (query === null) return { items: [], total: 0 };
     const params = {
       // A visitor sees published content, and asking for anything else is what
       // demands a session.
@@ -449,7 +495,7 @@ export function wpFetchItems({
     // what the editor wrote. Both halves are honoured: an operation this
     // listing cannot apply is said out loud rather than applied as its
     // opposite.
-    for (const { i, o, v } of stored.query ?? []) {
+    for (const { i, o, v } of query) {
       const values = Array.isArray(v) ? v : [v];
       const refuse = () => {
         throw new Error(
@@ -502,37 +548,10 @@ export function wpFetchItems({
       }
     }
 
-    // What the VISITOR asked for, which has no stored form: the search box and
-    // the facets they ticked. WordPress's own parameters again — this is the
-    // same CMS, so there is nothing to translate.
+    // The visitor's search box, which has no stored form.
     if (extraCriteria.SearchableText) {
       params.search = String(extraCriteria.SearchableText);
     }
-    for (const [key, value] of Object.entries(extraCriteria)) {
-      if (!key.startsWith('facet.')) continue;
-      const field = key.replace('facet.', '');
-      const values = Array.isArray(value) ? value : [value];
-      if (!values.length || values.every((entry) => !entry)) continue;
-      const window = field.match(/^(.+)\.(after|before)$/);
-      if (window) {
-        const [, index, direction] = window;
-        const when = isoDateTime(values[0]);
-        if (index === 'modified') params[`modified_${direction}`] = when;
-        else if (index === 'date') params[direction] = when;
-        else {
-          throw new Error(
-            `wpFetchItems: '${index}' is not a date WordPress can window`,
-          );
-        }
-      } else if (field === 'author') {
-        params.author = await idsFor('users', values);
-      } else if (field === 'post_type') {
-        restBase = await restBaseFor(String(values[0]));
-      } else {
-        params[field] = await idsFor(field, values);
-      }
-    }
-
     const sortOn = extraCriteria.sort_on || stored.sort_on;
     if (sortOn) {
       // WordPress's own orderby keys, which are what its adapter advertises as

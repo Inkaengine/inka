@@ -214,7 +214,7 @@ const fetchItems = ploneFetchItems({ apiUrl, contextPath, extraCriteria });
 
 Both answer the same `fetchItems(block, { start, size })` that `expandListingBlocks` calls, and nothing sits between them. There used to be a generic `publicFetchItems({ reader })` here, programmed against whatever every CMS had in common, and every one of its limits came from that: it threw on facets, dropped every field but the title, ignored the OPERATION in a criterion so "none of" filtered as "any of", and carried a leftover Plone sort name. A frontend is written for a CMS; the fetcher it imports can answer all of those, because there is only one CMS in it.
 
-What a VISITOR asked for goes in as `extraCriteria` — `SearchableText`, `facet.<index>`, `facet.<index>.after|before`, `sort_on` — and the fetcher turns it into its own CMS's parameters.
+What a VISITOR asked for goes in as `extraCriteria` — `SearchableText`, `sort_on`, and `criteria`, the search block's facets as `{ i, o, v }` in that CMS's own index names and operations (WordPress: `{ i: 'categories', o: 'selection.any', v: ['weather'] }`) — and the fetcher turns it into its own CMS's parameters. A facet narrows what the listing allows. A `facet.*` key throws.
 
 <block is="callout">
 
