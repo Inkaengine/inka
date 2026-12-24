@@ -2,208 +2,123 @@
          Site Settings
 *******************************/
 
+/* Mineral: Semantic UI's variables, set from the design tokens.
+ *
+ * The tokens themselves live in packages/volto-hydra/src/theme/mineral/
+ * tokens.css as CSS variables, and everything the redesign draws reads those.
+ * Semantic UI is compiled with LESS, which computes hover and focus shades
+ * with darken()/saturate() and so needs literal colours: the values below are
+ * the same tokens, written out. Change a token in both places. */
+
 /*-------------------
        Fonts
 --------------------*/
+
+/* Poppins stays the name Pastanaga's static font loader is given (its files
+ * ship with Volto), but nothing uses it: the page and headings are set in
+ * Instrument Sans, which the add-on loads itself (no Google request). */
+@importGoogleFonts : false;
+@headerFont        : 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+@pageFont          : 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
 
 /*-------------------
       Base Sizes
 --------------------*/
 
+/* Semantic's em size stays Pastanaga's: every em-sized control and the
+ * tablet and phone layouts are measured in it. The UI's 14px body text
+ * (--text-base) is set in base.css. */
+
 /*-------------------
     Border Radius
 --------------------*/
+
+@absoluteBorderRadius : 12px;  /* --radius-md */
+@defaultBorderRadius  : 12px;  /* --radius-md */
 
 /*-------------------
     Brand Colors
 --------------------*/
 
+@primaryColor        : #2F7F73;  /* --color-accent */
+@secondaryColor      : #23282B;  /* --color-ink */
+@lightPrimaryColor   : #DCEBE6;  /* --color-accent-soft */
+@lightSecondaryColor : #6B7275;  /* --color-ink-muted */
+
 /*--------------
   Page Heading
 ---------------*/
+
+@headerFontWeight : 600;  /* --font-weight-semibold */
 
 /*--------------
    Form Input
 ---------------*/
 
-/* This adjusts the default form input across all elements */
+@inputBackground  : #F1EFE9;  /* --color-surface-sunken */
+@inputColor       : #23282B;  /* --color-ink */
 
 /*-------------------
     Focused Input
 --------------------*/
 
-/*-------------------
-        Sizes
---------------------*/
+@focusedFormBorderColor : #2F7F73;  /* --color-accent */
 
 /*-------------------
         Page
 --------------------*/
 
-/*-------------------
-      Paragraph
---------------------*/
+@pageBackground : #ECE9E2;  /* --color-ground */
+@textColor      : #23282B;  /* --color-ink */
+@mutedTextColor : #6B7275;  /* --color-ink-muted */
 
 /*-------------------
        Links
 --------------------*/
 
-/*-------------------
-    Scroll Bars
---------------------*/
+@linkColor      : #2F7F73;  /* --color-accent */
+@linkHoverColor : #1F5C53;  /* --color-accent-strong */
 
 /*-------------------
   Highlighted Text
 --------------------*/
 
-/*-------------------
-       Loader
---------------------*/
-
-/*-------------------
-        Grid
---------------------*/
-
-/*-------------------
-     Transitions
---------------------*/
-
-/*-------------------
-     Breakpoints
---------------------*/
+@highlightBackground : #DCEBE6;  /* --color-accent-soft */
+@highlightColor      : #23282B;  /* --color-ink */
 
 /*-------------------
       Site Colors
 --------------------*/
 
-/*---  Colors  ---*/
+/* Pastanaga's palette, each set to the token for its role. */
+@teal       : #2F7F73;  /* --color-accent */
+@blue       : #2F7F73;  /* --color-accent: Pastanaga's primary blue */
+@green      : #2F7F73;  /* --color-accent: success is the accent */
+@red        : #B4432F;  /* --color-danger */
+@pink       : #B4432F;  /* --color-danger: Pastanaga's red */
+@orange     : #9A6A12;  /* --color-warning */
+@yellow     : #9A6A12;  /* --color-warning */
+@grey       : #6B7275;  /* --color-ink-muted */
+@lightGrey  : #9AA0A1;  /* --color-ink-faint */
+@black      : #23282B;  /* --color-ink */
+@brown      : #6B7275;  /* --color-ink-muted */
+@offWhite   : #FBFAF7;  /* --color-surface */
+@darkWhite  : #F1EFE9;  /* --color-surface-sunken */
+@midWhite   : #DDD9D0;  /* --color-line */
 
-/*---  Light Colors  ---*/
+@redBackground   : #F6E3DD;  /* --color-danger-soft */
+@tealBackground  : #F1F7F5;  /* --color-accent-wash */
+@blueBackground  : #E1E8F1;  /* --color-info-soft */
 
-/*---   Neutrals  ---*/
+@greyBorderColor      : #DDD9D0;  /* --color-line */
+@lightGreyBorderColor : #E9E6DF;  /* --color-line-soft */
+@borderColor          : #DDD9D0;  /* --color-line */
+@selectedBorderColor  : #2F7F73;  /* --color-accent */
 
-/*--- Colored Backgrounds ---*/
+@negativeBackgroundColor : #F6E3DD;  /* --color-danger-soft */
+@warningBackgroundColor  : #F5EAD3;  /* --color-warning-soft */
+@warningBorderColor      : #F5EAD3;  /* --color-warning-soft */
 
-/*--- Colored Headers ---*/
-
-/*--- Colored Text ---*/
-
-/*--- Colored Border ---*/
-
-/*-------------------
-     Alpha Colors
---------------------*/
-
-/*-------------------
-       Accents
---------------------*/
-
-/*******************************
-           Power-User
-*******************************/
-
-/*-------------------
-    Emotive Colors
---------------------*/
-
-/*-------------------
-        Paths
---------------------*/
-
-/*-------------------
-       Em Sizes
---------------------*/
-
-/*-------------------
-       Icons
---------------------*/
-
-/*-------------------
-     Neutral Text
---------------------*/
-
-/*-------------------
-     Brand Colors
---------------------*/
-
-/*-------------------
-      Borders
---------------------*/
-
-/*-------------------
-    Derived Values
---------------------*/
-
-/*-------------------
-  Exact Pixel Values
---------------------*/
-
-/*-------------------
-    Column Counts
---------------------*/
-
-/*******************************
-             States
-*******************************/
-
-/*-------------------
-      Disabled
---------------------*/
-
-/*-------------------
-        Hover
---------------------*/
-
-/*---  Shadows  ---*/
-
-/*---  Colors  ---*/
-
-/*---  Emotive  ---*/
-
-/*---  Brand   ---*/
-
-/*---  Dark Tones  ---*/
-
-/*---  Light Tones  ---*/
-
-/*-------------------
-        Focus
---------------------*/
-
-/*---  Colors  ---*/
-
-/*---  Emotive  ---*/
-
-/*---  Brand   ---*/
-
-/*---  Dark Tones  ---*/
-
-/*---  Light Tones  ---*/
-
-/*-------------------
-    Down (:active)
---------------------*/
-
-/*---  Colors  ---*/
-
-/*---  Emotive  ---*/
-
-/*---  Brand   ---*/
-
-/*---  Dark Tones  ---*/
-
-/*---  Light Tones  ---*/
-
-/*-------------------
-        Active
---------------------*/
-
-/*---  Colors  ---*/
-
-/*---  Emotive  ---*/
-
-/*---  Brand   ---*/
-
-/*---  Dark Tones  ---*/
-
-/*---  Light Tones  ---*/
+@innerFocusShadow  : #FFFFFF;  /* --color-surface-raised */
+@outerFocusOutline : #2F7F73;  /* --color-accent */

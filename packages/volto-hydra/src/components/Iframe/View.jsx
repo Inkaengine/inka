@@ -398,7 +398,8 @@ import { flattenToAppURL, isInternalURL } from '@plone/volto/helpers/Url/Url';
 import { searchContent } from '@plone/volto/actions/search/search';
 import PageLayoutsSection from '../Sidebar/PageLayoutsSection';
 import ChildBlocksWidget from '../Sidebar/ChildBlocksWidget';
-import ParentBlocksWidget from '../Sidebar/ParentBlocksWidget';
+import ParentBlocksWidget, { IN_VIEW_EVENT } from '../Sidebar/ParentBlocksWidget';
+import { allowNextLeave } from '../Toolbar/leaving';
 import { expandSidebar } from '../Sidebar/expandSidebar';
 import {
   assignTemplate,
@@ -952,7 +953,7 @@ const Iframe = (props) => {
     () => chooserAnchor && { getBoundingClientRect: () => chooserAnchor },
     [chooserAnchor],
   );
-  const { styles, attributes } = usePopper(chooserReference, popperElement, {
+  const { styles, attributes, update: updateChooser } = usePopper(chooserReference, popperElement, {
     strategy: 'fixed',
     // The corner it opens from: top-left, or top-right in a right-to-left admin.
     placement: isRtl ? 'bottom-end' : 'bottom-start',
@@ -987,6 +988,15 @@ const Iframe = (props) => {
         : new DOMRect(frame.left, frame.top, frame.width, 0),
     );
   }, [chooserOpen, chooserAnchor]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Opening a folded group makes it taller than it opened: place it again,
+  // so a group opened near the bottom of the window stays on screen.
+  useEffect(() => {
+    if (!popperElement || !updateChooser || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => updateChooser());
+    observer.observe(popperElement);
+    return () => observer.disconnect();
+  }, [popperElement, updateChooser]);
 
   // Hold the height it opened with (see above).
   useEffect(() => {
@@ -4177,6 +4187,9 @@ const Iframe = (props) => {
               log('INIT: iframe navigated to different page, following to view mode:', contentPath, '(raw:', event.data.currentPath, ', base:', iframeBasePath, ')');
               // Update persistedIframe BEFORE history.push so useEffect won't reload iframe
               persistedIframe = { frontendUrl: u, path: contentPath, isEdit: false };
+              // The frame asked already (the browser's "leave site?"): the
+              // editor follows it without asking again (LeaveGuard).
+              allowNextLeave();
               history.push(contentPath);
               return; // Don't send INITIAL_DATA - admin will re-render with new page
             }
@@ -6186,6 +6199,21 @@ const Iframe = (props) => {
     postTemplateEditMode(nextEdit);
   };
 
+  // Mineral: the parent whose settings the author has scrolled up to in the
+  // sidebar is lined lightly in the page (HIGHLIGHT_BLOCK; null clears it).
+  // Only a mark: the selection stays where it is.
+  useEffect(() => {
+    const onInView = (event) => {
+      if (!iframeOriginRef.current) return;
+      document.getElementById('previewIframe')?.contentWindow?.postMessage(
+        { type: 'HIGHLIGHT_BLOCK', uid: event.detail || null },
+        iframeOriginRef.current,
+      );
+    };
+    window.addEventListener(IN_VIEW_EVENT, onInView);
+    return () => window.removeEventListener(IN_VIEW_EVENT, onInView);
+  }, []);
+
   // Show or hide a block's empty optional fields on the canvas (#296, #765).
   // Hydra owns which blocks are revealed — it's edit state that must never reach
   // formData — so the admin sends the intent and reads the result back off
@@ -6805,8 +6833,12 @@ const Iframe = (props) => {
               top: `${iframeRect.top + rect.top - 2}px`,
               width: `${rect.width + 4}px`,
               height: `${rect.height + 4}px`,
+              // Mineral: the selected ring, radius 12: 2px of teal for light
+              // pages, with 2px of pale teal just outside it for dark ones.
               background: 'transparent',
-              border: '2px solid #007eb1',
+              border: '2px solid var(--inka-selection)',
+              boxShadow: '0 0 0 2px var(--inka-selection-halo)',
+              borderRadius: 12,
               pointerEvents: 'none',
               zIndex: 1,
             }}
@@ -6830,8 +6862,17 @@ const Iframe = (props) => {
               top: `${iframeTop + blockUI.rect.top - 2}px`,
               width: `${blockUI.rect.width + 4}px`,
               height: `${blockUI.rect.height + 4}px`,
+              // Mineral: selected is a ring (radius 12) and nothing else: no
+              // fill, so the block keeps its own colours. Two lines close
+              // together, as the site's colours are not known: 2px of teal,
+              // which shows on a light page, and 2px of pale teal just outside
+              // it, which shows on a dark one. The same while typing; the
+              // field being typed in is marked by the underline below.
               background: 'transparent',
-              border: isTextMode ? '1px solid rgba(0, 126, 177, 0.3)' : '2px solid #007eb1',
+              border: '2px solid var(--inka-selection)',
+              boxShadow: '0 0 0 2px var(--inka-selection-halo)',
+              borderRadius: 12,
+              transition: 'border-color var(--motion-outline) var(--ease-out)',
               pointerEvents: 'none',
               zIndex: 1,
             }}
@@ -6844,8 +6885,9 @@ const Iframe = (props) => {
                 left: `${iframeLeft + blockUI.focusedFieldRect.left}px`,
                 top: `${iframeTop + blockUI.focusedFieldRect.top + blockUI.focusedFieldRect.height - 1}px`,
                 width: `${blockUI.focusedFieldRect.width}px`,
-                height: '3px',
-                background: '#007eb1',
+                height: '2px',
+                borderRadius: 2,
+                background: 'color-mix(in srgb, var(--inka-selection) 40%, transparent)',
                 pointerEvents: 'none',
                 zIndex: 2,
               }}
@@ -6871,7 +6913,7 @@ const Iframe = (props) => {
           const isVertical = edge === 'top' || edge === 'bottom';
           const base = {
             position: 'fixed',
-            background: 'rgba(0, 126, 177, 0.35)',
+            background: 'color-mix(in srgb, var(--inka-selection) 35%, transparent)',
             pointerEvents: 'none',
             zIndex: 2,
           };
@@ -6936,8 +6978,8 @@ const Iframe = (props) => {
                 width: '24px',
                 height: '24px',
                 borderRadius: '4px',
-                border: `2px solid ${isChecked ? '#007eb1' : '#999'}`,
-                background: isChecked ? '#007eb1' : 'white',
+                border: `2px solid ${isChecked ? 'var(--inka-selection)' : 'var(--color-ink-faint)'}`,
+                background: isChecked ? 'var(--inka-selection)' : 'var(--color-surface-raised)',
                 cursor: 'pointer',
                 zIndex: 10,
                 display: 'flex',
@@ -6946,7 +6988,7 @@ const Iframe = (props) => {
                 color: 'white',
                 fontSize: '14px',
                 fontWeight: 'bold',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                boxShadow: 'var(--shadow-thumb)',
               }}
             >
               {isChecked ? '\u2713' : ''}
@@ -7286,9 +7328,12 @@ const Iframe = (props) => {
                 zIndex: 10,
                 width: '30px',
                 height: '30px',
-                background: 'rgba(200, 200, 200, 0.5)',
-                color: '#666',
+                // Mineral: a circle in the selection colour with a soft glow.
+                boxSizing: 'border-box',
+                background: 'var(--inka-selection)',
+                color: 'var(--inka-selection-ink)',
                 border: 'none',
+                boxShadow: '0 4px 10px color-mix(in srgb, var(--inka-selection) 30%, transparent)',
                 borderRadius: '50%',
                 cursor: 'pointer',
                 display: 'flex',

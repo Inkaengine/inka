@@ -9,6 +9,16 @@ import { blockActionTargets } from '../../utils/blockActionTargets';
 import showSVG from '@plone/volto/icons/show.svg';
 import hideSVG from '@plone/volto/icons/hide.svg';
 import { revealFieldsLabel } from './OptionalFieldsToggle';
+// Mineral's line icons in place of the emoji the items had.
+import settingsSVG from '../../theme/mineral/icons/settings.svg';
+import templateSVG from '../../theme/mineral/icons/template.svg';
+import contentsSVG from '../../theme/mineral/icons/contents.svg';
+import unwrapSVG from '../../theme/mineral/icons/chevron-up.svg';
+import convertSVG from '../../theme/mineral/icons/redo.svg';
+import copySVG from '../../theme/mineral/icons/copy.svg';
+import cutSVG from '../../theme/mineral/icons/cut.svg';
+import pasteSVG from '../../theme/mineral/icons/page.svg';
+import removeSVG from '../../theme/mineral/icons/remove.svg';
 
 /**
  * Dropdown Menu for Block Actions
@@ -114,10 +124,10 @@ const DropdownMenu = ({
         position: 'fixed',
         left: `${menuButtonRect.right - 180}px`, // Align right edge with button
         top: `${menuButtonRect.bottom + 4}px`,
-        background: 'white',
-        border: '1px solid #ccc',
-        borderRadius: '4px',
-        boxShadow: '0 2px 10px rgba(0, 0, 0, 0.1)',
+        background: 'var(--color-surface-raised)',
+        border: 'none',
+        borderRadius: 'var(--radius-md)',
+        boxShadow: 'var(--shadow-popover)',
         zIndex: 10000,
         width: '180px',
         pointerEvents: 'auto',
@@ -132,7 +142,7 @@ const DropdownMenu = ({
             flexWrap: 'wrap',
             gap: '2px',
             padding: '8px',
-            borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+            borderBottom: '1px solid var(--color-line-soft)',
           }}
         >
           {/* Slate formatting buttons */}
@@ -191,7 +201,7 @@ const DropdownMenu = ({
                     justifyContent: 'center',
                     borderRadius: '2px',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#e8e8e8')}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
                 >
                   {actionDef.icon ? (
@@ -225,7 +235,7 @@ const DropdownMenu = ({
                     fontSize: '15px',
                     fontWeight: '500',
                   }}
-                  onMouseEnter={(e) => (e.target.style.background = '#f0f0f0')}
+                  onMouseEnter={(e) => (e.target.style.background = 'var(--color-surface-sunken)')}
                   onMouseLeave={(e) => (e.target.style.background = 'transparent')}
                   onClick={() => {
                     onClose();
@@ -240,7 +250,7 @@ const DropdownMenu = ({
             <div
               style={{
                 height: '1px',
-                background: 'rgba(0, 0, 0, 0.1)',
+                background: 'var(--color-line-soft)',
                 margin: '0 10px',
               }}
             />
@@ -260,16 +270,17 @@ const DropdownMenu = ({
               fontSize: '15px',
               fontWeight: '500',
             }}
-            onMouseEnter={(e) => (e.target.style.background = '#f0f0f0')}
+            onMouseEnter={(e) => (e.target.style.background = 'var(--color-surface-sunken)')}
             onMouseLeave={(e) => (e.target.style.background = 'transparent')}
             onClick={handleSettings}
           >
-            ⚙️ Settings
+            <Icon name={settingsSVG} size="18px" />
+            Settings
           </div>
           <div
             style={{
               height: '1px',
-              background: 'rgba(0, 0, 0, 0.1)',
+              background: 'var(--color-line-soft)',
               margin: '0 10px',
             }}
           />
@@ -290,7 +301,7 @@ const DropdownMenu = ({
               fontSize: '15px',
               fontWeight: '500',
             }}
-            onMouseEnter={(e) => (e.target.style.background = '#f0f0f0')}
+            onMouseEnter={(e) => (e.target.style.background = 'var(--color-surface-sunken)')}
             onMouseLeave={(e) => (e.target.style.background = 'transparent')}
             onClick={() => {
               onClose();
@@ -302,7 +313,7 @@ const DropdownMenu = ({
           <div
             style={{
               height: '1px',
-              background: 'rgba(0, 0, 0, 0.1)',
+              background: 'var(--color-line-soft)',
               margin: '0 10px',
             }}
           />
@@ -328,19 +339,20 @@ const DropdownMenu = ({
               fontSize: '15px',
               fontWeight: '500',
             }}
-            onMouseEnter={(e) => (e.target.style.background = '#f0f0f0')}
+            onMouseEnter={(e) => (e.target.style.background = 'var(--color-surface-sunken)')}
             onMouseLeave={(e) => (e.target.style.background = 'transparent')}
             onClick={() => {
               onClose();
               kind.onMake();
             }}
           >
-            📋 Make {kind.title}
+            <Icon name={templateSVG} size="18px" />
+            Make {kind.title}
           </div>
           <div
             style={{
               height: '1px',
-              background: 'rgba(0, 0, 0, 0.1)',
+              background: 'var(--color-line-soft)',
               margin: '0 10px',
             }}
           />
@@ -370,9 +382,10 @@ const DropdownMenu = ({
               fontWeight: '500',
             }}
           >
-            🎁 Wrap in container…
+            <Icon name={contentsSVG} size="18px" />
+            Wrap in container…
           </button>
-          <div style={{ height: '1px', background: 'rgba(0, 0, 0, 0.1)', margin: '0 10px' }} />
+          <div style={{ height: '1px', background: 'var(--color-line-soft)', margin: '0 10px' }} />
         </>
       )}
       {/* Unwrap — promotes children to the parent. Renders for containers when
@@ -400,12 +413,13 @@ const DropdownMenu = ({
               cursor: canUnwrap ? 'pointer' : 'not-allowed',
               fontSize: '15px',
               fontWeight: '500',
-              color: canUnwrap ? 'inherit' : '#888',
+              color: canUnwrap ? 'inherit' : 'var(--color-ink-faint)',
             }}
           >
-            ⤴ Unwrap container
+            <Icon name={unwrapSVG} size="18px" />
+            Unwrap container
           </button>
-          <div style={{ height: '1px', background: 'rgba(0, 0, 0, 0.1)', margin: '0 10px' }} />
+          <div style={{ height: '1px', background: 'var(--color-line-soft)', margin: '0 10px' }} />
         </>
       )}
       {/* Convert to — opens BlockChooser overlay filtered to compatible
@@ -432,9 +446,10 @@ const DropdownMenu = ({
               fontWeight: '500',
             }}
           >
-            🔄 Convert to…
+            <Icon name={convertSVG} size="18px" />
+            Convert to…
           </button>
-          <div style={{ height: '1px', background: 'rgba(0, 0, 0, 0.1)', margin: '0 10px' }} />
+          <div style={{ height: '1px', background: 'var(--color-line-soft)', margin: '0 10px' }} />
         </>
       )}
       {/* Show / Hide empty fields — the same as the toolbar's eye button, here too
@@ -445,7 +460,7 @@ const DropdownMenu = ({
           role="button"
           aria-pressed={revealed}
           style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', cursor: 'pointer', fontSize: '15px', fontWeight: '500' }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           onClick={() => {
             onClose();
@@ -464,7 +479,7 @@ const DropdownMenu = ({
           className="volto-hydra-dropdown-item"
           data-action="hand-back"
           style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', cursor: 'pointer', fontSize: '15px', fontWeight: '500' }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           onClick={() => {
             onClose();
@@ -482,7 +497,7 @@ const DropdownMenu = ({
             className="volto-hydra-dropdown-item"
             data-action="copy-block"
             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', cursor: 'pointer', fontSize: '15px', fontWeight: '500' }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             onClick={() => {
               onClose();
@@ -492,13 +507,14 @@ const DropdownMenu = ({
               }));
             }}
           >
-            📋 Copy
+            <Icon name={copySVG} size="18px" />
+            Copy
           </div>
           <div
             className="volto-hydra-dropdown-item"
             data-action="cut-block"
             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', cursor: 'pointer', fontSize: '15px', fontWeight: '500' }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             onClick={() => {
               onClose();
@@ -511,14 +527,15 @@ const DropdownMenu = ({
               }));
             }}
           >
-            ✂️ Cut
+            <Icon name={cutSVG} size="18px" />
+            Cut
           </div>
           {hasClipboard && pasteAllowed && (
             <div
               className="volto-hydra-dropdown-item"
               data-action="paste-block"
               style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', cursor: 'pointer', fontSize: '15px', fontWeight: '500' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               onClick={() => {
                 onClose();
@@ -527,10 +544,11 @@ const DropdownMenu = ({
                 }));
               }}
             >
-              📌 Paste
+              <Icon name={pasteSVG} size="18px" />
+              Paste
             </div>
           )}
-          <div style={{ height: '1px', background: 'rgba(0, 0, 0, 0.1)', margin: '0 10px' }} />
+          <div style={{ height: '1px', background: 'var(--color-line-soft)', margin: '0 10px' }} />
         </>
       )}
       {/* Remove action - label changes based on table mode and add direction */}
@@ -568,7 +586,7 @@ const DropdownMenu = ({
               fontSize: '15px',
               fontWeight: '500',
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             onClick={() => {
               onClose();
@@ -579,7 +597,8 @@ const DropdownMenu = ({
               }
             }}
           >
-            {removeIcon ? <Icon name={removeIcon} size="20px" /> : '🗑️'} {removeLabel}
+            <Icon name={removeIcon || removeSVG} size="18px" />
+            {removeLabel}
           </div>
         );
       })()}

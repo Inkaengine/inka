@@ -7,7 +7,10 @@ import Icon from '@plone/volto/components/theme/Icon/Icon';
 import Toast from '@plone/volto/components/manage/Toast/Toast';
 import { Field } from '@plone/volto/components/manage/Form';
 import BlocksToolbar from '@plone/volto/components/manage/Form/BlocksToolbar';
-import UndoToolbar from '@plone/volto/components/manage/Form/UndoToolbar';
+// Mineral: Volto's UndoToolbar, plugged into the action dock (same undo
+// manager, buttons and hotkeys), with the page's state beside it.
+import UndoToolbar from '../../../../../components/Toolbar/ActionDock';
+import { takeFollowUp } from '../../../../../components/Toolbar/leaving';
 import FormValidation from '@plone/volto/helpers/FormValidation/FormValidation';
 import {
   getBlocksFieldname,
@@ -138,6 +141,16 @@ const FormField = (props) =>
 const firstFieldset = (schema) =>
   schema?.fieldsets?.length ? [schema.fieldsets[0].id] : [];
 
+/**
+ * Mineral: with a block selected, every one of the page's fieldsets is open.
+ * The sidebar is one column the author scrolls: the selected block's
+ * settings are brought to its top, its parents' settings are just above
+ * them, and the page's above those, so scrolling up reads outward from the
+ * block to the page, with nothing to click open on the way.
+ */
+const allFieldsets = (schema) =>
+  schema?.fieldsets ? schema.fieldsets.map((fieldset) => fieldset.id) : [];
+
 class Form extends Component {
   /**
    * Property types.
@@ -245,7 +258,7 @@ class Form extends Component {
 
     this.props.setMetadataFieldsets(
       props.uiState?.selected && props.uiState.selected !== PAGE_BLOCK_UID
-        ? []
+        ? allFieldsets(schema)
         : firstFieldset(schema),
     );
 
@@ -413,8 +426,8 @@ class Form extends Component {
     }
 
     // The page's fieldsets: on the page, only the first (Default) is open;
-    // each block selected closes them all, so the block's own settings come
-    // straight after a row per section, not under the whole page form.
+    // with a block selected all are, above the block's own settings, which
+    // the sidebar brings to its top (Mineral: scroll up to the page).
     const selected = this.props.uiState?.selected;
     const onPage = !selected || selected === PAGE_BLOCK_UID;
     const prevSelected = prevProps.uiState?.selected;
@@ -426,7 +439,7 @@ class Form extends Component {
       this.props.setMetadataFieldsets(
         onPage
           ? firstFieldset(this.removeBlocksLayoutFields(this.props.schema))
-          : [],
+          : allFieldsets(this.removeBlocksLayoutFields(this.props.schema)),
       );
     }
 
@@ -730,9 +743,13 @@ class Form extends Component {
     // write going (Volto's, 300ms on) that lands after the save, newer than
     // the page, and is offered back as unsaved work.
     this.saving = true;
+    // Mineral: what the author chose to happen after THIS save (publish it,
+    // go on to where they were going). Taken now, so that it goes with this
+    // save: refused, it is dropped, and the next one starts without it.
+    const followSave = takeFollowUp();
     let saved = false;
     try {
-      saved = await this.save();
+      saved = await this.save(followSave);
     } finally {
       this.saving = false;
     }
@@ -764,8 +781,9 @@ class Form extends Component {
 
   /**
    * Validate and save. Resolves true once the save has been sent.
+   * `followSave` is called right before it is: past every refusal of ours.
    */
-  async save() {
+  async save(followSave) {
     // Flush the iframe's pending inline edits FIRST: text typed on the canvas
     // reaches formData after a debounce, so a required field typed and saved
     // straight away would otherwise be validated as empty and the save refused.
@@ -918,6 +936,7 @@ class Form extends Component {
       // marker on that loses the drift it exists to catch. After the search
       // text, which is what the words are compared by (sourceFingerprint).
       pageFormData = await this.restampTranslation(pageFormData);
+      followSave();
       if (this.props.isEditForm) {
         this.props.onSubmit(this.getOnlyFormModifiedValues(pageFormData));
       } else {
@@ -1084,6 +1103,7 @@ class Form extends Component {
   onEditorLoaded = (loadedFormData) => {
     // Merged as onIframeChangeFormData merged the same data a moment ago.
     this.draftBaseline = { ...this.state.formData, ...loadedFormData };
+    this.setState({ pageAsLoaded: this.draftBaseline });
     this.props.checkSavedDraft(
       this.draftBaseline,
       this.updateFormDataWithSaved,
@@ -1211,6 +1231,15 @@ class Form extends Component {
               // Form state — setState(state) wrote phantom fields), so dropping
               // them loses nothing and makes each undo map to one edit.
               state={{ formData }}
+              // Names the page's fields in the list of unsaved changes.
+              schema={this.props.schema}
+              // What was typed on the canvas reaches the form before Cancel
+              // asks whether anything is unsaved.
+              flushEdits={() => this.flushEditsRef.current?.()}
+              // Saving updates a page being edited, and creates one being added.
+              isEditForm={this.props.isEditForm}
+              // What is unsaved is counted from here, as a draft is.
+              pageAsLoaded={this.state.pageAsLoaded}
               enableHotKeys
               onUndoRedo={({ state }) => {
                 if (this.props.global) {
@@ -1456,15 +1485,17 @@ class Form extends Component {
                       primary
                       floated="right"
                       type="submit"
+                      // Volto's reset pages put their label in the schema
+                      // (schema.submitLabel); read it there too.
                       aria-label={
-                        this.props.submitLabel
-                          ? this.props.submitLabel
-                          : this.props.intl.formatMessage(messages.save)
+                        this.props.submitLabel ||
+                        this.props.schema?.submitLabel ||
+                        this.props.intl.formatMessage(messages.save)
                       }
                       title={
-                        this.props.submitLabel
-                          ? this.props.submitLabel
-                          : this.props.intl.formatMessage(messages.save)
+                        this.props.submitLabel ||
+                        this.props.schema?.submitLabel ||
+                        this.props.intl.formatMessage(messages.save)
                       }
                       loading={this.props.loading}
                     >

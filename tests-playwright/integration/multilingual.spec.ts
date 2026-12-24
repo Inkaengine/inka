@@ -246,7 +246,7 @@ test.describe('Multilingual editing', () => {
       .locator('#page-add .formtabs .item', { hasText: 'Default' })
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
 
     // And the value came across without anyone typing it.
@@ -280,7 +280,7 @@ test.describe('Multilingual editing', () => {
     await expect(page).toHaveURL(/\/de\/add\?type=/, { timeout: 15000 });
 
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
 
     // Saved where German belongs, and straight into the editor.
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
@@ -345,7 +345,7 @@ test.describe('Multilingual editing', () => {
       .click();
     await expect(page).toHaveURL(/\/de\/add\?type=/, { timeout: 15000 });
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
 
@@ -651,7 +651,7 @@ test.describe('Multilingual editing', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
     await page.goto(`${helper.adminUrl}/de/dienstleistungen/edit`);
@@ -745,7 +745,7 @@ test.describe('Multilingual editing', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
     await page.goto(`${helper.adminUrl}/de/dienstleistungen/edit`);
@@ -905,7 +905,7 @@ test.describe('Multilingual editing', () => {
       .click();
     await expect(page).toHaveURL(/\/de\/add\?type=/, { timeout: 15000 });
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
 
     const read = async (path: string) =>
@@ -930,7 +930,7 @@ test.describe('Multilingual editing', () => {
     });
     const slateId = await copied.getAttribute('data-block-uid');
     await helper.editBlockTextInIframe(slateId!, 'Was wir machen, auf Deutsch.');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen$/, { timeout: 20000 });
 
     // It reads that way on the page...
@@ -974,7 +974,7 @@ test.describe('Multilingual editing', () => {
     await expect(page).toHaveURL(/\/de\/add\?type=Folder/, { timeout: 15000 });
 
     await page.locator('#page-add #field-title').fill('Mannschaft');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
 
     // A type with no blocks has no canvas to edit, so it lands on its view —
     // not /edit, which for a folder is Volto's flat form and not what the
@@ -1036,7 +1036,7 @@ test.describe('Multilingual editing', () => {
         0x44, 0xae, 0x42, 0x60, 0x82,
       ]),
     });
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
 
     // An image has no blocks, so like a folder it lands on its view — not the
     // add form it came from, and not /edit.
@@ -1080,7 +1080,7 @@ test.describe('Multilingual editing', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
 
@@ -1191,7 +1191,7 @@ test.describe('Multilingual editing', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
 
@@ -1247,7 +1247,7 @@ test.describe('Multilingual editing', () => {
     await page.goto(`${helper.adminUrl}/de/dienstleistungen/edit`);
     await helper.waitForIframeReady();
     await helper.editBlockTextInIframe(slateUid!, 'Was wir machen, anders gesagt.');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen$/, { timeout: 20000 });
 
     const germanAfter = await read('/de/dienstleistungen');
@@ -1282,7 +1282,7 @@ test.describe('Multilingual editing', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
 
@@ -1305,7 +1305,7 @@ test.describe('Multilingual editing', () => {
     await helper.clickBlockInIframe(slateUid);
     await page.locator('.sidebar-section-header[data-is-current="true"] .menu-trigger').click();
     await page.locator('[data-action="hand-back"]').click();
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen$/, { timeout: 20000 });
 
     const after = await read('/de/dienstleistungen');
@@ -1331,7 +1331,7 @@ test.describe('Multilingual editing', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
     await keepTheCopy(page, helper);
 

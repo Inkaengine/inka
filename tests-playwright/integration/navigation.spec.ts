@@ -723,7 +723,7 @@ test.describe('Page Creation', () => {
     const titleField = page.locator('#field-title input, input[name="title"]').first();
     await expect(titleField).toBeVisible({ timeout: 5000 });
     await titleField.fill(tc.titleFieldFill);
-    await page.locator('#toolbar-save, button:has-text("Save")').click();
+    await new AdminUIHelper(page).clickSave();
 
     await expect.poll(() => createdAtId, { timeout: 10000 }).toBeTruthy();
 

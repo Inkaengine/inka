@@ -61,7 +61,7 @@ test.describe('a save the CMS cannot take', () => {
     await helper.navigateToEdit('/unstorable-link-page');
     await expect(helper.getIframe().locator('[data-block-uid="intro-1"]')).toBeVisible({ timeout: 15000 });
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
 
     const alert = page.getByRole('alert').filter({ hasText: "Can't save yet" });
     await expect(alert).toBeVisible({ timeout: 10000 });
@@ -103,7 +103,7 @@ test.describe('a save the CMS cannot take', () => {
     await expect.poll(navItems).toHaveLength(before.length + 1);
     const added = (await navItems()).find((uid) => !before.includes(uid))!;
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await helper.clickSave();
 
     // The alert is short, however many blocks: the save didn't happen, and how many to fix.
     const alert = page.locator('.Toastify__toast--error').filter({ hasText: "Can't save yet" });
@@ -160,7 +160,7 @@ test.describe('a save the CMS cannot take', () => {
     // still on its way from the page would otherwise land after the refusal's.
     await helper.waitForBlockSelectedInAdmin(second);
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await helper.clickSave();
 
     const alert = page.locator('.Toastify__toast--error').filter({ hasText: "Can't save yet" });
     await expect(alert).toContainText('2 blocks need fixing.', { timeout: 10000 });
@@ -215,7 +215,7 @@ test.describe('a save the CMS cannot take', () => {
     await helper.moveCursorToEnd(editor);
     await editor.pressSequentially(' edited', { delay: 10 });
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
 
     const alert = page.getByRole('alert').filter({ hasText: "wasn't saved" });
     await expect(alert).toBeVisible({ timeout: 10000 });

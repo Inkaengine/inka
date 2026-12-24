@@ -1,0 +1,131 @@
+/* Mineral — the ground everything else stands on: type, colour of the page,
+ * focus, selection, scrollbars, reduced motion.
+ *
+ * Scoped to the admin's own document. The site being edited is in an iframe,
+ * another document, and none of this reaches it. */
+
+html body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-synthesis: none;
+  line-height: var(--leading-base);
+}
+
+/* Semantic UI and Pastanaga name their fonts in many places (and Pastanaga's
+ * toolbar once by name, "Poppins"): every control of the admin takes the UI
+ * face. Code, keys and addresses take the mono face where they are marked. */
+body,
+button,
+input,
+optgroup,
+select,
+textarea,
+.ui.button,
+.ui.input > input,
+.ui.form input,
+.ui.form textarea,
+.ui.dropdown,
+.ui.menu,
+.ui.modal,
+.ui.popup,
+.ui.table,
+.ui.header,
+.ui.message,
+.ui.label,
+.ui.segment,
+.ui.list,
+.ui.checkbox label,
+.ui.form .field > label,
+.toolbar-content,
+.sidebar-container,
+#toolbar,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-ui);
+}
+
+code,
+kbd,
+pre,
+samp,
+.mineral-mono {
+  font-family: var(--font-mono);
+}
+
+kbd {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding: 0 var(--spacing-1-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-raised);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+a {
+  color: var(--color-accent);
+}
+
+a:hover {
+  color: var(--color-accent-strong);
+}
+
+::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+/* Focus: shown for the keyboard only, the same ring on every control. */
+:focus {
+  outline: none;
+}
+
+:focus-visible,
+.ui.button:focus-visible,
+.ui.input > input:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+/* Scrollbars inside panels: thin, in the line colour. */
+* {
+  scrollbar-color: var(--color-line) transparent;
+  scrollbar-width: thin;
+}
+
+/* The page title of the admin's own pages: Instrument Serif. */
+.mineral-display,
+#page-controlpanel h1,
+#page-controlpanels h1,
+#page-history h1,
+#page-diff h1,
+#page-sharing h1,
+#page-aliases h1,
+#page-contents h1,
+.controlpanel h1 {
+  font-family: var(--font-display);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--tracking-tight);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

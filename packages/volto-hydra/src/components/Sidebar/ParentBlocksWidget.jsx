@@ -334,6 +334,14 @@ const ParentBlockSection = ({
   };
   // Use sidebar-properties for current block (backwards compat), parent-sidebar-{id} for parents
   const targetId = isCurrentBlock ? 'sidebar-properties' : `parent-sidebar-${blockId}`;
+  // A parent's settings go into the element this section draws itself, which
+  // is not in the document yet while the section first renders: looked up by
+  // id then, the settings were left out until something else re-rendered the
+  // sidebar, and came in a frame or more later, pushing the selected block's
+  // row and settings down. Held as a callback ref, the element arrives as it
+  // is attached, and the re-render it causes happens before the browser draws.
+  const [ownTarget, setOwnTarget] = React.useState(null);
+  const sectionTarget = isCurrentBlock ? document.getElementById(targetId) : ownTarget;
 
   // Get the Edit component for this block type
   // Skip Edit component if disableCustomSidebarEditForm is set (e.g., slateTable's Edit expects specific data structures)
@@ -386,6 +394,7 @@ const ParentBlockSection = ({
       <div
         className="sidebar-section-header sticky-header"
         data-is-current={isCurrentBlock}
+        data-block-id={blockId}
       >
         <div className="parent-nav">
           {blockId !== PAGE_BLOCK_UID && (
@@ -471,9 +480,9 @@ const ParentBlockSection = ({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        borderRadius: '2px',
+                        borderRadius: 'var(--radius-xs)',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#e8e8e8')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
                     >
                       {actionDef.icon ? (
@@ -540,6 +549,7 @@ const ParentBlockSection = ({
       {!isCurrentBlock && (
         <div
           id={targetId}
+          ref={setOwnTarget}
           className="sidebar-section-content parent-block-settings"
           hidden={!open}
         />
@@ -553,7 +563,7 @@ const ParentBlockSection = ({
           block advice (what it is for, rule warnings) goes beside it here (the schema form below draws it
           inside itself). */}
       {BlockEdit && (() => {
-        const targetElement = document.getElementById(targetId);
+        const targetElement = sectionTarget;
         return targetElement
           ? createPortal(<BlockAdvice blockConfig={blockConfig} warnings={ruleWarnings} errors={regionRuleErrors} />, targetElement)
           : null;
@@ -638,14 +648,14 @@ const ParentBlockSection = ({
           </HydraSchemaProvider>
         );
         // Portal to the target element (sidebar-properties for current, parent-sidebar-{id} for parents)
-        const targetElement = document.getElementById(targetId);
+        const targetElement = sectionTarget;
         return targetElement ? createPortal(formContent, targetElement) : null;
       })()}
 
       {/* Read-only block (fixed/readonly template chrome, or a readonly block in
           normal mode): render its schema fields as static text, never editable. */}
       {schema && isReadonly && !pathInfo?.isTemplateInstance && (() => {
-        const targetElement = document.getElementById(targetId);
+        const targetElement = sectionTarget;
         return targetElement
           ? createPortal(
               <ReadOnlyForm schema={schema} formData={blockData} />,
@@ -738,7 +748,7 @@ const ParentBlockSection = ({
             layout={layoutChoice}
           />
         ) : null;
-        const targetElement = document.getElementById(targetId);
+        const targetElement = sectionTarget;
         return targetElement && formContent
           ? createPortal(formContent, targetElement)
           : null;
@@ -814,14 +824,161 @@ const ParentBlockSection = ({
         // #parent-sidebar-{id} section — the same per-block routing the regular
         // settings use above. A single shared target stacked EVERY hierarchy block's
         // template settings into the current block's area (showing it twice).
-        const targetElement = document.getElementById(
-          isCurrentBlock ? 'sidebar-template-settings' : `parent-sidebar-${blockId}`,
-        );
+        const targetElement = isCurrentBlock
+          ? document.getElementById('sidebar-template-settings')
+          : sectionTarget;
         return targetElement ? createPortal(formContent, targetElement) : null;
       })()}
     </div>
   );
 };
+
+// A layout effect on the client (React warns about one on the server).
+const useClientLayoutEffect =
+  typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
+
+/**
+ * How long the sidebar keeps a new selection's settings in place after it
+ * last moved, once they and the page's form are drawn.
+ */
+const SETTLE_MS = 2000;
+/** And at most, however long its sections keep moving (or a container's settings, which have neither). */
+const SETTLE_MAX_MS = 8000;
+
+/**
+ * Scroll the sidebar so the selected block's settings start right under the
+ * stuck rows above them (the page's, its parents', its own), and keep them
+ * there while the sidebar settles: until the author scrolls or reaches into
+ * it, or until its settings and the page's form are drawn and nothing in it
+ * has moved for SETTLE_MS (SETTLE_MAX_MS at most). Returns the stop.
+ *
+ * This used to poll every 100ms for up to 2s, waiting for a form or a text
+ * box to appear in the settings, and scroll once when one did. So the new
+ * hierarchy was drawn first where the old scroll left it and jumped a frame or
+ * more later; a block whose settings have neither (a container's) jumped
+ * when the polling gave up, two seconds after it was selected, under an author
+ * who had scrolled meanwhile; and a section that filled in after the scroll
+ * moved the settings away again. Placed in a layout effect, and again from a
+ * ResizeObserver (which runs after layout and before paint) as each section
+ * fills in, the settings are where they belong in every frame drawn.
+ *
+ * With `tail` (a block selected, Mineral), the sidebar is given room under
+ * the settings, --inka-sidebar-tail, so that however short they are they can
+ * be brought to its top: the parents' and the page's settings, open above
+ * them, are then reached by scrolling up. Without it (the page selected) the
+ * room is taken away.
+ */
+export function holdSettingsInView(scroller, settings, { tail = false } = {}) {
+  const TAIL = '--inka-sidebar-tail';
+  const makeRoom = (stuck) => {
+    if (!tail) {
+      scroller.style.removeProperty(TAIL);
+      return;
+    }
+    const had = parseFloat(scroller.style.getPropertyValue(TAIL)) || 0;
+    const settingsTop =
+      settings.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop;
+    const below = scroller.scrollHeight - had - settingsTop;
+    const need = Math.max(0, Math.ceil(scroller.clientHeight - stuck - below));
+    if (need !== had) scroller.style.setProperty(TAIL, `${need}px`);
+  };
+  const place = () => {
+    const headers = scroller.querySelectorAll(
+      '.sidebar-section-header.sticky-header',
+    );
+    const current = scroller.querySelector(
+      '.sidebar-section-header.sticky-header[data-is-current="true"]',
+    );
+    let stuck = 0;
+    for (const header of headers) {
+      stuck += header.offsetHeight;
+      if (header === current) break;
+    }
+    makeRoom(stuck);
+    const offset =
+      settings.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top -
+      stuck;
+    if (Math.abs(offset) >= 1) scroller.scrollTop += offset;
+    placedAt = scroller.scrollTop;
+  };
+  let placedAt = null;
+
+  let quietTimer = null;
+  let maxTimer = null;
+  let resizeObserver = null;
+  const userEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  // Scrolled from anywhere else (a scrollbar, a script): theirs from now on.
+  const onScroll = () => {
+    if (Math.abs(scroller.scrollTop - placedAt) > 1) stop();
+  };
+  const stop = () => {
+    clearTimeout(quietTimer);
+    clearTimeout(maxTimer);
+    if (resizeObserver) resizeObserver.disconnect();
+    userEvents.forEach((type) => scroller.removeEventListener(type, stop));
+    scroller.removeEventListener('scroll', onScroll);
+  };
+  // Not before the page's own form and the block's settings are drawn: the
+  // page's form is above the settings, and on a busy machine it can come in
+  // well after them and push them out of view.
+  const drawn = () =>
+    !!settings.querySelector('form, [role="textbox"]') &&
+    !!scroller.querySelector('#sidebar-metadata form');
+  const settleLater = () => {
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(() => (drawn() ? stop() : settleLater()), SETTLE_MS);
+  };
+
+  place();
+  settleLater();
+  maxTimer = setTimeout(stop, SETTLE_MAX_MS);
+  // The author takes over: their scroll, or a click or a key in the sidebar.
+  userEvents.forEach((type) =>
+    scroller.addEventListener(type, stop, { passive: true }),
+  );
+  scroller.addEventListener('scroll', onScroll, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      place();
+      settleLater();
+    });
+    // Everything that takes room in the sidebar: its own parts, and the rows
+    // and settings of the hierarchy (their sections are display: contents).
+    scroller
+      .querySelectorAll(':scope > *, #sidebar-parents .sidebar-section > *')
+      .forEach((el) => resizeObserver.observe(el));
+  }
+  return stop;
+}
+
+/** The parent whose settings the author is reading changed (detail: its uid, or null). */
+export const IN_VIEW_EVENT = 'inka-block-in-view';
+
+/**
+ * Which parent's settings the author is reading, scrolled up from the
+ * selected block's (Mineral): the deepest open parent whose settings have
+ * come down to the upper third of the sidebar. Null while the selected
+ * block's own settings are there, or once the page's are.
+ */
+export function parentInView(scroller) {
+  const line =
+    scroller.getBoundingClientRect().top + scroller.clientHeight / 3;
+  const own = document.getElementById('sidebar-properties');
+  if (own && own.getBoundingClientRect().top <= line) return null;
+  const parents = [...scroller.querySelectorAll('.parent-block-settings')];
+  for (let i = parents.length - 1; i >= 0; i--) {
+    const settings = parents[i];
+    // Closed, or nothing in it: the author reads no settings of it.
+    if (settings.hidden || !settings.offsetParent) continue;
+    if (settings.getBoundingClientRect().top <= line) {
+      return settings.id.replace(/^parent-sidebar-/, '');
+    }
+  }
+  return null;
+}
 
 /**
  * ParentBlocksWidget - Main component
@@ -853,18 +1010,15 @@ const ParentBlocksWidget = ({
   const isMultiSelected = multiSelected.length > 1;
   const [isClient, setIsClient] = React.useState(false);
   const prevSelectedBlockRef = React.useRef(null);
-  // The parents whose chevron the author clicked. Each block selected starts
-  // with its parents closed: the selected block's settings come straight
-  // after a header per parent, not at the bottom of every parent's form. An
-  // unlocked template is the exception: it is being edited (Make template
-  // leaves the new one unlocked for its name), so it starts open. A click
-  // flips a parent from where it started.
+  // The parents whose chevron the author clicked. Mineral: each block
+  // selected starts with its parents' settings open, just above its own,
+  // which the sidebar brings to its top; scrolling up reads outward, parent
+  // by parent, to the page, with nothing to click open. A click on a
+  // parent's chevron closes it, until the next block is selected.
   const [openParents, setOpenParents] = React.useState({ for: null, ids: [] });
   const toggledParentIds =
     openParents.for === selectedBlock ? openParents.ids : [];
-  const isParentOpen = (parentId) =>
-    (templateEditMode || []).includes(parentId) !==
-    toggledParentIds.includes(parentId);
+  const isParentOpen = (parentId) => !toggledParentIds.includes(parentId);
   const toggleParentOpen = React.useCallback(
     (parentId) =>
       setOpenParents((prev) => {
@@ -909,71 +1063,91 @@ const ParentBlocksWidget = ({
     setIsClient(true);
   }, []);
 
-  // Scroll to current block settings when selection changes
-  React.useEffect(() => {
-    if (!isClient || !selectedBlock) return;
+  // Bring the selected block's settings into view when the selection changes:
+  // in the frame the new hierarchy is first drawn, and held there while its
+  // sections fill in (see holdSettingsInView).
+  useClientLayoutEffect(() => {
+    if (!isClient || !selectedBlock) return undefined;
 
     // Only scroll when selecting a different block
-    if (prevSelectedBlockRef.current === selectedBlock) return;
+    if (prevSelectedBlockRef.current === selectedBlock) return undefined;
     prevSelectedBlockRef.current = selectedBlock;
 
-    // Poll until sidebar content has rendered, then scroll
-    // This handles async content like Slate editors that render after initial mount
-    let attempts = 0;
-    const maxAttempts = 20; // 2 seconds max (20 * 100ms)
-
-    const tryScroll = () => {
-      attempts++;
-      const sidebarProperties = document.getElementById('sidebar-properties');
-      const scrollContainer = document.querySelector('.sidebar-content-wrapper');
-
-      if (!sidebarProperties || !scrollContainer) {
-        if (attempts < maxAttempts) setTimeout(tryScroll, 100);
+    // A block selected as the editor opens (the page's title) comes before
+    // the sidebar has drawn its settings: wait for them, a frame at a time.
+    let stop = null;
+    let frame = null;
+    let tries = 0;
+    const start = () => {
+      frame = null;
+      const scroller = document.querySelector('.sidebar-content-wrapper');
+      const settings = document.getElementById('sidebar-properties');
+      if (!scroller || !settings) {
+        if (++tries < 120) frame = requestAnimationFrame(start);
         return;
       }
+      stop = holdSettingsInView(scroller, settings, {
+        tail: selectedBlock !== PAGE_BLOCK_UID,
+      });
+    };
+    start();
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (stop) stop();
+    };
+  }, [isClient, selectedBlock]);
 
-      // Wait until there's actual content inside (not just an empty container)
-      // The form or editor content should have rendered
-      const hasContent = sidebarProperties.querySelector('form, [role="textbox"]');
-      if (!hasContent && attempts < maxAttempts) {
-        setTimeout(tryScroll, 100);
-        return;
-      }
-
-      const containerRect = scrollContainer.getBoundingClientRect();
-      const propertiesRect = sidebarProperties.getBoundingClientRect();
-
-      // Calculate scroll needed to show settings from the top
-      // We want: as much of settings visible as possible, but top must always be visible
-      const propertiesTop = propertiesRect.top;
-      const propertiesBottom = propertiesRect.bottom;
-      const containerTop = containerRect.top;
-      const containerBottom = containerRect.bottom;
-      const containerHeight = containerRect.height;
-      const propertiesHeight = propertiesRect.height;
-
-      // First, ensure the TOP of settings is visible (scroll up if needed)
-      if (propertiesTop < containerTop) {
-        // Settings top is above viewport - scroll up to show it
-        const scrollAmount = propertiesTop - containerTop;
-        scrollContainer.scrollTop += scrollAmount;
-      } else if (propertiesTop > containerTop && propertiesHeight <= containerHeight) {
-        // Settings fit entirely - scroll to show from top with some padding
-        const scrollAmount = propertiesTop - containerTop - 10;
-        if (scrollAmount > 0) {
-          scrollContainer.scrollTop += scrollAmount;
-        }
-      } else if (propertiesTop > containerTop && propertiesHeight > containerHeight) {
-        // Settings are taller than viewport - scroll to show top
-        const scrollAmount = propertiesTop - containerTop - 10;
-        if (scrollAmount > 0) {
-          scrollContainer.scrollTop += scrollAmount;
-        }
+  // Mineral: as the author scrolls up from the selected block's settings
+  // into a parent's, that parent's row is marked (data-in-view) and the page
+  // is told (IN_VIEW_EVENT, sent on by View as HIGHLIGHT_BLOCK) to draw a
+  // light line round it. Only a mark: the selection, and the toolbar with
+  // it, stay on the block the author picked, so scrolling back down still
+  // finds its settings.
+  React.useEffect(() => {
+    if (!isClient) return undefined;
+    const scroller = document.querySelector('.sidebar-content-wrapper');
+    if (!scroller) return undefined;
+    let frame = null;
+    let shown = null;
+    const mark = (uid) => {
+      scroller
+        .querySelectorAll('.sidebar-section-header[data-in-view]')
+        .forEach((header) => header.removeAttribute('data-in-view'));
+      if (!uid) return;
+      scroller
+        .querySelectorAll('.sidebar-section-header[data-block-id]')
+        .forEach((header) => {
+          if (header.getAttribute('data-block-id') === uid) {
+            header.setAttribute('data-in-view', 'true');
+          }
+        });
+    };
+    const tell = (uid) =>
+      window.dispatchEvent(new CustomEvent(IN_VIEW_EVENT, { detail: uid }));
+    const update = () => {
+      frame = null;
+      const uid =
+        selectedBlock && selectedBlock !== PAGE_BLOCK_UID
+          ? parentInView(scroller)
+          : null;
+      if (uid === shown) return;
+      shown = uid;
+      mark(uid);
+      tell(uid);
+    };
+    const onScroll = () => {
+      if (frame === null) frame = requestAnimationFrame(update);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    update();
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (shown) {
+        mark(null);
+        tell(null);
       }
     };
-
-    // Start polling after a small delay for initial React render
-    setTimeout(tryScroll, 100);
   }, [isClient, selectedBlock]);
 
   if (!isClient) {
@@ -991,10 +1165,10 @@ const ParentBlocksWidget = ({
       return createPortal(
         <div className="multi-select-bar" style={{
           padding: '8px 12px',
-          background: '#e8f4fd',
-          borderTop: '1px solid #007eb1',
+          background: 'var(--color-accent-wash)',
+          borderTop: '1px solid var(--color-accent-soft)',
           fontSize: '13px',
-          color: '#007eb1',
+          color: 'var(--color-accent-strong)',
         }}>
           <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>
             {multiSelected.length} selected
@@ -1012,7 +1186,7 @@ const ParentBlocksWidget = ({
                 className="selected-block-path"
                 style={{
                   padding: '4px 8px', margin: '2px 0',
-                  background: 'white', borderRadius: '3px',
+                  background: 'var(--color-surface-raised)', borderRadius: 'var(--radius-xs)',
                   fontSize: '12px', cursor: 'pointer',
                 }}
                 onClick={() => onSelectBlock(uid)}
@@ -1127,10 +1301,10 @@ const ParentBlocksWidget = ({
             return (
               <div className="multi-select-bar" style={{
                 padding: '8px 12px',
-                background: '#e8f4fd',
-                borderTop: '1px solid #007eb1',
+                background: 'var(--color-accent-wash)',
+                borderTop: '1px solid var(--color-accent-soft)',
                 fontSize: '13px',
-                color: '#007eb1',
+                color: 'var(--color-accent-strong)',
               }}>
                 <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>
                   {multiSelected.length} selected
