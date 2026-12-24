@@ -318,3 +318,66 @@ describe('PloneAdapter sharing', () => {
     expect(posted).toEqual([]);
   });
 });
+
+/**
+ * A form is sent back whole, the page's own fields as they were included. Each
+ * save is a version in the page's history, and needs the right to edit it.
+ */
+describe('PloneAdapter transitions', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const site = () => {
+    const writes = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, { method, body }) => {
+        const path = new URL(url).pathname.replace('/++api++', '');
+        if (method !== 'GET') {
+          writes.push([method, path, JSON.parse(body)]);
+          return new Response(null, { status: 204 });
+        }
+        const answer = {
+          '/news': { id: 'news', exclude_from_nav: false },
+          '/news/@workflow': {
+            state: { id: 'private', title: 'Private' },
+            transitions: [{ '@id': 'http://cms/news/@workflow/publish', title: 'Publish' }],
+          },
+          '/news/@actions': { object: [{ id: 'local_roles' }] },
+          '/news/@sharing': { available_roles: [], entries: [], inherit: true },
+        }[path];
+        return new Response(JSON.stringify(answer), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+    return {
+      writes,
+      adapter: new PloneAdapter({ cmsBaseUrl: 'http://cms', getAuthToken: () => 't' }),
+    };
+  };
+  const send = (adapter, id, data) =>
+    adapter.dispatch('state.transition', { path: '/news', id, data });
+
+  test('publishing saves nothing on the page when nothing on it changed', async () => {
+    const { adapter, writes } = site();
+    await send(adapter, 'publish', { id: 'news', exclude_from_nav: false, comment: 'Ready' });
+    expect(writes).toEqual([['POST', '/news/@workflow/publish', { comment: 'Ready' }]]);
+  });
+
+  test('publishing saves what did change, and follows a new address', async () => {
+    const { adapter, writes } = site();
+    await expect(
+      send(adapter, 'publish', { id: 'latest', exclude_from_nav: true }),
+    ).resolves.toEqual({ redirect: '/latest' });
+    expect(writes[1]).toEqual(['PATCH', '/news', { exclude_from_nav: true, id: 'latest' }]);
+  });
+
+  test('an update writes only the half that changed', async () => {
+    const { adapter, writes } = site();
+    await send(adapter, 'update', { id: 'news', exclude_from_nav: false, inherit: false });
+    expect(writes).toEqual([['POST', '/news/@sharing', { entries: [], inherit: false }]]);
+    writes.length = 0;
+    await send(adapter, 'update', { id: 'news', exclude_from_nav: true, inherit: true });
+    expect(writes).toEqual([['PATCH', '/news', { exclude_from_nav: true }]]);
+  });
+});

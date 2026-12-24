@@ -678,6 +678,27 @@ export class PloneAdapter extends BaseAdapter {
     return found.type;
   }
 
+  /**
+   * Save what a transition's form changed on the page itself: its address, and
+   * whether menus list it. Nothing when nothing did: a save is a version in the
+   * page's history, and whoever may publish a page may not be able to edit it.
+   *
+   * @param {Object} was - the form's data as it was offered
+   * @returns {Promise<{redirect: string}|null>} where the page went, if it moved
+   */
+  async savePageFields(path, data, was) {
+    const fields = Object.fromEntries(
+      ['exclude_from_nav', 'id']
+        .filter((name) => data[name] !== undefined && data[name] !== was[name])
+        .map((name) => [name, data[name]]),
+    );
+    if (!Object.keys(fields).length) return null;
+    await this.fetchJson(path, { method: 'PATCH', body: fields });
+    // The session has to follow a page that moved.
+    if (!fields.id) return null;
+    return { redirect: `${path.slice(0, path.lastIndexOf('/'))}/${fields.id}` };
+  }
+
   async transitionForms(path) {
     const wf = await this.fetchJson(`${path}/@workflow`);
     const ids = (wf.transitions ?? []).map((t) => t['@id'].split('/').pop());
@@ -1593,28 +1614,17 @@ export class PloneAdapter extends BaseAdapter {
             entries.push({ id, type, roles: now });
           }
 
-          await this.fetchJson(`${args.path}/@sharing`, {
-            method: 'POST',
-            body: { entries, inherit: d.inherit ?? sharing.inherit },
-          });
+          const inherit = d.inherit ?? sharing.inherit;
+          if (entries.length || inherit !== sharing.inherit) {
+            await this.fetchJson(`${args.path}/@sharing`, {
+              method: 'POST',
+              body: { entries, inherit },
+            });
+          }
 
           // The rest of the form is document metadata, in a second write
           // because @sharing takes none of it.
-          const fields = {};
-          if (d.exclude_from_nav !== undefined) {
-            fields.exclude_from_nav = d.exclude_from_nav;
-          }
-          const was = args.path.split('/').pop();
-          const moved = d.id !== undefined && d.id !== was;
-          if (moved) fields.id = d.id;
-          if (Object.keys(fields).length) {
-            await this.fetchJson(args.path, { method: 'PATCH', body: fields });
-          }
-          if (moved) {
-            const parent = args.path.slice(0, args.path.lastIndexOf('/'));
-            return { redirect: `${parent}/${d.id}` };
-          }
-          return null;
+          return this.savePageFields(args.path, d, forms.update.data);
         }
 
         if (args.id === 'checkout') {
@@ -1665,25 +1675,7 @@ export class PloneAdapter extends BaseAdapter {
         // The document's own fields go in a second write, because @workflow
         // does not take them. Transition first so this one addresses a path
         // that still exists: renaming changes it.
-        const docFields = {};
-        for (const field of ['exclude_from_nav']) {
-          if (d[field] !== undefined) docFields[field] = d[field];
-        }
-        const current = args.path.split('/').pop();
-        const renamed = d.id !== undefined && d.id !== current;
-        if (renamed) docFields.id = d.id;
-
-        if (Object.keys(docFields).length) {
-          await this.fetchJson(args.path, { method: 'PATCH', body: docFields });
-        }
-
-        // A rename moves the document, so the session has to follow it or the
-        // editor is left looking at an address that no longer resolves.
-        if (renamed) {
-          const parent = args.path.slice(0, args.path.lastIndexOf('/'));
-          return { redirect: `${parent}/${d.id}` };
-        }
-        return null;
+        return this.savePageFields(args.path, d, forms[args.id].data);
       }
 
       case 'breadcrumbs.get': {
