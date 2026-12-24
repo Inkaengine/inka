@@ -128,17 +128,25 @@ class Hydra_Import_Command
                 // is what shipped the first time this ran.
                 WP_CLI::error("missing asset file: {$source}");
             }
-            $target = $upload_dir['path'] . '/' . $asset['filename'];
-            $url = $upload_dir['url'] . '/' . $asset['filename'];
-
+            // A file the library already has is replaced WHERE IT IS. The
+            // upload folder is this month's, and the first import may have been
+            // another month's: written there, the pages would show the new file
+            // while the library went on offering the old one.
             $existing = $this->attachment_by_filename($asset['filename']);
+            if ($existing) {
+                $target = get_attached_file($existing);
+                $url = wp_get_attachment_url($existing);
+            } else {
+                $target = $upload_dir['path'] . '/' . $asset['filename'];
+                $url = $upload_dir['url'] . '/' . $asset['filename'];
+            }
             if ($dry_run) {
                 $written++;
                 $urls[$asset['path']] = $url;
                 continue;
             }
 
-            wp_mkdir_p($upload_dir['path']);
+            wp_mkdir_p(dirname($target));
             if (!copy($source, $target)) {
                 WP_CLI::error("could not copy {$source} to {$target}");
             }

@@ -14,12 +14,14 @@
  * every video and image was a 404 while reporting success.
  *
  * WP_CLI and the two constants are stubbed because this tests the substitution,
- * not WordPress: the method under test touches no database and no filesystem.
+ * not WordPress. The asset pass below adds the few WordPress functions it
+ * calls, over a temporary folder.
  * `error` throws, which is what WP_CLI does to end a command.
  */
 
 define('WP_CLI', true);
-define('ABSPATH', __DIR__ . '/');
+$tmp = sys_get_temp_dir() . '/hydra-import-' . getmypid();
+define('ABSPATH', "{$tmp}/wordpress/");
 
 class WP_CLI
 {
@@ -78,6 +80,60 @@ try {
 // Content that references nothing is handed on byte for byte.
 $plain = ['path' => '/plain', 'content' => '<p>no assets here</p>'];
 ok($substitute->invoke($command, $plain, $uploaded) === $plain['content'], 'assetless content is untouched');
+
+// A file already in the media library is REPLACED where it is. An upload is
+// filed under the month it arrived in, so an import run in a later month used
+// to write the new file beside the old one: the pages showed the new file and
+// the library went on offering the old one to anybody who picked it.
+mkdir(ABSPATH . 'wp-admin/includes', 0777, true);
+touch(ABSPATH . 'wp-admin/includes/image.php');
+mkdir("{$tmp}/bundle", 0777, true);
+mkdir("{$tmp}/uploads/2026/10", 0777, true);
+file_put_contents("{$tmp}/bundle/demo.mp4", 'new');
+file_put_contents("{$tmp}/bundle/added.mp4", 'added');
+file_put_contents("{$tmp}/uploads/2026/10/demo.mp4", 'old');
+
+// WordPress in December, with demo.mp4 filed in October as attachment 7.
+class Hydra_Test_Wpdb
+{
+    public $postmeta = 'wp_postmeta';
+    public function prepare($sql, ...$values) { return end($values); }
+    public function get_var($like) { return $like === '%/demo.mp4' ? 7 : null; }
+}
+$wpdb = new Hydra_Test_Wpdb();
+$inserted = [];
+function wp_upload_dir()
+{
+    global $tmp;
+    return ['path' => "{$tmp}/uploads/2026/12", 'url' => 'http://wp.test/uploads/2026/12'];
+}
+function wp_mkdir_p($dir) { return is_dir($dir) || mkdir($dir, 0777, true); }
+function get_attached_file($id) { global $tmp; return "{$tmp}/uploads/2026/10/demo.mp4"; }
+function wp_get_attachment_url($id) { return 'http://wp.test/uploads/2026/10/demo.mp4'; }
+function wp_insert_attachment($fields, $file) { global $inserted; $inserted[] = $file; return 8; }
+function is_wp_error($value) { return false; }
+function wp_generate_attachment_metadata($id, $file) { return ['file' => $file]; }
+$metadata = [];
+function wp_update_attachment_metadata($id, $data) { global $metadata; $metadata[$id] = $data['file']; }
+
+$import = (new ReflectionClass($command))->getMethod('import_assets');
+$import->setAccessible(true);
+$asset = fn($name) => [
+    'path' => "/videos/{$name}", 'filename' => $name, 'title' => $name, 'contentType' => 'video/mp4',
+];
+$assets = [$asset('demo.mp4'), $asset('added.mp4')];
+
+list(, $dry_urls) = $import->invoke($command, "{$tmp}/bundle", $assets, true);
+ok(file_get_contents("{$tmp}/uploads/2026/10/demo.mp4") === 'old', 'a dry run writes nothing');
+
+list(, $urls) = $import->invoke($command, "{$tmp}/bundle", $assets, false);
+ok(file_get_contents("{$tmp}/uploads/2026/10/demo.mp4") === 'new', 'the file the library serves is replaced');
+ok(!file_exists("{$tmp}/uploads/2026/12/demo.mp4"), 'no second copy is left in this month');
+ok($urls['/videos/demo.mp4'] === 'http://wp.test/uploads/2026/10/demo.mp4', 'pages use the address the library has');
+ok($metadata[7] === "{$tmp}/uploads/2026/10/demo.mp4", 'its details are read from the replaced file');
+ok($inserted === ["{$tmp}/uploads/2026/12/added.mp4"], 'only a new file gets a new entry, in this month');
+ok($urls['/videos/added.mp4'] === 'http://wp.test/uploads/2026/12/added.mp4', 'and pages use its address');
+ok($dry_urls === $urls, 'a dry run reports the same addresses');
 
 echo $failures === 0 ? "\nall passed\n" : "\n{$failures} failed\n";
 exit($failures === 0 ? 0 : 1);
