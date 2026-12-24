@@ -12,6 +12,14 @@ vi.mock('../../context', () => ({
   useHydraSchemaContext: () => ({}),
 }));
 
+// What the CMS answers, through whichever adapter.
+const cms = vi.hoisted(() => ({}));
+vi.mock('@plone/volto/helpers/Api/Api', () => ({
+  default: class {
+    get = (path) => cms.get(path);
+  },
+}));
+
 import config from '@plone/volto/registry';
 import { registerAgentApi } from './agentApi';
 import { heldImage, releaseImages } from '../../utils/pendingImages';
@@ -218,7 +226,6 @@ describe('holding a file an agent adds, until the page is saved', () => {
   afterEach(() => {
     unregister?.();
     releaseImages();
-    vi.unstubAllGlobals();
     delete config.settings.deferImageUploads;
     window.history.pushState({}, '', '/');
   });
@@ -227,10 +234,10 @@ describe('holding a file an agent adds, until the page is saved', () => {
   const editing = (path, { isFolderish, addable }) => {
     window.history.pushState({}, '', `${path}/edit`);
     const asked = [];
-    vi.stubGlobal('fetch', async (url) => {
-      asked.push(url);
-      return new Response(JSON.stringify(Object.entries(addable).map(([id, ok]) => ({ id, addable: ok }))));
-    });
+    cms.get = async (path) => {
+      asked.push(path);
+      return Object.entries(addable).map(([id, ok]) => ({ id, addable: ok }));
+    };
     unregister = registerAgentApi({
       current: { properties: { '@type': 'Document', is_folderish: isFolderish }, blockPathMap: {} },
     });
@@ -252,7 +259,7 @@ describe('holding a file an agent adds, until the page is saved', () => {
     const held = heldImage(ref);
     // Beside a page that holds no items, as ImageWidget uploads.
     expect(held.folder).toBe('/news');
-    expect(asked).toEqual(['/++api++/news/@types']);
+    expect(asked).toEqual(['/news/@types']);
     expect(held.file.name).toBe('a.png');
     expect(held.file.type).toBe('image/png');
     expect([...new Uint8Array(await held.file.arrayBuffer())]).toEqual([137, 80, 78, 71]);
@@ -269,14 +276,14 @@ describe('holding a file an agent adds, until the page is saved', () => {
     config.settings.deferImageUploads = true;
     window.history.pushState({}, '', '/edit');
     const asked = [];
-    vi.stubGlobal('fetch', async (url) => {
-      asked.push(url);
-      return new Response(JSON.stringify([{ id: 'Image', addable: true }]));
-    });
+    cms.get = async (path) => {
+      asked.push(path);
+      return [{ id: 'Image', addable: true }];
+    };
     unregister = registerAgentApi({ current: { properties: { '@type': 'Plone Site', is_folderish: true }, blockPathMap: {} } });
     const ref = await window.__inkaAgent.holdFile({ name: 'a.png', type: 'image/png', data: PNG_BASE64 });
     expect(heldImage(ref).folder).toBe('/');
-    expect(asked).toEqual(['/++api++/@types']);
+    expect(asked).toEqual(['/@types']);
   });
 
   it("is refused when the folder doesn't take that kind of file from this user", async () => {

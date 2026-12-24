@@ -2590,11 +2590,7 @@ const Iframe = (props) => {
         try {
           // Use mergeTemplatesIntoPage with the template as the only allowedLayout to force it
           const { merged: newFormData } = await mergeTemplatesIntoPage(formData, {
-            loadTemplate: async () => {
-              const response = await fetch(`/++api++${templateConfig.templateUrl}`);
-              if (!response.ok) throw new Error(`Failed to fetch template: ${response.status}`);
-              return response.json();
-            },
+            loadTemplate: () => new Api().get(templateConfig.templateUrl),
             pageBlocksFields: { [fieldName || 'items']: { allowedLayouts: [templateConfig.templateUrl] } },
             uuidGenerator: uuid,
             idFieldMap,

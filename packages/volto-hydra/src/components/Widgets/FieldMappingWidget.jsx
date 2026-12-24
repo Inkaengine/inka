@@ -18,8 +18,8 @@
  * so there is no migration and no frontend change.
  */
 import React, { useEffect, useState } from 'react';
-import { useSelector } from 'react-redux';
 import { useIntl } from 'react-intl';
+import Api from '@plone/volto/helpers/Api/Api';
 import config from '@plone/volto/registry';
 import FormFieldWrapper from '@plone/volto/components/manage/Widgets/FormFieldWrapper';
 import {
@@ -67,28 +67,16 @@ const FieldMappingWidget = (props) => {
     reactSelect,
   } = props;
 
-  // The vocabulary's terms, fetched the way VocabularySelectWidget does (the
-  // token as a header). A failure is shown, not swallowed: the widget would
+  // The vocabulary's terms. A failure is shown, not swallowed: the widget would
   // otherwise offer fewer sources with nothing to say why.
   const vocabularyName = vocabulary?.['@id'];
-  const token = useSelector((state) => state.userSession?.token);
   const [terms, setTerms] = useState([]);
   const [vocabularyError, setVocabularyError] = useState(null);
   useEffect(() => {
     if (!vocabularyName) return undefined;
     let cancelled = false;
-    const apiPath = config.settings?.apiPath || '';
-    const url = `${apiPath}/@vocabularies/${vocabularyName}?b_size=1000`;
-    fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`${vocabularyName} answered ${res.status}`);
-        return res.json();
-      })
+    new Api()
+      .get(`/@vocabularies/${vocabularyName}?b_size=1000`)
       .then((body) => {
         if (!cancelled) setTerms(body?.items || []);
       })
@@ -98,7 +86,7 @@ const FieldMappingWidget = (props) => {
     return () => {
       cancelled = true;
     };
-  }, [vocabularyName, token]);
+  }, [vocabularyName]);
   // What each column holds comes from its field on the site's content types
   // (columnKind): until they are in, no column is offered rather than one
   // offered as the wrong kind.

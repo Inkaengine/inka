@@ -42,6 +42,7 @@ import {
   collectFieldRules,
   describeFieldRules,
 } from '@volto-hydra/helpers/fieldRules.js';
+import Api from '@plone/volto/helpers/Api/Api';
 import config from '@plone/volto/registry';
 import { getParentUrl } from '@plone/volto/helpers/Url/Url';
 import { lockedBy } from '../AgentSite/lockedBy';
@@ -156,20 +157,9 @@ function until(done, limitMs, what) {
   });
 }
 
-function authHeaders() {
-  const m = document.cookie.match(/(?:^|; )auth_token=([^;]+)/);
-  return m ? { Authorization: `Bearer ${decodeURIComponent(m[1])}` } : {};
-}
-
 /** The page's version as the CMS has it now (Plone's `modified`). */
 async function readVersion(contentPath) {
-  const res = await fetch(`/++api++${contentPath}`, {
-    headers: { Accept: 'application/json', ...authHeaders() },
-  });
-  if (!res.ok) {
-    throw new Error(`reading ${contentPath} for its version answered ${res.status}`);
-  }
-  const { modified } = await res.json();
+  const { modified } = await new Api().get(contentPath);
   if (!modified) throw new Error(`${contentPath} has no version (modified)`);
   return modified;
 }
@@ -492,13 +482,7 @@ export function registerAgentApi(live) {
       const path = contentPath();
       const folder = isFolderish ? path : getParentUrl(path);
       const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type });
-      await checkAllowed(file, folder, async (at) => {
-        const res = await fetch(`/++api++${at.replace(/\/$/, '')}/@types`, {
-          headers: { Accept: 'application/json', ...authHeaders() },
-        });
-        if (!res.ok) throw new Error(`holdFile: reading what ${at} takes answered ${res.status}`);
-        return res.json();
-      });
+      await checkAllowed(file, folder, (at) => new Api().get(`${at.replace(/\/$/, '')}/@types`));
       return holdImage(file, folder);
     },
 
