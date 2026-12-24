@@ -38,4 +38,27 @@ test.describe('Toolbar More menu', () => {
     // object.contentrules, on a folder, which is what can hold rules.
     await expect(menu.locator('a[href$="/rules"]')).toHaveCount(1);
   });
+
+  test("a page's state, and who can reach it, are in one menu", async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(helper.contentUrl('/test-page'));
+    await page.locator('#toolbar-more').click();
+    const state = page.locator('.state-menu');
+    await expect(state.locator('.state-current')).toHaveText('Published');
+    await expect(state.getByRole('button', { name: 'Retract' })).toBeVisible();
+    // Stays Published, with a field per role: what Sharing was.
+    await expect(state.locator('[data-entry-id="update"]')).toBeVisible();
+  });
+
+  test("Plone's own screens are offered: the profile and Site Setup", async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(helper.contentUrl('/test-page'));
+    await page.getByRole('button', { name: 'Personal tools' }).click();
+    const tools = page.locator('.personal-tools');
+    await expect(tools.getByRole('link', { name: 'Profile' })).toBeVisible();
+    await tools.getByRole('link', { name: 'Site Setup' }).click();
+    await expect(page.getByRole('heading', { name: 'Users and Groups' })).toBeVisible();
+  });
 });

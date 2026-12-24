@@ -1,11 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import Cookies from 'js-cookie';
 import config from '@plone/volto/registry';
 import { getIframeUrlCookieName } from '../utils/cookieNames';
 import { subscribeAdapter } from './client';
+import { frontendServesAdapter } from './adapterSetting';
+import { connectPloneInAdmin } from './ploneInAdmin';
 import { getURlsFromEnv } from '../utils/getSavedURLs';
 import { proxyFrameUrl } from '../utils/iframeUrl';
+
+/**
+ * The admin's own Plone adapter (ploneInAdmin.js): nothing on the page.
+ *
+ * Connected again when someone signs in or out, as the frame below is. A
+ * renewed token is the same session, and the adapter reads the current one for
+ * each request.
+ */
+function PloneInAdmin() {
+  const store = useStore();
+  const signedIn = useSelector((state) => Boolean(state.userSession?.token));
+  useEffect(() => {
+    connectPloneInAdmin({
+      // No API address means the API is served beside the admin (Volto's
+      // seamless mode).
+      cmsBaseUrl: config.settings.apiPath || window.location.origin,
+      getAuthToken: () => store.getState().userSession?.token,
+    });
+  }, [store, signedIn]);
+  return null;
+}
 
 /**
  * The PROXY frame: a hidden iframe that hosts the frontend's adapter, always.
@@ -27,17 +50,11 @@ import { proxyFrameUrl } from '../utils/iframeUrl';
  * no DOM, nothing that can navigate it out from under the admin. See §8e of
  * the design doc.
  */
-export default function AdapterHost() {
-  const [isClient, setIsClient] = useState(false);
-  useEffect(() => setIsClient(true), []);
-
+function AdapterFrame() {
   // Who, if anyone, is signed in to the CMS. Null adapter means it has not
   // announced yet; an announced adapter with no user means nobody is signed in.
   const [adapter, setAdapter] = useState(null);
   useEffect(() => subscribeAdapter(setAdapter), []);
-
-  // Nobody is signed in. The plain fact, kept apart from what to DO about it.
-  const signedOut = Boolean(adapter) && !adapter.user;
 
   // Whether to hand this frame the SCREEN, which is a different question from
   // whether anyone is signed in.
@@ -57,34 +74,6 @@ export default function AdapterHost() {
     !adapter.user &&
     (adapter.capabilities ?? []).includes('adapter-sign-in');
 
-  // Start the admin over once someone signs in.
-  //
-  // Everything the admin fetched while anonymous came back empty, and nothing
-  // would refetch it: the contents listing had already decided it had no rows.
-  // Since login precedes the editor there is no work to lose, and reloading
-  // after signing in is what a user expects anyway.
-  //
-  // Guarded by a ref rather than reloading whenever a user appears, so a normal
-  // authenticated start — credential already stored, no sign-in shown — does
-  // not reload at all.
-  //
-  // Keyed on having BEEN signed out, not on this frame having offered the
-  // sign-in: whichever surface was used, the stale anonymous reads are the
-  // same. Keying it on the panel meant that gating the panel also silently
-  // removed the reload, and a demo sign-in through the admin's own login page
-  // landed in an editor whose content had been fetched as nobody.
-  const wasSignedOut = useRef(false);
-  useEffect(() => {
-    if (signedOut) {
-      wasSignedOut.current = true;
-      return;
-    }
-    if (wasSignedOut.current && adapter?.user) {
-      wasSignedOut.current = false;
-      window.location.reload();
-    }
-  }, [signedOut, adapter]);
-
   // EVERY route, for the whole session. There is no condition here on purpose:
   // the moment this frame's presence depends on what the editor is doing, the
   // adapter's lifetime does too, and that is the coupling being removed.
@@ -96,7 +85,7 @@ export default function AdapterHost() {
 
   const frontendUrl =
     useSelector((state) => state.frontendPreviewUrl?.url) ||
-    (isClient ? Cookies.get(getIframeUrlCookieName()) : null) ||
+    Cookies.get(getIframeUrlCookieName()) ||
     getURlsFromEnv()[0]?.url;
 
   // The adapter runs on the FRONTEND's origin and needs the session to talk
@@ -106,9 +95,7 @@ export default function AdapterHost() {
   // behind a gate that will not open.
   const token = useSelector((state) => state.userSession?.token);
 
-  // Only meaningful in a bridge session, and only on the client: there is no
-  // iframe at render time on the server.
-  if (!config.settings.useBridgeBackend || !isClient || !frontendUrl) return null;
+  if (!frontendUrl) return null;
 
   // The frontend's own parameters (which adapter, which CMS) are carried over;
   // only the PAGE changes, to the one that hosts an adapter and renders
@@ -127,8 +114,7 @@ export default function AdapterHost() {
   // "proxy", not "view": the proxy page serves the adapter and renders
   // nothing. A view-role frame would boot the whole frontend — router,
   // rendering, navigation detection — every part of which can move it.
-  const adminOrigin =
-    typeof window !== 'undefined' ? window.location.origin : '';
+  const adminOrigin = window.location.origin;
 
   // Hidden while it is only a transport; VISIBLE when it needs to sign in.
   //
@@ -166,4 +152,43 @@ export default function AdapterHost() {
       style={needsSignIn ? visible : hidden}
     />
   );
+}
+
+/** Whichever adapter this admin edits through, mounted for the whole session. */
+export default function AdapterHost() {
+  const [adapter, setAdapter] = useState(null);
+  useEffect(() => subscribeAdapter(setAdapter), []);
+
+  // Nobody is signed in. The plain fact, kept apart from what to DO about it.
+  const signedOut = Boolean(adapter) && !adapter.user;
+
+  // Start the admin over once someone signs in.
+  //
+  // Everything the admin fetched while anonymous came back empty, and nothing
+  // would refetch it: the contents listing had already decided it had no rows.
+  // Since login precedes the editor there is no work to lose, and reloading
+  // after signing in is what a user expects anyway.
+  //
+  // Guarded by a ref rather than reloading whenever a user appears, so a normal
+  // authenticated start — credential already stored, no sign-in shown — does
+  // not reload at all.
+  //
+  // Keyed on having BEEN signed out, not on this frame having offered the
+  // sign-in: whichever surface was used, the stale anonymous reads are the
+  // same. Keying it on the panel meant that gating the panel also silently
+  // removed the reload, and a demo sign-in through the admin's own login page
+  // landed in an editor whose content had been fetched as nobody.
+  const wasSignedOut = useRef(false);
+  useEffect(() => {
+    if (signedOut) {
+      wasSignedOut.current = true;
+      return;
+    }
+    if (wasSignedOut.current && adapter?.user) {
+      wasSignedOut.current = false;
+      window.location.reload();
+    }
+  }, [signedOut, adapter]);
+
+  return frontendServesAdapter() ? <AdapterFrame /> : <PloneInAdmin />;
 }

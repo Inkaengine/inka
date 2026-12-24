@@ -89,11 +89,5 @@ test.describe('the deployed canvas (static, hash-routed)', () => {
     await helper.clickBlockInIframe('block-1-uuid');
 
     expect(notFound).toEqual([]);
-    // The proxy frame only exists in a bridge session; where it does, it has to
-    // be addressed inside the canvas, not at the host's root.
-    const proxy = page.locator('#hydraProxyFrame');
-    if (await proxy.count()) {
-      expect(await proxy.getAttribute('src')).toContain('/canvas/');
-    }
   });
 });

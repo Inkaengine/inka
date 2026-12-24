@@ -47,28 +47,17 @@ const needsDrupal = projectArg?.includes('journey-drupal');
 const needsWordPress = projectArg?.includes('journey-wordpress');
 const needsStrapi = projectArg?.includes('journey-strapi');
 const needsJourney = projectArgs.some((p) => p.startsWith('journey'));
-// The bridge-mock project runs the admin with the backend inversion on. It is
-// an env var rather than a test fixture because the Api helper is constructed
-// by Volto's start-client before any test code runs.
-//
-// NOTE: the Volto webServer entries below use reuseExistingServer, so a server
-// already running WITHOUT this flag will be reused as-is. Run bridge-mock
-// against a freshly started server, or the transparency proof is vacuous.
-// Everything runs through an adapter now. The admin's direct-fetch path is the
-// legacy one, so leaving most projects on it meant the suite mostly exercised
-// what we are moving away from.
-//
-// Overridable so the cost of the bridge can be MEASURED rather than argued
-// about: RAZZLE_USE_BRIDGE_BACKEND=false runs the same specs on the legacy
-// direct-fetch path for comparison. Validated rather than defaulted, like
-// RAZZLE_BRIDGE_EXPANDERS below — a typo must fail, not quietly pick a side.
-const bridgeOverride = process.env.RAZZLE_USE_BRIDGE_BACKEND;
-if (bridgeOverride && !['true', 'false'].includes(bridgeOverride)) {
+// Whose adapter the admin edits through (volto-hydra's bridge/adapterSetting.js):
+// its own Plone one, as in a deployment that sets nothing, except in the
+// journeys, which are about an adapter the frontend serves. Validated here, as
+// a typo should fail before any server starts.
+const adapterOverride = process.env.RAZZLE_ADAPTER;
+if (adapterOverride && !['plone', 'frontend'].includes(adapterOverride)) {
   throw new Error(
-    `RAZZLE_USE_BRIDGE_BACKEND must be 'true' or 'false', got '${bridgeOverride}'`,
+    `RAZZLE_ADAPTER must be 'plone' or 'frontend', got '${adapterOverride}'`,
   );
 }
-const useBridgeBackend = bridgeOverride ?? 'true';
+const adapterSetting = adapterOverride ?? (needsJourney ? 'frontend' : 'plone');
 
 // Expansion is on everywhere except an EMULATING adapter, where it measurably
 // costs more than it saves: Drupal's journey went 190 -> 214 requests, and
@@ -389,8 +378,8 @@ export default defineConfig({
     // Mock frontend
     // Measurement, not verification: asserts nothing, run by hand, never in CI.
     // Its own project so no CI job's --project list can pick it up by accident,
-    // and so it can be pointed at either backend:
-    //   RAZZLE_USE_BRIDGE_BACKEND=false pnpm exec playwright test --project=measure
+    // and so it can be pointed at either adapter:
+    //   RAZZLE_ADAPTER=frontend pnpm exec playwright test --project=measure
     {
       name: 'measure',
       testDir: 'tests-playwright/measure',
@@ -509,23 +498,6 @@ export default defineConfig({
       },
     },
 
-    // Same specs as admin-mock, but with the backend inversion switched on:
-    // every CMS call travels admin -> bridge -> iframe adapter instead of
-    // being fetched directly. A pass count identical to admin-mock is the
-    // evidence that the bridge is a faithful shim; any divergence is a real
-    // defect in the inversion, not a test to adjust.
-    {
-      name: 'bridge-mock',
-      testDir: 'tests-playwright/integration',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 720 },
-        permissions: ['clipboard-read', 'clipboard-write'],
-      },
-      testIgnore: [
-        /nuxt-.*\.spec\.ts/,
-      ],
-    },
     // Nuxt-specific tests (nuxt-*.spec.ts) - set their own iframe_url cookie
     {
       name: 'nuxt-specific',
@@ -670,7 +642,7 @@ export default defineConfig({
               URLS.vueDoc, URLS.nextjs, URLS.f7, URLS.astroDoc,
             ].join(','),
             VOLTOCONFIG: process.cwd() + '/volto.config.js',
-            RAZZLE_USE_BRIDGE_BACKEND: useBridgeBackend,
+            RAZZLE_ADAPTER: adapterSetting,
             RAZZLE_BRIDGE_EXPANDERS: bridgeExpanders,
             RAZZLE_BRIDGE_PASSTHROUGH: bridgePassthrough,
             // A test admin left running stops itself after four idle hours
@@ -702,7 +674,7 @@ export default defineConfig({
               URLS.vueDoc, URLS.nextjs, URLS.f7, URLS.astroDoc,
             ].join(','),
             VOLTOCONFIG: process.cwd() + '/volto.config.js',
-            RAZZLE_USE_BRIDGE_BACKEND: useBridgeBackend,
+            RAZZLE_ADAPTER: adapterSetting,
             RAZZLE_BRIDGE_EXPANDERS: bridgeExpanders,
             RAZZLE_BRIDGE_PASSTHROUGH: bridgePassthrough,
             // Stops itself, and razzle with it, after four idle hours.

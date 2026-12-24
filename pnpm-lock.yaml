@@ -1860,6 +1860,9 @@ importers:
       '@volto-hydra/helpers':
         specifier: workspace:*
         version: link:../helpers
+      '@volto-hydra/hydra-adapters-plone':
+        specifier: workspace:*
+        version: link:../hydra-adapters-plone
       '@volto-hydra/hydra-js':
         specifier: workspace:*
         version: link:../hydra-js

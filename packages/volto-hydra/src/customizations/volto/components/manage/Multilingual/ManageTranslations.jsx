@@ -94,7 +94,6 @@ const ManageTranslations = (props) => {
   const canLink = canLinkTranslations({
     siteData,
     adapterInfo,
-    bridged: config.settings.useBridgeBackend,
   });
 
   const [isClient, setIsClient] = useState(false);

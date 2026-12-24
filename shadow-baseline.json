@@ -142,12 +142,12 @@
     "volto/components/manage/Toolbar/More.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Toolbar/More.jsx",
       "hash": "04e5bad87d6c9da3b0da1377ac648cb2c7178f0997f45713a43e7c1372ebed4c",
-      "why": "Passes `dependencies` to the action-gated Plugs. A Plug registers its children once, at mount, and with no SSR in a bridge session the menu mounts while @actions is still in flight \u2014 so Rules and URL Management registered as false and never came back. Also drops Sharing and the working-copy buttons, which the adapters' state menu carries. Without an adapter it renders upstream's own menu."
+      "why": "Passes `dependencies` to the action-gated Plugs. A Plug registers its children once, at mount, and with no SSR in a bridge session the menu mounts while @actions is still in flight \u2014 so Rules and URL Management registered as false and never came back."
     },
     "volto/components/manage/Toolbar/PersonalTools.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Toolbar/PersonalTools.jsx",
       "hash": "dc38879f9e81e630cb03eda2e23d59d70f429ceb949ca946b95767d190863ae0",
-      "why": "Withdraws the two panels that belong to the CMS rather than the admin \u2014 Profile is an account the admin holds no credentials to change, Site Setup is configuration every CMS models differently \u2014 and sends the rest through the adapter's native actions."
+      "why": "Profile and Site Setup are the CMS's own screens: it links to the ones the adapter names as native actions, and offers Volto's only where the adapter speaks Plone's REST dialect (http-passthrough). Elsewhere they would open on a CMS with no such endpoint."
     },
     "volto/components/manage/Widgets/ImageWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/ImageWidget.jsx",
@@ -175,12 +175,12 @@
     "volto/components/manage/Workflow/Workflow.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Workflow/Workflow.jsx",
       "hash": "2a5cb8edebd49dea057e6c3619d9fdd99c42ecc99174b07b61c0b403c36fd75c",
-      "why": "Replaces the react-select state menu, which fires a transition on the change event and lists the state the document is already in. A transition names what it does, nothing fires on the click that opens the menu, and the adapter says which transitions exist. Without an adapter it renders upstream's own."
+      "why": "Replaces the react-select state menu, which fires a transition on the change event and lists the state the document is already in. A transition names what it does, nothing fires on the click that opens the menu, and the adapter says which transitions exist."
     },
     "volto/components/theme/App/App.jsx": {
       "upstream": "core/packages/volto/src/components/theme/App/App.jsx",
       "hash": "86b5f86c9b0cb057742dc875abf9d3ea00a2df8c1b392272a8dcf26017ff7562",
-      "why": "Mounts <AdapterHost /> on every route \u2014 editing routes with no preview iframe, the contents view above all, would otherwise have no adapter to reach the CMS \u2014 and makes the route's initial data load CLIENT-side in a bridge session: Volto fetches content, breadcrumbs, navigation and site on the server only, and a bridge-backed admin has no server-side CMS to fetch from. It does NOT fork to hide chrome; the Header, Breadcrumbs and Footer shadows render null for that."
+      "why": "Makes the route's initial data load CLIENT-side: Volto fetches content, breadcrumbs, navigation and site on the server only, and the adapter that answers for the CMS runs in the browser. It does NOT fork to hide chrome; the Header, Breadcrumbs and Footer shadows render null for that."
     },
     "volto/components/theme/Breadcrumbs/Breadcrumbs.jsx": {
       "upstream": "core/packages/volto/src/components/theme/Breadcrumbs/Breadcrumbs.jsx",
@@ -217,17 +217,17 @@
     "volto/helpers/Api/Api.js": {
       "upstream": "core/packages/volto/src/helpers/Api/Api.js",
       "hash": "bc2b4c2330cf7bcc2ff86d54a2045f9c0e74294da60a165b22dc2f1af2f99a6f",
-      "why": "A bridge branch at the top of the constructor, so every admin request goes to the adapter in the iframe instead of an apiPath. Copied rather than wrapped because Volto's customization aliasing rewrites the specifier for every importer including this file, so importing the original would resolve back here."
+      "why": "The same five methods, answered by the adapter (bridge/BridgeApi.js) instead of by a request of the admin's own. Only formatUrl is upstream's."
     },
     "volto/helpers/AuthToken/AuthToken.js": {
       "upstream": "core/packages/volto/src/helpers/AuthToken/AuthToken.js",
       "hash": "643f802fa8d46e6046fc5e795b75eb5ff46453e0e2da2d541f7b0994876ac563",
-      "why": "Switches the token-RENEWAL timer off in a bridge session: the admin holds no credentials of its own, so there is nothing to renew. Left on it POSTs loginRenew to apiPath \u2014 the wrong CMS in a bridge session \u2014 and a long-lived token overflows setTimeout's 32-bit range, which Node clamps to 1ms, so it renewed on every server render."
+      "why": "Says when the token-RENEWAL timer runs: in the browser, for the admin's own Plone adapter. Not on the server, which has no adapter to ask, and not when the frontend serves the adapter, which keeps its own session. Also caps the delay: a long-lived token overflows setTimeout's 32-bit range, which fires at once, so it renewed for ever."
     },
     "volto/helpers/Html/Html.jsx": {
       "upstream": "core/packages/volto/src/helpers/Html/Html.jsx",
       "hash": "a101d16560b11ad359a901d7e6400df68eded14a1e2da59096eb204dcbf98ab7",
-      "why": "Forked for two things. It puts the nonce of the request's Content Security Policy, sent by the proxy in front (express-middleware/cspNonce.js), on every script the page has: window.env, window.__data, the critical-CSS loader, Helmet's scripts, the chunks and their preloads \u2014 upstream's Html takes no nonce, so a policy for the admin had to allow 'unsafe-inline' scripts. It also serialises reduxAsyncConnect.loaded as false in a bridge session: asyncConnect skips its client-side load when loaded is true, trusting a server fetch that cannot have happened \u2014 the adapter lives in an iframe the browser has not made yet \u2014 so the view waited forever for content nobody requested. Only the flag is reset. Retire the nonce half when Volto's Html puts a nonce on its scripts itself."
+      "why": "Forked for two things. It puts the nonce of the request's Content Security Policy, sent by the proxy in front (express-middleware/cspNonce.js), on every script the page has: window.env, window.__data, the critical-CSS loader, Helmet's scripts, the chunks and their preloads \u2014 upstream's Html takes no nonce, so a policy for the admin had to allow 'unsafe-inline' scripts. It also serialises reduxAsyncConnect.loaded as false: asyncConnect skips its client-side load when loaded is true, trusting a server fetch that cannot have happened \u2014 the adapter runs in the browser \u2014 so the view waited forever for content nobody requested. Only the flag is reset. Retire the nonce half when Volto's Html puts a nonce on its scripts itself."
     },
     "volto/helpers/Html/Html.test.jsx": {
       "upstream": "core/packages/volto/src/helpers/Html/Html.test.jsx",
@@ -250,12 +250,12 @@
     "volto/routes.js": {
       "upstream": "core/packages/volto/src/routes.js",
       "hash": "6a2e6c5e259137d8f5b8a7bbdf0f681b1bf5ee02a0de39233e5b690f5050611f",
-      "why": "Merges Volto's separate '/' and '/**' View routes into one entry. As two routes, navigating between them remounts View \u2014 and with it the preview iframe, which must keep its React tree position or the whole frontend reloads on every navigation."
+      "why": "Merges Volto's separate '/' and '/**' View routes into one entry. As two routes, navigating between them remounts View \u2014 and with it the preview iframe, which must keep its React tree position or the whole frontend reloads on every navigation. Also renders nothing on the server, where there is no adapter to load a page from."
     },
     "volto/start-client.jsx": {
       "upstream": "core/packages/volto/src/start-client.jsx",
       "hash": "eb1f9a60e54dd71dc906851c5a631273219271953269d0b10b5dcc95a0893dd9",
-      "why": "createRoot instead of hydrateRoot in a bridge session, paired with the routes customization that renders nothing on the server. Hydrating markup that was never sent makes React discard it and warn on every boot."
+      "why": "createRoot instead of hydrateRoot, paired with the routes customization that renders nothing on the server: hydrating markup that was never sent makes React discard it and warn on every boot. Also mounts the adapter (bridge/AdapterHost.jsx) above IntlProvider, whose key is the locale, so that no change of locale rebuilds it."
     }
   },
   "additive": [

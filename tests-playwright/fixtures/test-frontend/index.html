@@ -155,8 +155,8 @@
         import { initBridge, getAccessToken } from '/hydra.js';
         // The frontend owns the adapter: it is what answers the admin's
         // BACKEND_REQUESTs, on the frontend's origin with the frontend's
-        // credentials. Without one, an admin running with
-        // useBridgeBackend=true gets NO_ADAPTER for every call.
+        // credentials. (An admin on Plone runs its own; RAZZLE_ADAPTER=frontend
+        // is what makes it ask here.)
         import { PloneAdapter } from '/plone-adapter.js';
         import { WordPressAdapter } from '/wordpress-adapter.js';
         import { DrupalAdapter } from '/drupal-adapter.js';

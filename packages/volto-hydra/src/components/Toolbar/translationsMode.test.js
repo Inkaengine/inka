@@ -40,7 +40,6 @@ describe('canLinkTranslations', () => {
       canLinkTranslations({
         siteData: grouped,
         adapterInfo: serves,
-        bridged: true,
       }),
     ).toBe(true);
   });
@@ -53,7 +52,6 @@ describe('canLinkTranslations', () => {
       canLinkTranslations({
         siteData: grouped,
         adapterInfo: { capabilities: ['content'] },
-        bridged: true,
       }),
     ).toBe(false);
   });
@@ -63,19 +61,8 @@ describe('canLinkTranslations', () => {
       canLinkTranslations({
         siteData: variants,
         adapterInfo: serves,
-        bridged: true,
       }),
     ).toBe(false);
-  });
-
-  it('offers it against a CMS the admin talks to directly', () => {
-    expect(
-      canLinkTranslations({
-        siteData: grouped,
-        adapterInfo: null,
-        bridged: false,
-      }),
-    ).toBe(true);
   });
 
   it('withholds it until the adapter has announced itself', () => {
@@ -83,7 +70,6 @@ describe('canLinkTranslations', () => {
       canLinkTranslations({
         siteData: grouped,
         adapterInfo: null,
-        bridged: true,
       }),
     ).toBe(false);
   });
@@ -95,7 +81,7 @@ describe('canTranslate', () => {
 
   it('offers translating on a multilingual site the adapter can serve', () => {
     expect(
-      canTranslate({ siteData: multilingual, adapterInfo: serves, bridged: true }),
+      canTranslate({ siteData: multilingual, adapterInfo: serves }),
     ).toBe(true);
   });
 
@@ -104,7 +90,6 @@ describe('canTranslate', () => {
       canTranslate({
         siteData: { features: { multilingual: false } },
         adapterInfo: serves,
-        bridged: true,
       }),
     ).toBe(false);
   });
@@ -117,7 +102,6 @@ describe('canTranslate', () => {
       canTranslate({
         siteData: { features: { multilingual: true, translations: 'variants' } },
         adapterInfo: { capabilities: ['content'] },
-        bridged: true,
       }),
     ).toBe(false);
   });
@@ -126,7 +110,6 @@ describe('canTranslate', () => {
     const args = {
       siteData: { features: { multilingual: false, translations: 'grouped' } },
       adapterInfo: serves,
-      bridged: true,
     };
     expect(canTranslate(args)).toBe(false);
     expect(canLinkTranslations(args)).toBe(false);

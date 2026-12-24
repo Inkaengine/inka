@@ -159,7 +159,20 @@ export class PloneAdapter extends BaseAdapter {
     return this.cachedRead(`GET ${path}`, () => this.requestJson(path, options));
   }
 
-  async requestJson(path, { method = 'GET', body, headers = {} } = {}) {
+  /**
+   * @param {string} path
+   * @param {Object} [options]
+   * @param {Array<[string, Blob]>} [options.attach] - files to send, as a form
+   * @param {boolean} [options.checkUrl] - refuse, with the new address, when
+   *   the CMS answered for another one: the page moved, and its editor should
+   *   be on it, not on the address it left
+   */
+  async requestJson(
+    path,
+    { method = 'GET', body, headers = {}, attach = [], checkUrl = false } = {},
+  ) {
+    const form = attach.length > 0 ? new FormData() : null;
+    for (const [field, file] of attach) form.append(field, file);
     const token = this.resolveToken();
     const auth = token ? { Authorization: `Bearer ${token}` } : {};
     const res = await fetch(this.url(path), {
@@ -182,12 +195,22 @@ export class PloneAdapter extends BaseAdapter {
       credentials: 'omit',
       headers: {
         Accept: 'application/json',
-        'Content-Type': 'application/json',
+        // A form's type names its boundary, which only the browser knows.
+        ...(form ? {} : { 'Content-Type': 'application/json' }),
         ...auth,
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
+
+    const address = (url) => url.split('?')[0];
+    if (checkUrl && res.redirected && address(res.url) !== address(this.url(path))) {
+      throw new AdapterError(`${path} has moved to ${res.url}`, {
+        code: 'MOVED',
+        status: 301,
+        data: { url: res.url },
+      });
+    }
 
     if (res.status === 401) {
       throw new AdapterError('Unauthorized', {
@@ -240,6 +263,9 @@ export class PloneAdapter extends BaseAdapter {
     }
     if (res.status === 204) return null;
     const text = await res.text();
+    // Plone answers in JSON, except where it was asked for a file (the URL
+    // Management screen's CSV).
+    if (res.headers.get('Content-Type')?.startsWith('text/csv')) return text;
     return text.length === 0 ? null : JSON.parse(text);
   }
 
@@ -694,9 +720,14 @@ export class PloneAdapter extends BaseAdapter {
   async dispatchOnce(intent, args) {
     switch (intent) {
       case 'http': {
-        const { op, path, data, headers } = args;
+        const { op, data, headers, params, attach, checkUrl } = args;
         const method = op === 'del' ? 'DELETE' : op.toUpperCase();
-        const request = () => this.requestJson(path, { method, body: data, headers });
+        const query = new URLSearchParams(params ?? {}).toString();
+        const path = query
+          ? `${args.path}${args.path.includes('?') ? '&' : '?'}${query}`
+          : args.path;
+        const request = () =>
+          this.requestJson(path, { method, body: data, headers, attach, checkUrl });
         // Past the read cache: these are the admin's own requests, and Volto
         // keeps its own store — when it asks again it means it (the template
         // re-fetch on unlock exists to replace a stale copy). Writes are

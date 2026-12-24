@@ -1,10 +1,9 @@
 /**
- * HYDRA: copied from core so a bridge-backed admin MOUNTS instead of hydrating.
+ * HYDRA: copied from core so the admin MOUNTS instead of hydrating.
  *
- * In bridge mode the server renders nothing (see the routes customization):
- * the admin's content comes from an adapter in an iframe that does not exist
- * until the browser makes one, so there is no markup for the server to
- * produce. Hydration expects the server's output to match what the client
+ * The server renders nothing (see the routes customization): the admin's
+ * content comes from an adapter, which runs in the browser, so there is no
+ * markup for the server to produce. Hydration expects the server's output to match what the client
  * renders, and against an empty container React discards it and warns on every
  * boot. createRoot is what an app with no server markup is supposed to use.
  *
@@ -15,7 +14,7 @@
 import '@plone/volto/config'; // This is the bootstrap for the global config - client side
 import '@root/theme';
 import React from 'react';
-import { createRoot, hydrateRoot } from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { IntlProvider } from 'react-intl-redux';
 import { RouterProvider } from 'react-aria-components';
@@ -99,12 +98,8 @@ export default function client() {
 
   loadableReady(() => {
     const container = document.getElementById('main');
-    // No server markup in a bridge session — mount rather than hydrate.
-    const mount = config.settings.useBridgeBackend
-      ? (node, element) => createRoot(node).render(element)
-      : hydrateRoot;
-    mount(
-      container,
+    // No server markup — mount rather than hydrate.
+    createRoot(container).render(
       <CookiesProvider>
         <Provider store={store}>
           {/* HYDRA: the CMS proxy frame, ABOVE IntlProvider.

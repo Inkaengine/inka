@@ -11,7 +11,6 @@ import Api from '../customizations/volto/helpers/Api/Api';
  * well-meaning "graceful degradation".
  */
 
-const originalFlag = config.settings.useBridgeBackend;
 const originalExpanders = config.settings.apiExpanders;
 
 beforeEach(() => {
@@ -19,7 +18,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  config.settings.useBridgeBackend = originalFlag;
   config.settings.apiExpanders = originalExpanders;
   delete window.__hydraBridgeRpc;
 });
@@ -46,7 +44,6 @@ describe('Api transport selection', () => {
   // at boot and the store closes over it for the app's lifetime, long before
   // any bridge exists. A constructor-time choice can only ever be wrong.
   it('routes a call over the bridge when one is published', async () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn().mockResolvedValue({ ok: 1 });
     window.__hydraBridgeRpc = { request };
     announceAdapter(['content', 'http-passthrough']);
@@ -60,34 +57,9 @@ describe('Api transport selection', () => {
   });
 
   it('throws rather than fetching directly when the bridge is missing', () => {
-    config.settings.useBridgeBackend = true;
     // The client is published at module load, so its absence means bridge
     // mode is on with no bridge at all — a bug, not a reason to fall back.
     expect(() => new Api().get('/news')).toThrow(/cannot reach a CMS by itself/);
-  });
-
-  it('leaves stock behaviour alone when the flag is off', async () => {
-    config.settings.useBridgeBackend = false;
-    const api = new Api();
-    for (const method of ['get', 'post', 'put', 'patch', 'del']) {
-      expect(typeof api[method]).toBe('function');
-    }
-
-    // No bridge consulted, no throw: this is stock superagent.
-    //
-    // Which means it really does open a socket to the default apiPath, and in a
-    // unit run nothing is listening there. The refusal must be AWAITED rather
-    // than left to float: an unhandled rejection is reported by vitest as an
-    // error even when every test passes, which exits non-zero and took the
-    // whole build job — and with it the admin suite gated behind it — down.
-    //
-    // Rejecting with a connection error is the proof wanted here: the call went
-    // out over the network instead of over the bridge.
-    let pending;
-    expect(() => {
-      pending = api.get('/news');
-    }).not.toThrow();
-    await expect(pending).rejects.toThrow();
   });
 
   /**
@@ -103,7 +75,6 @@ describe('Api transport selection', () => {
    * it has to be audible.
    */
   it('refuses to fetch during SSR rather than reaching for apiPath', () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn();
     window.__hydraBridgeRpc = { request };
     const api = new Api({ universalCookies: { get: () => null } });
@@ -134,7 +105,6 @@ describe('Api transport selection', () => {
  */
 describe('apiExpanders across an adapter announcement', () => {
   it('leaves the configured expanders untouched', () => {
-    config.settings.useBridgeBackend = true;
     const configured = [{ match: '', GET_CONTENT: ['breadcrumbs', 'actions'] }];
     config.settings.apiExpanders = configured;
 
@@ -158,7 +128,6 @@ describe('apiExpanders across an adapter announcement', () => {
  */
 describe('logging out', () => {
   it('ends the adapter session rather than proxying @logout', async () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn().mockResolvedValue(null);
     window.__hydraBridgeRpc = { request };
     announceAdapter(['content', 'http-passthrough']);
@@ -170,7 +139,6 @@ describe('logging out', () => {
   });
 
   it('ends it for an adapter with no passthrough too', async () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn().mockResolvedValue(null);
     window.__hydraBridgeRpc = { request };
     announceAdapter(['content']);
@@ -192,7 +160,6 @@ describe('logging out', () => {
  */
 describe('the ways in', () => {
   it('asks the adapter for the sign-in options rather than relaying @login', async () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn().mockResolvedValue({ options: [] });
     window.__hydraBridgeRpc = { request };
     announceAdapter(['content', 'http-passthrough']);
@@ -204,7 +171,6 @@ describe('the ways in', () => {
   });
 
   it('presses one by the id in the path', async () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn().mockResolvedValue({ token: 'tok' });
     window.__hydraBridgeRpc = { request };
     announceAdapter(['content', 'http-passthrough']);
@@ -220,7 +186,6 @@ describe('the ways in', () => {
    * It only looks like an option id because of where Plone put the hyphen.
    */
   it('does not mistake a token renewal for a sign-in option', async () => {
-    config.settings.useBridgeBackend = true;
     const request = vi.fn();
     window.__hydraBridgeRpc = { request };
     announceAdapter(['content', 'http-passthrough']);

@@ -87,9 +87,22 @@ export class BridgeRPC {
    *   the adapter can be gone while the next one has not mounted, and
    *   dispatching into that window loses the request outright.
    */
-  constructor({ send, gated = false, adapterTimeoutMs = 15_000, canSend }) {
+  /**
+   * @param {() => boolean} [opts.canLosePeer] - whether the far end can vanish
+   *   with a request unanswered. A window can, so its requests expire. An
+   *   adapter in this window cannot: it answers, however long the CMS takes,
+   *   and a large upload must not fail on our clock.
+   */
+  constructor({
+    send,
+    gated = false,
+    adapterTimeoutMs = 15_000,
+    canSend,
+    canLosePeer,
+  }) {
     this.send = send;
     this.canSend = canSend ?? (() => true);
+    this.canLosePeer = canLosePeer ?? (() => true);
     this.pending = new Map();
     this.nextId = 0;
     this.gated = gated;
@@ -236,7 +249,7 @@ export class BridgeRPC {
       // slow, and charging it to the request's budget would fail calls that
       // were never given a chance to run.
       const dispatch = () => {
-        const timer = setTimeout(() => {
+        const expire = () => {
           this.pending.delete(requestId);
           const err = new Error(
             `Bridge request '${intent}' timed out after ${ms}ms`,
@@ -244,7 +257,8 @@ export class BridgeRPC {
           err.code = 'TIMEOUT';
           err.intent = intent;
           reject(err);
-        }, ms);
+        };
+        const timer = this.canLosePeer() ? setTimeout(expire, ms) : null;
         this.pending.set(requestId, {
           resolve,
           reject,

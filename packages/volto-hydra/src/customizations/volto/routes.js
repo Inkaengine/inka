@@ -362,12 +362,12 @@ const routes = [
 ];
 
 /**
- * Render nothing on the server when the admin is bridge-backed.
+ * Render nothing on the server.
  *
  * Volto server-renders because its usual job is being a public frontend, where
  * prefetching the page for anonymous visitors and search engines is the whole
- * point. A Hydra admin is not that. Its content comes from the adapter in an
- * iframe that does not exist until the browser makes one, so there is nothing
+ * point. A Hydra admin is not that. Its content comes from the adapter,
+ * which runs in the browser, so there is nothing
  * the server can render and nothing it can fetch — and every attempt to try
  * has been a bug: asyncConnect prefetching from whichever CMS the admin was
  * built against (the Drupal journey 404'd because the admin asked Plone for a
@@ -378,8 +378,7 @@ const routes = [
  * `renderToString` produces an empty body — the document still carries the
  * scripts, styles and serialised store, and the client mounts the real app.
  *
- * This is only correct because the client MOUNTS rather than hydrates in
- * bridge mode; see the start-client customization. Making one of these changes
+ * This is only correct because the client MOUNTS rather than hydrates; see the start-client customization. Making one of these changes
  * without the other gives React an empty container to hydrate against.
  *
  * Server-side redirects and status codes go with it: nothing renders, so
@@ -400,6 +399,4 @@ function withoutServerRender(routeList) {
 
 const isServer = typeof window === 'undefined';
 
-export default config.settings.useBridgeBackend && isServer
-  ? withoutServerRender(routes)
-  : routes;
+export default isServer ? withoutServerRender(routes) : routes;

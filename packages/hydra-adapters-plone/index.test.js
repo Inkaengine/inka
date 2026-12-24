@@ -147,3 +147,64 @@ describe('PloneAdapter error bodies', () => {
     expect(err.message).toContain('Plone returned 502');
   });
 });
+
+/**
+ * Everything the admin's own HTTP client did for a Plone, the passthrough has
+ * to do: it is the only client the admin has.
+ */
+describe('PloneAdapter http passthrough, beyond JSON in and out', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const answering = (response) => {
+    const fetchMock = vi.fn(async () => response);
+    vi.stubGlobal('fetch', fetchMock);
+    return {
+      fetchMock,
+      adapter: new PloneAdapter({ cmsBaseUrl: 'http://cms', getAuthToken: () => 't' }),
+    };
+  };
+  const json = (body) =>
+    new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+  test('params are the query string', async () => {
+    const { adapter, fetchMock } = answering(json({}));
+    await adapter.dispatch('http', { op: 'get', path: '/x?a=1', params: { b: 'two words' } });
+    expect(fetchMock.mock.calls[0][0]).toBe('http://cms/++api++/x?a=1&b=two+words');
+  });
+
+  test('an attached file is sent as a form, with the browser naming its boundary', async () => {
+    const { adapter, fetchMock } = answering(json({}));
+    const file = new Blob(['/old,/new'], { type: 'text/csv' });
+    await adapter.dispatch('http', { op: 'post', path: '/@aliases', attach: [['file', file]] });
+    const sent = fetchMock.mock.calls[0][1];
+    expect(sent.body).toBeInstanceOf(FormData);
+    expect(await sent.body.get('file').text()).toBe('/old,/new');
+    expect(sent.headers['Content-Type']).toBeUndefined();
+  });
+
+  test('an answer that is not JSON is its text', async () => {
+    const { adapter } = answering(
+      new Response('/old,/new', { headers: { 'Content-Type': 'text/csv; charset=utf-8' } }),
+    );
+    await expect(adapter.dispatch('http', { op: 'get', path: '/@aliases' })).resolves.toBe(
+      '/old,/new',
+    );
+  });
+
+  test('a page that moved says where, when the admin asks to know', async () => {
+    const moved = json({ '@id': 'http://cms/new' });
+    Object.defineProperty(moved, 'redirected', { value: true });
+    Object.defineProperty(moved, 'url', { value: 'http://cms/++api++/new?expand=actions' });
+    const { adapter } = answering(moved);
+    await expect(
+      adapter.dispatch('http', { op: 'get', path: '/old', checkUrl: true }),
+    ).rejects.toMatchObject({
+      code: 'MOVED',
+      status: 301,
+      data: { url: 'http://cms/++api++/new?expand=actions' },
+    });
+    await expect(adapter.dispatch('http', { op: 'get', path: '/old' })).resolves.toEqual({
+      '@id': 'http://cms/new',
+    });
+  });
+});

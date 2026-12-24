@@ -5,9 +5,9 @@ allow_discussion: false
 contributors: []
 creators:
   - admin
-description: Inka's admin holds no CMS credentials. Your frontend picks the
-  adapter, so the same admin edits Plone, WordPress or Drupal — and a CMS with
-  no adapter yet needs one class, not a fork.
+description: Every request the admin makes goes through an adapter. Plone's is
+  built in; your frontend supplies any other, so the same admin edits WordPress
+  or Drupal — and a CMS with no adapter yet needs one class, not a fork.
 effective: 2025-01-01T00:00:00
 exclude_from_nav: false
 expires: null
@@ -50,11 +50,11 @@ blocks-tagged: |
 
 # CMS adapter guide
 
-The admin you edit in never talks to your CMS. Your frontend does.
+An **adapter** is a small class that answers the admin's requests against whatever CMS you actually run. The admin sends intents like `content.get` and `content.update`; the adapter turns them into that CMS's own API calls. Nothing in the admin knows which CMS answered.
 
-An **adapter** is a small class, living in your frontend, that answers the admin's requests against whatever CMS you actually run. The admin sends intents like `content.get` and `content.update`; the adapter turns them into that CMS's own API calls. Nothing in the admin knows which CMS answered.
+**On Plone there is nothing to do.** The admin comes with Plone's adapter and uses it unless told otherwise. The rest of this guide is for every other CMS.
 
-That inversion buys two things. The admin holds no CMS credentials — the session lives in your frontend's origin, where your users already sign in. And support for a new CMS is one class you write, not a fork of the editor.
+There the adapter lives in your frontend, which buys two things. The admin holds no CMS credentials — the session lives in your frontend's origin, where your users already sign in. And support for a new CMS is one class you write, not a fork of the editor.
 
 <block is="callout">
 
@@ -115,13 +115,14 @@ That assumption is worth naming, because it hides. A resolver that joins a scale
 
 ## Install an adapter
 
-Install the package for your CMS. `@volto-hydra/hydra-types` is optional and carries the TypeScript definitions.
+Set `RAZZLE_ADAPTER=frontend` in the admin's environment, so it uses the adapter your frontend serves instead of its own Plone one. The admin does not work this out for itself: if your adapter fails to load it says so, rather than look for a Plone that is not there.
+
+Then install the package for your CMS. `@volto-hydra/hydra-types` is optional and carries the TypeScript definitions.
 
 ### Bash
 
 ```bash
-npm install @volto-hydra/hydra-adapters-plone
-# or @volto-hydra/hydra-adapters-wordpress
+npm install @volto-hydra/hydra-adapters-wordpress
 # or @volto-hydra/hydra-adapters-drupal
 ```
 
@@ -228,7 +229,7 @@ A Plone frontend needs none of this and can keep fetching Plone directly.
 
 ## What editors notice
 
-**Signing in happens in your frontend, not the admin.** The adapter owns the session, so the admin has no login form of its own to offer. If the adapter has no credential it raises an `auth-required` event and your frontend decides what to show — its own login screen, an OAuth popup, whatever you already use.
+**Signing in happens in your frontend, not the admin.** (On Plone it is the admin's own login form, as before.) The adapter owns the session, so the admin has no login form of its own to offer. If the adapter has no credential it raises an `auth-required` event and your frontend decides what to show — its own login screen, an OAuth popup, whatever you already use.
 
 **Logging out ends the real session.** The admin's logout button reaches the adapter as `auth.logout`. Clearing only the admin's own state would be the dangerous half of a logout: the editor sees an empty toolbar while the credential that reaches the CMS is still live.
 

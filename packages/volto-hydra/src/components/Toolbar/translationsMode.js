@@ -22,7 +22,7 @@
  * the adapter still has no implementation of it.
  *
  * Absent means grouped: Plone has only that kind, so its @site never had to say
- * so, and an admin talking to a Plone directly keeps the linking it always had.
+ * so.
  */
 export const translationsAreGrouped = (siteData) =>
   (siteData?.features?.translations ?? 'grouped') === 'grouped';
@@ -36,11 +36,8 @@ export const translationsAreGrouped = (siteData) =>
  * adapter implements none of the translation intents — every affordance behind
  * it rejects, which is the dead-button failure one level up from linking.
  */
-export const canTranslate = ({ siteData, adapterInfo, bridged }) => {
+export const canTranslate = ({ siteData, adapterInfo }) => {
   if (!siteData?.features?.multilingual) return false;
-  // No adapter: a Plone the admin talks to directly, where everything Volto
-  // ships works and gating it would remove a working feature.
-  if (!bridged) return true;
   // Before the announcement lands there is nothing to go on. Withhold rather
   // than let a control appear and vanish under the pointer — and subscribe, so
   // it appears when the answer arrives (see useAdapterInfo).

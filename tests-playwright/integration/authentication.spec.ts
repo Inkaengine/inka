@@ -11,42 +11,35 @@ test.describe('Authentication and Access Control', () => {
     await expect(page.getByText('Hydra', { exact: true })).toHaveCount(0);
   });
 
-  test('signing in happens in the proxy frame, not the admin', async ({ page }) => {
-    // The admin holds no CMS credentials under the bridge: the adapter in the
-    // frontend owns the session, and there is no canonical intent for @login
-    // because authenticating to the CMS is not the admin's job. The credential
-    // is minted in the PROXY frame and lives in that origin's storage.
-    //
-    // This replaces a test that filled Volto's own /login form and waited for
-    // an @login response. That request no longer crosses the wire, so the form
-    // submitted and nothing happened — see the note at the end about why that
-    // is a real gap and not just a stale test.
+  test('a signed-in admin edits through an adapter that knows who it is', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
     await page.goto(helper.contentUrl('/test-page'));
-    // The session belongs to an adapter hosted in the frontend's proxy frame:
-    // it must be connected and have announced itself. What must NOT happen is
-    // the admin having a CMS session of its own.
-    //
-    // Asserted through hydra's announcement, not through anything the proxy
-    // page renders — the test fixture's proxy draws a sign-in panel, a real
-    // frontend's (Nuxt, Next.js, F7) draws nothing, and both are right.
     await expect
-      .poll(async () => (await helper.proxyAdapterState()).connected, {
-        message: 'the proxy frame never connected an adapter',
+      .poll(async () => (await helper.proxyAdapterState()).user, {
+        message: 'no adapter announced a signed-in user',
         timeout: 30000,
       })
-      .toBe(true);
+      .toBeTruthy();
 
     // And the admin is usable, which is the only thing an editor cares about.
     const personalTools = page.getByRole('button', { name: 'Personal tools' });
     await expect(personalTools).toBeAttached({ timeout: 10000 });
   });
 
-  test('the admin never posts credentials to the CMS', async ({ page }) => {
-    // The inversion's central claim, asserted rather than assumed: whatever the
-    // admin does, no @login crosses the wire from it. If this ever fails, the
-    // admin has grown a CMS session and the zero-credential invariant is gone.
+  test('a name and password sign in, and open the page that was asked for', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    const asked = helper.contentUrl('/test-page');
+    await page.goto(`${helper.adminUrl}/login?return_url=${encodeURIComponent(new URL(asked).pathname)}`);
+    await page.getByLabel('Login Name').fill('admin');
+    await page.locator('#password').fill('secret');
+    await page.locator('#login-form-submit').click();
+
+    await page.waitForURL(asked, { timeout: 30000 });
+    await expect(page.locator('#toolbar a.edit, #toolbar a[aria-label="Edit"]').first()).toBeVisible({ timeout: 30000 });
+  });
+
+  test('a signed-in admin never signs in again', async ({ page }) => {
     const seen: string[] = [];
     page.on('request', (r) => {
       if (r.url().includes('@login') && r.method() === 'POST') seen.push(r.url());
@@ -56,7 +49,7 @@ test.describe('Authentication and Access Control', () => {
     await helper.login();
     await helper.navigateToView('/test-page');
 
-    expect(seen, 'the admin posted credentials to the CMS').toEqual([]);
+    expect(seen, 'the admin signed in again').toEqual([]);
   });
 
   test('a demo link signs in as the demo editor, with no password, and opens the page for editing', async ({ page, urls }) => {
@@ -265,15 +258,14 @@ test.describe('Authentication and Access Control', () => {
 
     await helper.logout();
 
-    // The adapter's session is gone: the proxy frame comes back announcing an
-    // adapter with nobody signed in. Read from hydra's announcement rather than
-    // from a "Sign in" button, which only the test fixture's proxy draws.
+    // The adapter's session is gone: it announces itself again, with nobody
+    // signed in.
     await expect
       .poll(async () => {
         const state = await helper.proxyAdapterState();
         return state.connected && state.user === null;
       }, {
-        message: 'after logout the proxy still announced a signed-in user',
+        message: 'after logout the adapter still announced a signed-in user',
         timeout: 15000,
       })
       .toBe(true);

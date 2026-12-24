@@ -24,6 +24,7 @@
 
 import { routeToIntent } from './intentRouter';
 import { plonify } from '@volto-hydra/helpers';
+import { stripSubpathPrefix } from '@plone/volto/helpers/Url/Url';
 
 const METHODS = ['get', 'post', 'put', 'patch', 'del'];
 
@@ -37,8 +38,16 @@ export class BridgeApi {
     // Reads currently on their way, by intent+args. See the note in dispatch.
     this.inFlightReads = new Map();
     METHODS.forEach((op) => {
-      this[op] = (path, { params, data, headers } = {}) =>
-        this.dispatch({ op, path, data, headers, params }).catch((error) => {
+      this[op] = (path, { params, data, headers, attach, checkUrl } = {}) =>
+        this.dispatch({
+          op,
+          path,
+          data,
+          headers,
+          params,
+          attach,
+          checkUrl,
+        }).catch((error) => {
           throw asVoltoError(error);
         });
     });
@@ -67,8 +76,8 @@ export class BridgeApi {
     return Boolean(info?.capabilities?.includes('http-passthrough'));
   }
 
-  async dispatch({ op, path, data, headers, params }) {
-
+  async dispatch({ op, path: asked, data, headers, params, attach, checkUrl }) {
+    const path = asPath(asked);
     // Wait for the announcement, then read what is CURRENTLY known: the wait
     // is about not deciding too early, and the answer is whatever the adapter
     // has since told us.
@@ -192,7 +201,15 @@ export class BridgeApi {
     }
 
     if (this.supportsPassthrough(info)) {
-      return this.rpc.request('http', { op, path, data, headers, params });
+      return this.rpc.request('http', {
+        op,
+        path,
+        data,
+        headers,
+        params,
+        attach,
+        checkUrl,
+      });
     }
 
     // params are Volto's querystring; the router reads the query off the path,
@@ -347,8 +364,18 @@ function asVoltoError(error) {
     body && (body.message || body.type)
       ? body
       : { type: error.code ?? 'Error', message: error.message };
+  // Volto's own spelling of a page that moved: its middleware looks for this
+  // code, and the view it draws follows this url.
+  if (error.code === 'MOVED') {
+    error.code = 301;
+    error.url = error.data.url;
+  }
+  const status = error.status ?? 500;
   error.response = {
-    status: error.status ?? 500,
+    status,
+    // superagent has both names, and Volto's middleware reads this one to tell
+    // that a session has ended.
+    statusCode: status,
     // BOTH keys, because superagent's error has both and Volto reads each in
     // a different place: userSession's LOGIN_RENEW_FAIL takes
     // `response.error`, while Edit and the save-failure wording take
@@ -359,6 +386,16 @@ function asVoltoError(error) {
     error: said,
   };
   return error;
+}
+
+/**
+ * The path a request is for, as Volto's own formatUrl reads one: some of its
+ * actions leave off the first slash, and an admin served under a prefix may
+ * leave the prefix on.
+ */
+function asPath(path) {
+  if (/^https?:\/\//.test(path)) return path;
+  return stripSubpathPrefix(path.startsWith('/') ? path : `/${path}`);
 }
 
 function currentAuthToken() {

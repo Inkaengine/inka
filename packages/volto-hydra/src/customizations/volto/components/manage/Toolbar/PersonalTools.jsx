@@ -12,7 +12,7 @@ import { getUser } from '@plone/volto/actions/users/users';
 import { Pluggable } from '@plone/volto/components/manage/Pluggable';
 import { expandToBackendURL, getBaseUrl } from '@plone/volto/helpers/Url/Url';
 import logoutSVG from '@plone/volto/icons/log-out.svg';
-import config from '@plone/volto/registry';
+import useAdapterInfo from '../../../../../bridge/useAdapterInfo';
 import { nativeActionForPanel } from '../../../../../components/Toolbar/nativeActions';
 import rightArrowSVG from '@plone/volto/icons/right-key.svg';
 import backSVG from '@plone/volto/icons/back.svg';
@@ -66,16 +66,15 @@ const PersonalTools = (props) => {
   // deliberately not the language of the content. Handing it to the CMS would
   // re-couple the two.
   const actions = useSelector((state) => state.actions?.actions, shallowEqual);
-  // `useBridgeBackend` is the flag the rest of the admin reads for this (see
-  // Api.js, routes.js, AuthToken.js) — a bridge session has no CMS of its own
-  // to answer Volto's control panels.
   const nativeProfile = nativeActionForPanel(actions, 'profile');
   const nativeSiteSetup = nativeActionForPanel(actions, 'site-setup');
   // Volto's own screens work against a CMS that speaks Plone's REST dialect.
   // Where neither is true the link is hidden rather than offered dead: a
   // control panel pointed at a CMS that has no such endpoint fails far from
   // its cause.
-  const voltoScreensWork = !config.settings.useBridgeBackend;
+  const voltoScreensWork = Boolean(
+    useAdapterInfo()?.capabilities.includes('http-passthrough'),
+  );
   useEffect(() => {
     dispatch(getUser(userId));
   }, [dispatch, userId]);

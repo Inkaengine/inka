@@ -1,5 +1,6 @@
 import { BridgeRPC } from '@volto-hydra/hydra-js/bridgeRpc';
 import config from '@plone/volto/registry';
+import { frontendServesAdapter } from './adapterSetting';
 
 /**
  * The admin's single bridge client, published before any route can dispatch.
@@ -65,6 +66,9 @@ function bridgeIframe() {
  */
 let readyWindow = null;
 
+/** The adapter's end when it runs in this window (ploneInAdmin.js), else null. */
+let adapterHere = null;
+
 // Whether an editing iframe is currently mounted. The host subscribes so it
 // can stay out of the way rather than loading the frontend a second time.
 let editingMounted = false;
@@ -101,11 +105,17 @@ export function getBridgeRpc() {
     // Not just "is there an iframe" — "is there an adapter in the window I am
     // about to post to". The two differ exactly while a target is swapping,
     // which is when requests were being lost.
+    canLosePeer: () => !adapterHere,
     canSend: () => {
+      if (adapterHere) return true;
       const target = bridgeIframe()?.contentWindow;
       return Boolean(target) && target === readyWindow;
     },
     send: (msg) => {
+      if (adapterHere) {
+        adapterHere.handleMessage(structuredClone(msg));
+        return;
+      }
       const iframe = bridgeIframe();
       const origin = resolveTargetOrigin();
       if (!iframe?.contentWindow || !origin) {
@@ -139,6 +149,9 @@ const ADAPTER_ANNOUNCE_TIMEOUT_MS = 60_000;
 
 function installListener(rpcClient) {
   window.addEventListener('message', (event) => {
+    // The adapter is here, so no window speaks for it — not a preview whose
+    // frontend still registers one of its own.
+    if (adapterHere) return;
     const type = event.data?.type;
     if (!type) return;
 
@@ -158,72 +171,88 @@ function installListener(rpcClient) {
     }
     if (type === 'ADAPTER_READY') {
       setBridgeTargetOrigin(event.origin);
-      lastAdapter = {
-        name: event.data.name,
-        capabilities: event.data.capabilities ?? [],
-        protocolVersion: event.data.protocolVersion,
-        user: event.data.user,
-        cmsBaseUrl: event.data.cmsBaseUrl,
-      };
-
-      // The CMS the FRONTEND chose, not the one this admin was built against.
-      //
-      // apiPath is what flattenToAppURL strips to turn an absolute @id into a
-      // route. A passthrough adapter hands back the CMS's own JSON, so those
-      // @ids carry the CMS's origin — and if apiPath still names the build's
-      // default, nothing is stripped: the admin then treats a whole URL as a
-      // path and asks for `/news/http://host/news/untitled-document`, which
-      // 404s and leaves the edit form with nothing.
-      //
-      // Which CMS is answering is the frontend's choice in Hydra, so the
-      // admin cannot know it at build time. It learns it here.
-      if (event.data.cmsBaseUrl) {
-        config.settings.apiPath = event.data.cmsBaseUrl.replace(/\/+$/, '');
-      }
-
-      // apiExpanders is deliberately NOT touched here.
-      //
-      // It used to be emptied on this line, to undo expanders that had been
-      // declared from the announcement — which did arrive too late to be true,
-      // because the first route's content request goes out while the adapter is
-      // still announcing. The decision now lives in applyConfig, made
-      // statically before any request exists (see bridge/expanders.js), so
-      // there is nothing left here to undo.
-      //
-      // Clearing it now is actively wrong, because the flag is read at THREE
-      // moments and an announcement lands between them:
-      //
-      //   1. building the content request — add `?expand=...`?
-      //   2. the answer coming back — may the reducer take @components?
-      //   3. a component mounting — should it fetch its own data?
-      //
-      // Emptying it between 1 and 2 desynchronises them: the request went out
-      // expanded and the CMS answered in full, then the actions reducer refused
-      // the bundle because the config now said nothing was expanded, while the
-      // Toolbar had already skipped its own fetch at 3. The data was fetched,
-      // delivered and discarded, and the toolbar rendered no Edit button — which
-      // is what broke every edit-mode spec in the suite.
-      //
-      // Pinned by ApiRouting.test.js: an announcement must leave it alone.
-
-      // A DIFFERENT window announcing means the previous one is gone, and with
-      // it every reply it still owed. Say so before marking ready, so those
-      // requests are settled against the old peer rather than left to expire.
-      //
-      // Without this a preview reload mid-edit went silent: the upload and
-      // every intent after it sat until their 30s timeouts, which reads as a
-      // slow CMS rather than a window that no longer exists.
-      if (readyWindow && readyWindow !== event.source) {
-        rpcClient.peerReplaced();
-      }
-
-      // Readiness belongs to the WINDOW that announced it, not to the client.
-      readyWindow = event.source;
-      rpcClient.markReady();
-      resolveAdapterReady?.(lastAdapter);
-      for (const listener of adapterListeners) listener(lastAdapter);
+      adapterAnnounced(event.data, event.source);
     }
   });
+}
+
+/**
+ * An adapter says what it is, and who is signed in to its CMS.
+ *
+ * `peer` is what will answer from now on: the window that announced, or the
+ * adapter's own BridgeRPC when it runs here.
+ */
+export function adapterAnnounced(announcement, peer) {
+  const rpcClient = getBridgeRpc();
+  lastAdapter = {
+    name: announcement.name,
+    capabilities: announcement.capabilities ?? [],
+    protocolVersion: announcement.protocolVersion,
+    user: announcement.user,
+    cmsBaseUrl: announcement.cmsBaseUrl,
+  };
+
+  // The CMS the FRONTEND chose, not the one this admin was built against.
+  //
+  // apiPath is what flattenToAppURL strips to turn an absolute @id into a
+  // route. A passthrough adapter hands back the CMS's own JSON, so those
+  // @ids carry the CMS's origin — and if apiPath still names the build's
+  // default, nothing is stripped: the admin then treats a whole URL as a
+  // path and asks for `/news/http://host/news/untitled-document`, which
+  // 404s and leaves the edit form with nothing.
+  //
+  // Which CMS is answering is the frontend's choice in Hydra, so the
+  // admin cannot know it at build time. It learns it here.
+  if (announcement.cmsBaseUrl) {
+    config.settings.apiPath = announcement.cmsBaseUrl.replace(/\/+$/, '');
+  }
+
+  // apiExpanders is deliberately NOT touched here.
+  //
+  // It used to be emptied on this line, to undo expanders that had been
+  // declared from the announcement — which did arrive too late to be true,
+  // because the first route's content request goes out while the adapter is
+  // still announcing. The decision now lives in applyConfig, made
+  // statically before any request exists (see bridge/expanders.js), so
+  // there is nothing left here to undo.
+  //
+  // Clearing it now is actively wrong, because the flag is read at THREE
+  // moments and an announcement lands between them:
+  //
+  //   1. building the content request — add `?expand=...`?
+  //   2. the answer coming back — may the reducer take @components?
+  //   3. a component mounting — should it fetch its own data?
+  //
+  // Emptying it between 1 and 2 desynchronises them: the request went out
+  // expanded and the CMS answered in full, then the actions reducer refused
+  // the bundle because the config now said nothing was expanded, while the
+  // Toolbar had already skipped its own fetch at 3. The data was fetched,
+  // delivered and discarded, and the toolbar rendered no Edit button — which
+  // is what broke every edit-mode spec in the suite.
+  //
+  // Pinned by ApiRouting.test.js: an announcement must leave it alone.
+
+  // A DIFFERENT window announcing means the previous one is gone, and with
+  // it every reply it still owed. Say so before marking ready, so those
+  // requests are settled against the old peer rather than left to expire.
+  //
+  // Without this a preview reload mid-edit went silent: the upload and
+  // every intent after it sat until their 30s timeouts, which reads as a
+  // slow CMS rather than a window that no longer exists.
+  //
+  // Not for an adapter that ran here: replaced or not, it still answers.
+  if (readyWindow && readyWindow !== peer && !adapterHere) {
+    rpcClient.peerReplaced();
+  }
+
+  // Readiness belongs to the WINDOW that announced it, not to the client.
+  readyWindow = peer;
+  adapterHere = peer instanceof BridgeRPC ? peer : null;
+  // Beside the client, for whoever drives the admin from outside (our tests).
+  rpcClient.adapter = lastAdapter;
+  rpcClient.markReady();
+  resolveAdapterReady?.(lastAdapter);
+  for (const listener of adapterListeners) listener(lastAdapter);
 }
 
 /** What the frontend last told us it is and can do. */
@@ -268,7 +297,11 @@ const adapterReadyPromise =
     ? Promise.resolve(null)
     : new Promise((resolve) => {
         resolveAdapterReady = resolve;
-        setTimeout(() => resolve(lastAdapter), ADAPTER_ANNOUNCE_TIMEOUT_MS);
+        // Only a frontend can fail to announce. The admin's own adapter always
+        // does, once Plone has answered, and a Plone waking up may take a while.
+        if (frontendServesAdapter()) {
+          setTimeout(() => resolve(lastAdapter), ADAPTER_ANNOUNCE_TIMEOUT_MS);
+        }
       });
 
 export function whenAdapterReady() {

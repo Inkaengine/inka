@@ -223,3 +223,50 @@ describe('BridgeApi', () => {
     );
   });
 });
+
+/** BridgeApi stands in for Volto's Api, so what it refuses reads the same. */
+describe('what Volto reads of a failure', () => {
+  const failing = (error) =>
+    passthroughApi({ request: vi.fn().mockRejectedValue(error) });
+
+  it('a page that moved, by the code and url its redirect uses', async () => {
+    const moved = Object.assign(new Error('/old has moved'), {
+      code: 'MOVED',
+      status: 301,
+      data: { url: 'http://plone.test/++api++/new' },
+    });
+    await expect(failing(moved).get('/old')).rejects.toMatchObject({
+      code: 301,
+      url: 'http://plone.test/++api++/new',
+    });
+  });
+
+  it('a session that ended, by the status its middleware reads', async () => {
+    const ended = Object.assign(new Error('Unauthorized'), {
+      code: 'UNAUTHORIZED',
+      status: 401,
+    });
+    await expect(failing(ended).get('/news')).rejects.toMatchObject({
+      response: { status: 401, statusCode: 401 },
+    });
+  });
+
+  it('passes on a file to send, and that the address matters', async () => {
+    const r = rpc({});
+    const attach = [['file', new Blob(['a,b'])]];
+    await passthroughApi(r).post('/@aliases', { attach, checkUrl: true });
+    expect(r.request).toHaveBeenCalledWith(
+      'http',
+      expect.objectContaining({ attach, checkUrl: true }),
+    );
+  });
+});
+
+it('takes a path with no first slash, as some of Volto\'s actions give one', async () => {
+  const r = rpc({});
+  await passthroughApi(r).get('@types');
+  expect(r.request).toHaveBeenCalledWith(
+    'http',
+    expect.objectContaining({ path: '/@types' }),
+  );
+});

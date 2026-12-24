@@ -1,5 +1,3 @@
-import config from '@plone/volto/registry';
-import VoltoWorkflow from '@plone/volto-original/components/manage/Workflow/Workflow';
 import StateMenu from '../../../../../components/Toolbar/StateMenu';
 
 /**
@@ -26,16 +24,11 @@ import StateMenu from '../../../../../components/Toolbar/StateMenu';
  * when content is still loading.
  *
  * Renders nothing when the adapter does not advertise `state`, matching what
- * Volto does for content with no workflow.
- *
- * An admin that talks to Plone directly has no adapter to ask, so it keeps
- * Volto's own menu, here and in the More.jsx shadow.
+ * Volto does for content with no workflow — in which case the withdrawn entries
+ * would be the only way to reach either, so they stay.
  */
-const Workflow = (props) =>
-  config.settings.useBridgeBackend ? (
-    <StateMenu pathname={props.pathname} closeMenu={props.closeMenu} />
-  ) : (
-    <VoltoWorkflow {...props} />
-  );
+const Workflow = ({ pathname, closeMenu }) => (
+  <StateMenu pathname={pathname} closeMenu={closeMenu} />
+);
 
 export default Workflow;

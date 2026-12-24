@@ -2,7 +2,7 @@ import { test } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 
 /**
- * How long an edit page takes to become editable — over the adapter and direct.
+ * How long an edit page takes to become editable — with the admin's own adapter and the frontend's.
  *
  * Not a test: it asserts nothing and fails nothing. It exists because the cost of
  * the bridge kept being argued about rather than measured, and because this
@@ -11,8 +11,8 @@ import { AdminUIHelper } from '../helpers/AdminUIHelper';
  * counted. The earlier measurement was suite wall-time and CPU; that says
  * nothing about the thing an editor actually waits for.
  *
- *   RAZZLE_USE_BRIDGE_BACKEND=true  pnpm exec playwright test --project=measure
- *   RAZZLE_USE_BRIDGE_BACKEND=false pnpm exec playwright test --project=measure
+ *   RAZZLE_ADAPTER=plone    pnpm exec playwright test --project=measure
+ *   RAZZLE_ADAPTER=frontend pnpm exec playwright test --project=measure
  *
  * The two modes need separate runs: the switch is read by the Volto server at
  * start, so a single run cannot hold both. Locally that server is razzle in dev
@@ -103,8 +103,7 @@ test('time to editable on an edit route', async ({ page }) => {
     samples.editable.push(Date.now() - started);
   }
 
-  const mode =
-    process.env.RAZZLE_USE_BRIDGE_BACKEND === 'false' ? 'direct' : 'adapter';
+  const mode = `${process.env.RAZZLE_ADAPTER ?? 'plone'} adapter`;
   console.log(`\n[measure] ${mode}, ${RUNS} runs, milliseconds from goto()`);
   for (const [name, values] of Object.entries(samples)) {
     if (!values.length) {

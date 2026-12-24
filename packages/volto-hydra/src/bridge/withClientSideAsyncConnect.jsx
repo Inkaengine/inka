@@ -12,14 +12,12 @@
  * `objectActions` is populated, so the listing came back correct and the panel
  * still said the user could not see it.
  *
- * App-level asyncConnect already had this problem solved, by making its
- * promises run when `useBridgeBackend` is set (see loadsInThisEnvironment in
- * the App customization). This is the same fix for a route component.
+ * The App customization runs its own promises on the client for the same
+ * reason. This is the same fix for a route component.
  */
 import { useEffect } from 'react';
 import { useStore } from 'react-redux';
 import hoistNonReactStatics from 'hoist-non-react-statics';
-import config from '@plone/volto/registry';
 import { ensureSiteLoaded } from './site';
 
 export default function withClientSideAsyncConnect(Component) {
@@ -40,7 +38,6 @@ export default function withClientSideAsyncConnect(Component) {
     const pathname = props.location?.pathname;
 
     useEffect(() => {
-      if (!config.settings.useBridgeBackend) return;
       let cancelled = false;
       (async () => {
         const items = await loadersFor();

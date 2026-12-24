@@ -4,13 +4,12 @@
  *
  * HYDRA: forked for ONE thing upstream has no hook for.
  *
- * The route's initial data fetched CLIENT-side in a bridge session. Volto
- * loads content, breadcrumbs, navigation and the site on the server only, and
- * the client inherits them through the serialised store. A bridge-backed admin
- * has no server-side CMS to load them from: the adapter lives in an iframe
- * that does not exist until the browser renders one. So `__SERVER__` becomes
- * `loadsInThisEnvironment()` on the three the admin needs, and `site` is asked
- * for here because Volto's own asyncProps extender for it is built for
+ * The route's initial data fetched CLIENT-side. Volto loads content,
+ * breadcrumbs, navigation and the site on the server only, and the client
+ * inherits them through the serialised store. The admin has no server-side CMS
+ * to load them from: the adapter runs in the browser. So the `__SERVER__`
+ * guards are gone from the three the admin needs, and `site` is asked for here
+ * because Volto's own asyncProps extender for it is built for
  * `loadOnServer` and never runs on the client.
  *
  * The adapter's own iframe is NOT mounted here. It used to be, on every route,
@@ -337,19 +336,6 @@ export const fetchContent = async ({ store, location }) => {
   return content;
 };
 
-/**
- * Where the route's initial data can actually be fetched.
- *
- * Volto loads content, breadcrumbs and navigation on the server only, and the
- * client inherits them through the serialised store. A bridge-backed admin has
- * no server-side CMS to load them from — the adapter lives in an iframe that
- * does not exist until the browser renders one — so the same fetches have to
- * happen client-side instead. Without this the toolbar never sees a folder to
- * add into, because nothing ever fetched it.
- */
-const loadsInThisEnvironment = () =>
-  __SERVER__ || config.settings.useBridgeBackend;
-
 export function connectAppComponent(AppComponent) {
   return compose(
     asyncConnect([
@@ -357,10 +343,7 @@ export function connectAppComponent(AppComponent) {
         key: 'breadcrumbs',
         promise: ({ location, store: { dispatch } }) => {
           // Do not trigger the breadcrumbs action if the expander is present
-          if (
-            loadsInThisEnvironment() &&
-            !hasApiExpander('breadcrumbs', getBaseUrl(location.pathname))
-          ) {
+          if (!hasApiExpander('breadcrumbs', getBaseUrl(location.pathname))) {
             return dispatch(getBreadcrumbs(getBaseUrl(location.pathname)));
           }
         },
@@ -374,10 +357,8 @@ export function connectAppComponent(AppComponent) {
         // `@components.translations`, and nothing reads it again. SSR settles
         // this for a direct-fetch admin; there is no server here to settle it.
         promise: async ({ location, store }) => {
-          if (!loadsInThisEnvironment()) return;
-          if (config.settings.useBridgeBackend) await ensureSiteLoaded(store);
+          await ensureSiteLoaded(store);
           const content = await fetchContent({ store, location });
-          if (!config.settings.useBridgeBackend) return content;
 
           // A read for a path the admin has LEFT must not be its content.
           //
@@ -433,17 +414,13 @@ export function connectAppComponent(AppComponent) {
         // the server, and against a CMS the admin talks to directly, Volto's own
         // extender still does it and a second fetch would be waste.
         key: 'site',
-        promise: ({ store }) =>
-          config.settings.useBridgeBackend && ensureSiteLoaded(store),
+        promise: ({ store }) => ensureSiteLoaded(store),
       },
       {
         key: 'navigation',
         promise: ({ location, store: { dispatch } }) => {
           // Do not trigger the navigation action if the expander is present
-          if (
-            loadsInThisEnvironment() &&
-            !hasApiExpander('navigation', getBaseUrl(location.pathname))
-          ) {
+          if (!hasApiExpander('navigation', getBaseUrl(location.pathname))) {
             return dispatch(
               getNavigation(
                 getBaseUrl(location.pathname),

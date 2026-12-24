@@ -2,20 +2,20 @@
  * AuthToken helper.
  * @module helpers/AuthToken
  *
- * HYDRA: copied from core so the token-RENEWAL timer can be switched off in a
- * bridge session. Everything else is unchanged.
+ * HYDRA: copied from core to say when the token-RENEWAL timer runs. Everything
+ * else is unchanged.
  *
- * The admin holds no credentials of its own when a bridge is in play — the
- * adapter authenticates against the CMS on the user's behalf — so there is
- * nothing here to renew. Left on, the timer dispatched loginRenew(), which
- * POSTs to `apiPath`: during SSR that reached whatever CMS apiPath names,
- * which in a bridge session is the wrong one (a Plone that does not exist for
- * a WordPress site, or the WRONG Plone for a Plone one, answering 200).
+ * In the browser, for the admin's own Plone adapter: the token is the admin's,
+ * and an editor whose token ran out mid-page would be signed out of it.
  *
- * It fired far sooner than it looks, too. The renewal delay is derived from
- * the token's `exp`, and a long-lived token overflows setTimeout's 32-bit
- * range — Node clamps that to 1ms, so a token expiring in 2100 renewed
- * IMMEDIATELY, on the server, on every render.
+ * Not on the server, where there is no adapter to ask, and not when the
+ * frontend serves the adapter: its session is its own to keep, and a Plone one
+ * is handed the admin's token in its page's address, so a new token would load
+ * that page again, dropping what was in flight.
+ *
+ * The delay comes from the token's `exp`, and a long-lived token overflows
+ * setTimeout's 32-bit range, which fires at once: a token expiring in 2100
+ * renewed for ever. Capped at what setTimeout can hold.
  */
 
 import Cookies from 'universal-cookie';
@@ -23,7 +23,10 @@ import jwtDecode from 'jwt-decode';
 import { loginRenew } from '@plone/volto/actions/userSession/userSession';
 import { getCookieOptions } from '@plone/volto/helpers/Cookies/cookies';
 import { push } from 'connected-react-router';
-import config from '@plone/volto/registry';
+import { frontendServesAdapter } from '../../../../bridge/adapterSetting';
+
+/** The longest wait setTimeout can hold, about 24 days. */
+const LONGEST_TIMEOUT = 2 ** 31 - 1;
 
 /**
  * Get auth token method (does not work in SSR)
@@ -84,8 +87,8 @@ export function persistAuthToken(store, req) {
             }),
           );
         }
-        // HYDRA: no renewal in a bridge session — see the note at the top.
-        if (config.settings.useBridgeBackend) return;
+        // HYDRA: see the note at the top.
+        if (req || frontendServesAdapter()) return;
         const exp =
           (jwtDecode(store.getState().userSession.token).exp * 1000 -
             new Date().getTime()) *
@@ -108,7 +111,7 @@ export function persistAuthToken(store, req) {
               );
             }
           }
-        }, exp);
+        }, Math.min(exp, LONGEST_TIMEOUT));
       }
     }
   }

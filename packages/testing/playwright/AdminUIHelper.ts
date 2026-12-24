@@ -5768,44 +5768,29 @@ export class AdminUIHelper {
    * @throws Error if logout UI elements cannot be found
    */
   /**
-   * What the proxy frame's adapter has announced to the admin: whether it is
-   * connected, which adapter it is, and who (if anyone) is signed in.
-   *
-   * Read from hydra's own bridge (`window.__hydraBridge`, set by connectProxy),
-   * not from anything the proxy page renders. The test fixture's proxy draws a
-   * sign-in panel; a real frontend's proxy — Nuxt, Next.js, F7 — draws nothing,
-   * because its Plone adapter takes the admin's token. The announcement is the
-   * part every frontend has in common.
+   * What the adapter has announced to the admin: whether it is connected, which
+   * adapter it is, and who (if anyone) is signed in. The same whether the admin
+   * runs it or the frontend serves it, as it is the admin's side that is read.
    */
   async proxyAdapterState(): Promise<{
     connected: boolean;
     adapter: string | null;
     user: unknown;
   }> {
-    const notConnected = { connected: false, adapter: null, user: null };
-    const handle = await this.page.locator('#hydraProxyFrame').elementHandle();
-    const frame = await handle?.contentFrame();
-    if (!frame) return notConnected;
-    try {
-      return await frame.evaluate(() => {
-        const bridge = (window as any).__hydraBridge;
-        const announced = bridge?.adapterReadyMessage;
-        return {
-          connected: Boolean(bridge?.isProxy && announced),
-          adapter: announced?.name ?? null,
-          user: announced?.user ?? null,
-        };
+    const announced = await this.page
+      .evaluate(() => (window as any).__hydraBridgeRpc?.adapter)
+      .catch((err) => {
+        // The admin starts over once someone signs in, and a page being
+        // replaced has no adapter yet: not connected, so the caller's poll
+        // asks again. Anything else is a genuine failure.
+        if (String(err).includes('Execution context was destroyed')) return null;
+        throw err;
       });
-    } catch (err) {
-      // The proxy reloads when the session changes — logging out re-mounts it
-      // without the token — and a frame mid-navigation has no bridge yet. That
-      // is a real "not connected", so report it and let the caller's poll ask
-      // again. Anything else is a genuine failure.
-      if (/Execution context was destroyed|Frame was detached/.test(String(err))) {
-        return notConnected;
-      }
-      throw err;
-    }
+    return {
+      connected: Boolean(announced),
+      adapter: announced?.name ?? null,
+      user: announced?.user ?? null,
+    };
   }
 
   async logout(): Promise<void> {
@@ -5871,13 +5856,10 @@ export class AdminUIHelper {
     //
     // It used to wait for a /login URL. Volto's Logout replaces history with
     // the RETURN url, not /login, and a client-side replace does no SSR round
-    // trip, so nothing bounces an anonymous request to the login form. Under
-    // the bridge that is correct rather than broken: signing in happens in the
-    // proxy frame, so /login is the one screen that cannot sign you back in.
+    // trip, so nothing bounces an anonymous request to the login form.
     //
     // What logging out has to achieve — the adapter's session ending — is the
-    // caller's assertion to make, because only the caller knows which frame
-    // holds that session.
+    // caller's assertion to make (proxyAdapterState).
   }
 
   /**
