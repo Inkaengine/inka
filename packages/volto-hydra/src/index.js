@@ -40,6 +40,7 @@ import CopyFromTargetField from './components/Widgets/CopyFromTargetField';
 import SchemaFieldSelectWidget from './components/Widgets/SchemaFieldSelectWidget';
 import VocabularySelectWidget from './components/Widgets/VocabularySelectWidget';
 import BlockPickerWidget from './components/Widgets/BlockPickerWidget';
+import PrincipalsWidget from './components/Widgets/PrincipalsWidget';
 import QuerystringSelectWidget from './components/Widgets/QuerystringSelectWidget';
 import TableSchema from '@plone/volto-slate/blocks/Table/schema';
 // Volto-slate ships TWO schemas for the slate block:
@@ -315,6 +316,9 @@ config.settings.additionalToolbarComponents = {
   // fills the same field imperatively from its Edit component, which a
   // JSON-schema frontend has no way to do.
   config.widgets.widget.querystringSelect = QuerystringSelectWidget;
+
+  // People and groups, for the state menu's fields per role, drawn as one field about people.
+  config.widgets.widget.principals = PrincipalsWidget;
 
   // Copy-from-target: mapped fields (via fieldMappings['@target']) are swapped
   // to this wrapper by installCopyFromTargetEnhancers, which renders the field's

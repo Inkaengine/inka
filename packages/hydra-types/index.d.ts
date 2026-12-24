@@ -348,7 +348,9 @@ export interface Schema {
  * There is no separate permissions concept: who may do what is fields in this
  * schema like any other, one per role — `title: 'Editors'`,
  * `description: 'Will be able to update when published'` — over the
- * `principals` vocabulary. A CMS with nothing to ask returns an empty schema
+ * `principals` vocabulary, with those already named as `choices`. The admin
+ * searches it as the editor types: `vocabulary.get` with `name: 'principals'`,
+ * the `title` typed and the `path` of the page. A CMS with nothing to ask returns an empty schema
  * and the dialog is a sentence and a confirm.
  *
  * Two reserved ids beyond the adapter's own transitions:

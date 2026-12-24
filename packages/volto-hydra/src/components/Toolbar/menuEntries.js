@@ -27,6 +27,61 @@
  */
 export const UPDATE_ID = 'update';
 
+/** The one field the adapter's fields per role are drawn as. */
+const PRINCIPALS = 'principals';
+
+/**
+ * The adapter's form as Volto's form draws it, and back.
+ *
+ * The contract has a field per role, each over the `principals` vocabulary: who
+ * holds it. An editor thinks the other way round — this person, those roles —
+ * and would otherwise search for the same name once per role. So those fields
+ * are drawn as one (PrincipalsWidget), and written as the adapter had them.
+ *
+ * @param {object} form - `{ schema, data }`, as the adapter gave it
+ * @param {string} path - the page it is about
+ */
+export function drawable({ schema, data }, path) {
+  const roles = Object.entries(schema.properties)
+    .filter(([, field]) => field.vocabulary === PRINCIPALS)
+    .map(([id, { title, choices }]) => ({ id, title, choices }));
+  if (!roles.length)
+    return { schema, data, changed: (id, value) => ({ [id]: value }) };
+
+  const isRole = (name) => roles.some((role) => role.id === name);
+  const pick = (from, wanted) =>
+    Object.fromEntries(Object.entries(from).filter(([name]) => wanted(name)));
+  const notRole = (name) => !isRole(name);
+  let drawn = false;
+  return {
+    schema: {
+      ...schema,
+      properties: {
+        [PRINCIPALS]: {
+          title: 'Who has access here',
+          widget: PRINCIPALS,
+          roles: roles.map(({ id, title }) => ({ id, title })),
+          choices: roles[0].choices,
+          path,
+        },
+        ...pick(schema.properties, notRole),
+      },
+      // Where the first role's field was.
+      fieldsets: schema.fieldsets.map((fieldset) => ({
+        ...fieldset,
+        fields: fieldset.fields.flatMap((name) => {
+          if (notRole(name)) return [name];
+          if (drawn) return [];
+          drawn = true;
+          return [PRINCIPALS];
+        }),
+      })),
+    },
+    data: { ...pick(data, notRole), [PRINCIPALS]: pick(data, isRole) },
+    changed: (id, value) => (id === PRINCIPALS ? value : { [id]: value }),
+  };
+}
+
 /**
  * @param {object} pas - PermissionsAndState from `state.get`
  * @param {object} forms - TransitionForms from `state.getForms`

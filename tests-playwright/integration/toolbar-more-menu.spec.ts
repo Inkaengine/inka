@@ -51,6 +51,47 @@ test.describe('Toolbar More menu', () => {
     await expect(state.locator('[data-entry-id="update"]')).toBeVisible();
   });
 
+  test('a group is found by name, then given the roles it should have', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(helper.contentUrl('/another-page'));
+    const openForm = async () => {
+      await page.locator('#toolbar-more').click();
+      await page.locator('[data-entry-id="update"]').click();
+    };
+    const group = page.getByRole('group', { name: 'Site Administrators' });
+    await openForm();
+    // One search, whatever the number of roles.
+    await page.getByLabel('Add a person or group').fill('Site Adm');
+    await page.locator('.react-select__option', { hasText: 'Site Administrators' }).click();
+    await group.getByText('Can add').click();
+    await group.getByText('Can edit').click();
+    await group.getByText('Can add').click();
+    await page.locator('.state-commit').click();
+    await expect(page.locator('.state-menu')).toHaveCount(0);
+
+    // Still there for whoever looks next, with that role and no other.
+    await page.reload();
+    await openForm();
+    await expect(group.getByLabel('Can edit')).toBeChecked();
+    await expect(group.getByLabel('Can add')).not.toBeChecked();
+    await expect(group.getByLabel('Can view')).not.toBeChecked();
+  });
+
+  test('a comment given with a transition is kept in the history', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(helper.contentUrl('/another-page'));
+    await page.locator('#toolbar-more').click();
+    await page.locator('[data-entry-id="retract"]').click();
+    await page.getByLabel('Comment').fill('Out of date');
+    await page.locator('.state-commit').click();
+    await expect(page.locator('.state-menu')).toHaveCount(0);
+
+    await page.goto(helper.contentUrl('/another-page', '/historyview'));
+    await expect(page.getByText('Out of date')).toBeVisible();
+  });
+
   test("Plone's own screens are offered: the profile and Site Setup", async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();

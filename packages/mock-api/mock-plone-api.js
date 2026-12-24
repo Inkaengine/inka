@@ -2618,7 +2618,7 @@ function getSharing(cleanPath, sessionId) {
       },
       {
         disabled: false,
-        id: 'reviewers',
+        id: 'Reviewers',
         login: null,
         roles: { ...noRoles(), Reviewer: 'global' },
         title: 'Reviewers',
@@ -6235,7 +6235,15 @@ app.delete(/.*\/@workingcopy$/, endWorkingCopy);
 
 app.get(/.*\/@sharing$/, (req, res) => {
   const cleanPath = (req.path.replace('/++api++', '').replace(/\/?@sharing$/, '') || '/').replace(/\/+$/, '') || '/';
-  res.json(getSharing(cleanPath, getSessionId(req)));
+  const sharing = getSharing(cleanPath, getSessionId(req));
+  if (!req.query.search) return res.json(sharing);
+  // A search adds whom it finds to those already listed (sharing_search.resp).
+  const listed = new Set(sharing.entries.map((e) => e.id));
+  const found = principals
+    .findPrincipals(req, req.query.search)
+    .filter((e) => !listed.has(e.id))
+    .map((e) => ({ disabled: false, login: null, ...e, roles: noRoles() }));
+  res.json({ ...sharing, entries: [...sharing.entries, ...found] });
 });
 
 app.post(/.*\/@sharing$/, (req, res) => {
@@ -6276,7 +6284,7 @@ app.post(/.*\/@sharing$/, (req, res) => {
 });
 
 // Users, groups, roles, the user schema, control panels and content rules.
-principalsAndRules.register(app, {
+const principals = principalsAndRules.register(app, {
   getSessionId,
   origin: API_ORIGIN,
   titleOf: (urlPath) => loadRawContentFromDisk(urlPath)?.title || urlPath,

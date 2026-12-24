@@ -33,6 +33,13 @@ const API_PREFIX = '/++api++';
 /** Plone review_state -> canonical state. */
 const STATE_MAP = { published: 'published', private: 'draft' };
 
+/**
+ * Whether a role is given on this page. Plone marks one held from elsewhere with
+ * 'global' or 'acquired', which can't be changed here and must not be sent back
+ * as if it were given here.
+ */
+const givenHere = (role) => role === true;
+
 export class PloneAdapter extends BaseAdapter {
   constructor({ cmsBaseUrl, authToken, getAuthToken } = {}) {
     super({
@@ -596,9 +603,10 @@ export class PloneAdapter extends BaseAdapter {
         description: `The ${role.id} role, local to this item. Exactly what it permits varies by state, and Plone does not expose that mapping over REST.`,
         type: 'array',
         vocabulary: 'principals',
+        choices: sharing.entries.map((e) => [e.id, e.title]),
       };
-      data[role.id] = (sharing.entries ?? [])
-        .filter((e) => e.roles?.[role.id])
+      data[role.id] = sharing.entries
+        .filter((e) => givenHere(e.roles[role.id]))
         .map((e) => e.id);
     }
 
@@ -644,6 +652,30 @@ export class PloneAdapter extends BaseAdapter {
       },
       data,
     };
+  }
+
+  /** The people and groups `typed` finds, whom a role could be given to on `path`. */
+  async findPrincipals(path, typed) {
+    const { entries } = await this.fetchJson(
+      `${path}/@sharing?${new URLSearchParams({ search: typed })}`,
+    );
+    // Plone answers with those already listed too, whatever was typed.
+    const wanted = typed.toLowerCase();
+    return entries.filter((e) =>
+      [e.id, e.login, e.title].some((name) => name?.toLowerCase().includes(wanted)),
+    );
+  }
+
+  /** Whether `id` is a user or a group: Plone keeps a role given to the wrong one, for nobody. */
+  async principalType(path, id) {
+    const found = (await this.findPrincipals(path, id)).find((e) => e.id === id);
+    if (!found) {
+      throw new AdapterError(`There is no user or group '${id}' on this site`, {
+        code: 'BAD_REQUEST',
+        status: 400,
+      });
+    }
+    return found.type;
   }
 
   async transitionForms(path) {
@@ -1010,6 +1042,13 @@ export class PloneAdapter extends BaseAdapter {
       }
 
       case 'vocabulary.get': {
+        if (args.name === 'principals') {
+          const items = await this.findPrincipals(args.path ?? '', args.title ?? '');
+          return {
+            items: items.map((e) => ({ token: e.id, title: e.title })),
+            total: items.length,
+          };
+        }
         const params = new URLSearchParams();
         // Filter and batch server-side. Pulling the whole vocabulary back and
         // narrowing it here would work on a 3-term list and fall over on a
@@ -1533,23 +1572,26 @@ export class PloneAdapter extends BaseAdapter {
 
         if (args.id === 'update') {
           // Transpose back: role-major fields become Plone's entry-major
-          // {Role: bool} maps. Principals not named in any field keep whatever
-          // they had — this posts only what the dialog actually touched.
+          // {Role: bool} maps. A role the form did not send stays as it is, and
+          // so does anyone nothing changed for.
           const sharing = await this.fetchJson(`${args.path}/@sharing`);
-          const roles = (sharing.available_roles ?? []).map((r) => r.id);
-          const known = new Map(
-            (sharing.entries ?? []).map((e) => [e.id, e.type ?? 'user']),
-          );
-          const named = new Set(roles.flatMap((r) => d[r] ?? []));
-          for (const e of sharing.entries ?? []) named.add(e.id);
-
-          const entries = [...named].map((id) => ({
-            id,
-            type: known.get(id) ?? 'user',
-            roles: Object.fromEntries(
-              roles.map((r) => [r, (d[r] ?? []).includes(id)]),
-            ),
-          }));
+          const roles = sharing.available_roles.map((r) => r.id);
+          const known = new Map(sharing.entries.map((e) => [e.id, e]));
+          const holds = (role, id) => givenHere(known.get(id)?.roles[role]);
+          const named = new Set([
+            ...known.keys(),
+            ...roles.flatMap((role) => d[role] ?? []),
+          ]);
+          const entries = [];
+          for (const id of named) {
+            const now = Object.fromEntries(
+              roles.map((role) => [role, d[role]?.includes(id) ?? holds(role, id)]),
+            );
+            if (roles.every((role) => now[role] === holds(role, id))) continue;
+            const type =
+              known.get(id)?.type ?? (await this.principalType(args.path, id));
+            entries.push({ id, type, roles: now });
+          }
 
           await this.fetchJson(`${args.path}/@sharing`, {
             method: 'POST',

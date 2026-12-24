@@ -208,3 +208,113 @@ describe('PloneAdapter http passthrough, beyond JSON in and out', () => {
     });
   });
 });
+
+/** Who may do what on one page: Plone's grid of people and roles, as a form. */
+describe('PloneAdapter sharing', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const NONE = { Editor: false, Reader: false };
+  const listed = [
+    { id: 'staff', title: 'All staff', type: 'group', roles: { ...NONE, Reader: true } },
+    // Held from elsewhere: Plone says so with a word, not true.
+    { id: 'admin', title: 'admin', type: 'user', roles: { Editor: 'global', Reader: 'acquired' } },
+  ];
+  const directory = [
+    { id: 'writers', title: 'The writers', type: 'group', roles: NONE },
+    { id: 'wren', title: 'Wren', type: 'user', roles: NONE },
+  ];
+
+  const site = () => {
+    const posted = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, { method, body }) => {
+        const { pathname, searchParams } = new URL(url);
+        if (method === 'POST') {
+          posted.push(JSON.parse(body));
+          return new Response(null, { status: 204 });
+        }
+        const answer = {
+          '/++api++/news': { id: 'news' },
+          '/++api++/news/@workflow': {
+            state: { id: 'published', title: 'Published' },
+            transitions: [],
+          },
+          '/++api++/news/@actions': { object: [{ id: 'local_roles' }] },
+          '/++api++/news/@sharing': {
+            available_roles: [
+              { id: 'Editor', title: 'Can edit' },
+              { id: 'Reader', title: 'Can view' },
+            ],
+            entries: searchParams.has('search') ? [...listed, ...directory] : listed,
+            inherit: true,
+          },
+        }[pathname];
+        return new Response(JSON.stringify(answer ?? {}), {
+          status: answer ? 200 : 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+    return {
+      posted,
+      adapter: new PloneAdapter({ cmsBaseUrl: 'http://cms', getAuthToken: () => 't' }),
+    };
+  };
+
+  test('shows who was given a role here, by name, and not who holds it from elsewhere', async () => {
+    const { adapter } = site();
+    const { update } = await adapter.dispatch('state.getForms', { path: '/news' });
+    expect(update.data).toMatchObject({ Editor: [], Reader: ['staff'] });
+    expect(update.schema.properties.Reader.choices).toContainEqual(['staff', 'All staff']);
+  });
+
+  test('finds people and groups by what was typed', async () => {
+    const { adapter } = site();
+    await expect(
+      adapter.dispatch('vocabulary.get', { name: 'principals', title: 'wr', path: '/news' }),
+    ).resolves.toMatchObject({
+      items: [
+        { token: 'writers', title: 'The writers' },
+        { token: 'wren', title: 'Wren' },
+      ],
+    });
+  });
+
+  test('gives a role to a group as a group, and says nothing of anyone else', async () => {
+    const { adapter, posted } = site();
+    await adapter.dispatch('state.transition', {
+      path: '/news',
+      id: 'update',
+      data: { Editor: ['writers'], Reader: ['staff'], inherit: true },
+    });
+    expect(posted).toEqual([
+      {
+        entries: [{ id: 'writers', type: 'group', roles: { Editor: true, Reader: false } }],
+        inherit: true,
+      },
+    ]);
+  });
+
+  test('takes a role away', async () => {
+    const { adapter, posted } = site();
+    await adapter.dispatch('state.transition', {
+      path: '/news',
+      id: 'update',
+      data: { Editor: [], Reader: [], inherit: true },
+    });
+    expect(posted[0].entries).toEqual([{ id: 'staff', type: 'group', roles: NONE }]);
+  });
+
+  test('refuses a name the site does not know', async () => {
+    const { adapter, posted } = site();
+    await expect(
+      adapter.dispatch('state.transition', {
+        path: '/news',
+        id: 'update',
+        data: { Editor: ['nobody'], Reader: ['staff'] },
+      }),
+    ).rejects.toThrow(/nobody/);
+    expect(posted).toEqual([]);
+  });
+});

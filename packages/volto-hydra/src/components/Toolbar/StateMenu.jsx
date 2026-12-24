@@ -4,7 +4,7 @@ import { useHistory } from 'react-router-dom';
 import InlineForm from '@plone/volto/components/manage/Form/InlineForm';
 import { getContent } from '@plone/volto/actions';
 import { useContentState } from './useContentState';
-import { menuEntriesFrom, UPDATE_ID } from './menuEntries';
+import { drawable, menuEntriesFrom, UPDATE_ID } from './menuEntries';
 import './StateMenu.css';
 
 /**
@@ -27,10 +27,13 @@ import './StateMenu.css';
 const StateMenu = ({ pathname, closeMenu }) => {
   const dispatch = useDispatch();
   const history = useHistory();
-  const { pas, forms, error, loadForms, transition } = useContentState(pathname);
+  const { pas, forms, error, loadForms, transition } =
+    useContentState(pathname);
 
-  const [chosen, setChosen] = useState(null);
-  const [formData, setFormData] = useState({});
+  // The entry's ID, as its form may still be on its way when it is chosen.
+  const [chosenId, setChosenId] = useState(null);
+  // What the editor has changed, over what the adapter's form came with.
+  const [changes, setChanges] = useState({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
 
@@ -56,9 +59,14 @@ const StateMenu = ({ pathname, closeMenu }) => {
 
   const choose = (entry) => {
     setFailure(null);
-    setChosen(entry);
-    setFormData(entry.data ?? {});
+    setChosenId(entry.id);
+    setChanges({});
   };
+  const chosen = entries.find((entry) => entry.id === chosenId) ?? null;
+  const formData = { ...chosen?.data, ...changes };
+  const form = chosen?.asks
+    ? drawable({ schema: chosen.schema, data: formData }, pathname)
+    : null;
 
   const commit = async () => {
     setBusy(true);
@@ -66,7 +74,7 @@ const StateMenu = ({ pathname, closeMenu }) => {
 
     try {
       const result = await transition(chosen.id, formData);
-      setChosen(null);
+      setChosenId(null);
       // Volto closed this menu after acting, and so must we — it survives a
       // route change, so leaving it open means the next thing the user opens
       // is a menu describing the document they just left.
@@ -94,7 +102,7 @@ const StateMenu = ({ pathname, closeMenu }) => {
   if (chosen) {
     return (
       <div className="state-menu state-menu-chosen">
-        <button className="state-back" onClick={() => setChosen(null)}>
+        <button className="state-back" onClick={() => setChosenId(null)}>
           ← {pas.state.label}
         </button>
 
@@ -104,6 +112,7 @@ const StateMenu = ({ pathname, closeMenu }) => {
               — who can reach it, and how it appears.`}
           </p>
         ) : (
+          forms &&
           !chosen.asks && (
             <p className="state-consequence">
               {`“${chosen.label}” takes effect immediately. This CMS asks for nothing else.`}
@@ -111,11 +120,13 @@ const StateMenu = ({ pathname, closeMenu }) => {
           )
         )}
 
-        {chosen.asks && (
+        {form && (
           <InlineForm
-            schema={chosen.schema}
-            formData={formData}
-            onChangeFormData={setFormData}
+            schema={form.schema}
+            formData={form.data}
+            onChangeField={(id, value) =>
+              setChanges((data) => ({ ...data, ...form.changed(id, value) }))
+            }
             title={chosen.label}
           />
         )}
@@ -130,7 +141,11 @@ const StateMenu = ({ pathname, closeMenu }) => {
 
         {failure && <p className="state-error">{failure}</p>}
 
-        <button className="state-commit" onClick={commit} disabled={busy}>
+        <button
+          className="state-commit"
+          onClick={commit}
+          disabled={busy || !forms}
+        >
           {busy ? 'Working…' : chosen.label}
         </button>
       </div>

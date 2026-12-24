@@ -63,3 +63,15 @@
   padding: 0.5em 1em;
   cursor: pointer;
 }
+
+/*
+ * A transition's form can be taller than the screen, and its button is at the
+ * end of it. (On a phone the menu is a sheet, which scrolls already:
+ * mobile-tablet.css.)
+ */
+@media (min-width: 768px) {
+  #toolbar .menu-more.pastanaga-menu {
+    max-height: 100vh;
+    overflow-y: auto;
+  }
+}

@@ -1,11 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { menuEntriesFrom } from './menuEntries';
+import { drawable, menuEntriesFrom } from './menuEntries';
 
 const forms = {
-  publish: { schema: { fieldsets: [], properties: { comment: {} }, required: [] }, data: {} },
-  retract: { schema: { fieldsets: [], properties: {}, required: [] }, data: {} },
+  publish: {
+    schema: { fieldsets: [], properties: { comment: {} }, required: [] },
+    data: {},
+  },
+  retract: {
+    schema: { fieldsets: [], properties: {}, required: [] },
+    data: {},
+  },
   update: {
-    schema: { fieldsets: [], properties: { Reader: { vocabulary: 'principals' } }, required: [] },
+    schema: {
+      fieldsets: [],
+      properties: { Reader: { vocabulary: 'principals' } },
+      required: [],
+    },
     data: { Reader: ['alice'] },
   },
 };
@@ -13,7 +23,10 @@ const forms = {
 describe('menuEntriesFrom', () => {
   it('lists a transition per available move, with its form attached', () => {
     const entries = menuEntriesFrom(
-      { state: { name: 'private' }, transitions: [{ id: 'publish', label: 'Publish' }] },
+      {
+        state: { name: 'private' },
+        transitions: [{ id: 'publish', label: 'Publish' }],
+      },
       forms,
     );
     expect(entries.map((e) => e.id)).toEqual(['publish', 'update']);
@@ -39,7 +52,10 @@ describe('menuEntriesFrom', () => {
   it('keeps a transition that cannot say where it leads', () => {
     // Plone names no destination. Dropping those would empty its menu.
     const entries = menuEntriesFrom(
-      { state: { name: 'private' }, transitions: [{ id: 'publish', label: 'Publish' }] },
+      {
+        state: { name: 'private' },
+        transitions: [{ id: 'publish', label: 'Publish' }],
+      },
       forms,
     );
     expect(entries.map((e) => e.id)).toContain('publish');
@@ -55,7 +71,10 @@ describe('menuEntriesFrom', () => {
     // else" rather than as a transition that does nothing.
     expect(withUpdate[0].label).toContain('Published');
 
-    const without = menuEntriesFrom({ state: { name: 'x' }, transitions: [] }, { publish: forms.publish });
+    const without = menuEntriesFrom(
+      { state: { name: 'x' }, transitions: [] },
+      { publish: forms.publish },
+    );
     expect(without).toEqual([]);
   });
 
@@ -95,9 +114,71 @@ describe('menuEntriesFrom', () => {
 
   it('survives a transition the adapter offered no form for', () => {
     const entries = menuEntriesFrom(
-      { state: { name: 'private' }, transitions: [{ id: 'mystery', label: 'Mystery' }] },
+      {
+        state: { name: 'private' },
+        transitions: [{ id: 'mystery', label: 'Mystery' }],
+      },
       forms,
     );
     expect(entries.find((e) => e.id === 'mystery').asks).toBe(false);
+  });
+});
+
+describe('drawable', () => {
+  const sharing = {
+    schema: {
+      fieldsets: [
+        { id: 'default', title: 'Default', fields: ['Editor', 'Reader', 'id'] },
+      ],
+      properties: {
+        Editor: {
+          title: 'Can edit',
+          vocabulary: 'principals',
+          choices: [['staff', 'All staff']],
+        },
+        Reader: {
+          title: 'Can view',
+          vocabulary: 'principals',
+          choices: [['staff', 'All staff']],
+        },
+        id: { title: 'Short name' },
+      },
+      required: [],
+    },
+    data: { Editor: [], Reader: ['staff'], id: 'news' },
+  };
+
+  it('draws a field per role as one field about people', () => {
+    const { schema, data } = drawable(sharing, '/news');
+    expect(schema.fieldsets[0].fields).toEqual(['principals', 'id']);
+    expect(schema.properties.principals).toMatchObject({
+      widget: 'principals',
+      path: '/news',
+      roles: [
+        { id: 'Editor', title: 'Can edit' },
+        { id: 'Reader', title: 'Can view' },
+      ],
+      choices: [['staff', 'All staff']],
+    });
+    expect(data).toEqual({
+      id: 'news',
+      principals: { Editor: [], Reader: ['staff'] },
+    });
+  });
+
+  it('gives a change back in the fields the adapter asked for', () => {
+    const { changed } = drawable(sharing, '/news');
+    expect(changed('principals', { Editor: ['staff'], Reader: [] })).toEqual({
+      Editor: ['staff'],
+      Reader: [],
+    });
+    expect(changed('id', 'latest')).toEqual({ id: 'latest' });
+  });
+
+  it('leaves a form with no people in it as the adapter wrote it', () => {
+    const { schema, data, changed } = drawable(forms.publish, '/news');
+    expect(schema).toBe(forms.publish.schema);
+    expect(data).toBe(forms.publish.data);
+    expect(changed('comment', 'x')).toEqual({ comment: 'x' });
   });
 });
