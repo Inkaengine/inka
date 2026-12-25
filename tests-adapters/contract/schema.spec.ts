@@ -149,6 +149,60 @@ describe('types.getSchema', () => {
     }
   });
 
+  /**
+   * The form shows a field for every name in a fieldset, so what the CMS keeps
+   * for itself must not be in one: the lock, the column or markup the blocks
+   * are stored in. Blocks and blocks_layout ARE properties (the admin looks for
+   * them to edit visually), in the `layout` fieldset, which is where the form
+   * knows to take them out.
+   */
+  it('puts nothing internal on the form', async () => {
+    const schema: any = await target.adapter.dispatch('types.getSchema', {
+      type: target.types.page,
+    });
+    const shown = schema.fieldsets
+      .filter((f: any) => f.id !== 'layout')
+      .flatMap((f: any) => f.fields);
+    expect(
+      shown.filter((name: string) => /hydra|lock|^content$/i.test(name)),
+    ).toEqual([]);
+  });
+
+  /**
+   * A field on the form is one that saves, and comes back.
+   *
+   * WordPress offered an excerpt and Drupal a summary that their update never
+   * sent: the editor typed into it, the save succeeded, and the words were
+   * gone. Every text, number and yes/no field is tried, whichever they are.
+   */
+  it('saves and reads back every field it offers', async () => {
+    const schema: any = await target.adapter.dispatch('types.getSchema', {
+      type: target.types.page,
+    });
+    const probe = (field: any) => {
+      if (field.choices || field.vocabulary) return undefined;
+      if (field.widget && field.widget !== 'textarea') return undefined;
+      return { string: 'Typed by an editor', integer: 7, number: 7, boolean: true }[
+        field.type as string
+      ];
+    };
+    const data = Object.fromEntries(
+      schema.fieldsets
+        .flatMap((f: any) => f.fields)
+        .map((name: string) => [name, probe(schema.properties[name])])
+        .filter(([name, value]: any) => name !== 'id' && value !== undefined),
+    );
+    expect(data.title).toBeDefined();
+
+    const path = '/news/first-post';
+    await target.adapter.dispatch('content.update', { path, data });
+    const doc: any = await target.adapter.dispatch('content.get', { path });
+    const saved = { ...doc.fields, title: doc.title };
+    expect(
+      Object.fromEntries(Object.keys(data).map((name) => [name, saved[name]])),
+    ).toEqual(data);
+  });
+
   it('rejects an unknown type with NOT_FOUND', async () => {
     await expect(
       target.adapter.dispatch('types.getSchema', { type: 'NoSuchType' }),

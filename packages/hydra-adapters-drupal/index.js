@@ -39,6 +39,26 @@ const MEDIA_FILE_FIELD = 'field_media_image';
 
 const STATE_MAP = { true: 'published', false: 'draft' };
 
+/** Where the blocks are stored. The canvas edits them, not a form field. */
+const BLOCKS_FIELD = 'field_hydra_blocks';
+
+/**
+ * The field types a form can edit here, as the admin describes them.
+ *
+ * A type missing from this stays off the form: a reference, an image or
+ * formatted text is not a plain attribute, and nothing here saves one.
+ */
+const DRUPAL_FIELD_TYPES = {
+  string: { type: 'string' },
+  string_long: { type: 'string', widget: 'textarea' },
+  integer: { type: 'integer' },
+  decimal: { type: 'number' },
+  float: { type: 'number' },
+  boolean: { type: 'boolean' },
+};
+
+const isSiteField = (name) => name.startsWith('field_') && name !== BLOCKS_FIELD;
+
 /**
  * Order documents the admin's way, on the client.
  *
@@ -568,6 +588,24 @@ export class DrupalAdapter extends BaseAdapter {
     );
   }
 
+  /** The fields a site has added to a content type, as Drupal configures them. */
+  async fieldConfig(bundle) {
+    const flat = flattenPayload(
+      await this.fetchJson('/jsonapi/field_config/field_config'),
+    );
+    return flat.filter((f) => f.attributes.bundle === bundle);
+  }
+
+  /** What a form sent for the site's own fields: those `types.getSchema` offers. */
+  async siteFields(data) {
+    if (!Object.keys(data).some(isSiteField)) return {};
+    const offered = (await this.fieldConfig(this.bundle))
+      .filter((f) => DRUPAL_FIELD_TYPES[f.attributes.field_type])
+      .map((f) => f.attributes.field_name)
+      .filter((name) => isSiteField(name) && data[name] !== undefined);
+    return Object.fromEntries(offered.map((name) => [name, data[name]]));
+  }
+
   toDocument(flat) {
     const blocksRaw = flat.attributes.field_hydra_blocks;
     const parsed = blocksRaw ? JSON.parse(blocksRaw) : {};
@@ -578,7 +616,12 @@ export class DrupalAdapter extends BaseAdapter {
       title: flat.attributes.title,
       blocks: parsed.blocks ?? {},
       blocksLayout: parsed.blocksLayout ?? { items: [] },
-      fields: { nid: flat.attributes.drupal_internal__nid },
+      fields: {
+        nid: flat.attributes.drupal_internal__nid,
+        ...Object.fromEntries(
+          Object.entries(flat.attributes).filter(([name]) => isSiteField(name)),
+        ),
+      },
       state: STATE_MAP[String(flat.attributes.status)] ?? 'draft',
       _adapter: { raw: flat },
     };
@@ -683,7 +726,7 @@ export class DrupalAdapter extends BaseAdapter {
 
       case 'content.update': {
         const node = await this.nodeByAlias(args.path);
-        const attributes = {};
+        const attributes = await this.siteFields(args.data);
         if (args.data.title !== undefined) attributes.title = args.data.title;
         if (args.data.blocks !== undefined) {
           attributes.field_hydra_blocks = JSON.stringify({
@@ -727,6 +770,7 @@ export class DrupalAdapter extends BaseAdapter {
               data: {
                 type: `node--${this.bundle}`,
                 attributes: {
+                  ...(await this.siteFields(args.data)),
                   title: args.data.title,
                   status: false,
                   path: { alias },
@@ -1158,31 +1202,53 @@ export class DrupalAdapter extends BaseAdapter {
       case 'types.getSchema': {
         // JSON:API exposes no canonical schema, so it is assembled from field
         // config — the static-schema fallback the spec anticipated.
-        const flat =
-          flattenPayload(await this.fetchJson('/jsonapi/field_config/field_config')) ??
-          [];
-        const fields = flat.filter((f) => f.attributes.bundle === args.type);
+        const fields = await this.fieldConfig(args.type);
         if (fields.length === 0) {
           throw new AdapterError(`No such content type: ${args.type}`, {
             code: 'NOT_FOUND',
             status: 404,
           });
         }
-        const properties = {};
-        for (const f of fields) {
-          properties[f.attributes.field_name] = {
-            title: f.attributes.label,
-            type: f.attributes.field_type,
-          };
-        }
+        const offered = fields.filter(
+          (f) =>
+            isSiteField(f.attributes.field_name) &&
+            DRUPAL_FIELD_TYPES[f.attributes.field_type],
+        );
+        const own = {
+          // Every node has a title, and field config does not list it.
+          title: { title: 'Title', type: 'string' },
+          ...Object.fromEntries(
+            offered.map((f) => [
+              f.attributes.field_name,
+              {
+                title: f.attributes.label,
+                ...DRUPAL_FIELD_TYPES[f.attributes.field_type],
+              },
+            ]),
+          ),
+        };
         return {
-          properties,
+          // The admin looks for the blocks to know a type is edited visually.
+          properties: {
+            ...own,
+            blocks: { title: 'Blocks', type: 'object' },
+            blocks_layout: { title: 'Blocks layout', type: 'object' },
+          },
           fieldsets: [
-            { id: 'default', title: 'Default', fields: Object.keys(properties) },
+            { id: 'default', title: 'Default', fields: Object.keys(own) },
+            // Where the form knows to take them out: the canvas edits these.
+            {
+              id: 'layout',
+              title: 'Layout',
+              fields: ['blocks', 'blocks_layout'],
+            },
           ],
-          required: fields
-            .filter((f) => f.attributes.required)
-            .map((f) => f.attributes.field_name),
+          required: [
+            'title',
+            ...offered
+              .filter((f) => f.attributes.required)
+              .map((f) => f.attributes.field_name),
+          ],
         };
       }
 

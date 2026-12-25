@@ -181,6 +181,14 @@ function seedTerms() {
 // --- helpers -------------------------------------------------------------
 // (lookup helpers are inlined per-request now that state is session-scoped)
 
+/** The fields a site added to its content types, out of what was sent. */
+const siteFields = (attrs) =>
+  Object.fromEntries(
+    Object.entries(attrs).filter(
+      ([name]) => name.startsWith('field_') && name !== 'field_hydra_blocks',
+    ),
+  );
+
 /** Serialise one node in the captured JSON:API shape. */
 function toResource(n) {
   return {
@@ -205,6 +213,7 @@ function toResource(n) {
       changed: new Date(Date.UTC(2026, 0, 1, 0, n.nid ?? 0)).toISOString(),
       path: { alias: n.alias, pid: n.nid, langcode: 'en' },
       field_hydra_blocks: n.blocks,
+      ...n.fields,
     },
     relationships: {
       node_type: {
@@ -871,6 +880,7 @@ app.post('/jsonapi/node/:bundle', (req, res) => {
     alias: attrs.path?.alias || '',
     blocks: attrs.field_hydra_blocks ?? '{"v":1,"blocks":{},"blocksLayout":{"items":[]}}',
     status: attrs.status ?? false,
+    fields: siteFields(attrs),
   };
   state.nodes.set(id, n);
   res.status(201).json(single(toResource(n)));
@@ -885,6 +895,7 @@ app.patch('/jsonapi/node/:bundle/:uuid', (req, res) => {
   if (attrs.status !== undefined) n.status = attrs.status;
   if (attrs.field_hydra_blocks !== undefined) n.blocks = attrs.field_hydra_blocks;
   if (attrs.path?.alias !== undefined) n.alias = attrs.path.alias;
+  n.fields = { ...n.fields, ...siteFields(attrs) };
   res.json(single(toResource(n)));
 });
 

@@ -18,6 +18,9 @@
       "type": "string",
       "required": true
     },
+    "summary": {
+      "type": "text"
+    },
     "hydraBlocks": {
       "type": "json"
     },

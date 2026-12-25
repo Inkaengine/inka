@@ -220,6 +220,29 @@ const operatorsFor = (ids, { widget } = {}) =>
     ]),
   );
 
+/**
+ * The fields of an edit form, and the REST arg each is kept in.
+ *
+ * Named here rather than read off the endpoint. That offers everything
+ * WordPress or a plugin will take: `content`, which is where the blocks are
+ * stored, the companion's own lock, and any field nothing here saves. A form
+ * field that loses what is typed in it is worse than none.
+ *
+ * An excerpt is what every other CMS here calls a description: what a listing
+ * says under the title. The public reader and the importer agree.
+ */
+const FORM_FIELDS = {
+  title: { arg: 'title', title: 'Title' },
+  description: { arg: 'excerpt', title: 'Excerpt', widget: 'textarea' },
+};
+
+const formFieldsToPost = (data) =>
+  Object.fromEntries(
+    Object.entries(FORM_FIELDS)
+      .filter(([name]) => data[name] !== undefined)
+      .map(([name, { arg }]) => [arg, data[name]]),
+  );
+
 export class WordPressAdapter extends BaseAdapter {
   /**
    * `translations` is only meaningful once a plugin provides them: core
@@ -806,6 +829,12 @@ export class WordPressAdapter extends BaseAdapter {
       blocksLayout,
       fields: {
         legacyContent: legacy,
+        // Only `raw` is what the author wrote. `rendered` is what WordPress
+        // makes up from the body when there is no excerpt, and saving that back
+        // would turn it into one.
+        ...(post.excerpt?.raw !== undefined
+          ? { description: post.excerpt.raw }
+          : {}),
         slug: post.slug,
         link: post.link,
         // From the companion plugin's rest field, on the same read as the
@@ -1237,8 +1266,7 @@ export class WordPressAdapter extends BaseAdapter {
     const requests = await Promise.all(
       operations.map(async ({ args: opArgs }) => {
         const id = await this.resolvePath(opArgs.path);
-        const body = {};
-        if (opArgs.data.title !== undefined) body.title = opArgs.data.title;
+        const body = formFieldsToPost(opArgs.data);
         if (opArgs.data.blocks !== undefined) {
           const current = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
             params: { context: 'edit' },
@@ -1321,8 +1349,7 @@ export class WordPressAdapter extends BaseAdapter {
 
       case 'content.update': {
         const id = await this.resolvePath(args.path);
-        const body = {};
-        if (args.data.title !== undefined) body.title = args.data.title;
+        const body = formFieldsToPost(args.data);
         if (args.data.blocks !== undefined) {
           const current = await this.fetchJson(
             `/wp/v2/${this.postType}/${id}`,
@@ -1356,7 +1383,7 @@ export class WordPressAdapter extends BaseAdapter {
         const post = await this.fetchJson(`/wp/v2/${this.postType}`, {
           method: 'POST',
           body: {
-            title: args.data.title,
+            ...formFieldsToPost(args.data),
             // Explicit: a draft would otherwise have no slug at all, and the
             // document would not be addressable by path until published. The
             // id the caller asked for comes before the title: an importer
@@ -1452,7 +1479,7 @@ export class WordPressAdapter extends BaseAdapter {
           // Screens WordPress would rather show itself.
           //
           // These are not reimplementations waiting to be written: wp-admin
-          // already has a media library and a settings page, and the user is
+          // already has a settings page and an editor, and the user is
           // logged into it in their own browser. Delegating means no second
           // login and no second implementation.
           //
@@ -1466,13 +1493,6 @@ export class WordPressAdapter extends BaseAdapter {
               title: 'Edit in WordPress',
               url: `${this.cmsBaseUrl}/wp-admin/post.php?post=${id}&action=edit`,
               category: 'object',
-              target: 'window',
-            },
-            {
-              id: 'wp-media',
-              title: 'Media library',
-              url: `${this.cmsBaseUrl}/wp-admin/upload.php`,
-              category: 'site',
               target: 'window',
             },
             {
@@ -1493,8 +1513,7 @@ export class WordPressAdapter extends BaseAdapter {
               url: `${this.cmsBaseUrl}/wp-admin/options-general.php`,
               category: 'site',
               target: 'window',
-              // Answers Site Setup. The media library above is also `site`,
-              // which is why the category alone cannot say this.
+              // Answers Site Setup.
               panel: 'site-setup',
             },
           ],
@@ -1851,25 +1870,25 @@ export class WordPressAdapter extends BaseAdapter {
           },
         );
 
-        // What the editor can SET, not everything the endpoint returns.
-        //
-        // schema.properties describes the read shape — 25 fields for a page,
-        // 9 of them readonly (guid, link, modified, permalink_template…).
-        // Rendering those as form fields put widgets on screen for values
-        // nobody can change, and the computed ones fed the number widget
-        // values it rejected. WordPress already publishes the writable set as
-        // the POST endpoint's args, so use that as the field list and the
-        // schema only to describe the fields in it.
+        // The fields this adapter loads and saves (FORM_FIELDS), where this post
+        // type has them. Its POST endpoint's args say whether it does.
         const readShape = described.schema?.properties ?? {};
         const writable =
           described.endpoints?.find((e) => (e.methods ?? []).includes('POST'))
             ?.args ?? {};
 
         const properties = Object.fromEntries(
-          Object.keys(writable).filter(isEditableField).map((name) => [
-            name,
-            canonicalField(name, { ...readShape[name], ...writable[name] }),
-          ]),
+          Object.entries(FORM_FIELDS)
+            .filter(([, { arg }]) => arg in writable)
+            .map(([name, { arg, title, widget }]) => [
+              name,
+              {
+                title,
+                description: readShape[arg].description,
+                type: 'string',
+                ...(widget ? { widget } : {}),
+              },
+            ]),
         );
         // The blocks fields are part of the schema even though WordPress has
         // no idea they exist: this adapter stores them in post_content (see
@@ -1895,12 +1914,18 @@ export class WordPressAdapter extends BaseAdapter {
             {
               id: 'default',
               title: 'Default',
-              fields: Object.keys(withBlocks),
+              fields: Object.keys(properties),
+            },
+            // Where the form knows to take them out: the canvas edits these.
+            {
+              id: 'layout',
+              title: 'Layout',
+              fields: ['blocks', 'blocks_layout'],
             },
           ],
-          required: Object.entries(writable)
-            .filter(([, v]) => v.required === true)
-            .map(([k]) => k),
+          required: Object.entries(FORM_FIELDS)
+            .filter(([, { arg }]) => writable[arg]?.required === true)
+            .map(([name]) => name),
         };
       }
 
@@ -2665,50 +2690,6 @@ export class WordPressAdapter extends BaseAdapter {
 export default WordPressAdapter;
 
 /**
- * One WordPress REST field, as the canonical contract describes fields.
- *
- * Passing WordPress's own schema through was a CMS-shaped leak of exactly the
- * kind the contract exists to stop. WordPress describes an editable text field
- * as an OBJECT with `raw` and `rendered` members:
- *
- *   "title": { "type": "object", "properties": { "raw": …, "rendered": … } }
- *
- * The admin has no idea what that is, so it fell back to rendering a FILE
- * input for the title — the add form offered a file picker where the title
- * should be, and the journey could not create a page at all.
- */
-function canonicalField(name, field) {
-  const base = { title: field.description ? name : name, description: field.description };
-
-  // raw/rendered pairs are text the editor types into.
-  if (field.type === 'object' && field.properties?.raw) {
-    return { ...base, type: 'string', ...(name === 'content' ? { widget: 'richtext' } : {}) };
-  }
-
-  switch (field.type) {
-    case 'string':
-      return {
-        ...base,
-        type: 'string',
-        ...(field.format === 'date-time' ? { widget: 'datetime' } : {}),
-        ...(field.enum ? { choices: field.enum.map((v) => [v, v]) } : {}),
-      };
-    case 'integer':
-    case 'number':
-      return { ...base, type: 'number' };
-    case 'boolean':
-      return { ...base, type: 'boolean' };
-    case 'array':
-      return { ...base, type: 'array' };
-    default:
-      // Anything still unrecognised is described as a plain string rather than
-      // left as a CMS-specific shape: a wrong-but-typed widget is recoverable,
-      // an untyped one silently becomes a file picker.
-      return { ...base, type: 'string' };
-  }
-}
-
-/**
  * Is this post type something an editor authors, or WordPress plumbing?
  *
  * /wp/v2/types lists everything registered with show_in_rest, which includes
@@ -2719,40 +2700,6 @@ function canonicalField(name, field) {
  */
 function isContentType(id) {
   return id !== 'attachment' && id !== 'nav_menu_item' && !id.startsWith('wp_');
-}
-
-/**
- * Is this writable arg a field the EDITOR fills in?
- *
- * WordPress's POST args mix content with structure. The contract models the
- * structural parts separately — where a document sits comes from
- * content.create/content.move, its lifecycle from state.get/state.transition —
- * so exposing them again as form fields both duplicates them and contradicts
- * the admin.
- *
- * `parent` is the concrete failure: the admin sends it as a reference object,
- *   "parent": { "@id": "/news" }
- * while WordPress types it as an integer. The form failed its own validation
- * and silently refused to submit — Save did nothing, no request was made, and
- * the journey sat on /add until it timed out.
- */
-function isEditableField(name) {
-  const STRUCTURAL = new Set([
-    'parent', // hierarchy: content.create's parentPath, content.move
-    'status', // lifecycle: state.get / state.transition
-    'slug', // id derivation is the CMS's business
-    'date',
-    'date_gmt', // creation timestamps
-    'author',
-    'featured_media',
-    'menu_order',
-    'password',
-    'template',
-    'meta',
-    'comment_status',
-    'ping_status',
-  ]);
-  return !STRUCTURAL.has(name);
 }
 
 /**

@@ -75,6 +75,23 @@ const STRAPI_FIELD_TYPES = {
 };
 
 /**
+ * The types of field a form can edit here: a plain value, which is loaded and
+ * saved as it is. Media, relations, components and rich text are not, and stay
+ * off the form rather than losing what is put in them.
+ */
+const PLAIN_FIELD_TYPES = [
+  'string',
+  'email',
+  'text',
+  'enumeration',
+  'integer',
+  'biginteger',
+  'float',
+  'decimal',
+  'boolean',
+];
+
+/**
  * Strapi's query operations: what each is called, and which input collects its
  * value. The ids are this adapter's own, like the index names, and nothing
  * translates them — behind them are Strapi's filter operators (`$containsi`,
@@ -479,15 +496,6 @@ export class StrapiAdapter extends BaseAdapter {
           // would PATCH Plone endpoints that do not exist.
           panel: 'profile',
         },
-        {
-          id: 'strapi-admin',
-          title: 'Strapi admin',
-          url: `${this.cmsBaseUrl}/admin`,
-          category: 'site',
-          // Not 'iframe': Strapi's admin sets its own frame policy, and in
-          // Hydra this admin is never on the CMS's origin.
-          target: 'window',
-        },
       ],
     };
   }
@@ -873,6 +881,24 @@ export class StrapiAdapter extends BaseAdapter {
     return { blocks, blocksLayout };
   }
 
+  contentType(name) {
+    return this.fetchJson(`/api/hydra/schema/${name}`);
+  }
+
+  /** What a form sent for the plain fields, which `types.getSchema` offers. */
+  async plainFields(data) {
+    const { title, blocks, blocksLayout, ...others } = data;
+    const plain = title === undefined ? {} : { title };
+    if (Object.keys(others).length === 0) return plain;
+    const { attributes } = await this.contentType(this.collection);
+    for (const [name, value] of Object.entries(others)) {
+      if (this.isStructuralField(name)) continue;
+      if (!PLAIN_FIELD_TYPES.includes(attributes[name]?.type)) continue;
+      plain[name] = value;
+    }
+    return plain;
+  }
+
   toDocument(entry, path) {
     const { blocks, blocksLayout } = this.decodeBlocks(entry);
     return {
@@ -884,7 +910,17 @@ export class StrapiAdapter extends BaseAdapter {
       title: entry.title,
       blocks,
       blocksLayout,
-      fields: { slug: entry[this.slugField] },
+      fields: {
+        ...Object.fromEntries(
+          Object.entries(entry).filter(
+            ([name, value]) =>
+              !this.isStructuralField(name) &&
+              !['id', 'documentId', 'title'].includes(name) &&
+              typeof value !== 'object',
+          ),
+        ),
+        slug: entry[this.slugField],
+      },
       // publishedAt is Strapi's whole workflow, and withPublishedState is what
       // makes it mean anything: null means this document has no published
       // variant. 'draft' rather than Plone's 'private' because that is what
@@ -949,7 +985,7 @@ export class StrapiAdapter extends BaseAdapter {
           method: 'POST',
           body: {
             data: {
-              title: args.data?.title,
+              ...(await this.plainFields(args.data)),
               [this.slugField]: slug,
               ...(parent ? { parent } : {}),
               [this.blocksField]: this.encodeBlocks(
@@ -965,8 +1001,7 @@ export class StrapiAdapter extends BaseAdapter {
 
       case 'content.update': {
         const entry = await this.entryForPath(args.path);
-        const data = {};
-        if (args.data?.title !== undefined) data.title = args.data.title;
+        const data = await this.plainFields(args.data);
         if (args.data?.blocks !== undefined) {
           data[this.blocksField] = this.encodeBlocks(
             args.data.blocks,
@@ -1529,8 +1564,8 @@ export class StrapiAdapter extends BaseAdapter {
       }
 
       case 'types.getSchema': {
-        const payload = await this.fetchJson(`/api/hydra/schema/${args.type}`);
-        const attributes = payload?.attributes ?? {};
+        const payload = await this.contentType(args.type);
+        const { attributes } = payload;
         const properties = {};
         const required = [];
         for (const [name, attribute] of Object.entries(attributes)) {
@@ -1545,9 +1580,13 @@ export class StrapiAdapter extends BaseAdapter {
               { code: 'ADAPTER_ERROR', status: 500 },
             );
           }
+          if (!PLAIN_FIELD_TYPES.includes(attribute.type)) continue;
           properties[name] = {
             title: name === 'title' ? 'Title' : name,
             ...canonical,
+            ...(attribute.enum
+              ? { choices: attribute.enum.map((value) => [value, value]) }
+              : {}),
           };
           if (attribute.required) required.push(name);
         }
@@ -1570,13 +1609,19 @@ export class StrapiAdapter extends BaseAdapter {
         };
         return {
           title: payload?.info?.displayName ?? args.type,
-          // One fieldset: Strapi has no field grouping of its own, and
+          // One fieldset of fields: Strapi has no field grouping of its own, and
           // inventing groups would put a layout decision in the adapter.
           fieldsets: [
             {
               id: 'default',
               title: 'Default',
-              fields: Object.keys(withBlocks),
+              fields: Object.keys(properties),
+            },
+            // Where the form knows to take them out: the canvas edits these.
+            {
+              id: 'layout',
+              title: 'Layout',
+              fields: ['blocks', 'blocks_layout'],
             },
           ],
           properties: withBlocks,
