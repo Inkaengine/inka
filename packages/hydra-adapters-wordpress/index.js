@@ -492,18 +492,31 @@ export class WordPressAdapter extends BaseAdapter {
   }
 
   /**
+   * The page WordPress is set to show at `/`. Its settings are for
+   * administrators, so the companion plugin says which (publicRead.js asks it
+   * the same). A site showing its latest posts there has no page to edit.
+   */
+  async frontPageId() {
+    const { front_page: page } = await this.cachedMeta('front-page', () =>
+      this.fetchJson('/hydra/v1/front-page'),
+    );
+    if (!page) {
+      throw new AdapterError('This WordPress shows no page at /', {
+        code: 'NOT_FOUND',
+        status: 404,
+      });
+    }
+    return page.id;
+  }
+
+  /**
    * WordPress addresses content by id, Hydra by path. Pages carry a slug and a
    * parent, so a path is resolved a segment at a time down the tree — which
    * also means "/news/first-post" cannot collide with a different "first-post"
    * elsewhere.
    */
   async resolvePath(path) {
-    if (path === '/' || path === '') {
-      throw new AdapterError('WordPress has no root document', {
-        code: 'NOT_FOUND',
-        status: 404,
-      });
-    }
+    if (path === '/' || path === '') return this.frontPageId();
     if (this.pathCache.has(path)) return this.pathCache.get(path);
 
     const segments = path.split('/').filter(Boolean);

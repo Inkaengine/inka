@@ -88,6 +88,17 @@ describe('blocks in post_content', () => {
   });
 });
 
+/** WordPress, answering these routes and no others. */
+const answers = (routes) =>
+  vi.stubGlobal('fetch', async (input) => {
+    const route = new URL(input).searchParams.get('rest_route');
+    const [status, body] = routes[route] ?? [404, { code: 'rest_no_route', message: 'No route' }];
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
 /**
  * WordPress shows /wp/v2/settings to administrators only, and an EDITOR is who
  * edits. The admin asks for the site before anything else, so the refusal left
@@ -96,15 +107,6 @@ describe('blocks in post_content', () => {
 describe('site.get for somebody who may not read the settings', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const answers = (routes) =>
-    vi.stubGlobal('fetch', async (input) => {
-      const route = new URL(input).searchParams.get('rest_route');
-      const [status, body] = routes[route] ?? [404, { code: 'rest_no_route', message: 'No route' }];
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    });
   const refused = [403, { code: 'rest_forbidden', message: 'Sorry' }];
   const site = () =>
     new WordPressAdapter({
@@ -124,5 +126,35 @@ describe('site.get for somebody who may not read the settings', () => {
   it('names the plugin when it is missing', async () => {
     answers({ '/wp/v2/settings': refused, '/wp/v2/menus': [200, []] });
     await expect(site()).rejects.toThrow(/hydra-companion/);
+  });
+});
+
+/** The page at `/` is whichever one WordPress is set to show there. */
+describe('the front page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const front = () =>
+    new WordPressAdapter({
+      cmsBaseUrl: 'https://cms.example',
+      credentials: { username: 'demo', appPassword: 'x' },
+    }).dispatch('content.get', { path: '/' });
+
+  it('is a page like any other', async () => {
+    answers({
+      '/hydra/v1/front-page': [200, { shows: 'page', front_page: { id: 7, slug: 'home' } }],
+      '/wp/v2/pages/7': [
+        200,
+        {
+          id: 7, slug: 'home', type: 'page', status: 'publish', parent: 0,
+          link: 'https://cms.example/', title: { raw: 'Home' }, content: { raw: '' },
+        },
+      ],
+    });
+    expect(await front()).toMatchObject({ id: '7', path: '/', title: 'Home' });
+  });
+
+  it('is not there on a site that shows its latest posts', async () => {
+    answers({ '/hydra/v1/front-page': [200, { shows: 'posts', front_page: null }] });
+    await expect(front()).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
