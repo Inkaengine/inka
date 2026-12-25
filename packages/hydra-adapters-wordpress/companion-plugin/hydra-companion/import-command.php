@@ -26,7 +26,8 @@
  * handed.
  *
  * IDEMPOTENT, because a deploy runs again: a document is matched by its slug
- * under its parent and UPDATED, never duplicated. An editor's later changes to
+ * under its parent and UPDATED, never duplicated, and one the source no longer
+ * has is moved to the trash. An editor's later changes to
  * a page this import owns are overwritten, which is the same contract the
  * Plone distribution has — the markdown is the source.
  */
@@ -77,11 +78,19 @@ class Hydra_Import_Command
                 $manifest['assets'] ?? [],
                 $dry_run
             );
-            $pages = $this->import_documents(
+            $page_ids = $this->import_documents(
                 $manifest['documents'],
                 $dry_run,
                 $asset_urls
             );
+            $pages = count($page_ids);
+            $removed = 0;
+            if (!$dry_run) {
+                $removed = $this->remove_former_pages($page_ids);
+                foreach ($manifest['menus'] ?? [] as $slug => $paths) {
+                    $this->fill_menu($slug, $paths, $page_ids);
+                }
+            }
         } finally {
             kses_init_filters();
         }
@@ -94,6 +103,7 @@ class Hydra_Import_Command
         WP_CLI::success(
             ($dry_run ? '[dry run] ' : '')
             . "{$pages} documents, {$uploads} assets"
+            . ($removed ? ", {$removed} former pages moved to the trash" : '')
         );
     }
 
@@ -234,7 +244,6 @@ class Hydra_Import_Command
     private function import_documents(array $documents, $dry_run, array $asset_urls = [])
     {
         $id_by_path = [];
-        $written = 0;
 
         foreach ($documents as $doc) {
             $parent = 0;
@@ -263,7 +272,6 @@ class Hydra_Import_Command
 
             if ($dry_run) {
                 $id_by_path[$doc['path']] = $existing ?: -1;
-                $written++;
                 continue;
             }
 
@@ -276,10 +284,65 @@ class Hydra_Import_Command
             if (is_wp_error($id)) {
                 WP_CLI::error("{$doc['path']}: " . $id->get_error_message());
             }
+            // Whose page this is, for remove_former_pages.
+            update_post_meta($id, '_hydra_import_path', $doc['path']);
             $id_by_path[$doc['path']] = $id;
-            $written++;
         }
-        return $written;
+        return $id_by_path;
+    }
+
+    /**
+     * Trash the pages an earlier import made and this one does not have.
+     *
+     * A page renamed in the source would otherwise stay published at its old
+     * address, beside the new one. Only pages an import marked as its own: one
+     * somebody made in this WordPress is theirs.
+     */
+    private function remove_former_pages(array $page_ids)
+    {
+        $former = get_posts([
+            'post_type' => 'page',
+            'post_status' => 'any',
+            'numberposts' => -1,
+            'fields' => 'ids',
+            'meta_key' => '_hydra_import_path',
+        ]);
+        $removed = 0;
+        foreach ($former as $id) {
+            if (isset($page_ids[get_post_meta($id, '_hydra_import_path', true)])) {
+                continue;
+            }
+            wp_trash_post($id);
+            $removed++;
+        }
+        return $removed;
+    }
+
+    /**
+     * Make a menu hold these pages, in this order. The menu itself, and the
+     * theme location that makes it public, are the site's to set up.
+     */
+    private function fill_menu($slug, array $paths, array $page_ids)
+    {
+        $menu = wp_get_nav_menu_object($slug);
+        if (!$menu) {
+            WP_CLI::error("the manifest fills a menu '{$slug}', which this site does not have");
+        }
+        foreach (wp_get_nav_menu_items($menu->term_id) as $item) {
+            wp_delete_post($item->ID, true);
+        }
+        foreach ($paths as $position => $path) {
+            if (!isset($page_ids[$path])) {
+                WP_CLI::error("menu '{$slug}' has {$path}, which the manifest has no document for");
+            }
+            wp_update_nav_menu_item($menu->term_id, 0, [
+                'menu-item-type' => 'post_type',
+                'menu-item-object' => 'page',
+                'menu-item-object-id' => $page_ids[$path],
+                'menu-item-status' => 'publish',
+                'menu-item-position' => $position + 1,
+            ]);
+        }
     }
 
     private function page_by_slug($slug, $parent)

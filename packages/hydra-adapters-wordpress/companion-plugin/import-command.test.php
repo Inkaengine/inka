@@ -135,5 +135,42 @@ ok($inserted === ["{$tmp}/uploads/2026/12/added.mp4"], 'only a new file gets a n
 ok($urls['/videos/added.mp4'] === 'http://wp.test/uploads/2026/12/added.mp4', 'and pages use its address');
 ok($dry_urls === $urls, 'a dry run reports the same addresses');
 
+// A page a former import made, and this one does not have, goes: renamed in the
+// source, it would stay published at its old address beside the new one. A page
+// somebody made here is theirs.
+$meta = [11 => '/old', 12 => '/kept'];
+$trashed = [];
+function get_posts($query)
+{
+    global $meta;
+    return $query['meta_key'] === '_hydra_import_path' ? array_keys($meta) : [];
+}
+function get_post_meta($id, $key, $single) { global $meta; return $meta[$id]; }
+function wp_trash_post($id) { global $trashed; $trashed[] = $id; return true; }
+$remove = (new ReflectionClass($command))->getMethod('remove_former_pages');
+$remove->setAccessible(true);
+ok($remove->invoke($command, ['/kept' => 12, '/new' => 13]) === 1, 'one former page is removed');
+ok($trashed === [11], 'and it is the one that left the source');
+
+// The menu is what the manifest says, in its order, each time.
+$menu_items = [3 => 'an old item'];
+$added = [];
+function wp_get_nav_menu_object($slug) { return (object) ['term_id' => 5]; }
+function wp_get_nav_menu_items($menu) { global $menu_items; return array_map(fn($id) => (object) ['ID' => $id], array_keys($menu_items)); }
+function wp_delete_post($id, $force) { global $menu_items; unset($menu_items[$id]); return true; }
+function wp_update_nav_menu_item($menu, $item, $fields) { global $added; $added[] = $fields; return 1; }
+$fill = (new ReflectionClass($command))->getMethod('fill_menu');
+$fill->setAccessible(true);
+$fill->invoke($command, 'primary', ['/kept', '/new'], ['/kept' => 12, '/new' => 13]);
+ok($menu_items === [], 'what the menu had is replaced');
+ok(array_column($added, 'menu-item-object-id') === [12, 13], 'by the manifest\'s pages, in order');
+ok(array_unique(array_column($added, 'menu-item-status')) === ['publish'], 'where a visitor sees them');
+try {
+    $fill->invoke($command, 'primary', ['/gone'], ['/kept' => 12]);
+    ok(false, 'a menu page that was not imported is refused');
+} catch (RuntimeException $e) {
+    ok(strpos($e->getMessage(), '/gone') !== false, 'a menu page that was not imported is refused, by name');
+}
+
 echo $failures === 0 ? "\nall passed\n" : "\n{$failures} failed\n";
 exit($failures === 0 ? 0 : 1);
