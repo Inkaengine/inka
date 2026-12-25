@@ -150,6 +150,21 @@ add_action('rest_api_init', function () {
         },
     ));
 
+    /**
+     * The site's title and language, which every page of it already shows.
+     * /wp/v2/settings has them too, but only for an administrator.
+     */
+    register_rest_route('hydra/v1', '/site', array(
+        'methods' => 'GET',
+        'permission_callback' => '__return_true',
+        'callback' => function () {
+            return array(
+                'title' => get_bloginfo('name'),
+                'language' => get_locale(),
+            );
+        },
+    ));
+
     register_rest_route('hydra/v1', '/lock/(?P<id>[\d]+)', array(
         array(
             'methods' => 'POST',

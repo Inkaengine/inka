@@ -422,6 +422,28 @@ export class WordPressAdapter extends BaseAdapter {
     }
   }
 
+  /**
+   * The site's title and language. WordPress shows its settings only to people
+   * who may change them, so everybody else is told by the companion plugin.
+   */
+  async siteSettings() {
+    try {
+      return await this.fetchJson('/wp/v2/settings');
+    } catch (err) {
+      if (err.code !== 'FORBIDDEN') throw err;
+    }
+    try {
+      return await this.fetchJson('/hydra/v1/site');
+    } catch (err) {
+      if (err.code !== 'NOT_FOUND') throw err;
+      throw new AdapterError(
+        'Only an administrator may read the settings of this WordPress. ' +
+          'Install the hydra-companion plugin so its editors can use Inka.',
+        { code: 'FORBIDDEN', status: 403 },
+      );
+    }
+  }
+
   async requestJson(route, { method = 'GET', body, params = {} } = {}) {
     const headers = { Accept: 'application/json', ...this.authHeaders() };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -438,10 +460,17 @@ export class WordPressAdapter extends BaseAdapter {
     });
 
     if (res.status === 401 || res.status === 403) {
-      throw new AdapterError('Unauthorized', {
-        code: 'UNAUTHORIZED',
-        status: 401,
-      });
+      // 403 is two answers. A stale nonce is a session to renew, like a 401.
+      // Anything else is somebody signed in who may not do this, and asking
+      // them to sign in again would not help: WordPress says why not.
+      const said = await res.json();
+      if (res.status === 401 || said.code === 'rest_cookie_invalid_nonce') {
+        throw new AdapterError('Unauthorized', {
+          code: 'UNAUTHORIZED',
+          status: 401,
+        });
+      }
+      throw new AdapterError(said.message, { code: 'FORBIDDEN', status: 403 });
     }
     if (res.status === 404) {
       throw new AdapterError(`Not found: ${route}`, {
@@ -1516,7 +1545,9 @@ export class WordPressAdapter extends BaseAdapter {
         });
         return {
           id: String(me.id),
-          username: me.slug,
+          // The LOGIN, which is what a lock names its holder by. The slug is
+          // the login made fit for an address: not the same for Jane.Smith.
+          username: me.username,
           fullname: me.name,
           email: me.email,
           roles: me.roles ?? [],
@@ -2170,9 +2201,8 @@ export class WordPressAdapter extends BaseAdapter {
       // adapter detects one, offering to create a translation would offer
       // something that cannot exist.
       case 'site.get': {
-        const settings = await this.fetchJson('/wp/v2/settings');
-        const locale = settings?.language ?? 'en_US';
-        let defaultLanguage = locale.split(/[_-]/)[0];
+        const { title, language } = await this.siteSettings();
+        let defaultLanguage = language.split(/[_-]/)[0];
         let languages = [defaultLanguage];
 
         if (this.multilingual) {
@@ -2210,7 +2240,7 @@ export class WordPressAdapter extends BaseAdapter {
         return {
           defaultLanguage,
           languages,
-          ...(settings?.title ? { title: settings.title } : {}),
+          ...(title ? { title } : {}),
           views: [
             {
               id: 'content',

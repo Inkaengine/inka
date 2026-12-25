@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import {
@@ -114,13 +114,17 @@ const Login = (props) => {
       type: LOGIN,
       request: { op: 'post', path: `@login-${demo.id}` },
     });
+  const tokenOnArrival = useRef(token);
   const returnUrl =
     query.return_url ||
     location.pathname.replace(/\/login\/?$/, '').replace(/\/logout\/?$/, '') ||
     '/';
 
   useEffect(() => {
-    if (token && !(props.isLogout || location?.state?.isLogout)) {
+    // A session that was here on arrival, on a page that ended or refused it,
+    // is not sent back: it would only be refused again. A new one is.
+    const refused = props.isLogout || location?.state?.isLogout;
+    if (token && (!refused || token !== tokenOnArrival.current)) {
       history.push(returnUrl || '/');
       if (toast.isActive('loggedOut')) {
         toast.dismiss('loggedOut');

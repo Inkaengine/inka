@@ -32,7 +32,11 @@ import configureStore from '@plone/volto/store';
 import Api from '@plone/volto/helpers/Api/Api';
 import { persistAuthToken } from '@plone/volto/helpers/AuthToken/AuthToken';
 import ScrollToTop from '@plone/volto/helpers/ScrollToTop/ScrollToTop';
+import AdapterGate from '../../bridge/AdapterGate';
 import AdapterHost from '../../bridge/AdapterHost';
+import { frontendServesAdapter } from '../../bridge/adapterSetting';
+import { keepAdapterSession } from '../../bridge/adapterSession';
+import { subscribeAdapter } from '../../bridge/client';
 
 function reactIntlErrorHandler(error) {
   debug('i18n')(error);
@@ -66,6 +70,8 @@ export default function client() {
 
   const store = configureStore(window.__data, history, api);
   persistAuthToken(store);
+  // HYDRA: an adapter the frontend serves may keep the CMS's session itself.
+  if (frontendServesAdapter()) keepAdapterSession(store, subscribeAdapter);
 
   // On Cypress we expose the history, the store and the settings
   // so we can access from Cypress and manipulate them
@@ -142,7 +148,9 @@ export default function client() {
             <ConnectedRouter history={history}>
               <ReactAriaRouterProvider>
                 <ScrollToTop>
-                  <ReduxAsyncConnect routes={routes} helpers={api} />
+                  <AdapterGate>
+                    <ReduxAsyncConnect routes={routes} helpers={api} />
+                  </AdapterGate>
                 </ScrollToTop>
               </ReactAriaRouterProvider>
             </ConnectedRouter>

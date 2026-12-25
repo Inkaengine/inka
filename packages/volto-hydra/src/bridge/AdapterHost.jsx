@@ -5,6 +5,7 @@ import config from '@plone/volto/registry';
 import { getIframeUrlCookieName } from '../utils/cookieNames';
 import { subscribeAdapter } from './client';
 import { frontendServesAdapter } from './adapterSetting';
+import { cmsToken } from './adapterSession';
 import { connectPloneInAdmin } from './ploneInAdmin';
 import { getURlsFromEnv } from '../utils/getSavedURLs';
 import { proxyFrameUrl } from '../utils/iframeUrl';
@@ -93,7 +94,7 @@ function AdapterFrame() {
   // without the same here, the adapter's whoami() fails, registration is
   // abandoned, ADAPTER_READY never fires, and every request sits queued
   // behind a gate that will not open.
-  const token = useSelector((state) => state.userSession?.token);
+  const token = cmsToken(useSelector((state) => state.userSession?.token));
 
   if (!frontendUrl) return null;
 

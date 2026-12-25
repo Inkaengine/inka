@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { serializeBlocks, parseBlocks } from './index.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { WordPressAdapter, serializeBlocks, parseBlocks } from './index.js';
 
 /**
  * Blocks ride in post_content, and what carries them decides whether the
@@ -85,5 +85,44 @@ describe('blocks in post_content', () => {
       blocksLayout: { items: [] },
       legacy: '<p>just a page</p>',
     });
+  });
+});
+
+/**
+ * WordPress shows /wp/v2/settings to administrators only, and an EDITOR is who
+ * edits. The admin asks for the site before anything else, so the refusal left
+ * an editor able to change a page and unable to list any.
+ */
+describe('site.get for somebody who may not read the settings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const answers = (routes) =>
+    vi.stubGlobal('fetch', async (input) => {
+      const route = new URL(input).searchParams.get('rest_route');
+      const [status, body] = routes[route] ?? [404, { code: 'rest_no_route', message: 'No route' }];
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+  const refused = [403, { code: 'rest_forbidden', message: 'Sorry' }];
+  const site = () =>
+    new WordPressAdapter({
+      cmsBaseUrl: 'https://cms.example',
+      credentials: { username: 'demo', appPassword: 'x' },
+    }).dispatch('site.get', {});
+
+  it('asks the companion plugin', async () => {
+    answers({
+      '/wp/v2/settings': refused,
+      '/hydra/v1/site': [200, { title: 'Demo', language: 'fr_FR' }],
+      '/wp/v2/menus': [200, []],
+    });
+    expect(await site()).toMatchObject({ title: 'Demo', defaultLanguage: 'fr' });
+  });
+
+  it('names the plugin when it is missing', async () => {
+    answers({ '/wp/v2/settings': refused, '/wp/v2/menus': [200, []] });
+    await expect(site()).rejects.toThrow(/hydra-companion/);
   });
 });

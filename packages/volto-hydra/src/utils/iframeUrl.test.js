@@ -46,6 +46,12 @@ describe('proxyFrameUrl', () => {
 });
 
 describe('addUrlParams', () => {
+  it('leaves out a parameter with nothing to say', () => {
+    expect(
+      addUrlParams('https://site.example/', { access_token: undefined, _edit: 'true' }, '/news'),
+    ).toBe('https://site.example/news?_edit=true');
+  });
+
   it('appends the content path to the hash of a hash-routed frontend', () => {
     expect(
       addUrlParams('http://127.0.0.1:1/canvas/#/', { _edit: 'true' }, '/_test_data/test-page'),

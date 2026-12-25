@@ -8,6 +8,8 @@
 export const addUrlParams = (url, qParams, pathname) => {
   const urlObj = new URL(url);
   for (const [key, value] of Object.entries(qParams)) {
+    // Nothing to say, such as no token to hand over, is not the word "undefined".
+    if (value === undefined || value === null) continue;
     urlObj.searchParams.set(key, value);
   }
   const path = pathname.startsWith('/') ? pathname.slice(1) : pathname;
@@ -37,8 +39,9 @@ export const addUrlParams = (url, qParams, pathname) => {
  * neither the edit nor the view canvas.
  */
 export const proxyFrameUrl = (frontendUrl, token) => {
-  const params = token ? { access_token: token } : {};
-  const url = new URL(addUrlParams(frontendUrl, params, 'hydra-proxy.html'));
+  const url = new URL(
+    addUrlParams(frontendUrl, { access_token: token }, 'hydra-proxy.html'),
+  );
   url.searchParams.delete('_edit');
   return url.toString();
 };

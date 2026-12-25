@@ -33,6 +33,7 @@ import { INKA_BLOCK_TYPES, undeclaredBlockProblems } from '@volto-hydra/helpers/
 import { mergeFrontendBlock } from '@volto-hydra/hydra-js/mergeFrontendBlock.js';
 import { registerAgentApi } from './agentApi';
 import { lockedBy } from '../AgentSite/lockedBy';
+import { cmsToken } from '../../bridge/adapterSession';
 import { validateBlocksAgainstSchemas } from '../../utils/validateBlocks';
 import { loadContentTypeSchemas } from '../../utils/contentTypeSchemas';
 import {
@@ -1105,7 +1106,7 @@ const Iframe = (props) => {
   // The store always has it, and it is the same value every caller was
   // passing anyway.
   const tokenFromStore = useSelector((state) => state.userSession?.token);
-  const token = tokenFromStore || tokenFromProps;
+  const token = cmsToken(tokenFromStore || tokenFromProps);
 
   const iframeOriginRef = useRef(null); // Store actual iframe origin from received messages
   // Backend RPC client. The frontend's adapter answers these over the bridge;
@@ -1240,7 +1241,7 @@ const Iframe = (props) => {
           u,
           // An editing frame, so its blocks can be selected and inspected.
           // What makes it read-only is the CONTENT it is given.
-          { access_token: token || '', _edit: 'true' },
+          { access_token: token, _edit: 'true' },
           flattenToAppURL(translation['@id']),
         )
       : null;
