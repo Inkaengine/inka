@@ -287,7 +287,9 @@ export function plonify(intent, result, { path, endpoint } = {}) {
       return resultsToPlone(result, path);
 
     case 'types.getSchema':
-      return result;
+      // `layouts` is Plone's alternative views of a page. A type with none has
+      // an empty list of them: Volto's Display menu does not ask whether.
+      return { layouts: [], ...result };
 
     case 'types.list':
       // Canonical listings are always {items}, never a bare array — Volto's

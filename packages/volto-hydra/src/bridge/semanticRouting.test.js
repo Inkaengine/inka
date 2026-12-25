@@ -529,6 +529,14 @@ describe('plonify', () => {
     expect(p[0].addable).toBe(true);
   });
 
+  it('gives a type the list of layouts Volto’s Display menu goes straight for', () => {
+    // Plone's alternative views of a page. No other CMS has them, and the More
+    // menu went blank on `undefined.filter` once the type had loaded.
+    const schema = { fieldsets: [], properties: {}, required: [] };
+    expect(plonify('types.getSchema', schema)).toEqual({ ...schema, layouts: [] });
+    expect(plonify('types.getSchema', { ...schema, layouts: ['a'] }).layouts).toEqual(['a']);
+  });
+
   it('renders an uploaded asset as the image widget reads it', () => {
     // The widget uses content['@id'] as the stored value and content.image as
     // image_scales.image[0]; those two are the contract, not the whole Document.
