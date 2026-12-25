@@ -38,3 +38,10 @@ export const nativeActionsFrom = (actions) =>
  */
 export const nativeActionForPanel = (actions, panel) =>
   nativeActionsFrom(actions).find((action) => action.panel === panel) ?? null;
+
+/**
+ * The CMS's own screens for THIS page, such as "Edit in WordPress": entries for
+ * the More menu, among the page's other actions.
+ */
+export const nativePageActions = (actions) =>
+  nativeActionsFrom({ object: actions?.object });

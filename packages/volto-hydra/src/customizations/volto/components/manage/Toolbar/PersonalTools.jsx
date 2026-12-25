@@ -10,6 +10,7 @@ import Icon from '@plone/volto/components/theme/Icon/Icon';
 import Image from '@plone/volto/components/theme/Image/Image';
 import { getUser } from '@plone/volto/actions/users/users';
 import { Pluggable } from '@plone/volto/components/manage/Pluggable';
+import config from '@plone/volto/registry';
 import { expandToBackendURL, getBaseUrl } from '@plone/volto/helpers/Url/Url';
 import logoutSVG from '@plone/volto/icons/log-out.svg';
 import useAdapterInfo from '../../../../../bridge/useAdapterInfo';
@@ -61,7 +62,8 @@ const PersonalTools = (props) => {
   // does differently and none of it translates into intents. So an adapter may
   // declare an action answering either screen, and we link there instead.
   //
-  // Preferences stays. It is only the INTERFACE language (see Volto's
+  // Preferences stays, where there is a language to choose: that is all it
+  // holds. It is only the INTERFACE language (see Volto's
   // PersonalPreferences), which is the editor's choice about the admin and
   // deliberately not the language of the content. Handing it to the CMS would
   // re-couple the two.
@@ -159,15 +161,17 @@ const PersonalTools = (props) => {
               </li>
             )
           )}
-          <li>
-            <button
-              aria-label={intl.formatMessage(messages.preferences)}
-              onClick={() => push('preferences')}
-            >
-              <FormattedMessage id="Preferences" defaultMessage="Preferences" />
-              <Icon name={rightArrowSVG} size="24px" />
-            </button>
-          </li>
+          {config.settings.supportedLanguages.length > 1 && (
+            <li>
+              <button
+                aria-label={intl.formatMessage(messages.preferences)}
+                onClick={() => push('preferences')}
+              >
+                <FormattedMessage id="Preferences" defaultMessage="Preferences" />
+                <Icon name={rightArrowSVG} size="24px" />
+              </button>
+            </li>
+          )}
 
           {nativeSiteSetup ? (
             <li>

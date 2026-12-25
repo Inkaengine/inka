@@ -39,6 +39,7 @@ import {
 import { flattenToAppURL, getBaseUrl } from '@plone/volto/helpers/Url/Url';
 import { usePrevious } from '@plone/volto/helpers/Utils/usePrevious';
 import config from '@plone/volto/registry';
+import { nativePageActions } from '../../../../../components/Toolbar/nativeActions';
 import { canTranslate } from '../../../../../components/Toolbar/translationsMode';
 import useAdapterInfo from '../../../../../bridge/useAdapterInfo';
 import rightArrowSVG from '@plone/volto/icons/right-key.svg';
@@ -216,6 +217,9 @@ const More = (props) => {
     id: 'local_roles',
   });
 
+  // Screens the CMS keeps for this page, such as WordPress's own editor.
+  const nativeActions = nativePageActions(actions);
+
   const rulesAction = find(actions.object, {
     id: 'contentrules',
   });
@@ -347,6 +351,22 @@ const More = (props) => {
                 </Link>
               </li>
             )}
+          </Plug>
+          {/* In a new window: a CMS's screens refuse to be framed. noopener, so
+              that they cannot reach back and navigate the admin. */}
+          <Plug
+            pluggable="toolbar-more-menu-list"
+            id="native-actions"
+            dependencies={[actions]}
+          >
+            {nativeActions.map((action) => (
+              <li key={action.id}>
+                <a href={action.url} target="_blank" rel="noopener noreferrer">
+                  {action.title}
+                  <Icon name={rightArrowSVG} size="24px" />
+                </a>
+              </li>
+            ))}
           </Plug>
         </ul>
       </div>

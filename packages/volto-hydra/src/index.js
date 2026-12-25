@@ -15,8 +15,6 @@ import ClearFormattingButton from './components/Toolbar/ClearFormattingButton';
 import formatClearIcon from '@plone/volto/icons/format-clear.svg';
 import SidebarToggleToolbarPlug from './components/Toolbar/SidebarToggleToolbarPlug';
 import FrontendSwitcherPanel from './components/Toolbar/FrontendSwitcherPanel';
-import NativeActionsPlug from './components/Toolbar/NativeActionsPlug';
-import NativeActionsPanel from './components/Toolbar/NativeActionsPanel';
 import MobileSubmenuClose from './components/Toolbar/MobileSubmenuClose';
 import AgentSite from './components/AgentSite/AgentSite';
 import ConnectAgent from './components/ConnectAgent/ConnectAgent';
@@ -261,19 +259,12 @@ config.settings.additionalToolbarComponents = {
       component: FrontendSwitcherPanel,
       wrapper: null,
     },
-    // Screens the CMS answers for itself. The button hides when no adapter
-    // declared any, so a CMS happy with Volto's own screens adds nothing.
-    nativeActions: {
-      component: NativeActionsPanel,
-      wrapper: null,
-    },
   };
 
   // Register the toolbar plug as appExtras so Plug mounts in the App tree
   config.settings.appExtras = [
     ...(config.settings.appExtras || []),
     { match: '/', component: FrontendSwitcherPlug },
-    { match: '/', component: NativeActionsPlug },
     { match: '/', component: SidebarToggleToolbarPlug },
     { match: '/', component: MobileSubmenuClose },
     // window.__inkaSite, the site-wide agent API (an MCP server drives it).

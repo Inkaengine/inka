@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { nativeActionsFrom, nativeActionForPanel } from './nativeActions';
+import {
+  nativeActionsFrom,
+  nativeActionForPanel,
+  nativePageActions,
+} from './nativeActions';
 
 /**
  * The shape here is Plone's, because that is what the admin's store holds by
@@ -91,5 +95,21 @@ describe('nativeActionForPanel', () => {
     // nowhere, which is worse than showing Volto's own screen.
     const flagged = { site_actions: [{ id: 'x', title: 'X', panel: 'site-setup' }] };
     expect(nativeActionForPanel(flagged, 'site-setup')).toBeNull();
+  });
+});
+
+describe('nativePageActions', () => {
+  it("is the page's own, not the site's or the person's", () => {
+    const native = (id) => ({ id, title: id, url: `http://cms/${id}`, native: true });
+    const found = nativePageActions({
+      object: [{ id: 'edit', title: 'Edit' }, native('wp-edit-native')],
+      site_actions: [native('wp-settings')],
+      user: [native('preferences')],
+    });
+    expect(found.map((a) => a.id)).toEqual(['wp-edit-native']);
+  });
+
+  it('is nothing before the actions have loaded', () => {
+    expect(nativePageActions(undefined)).toEqual([]);
   });
 });
