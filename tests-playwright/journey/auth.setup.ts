@@ -29,7 +29,8 @@ setup('sign in to WordPress once', async ({ page }, testInfo) => {
   const { root: ROOT } = fixtureFor(testInfo.project.name);
   const helper = new AdminUIHelper(page);
   await auditCmsRequests(page);
-  await helper.login();
+  // NOT helper.login(), which plants a Plone token: a WordPress editor has none,
+  // and the admin sent every one of them to Plone's login form while this did.
 
   await page.goto(`${helper.adminUrl}${ROOT}/contents`);
   await signIn(page);
