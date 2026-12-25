@@ -3596,8 +3596,17 @@ export class Bridge {
     let end;
     if (range.startContainer.nodeType === Node.TEXT_NODE) {
       textNode = range.startContainer;
-      textNode.insertData(range.startOffset, insertionText);
-      end = range.startOffset + insertionText.length;
+      // The first text on an empty line takes the place of the zero-width space
+      // the frontend drew it with, in the same node. In an inline, or a line
+      // with text, it stays: the admin's own, for a format just toggled on or
+      // off (see adoptFrontendCaretTarget). The element with the node id says
+      // which it is: a frontend may wrap any leaf.
+      const line = textNode.parentElement?.closest('[data-node-id]');
+      const bare = !!line && !INLINE_TAGS.has(line.tagName)
+        && this.stripZeroWidthSpaces(line.textContent) === '';
+      if (bare) textNode.replaceData(0, textNode.length, insertionText);
+      else textNode.insertData(range.startOffset, insertionText);
+      end = bare ? insertionText.length : range.startOffset + insertionText.length;
     } else {
       textNode = document.createTextNode(insertionText);
       range.insertNode(textNode);
