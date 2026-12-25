@@ -13037,8 +13037,16 @@ export class Bridge {
     // A plain lookup, not queryBlockElement: that one materializes hydra
     // comments when a block has no element, rewriting the DOM from what is only
     // a read — and this runs on every render, for every block in the map.
-    const el = document.querySelector(`[data-block-uid="${CSS.escape(blockUid)}"]`);
-    if (!el) return [];
+    let el = document.querySelector(`[data-block-uid="${CSS.escape(blockUid)}"]`);
+    if (!el) {
+      // The paragraph Enter just made is not drawn yet, and the author is
+      // already typing in it. It will be drawn as the one it was split from is.
+      const from = this.pendingTransform?.requestId?.startsWith('transform-enter-')
+        && this.pendingTransform.blockId;
+      if (!from || this.getBlockType(from) !== this.getBlockType(blockUid)) return [];
+      el = document.querySelector(`[data-block-uid="${CSS.escape(from)}"]`);
+      if (!el) return [];
+    }
     return Object.keys(this.getEditableFields(el)).filter(
       (name) => !name.startsWith('/') && !name.startsWith('.'),
     );

@@ -1,0 +1,1 @@
+Text typed in a paragraph you made with Enter no longer shows twice, on frontends such as React and Vue, once something else on the page changes. @djay

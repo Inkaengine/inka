@@ -938,6 +938,30 @@
               currentValue: JSON.stringify(currentValue)
             });
 
+            // Enter at the end of a paragraph: an empty one after it, selected.
+            // As the admin answers it (View.jsx 'enter'), for the end of the text only.
+            if (transformType === 'enter') {
+              const newId = `after-${blockId}`;
+              const items = [...mockFormData.blocks_layout.items];
+              items.splice(items.indexOf(blockId) + 1, 0, newId);
+              mockFormData = {
+                ...mockFormData,
+                blocks: {
+                  ...mockFormData.blocks,
+                  [newId]: { '@type': block['@type'], [fieldName]: [{ type: 'p', children: [{ text: '' }] }] },
+                },
+                blocks_layout: { ...mockFormData.blocks_layout, items },
+              };
+              event.source.postMessage({
+                type: 'FORM_DATA',
+                data: mockFormData,
+                blockPathMap: postableBlockPathMap(mockFormData),
+                selectedBlockUid: newId,
+                formatRequestId: requestId,
+              }, event.origin);
+              return;
+            }
+
             // Apply the Slate transformation
             let updatedValue = currentValue;
             // Toggling a format OFF with the caret inside it (collapsed, in an

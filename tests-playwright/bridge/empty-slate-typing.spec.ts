@@ -146,6 +146,31 @@ test.describe('Empty slate typing', () => {
     }
   });
 
+  test('text typed into the paragraph Enter made shows once after the next FORM_DATA', async ({
+    helper,
+    page,
+  }) => {
+    // The new paragraph was first drawn before it could be given a caret target
+    // (only a block already on the canvas was), so React had no node for its
+    // text: typed, then a block added elsewhere, and "Fresh" read "FreshFresh".
+    await helper.clickBlockInIframe('mock-block-1', { waitForToolbar: false });
+    await readyToType(helper.getSlateField(helper.getIframe().locator('[data-block-uid="mock-block-1"]')));
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+
+    const added = helper.getIframe().locator('[data-block-uid="after-mock-block-1"]');
+    await expect(added).toBeVisible();
+    const field = helper.getSlateField(added);
+    await readyToType(field);
+    await page.keyboard.type('Fresh');
+    await expect.poll(() => adminText(page, 'after-mock-block-1')).toBe('Fresh');
+
+    await sendAdminUpdate(page, helper, 'mock-block-1', 'Changed by the admin');
+    expect(await visibleText(field)).toBe('Fresh');
+    const nodes = await textNodesWith(field, 'Fresh');
+    expect(nodes.found, `text nodes: ${nodes.all.join(', ')}`).toHaveLength(1);
+  });
+
   test('clicking into an empty field renders once, and a format toggle once more', async ({
     helper,
     page,
