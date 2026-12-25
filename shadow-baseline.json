@@ -203,7 +203,7 @@
     "volto/components/theme/Login/Login.jsx": {
       "upstream": "core/packages/volto/src/components/theme/Login/Login.jsx",
       "hash": "d83d0701ce41152027927d1f51e19894f44715ad3fde57fc010f5a90f4dd8e46",
-      "why": "Adds demo sign-in: a demo site's 'try editing' link (/login?demo&return_url=\u2026) signs in with the site's demo account from runtimeConfig, so the visitor never sees the form. Also lists the registered iframe frontends (getURlsFromEnv + getDomainInitials) so it is clear which site is being signed into."
+      "why": "Adds demo sign-in: a demo site's 'try editing' link (/login?demo&return_url=\u2026) signs in with the site's demo account from runtimeConfig, so the visitor never sees the form. Also lists the registered iframe frontends (getURlsFromEnv + getDomainInitials) so it is clear which site is being signed into. A session there on arrival at a page that refused it is not sent back to it; a new one is."
     },
     "volto/components/theme/View/View.jsx": {
       "upstream": "core/packages/volto/src/components/theme/View/View.jsx",
@@ -255,7 +255,7 @@
     "volto/start-client.jsx": {
       "upstream": "core/packages/volto/src/start-client.jsx",
       "hash": "eb1f9a60e54dd71dc906851c5a631273219271953269d0b10b5dcc95a0893dd9",
-      "why": "createRoot instead of hydrateRoot, paired with the routes customization that renders nothing on the server: hydrating markup that was never sent makes React discard it and warn on every boot. Also mounts the adapter (bridge/AdapterHost.jsx) above IntlProvider, whose key is the locale, so that no change of locale rebuilds it."
+      "why": "createRoot instead of hydrateRoot, paired with the routes customization that renders nothing on the server: hydrating markup that was never sent makes React discard it and warn on every boot. Also mounts the adapter (bridge/AdapterHost.jsx) above IntlProvider, whose key is the locale, so that no change of locale rebuilds it, and opens no page before a frontend's adapter has said who is signed in (bridge/AdapterGate.jsx, bridge/adapterSession.js)."
     }
   },
   "additive": [

@@ -11,7 +11,7 @@ import { IntlProvider } from 'react-intl';
 import { Router } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import { legacy_createStore as createStore } from 'redux';
-import Login from './Login';
+import Login from '../customizations/volto/components/theme/Login/Login';
 
 const TOKEN = 'a.b.c';
 const SIGNED_IN = 'signed in';
