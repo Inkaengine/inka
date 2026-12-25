@@ -2336,13 +2336,11 @@ export function deepEqual(a, b) {
     return true;
   }
   if (typeof a === 'object') {
-    const keysA = Object.keys(a);
-    const keysB = Object.keys(b);
-    if (keysA.length !== keysB.length) return false;
-    for (const k of keysA) {
-      if (!b.hasOwnProperty(k) || !deepEqual(a[k], b[k])) return false;
-    }
-    return true;
+    // As JSON has it, a key with the value undefined is not there.
+    const present = (o) => Object.keys(o).filter((k) => o[k] !== undefined);
+    const keysA = present(a);
+    if (keysA.length !== present(b).length) return false;
+    return keysA.every((k) => deepEqual(a[k], b[k]));
   }
   return false;
 }

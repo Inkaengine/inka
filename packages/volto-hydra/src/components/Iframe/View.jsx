@@ -5261,8 +5261,13 @@ const Iframe = (props) => {
       }
     }
 
-    const hasPendingSelect = !!iframeSyncState.pendingSelectBlockUid;
-    const hasPendingFormatRequest = !!iframeSyncState.pendingFormatRequestId;
+    // A block to select is added and named in two steps, so this form can be the
+    // one from before it. Then neither goes with it: the canvas would wait for a
+    // block it was not sent, with the update that has it queued behind.
+    const awaitedBlock = iframeSyncState.pendingSelectBlockUid;
+    const beforeAwaitedBlock = !!awaitedBlock && !newBlockPathMap[awaitedBlock];
+    const hasPendingSelect = !!awaitedBlock && !beforeAwaitedBlock;
+    const hasPendingFormatRequest = !!iframeSyncState.pendingFormatRequestId && !beforeAwaitedBlock;
 
     // Always increment sequence - useEffect only runs when properties change
     // The sequence is used to detect stale iframe echoes
