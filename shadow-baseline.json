@@ -75,7 +75,7 @@
     "volto/components/manage/Contents/Contents.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Contents/Contents.jsx",
       "hash": "a9b617914678076f75c53c82244cf823e44bcddd6a586338e14f6e2c76a51d62",
-      "why": "The contents view against an adapter: it asks for the querystring vocabulary the CMS actually advertises rather than Plone's hardcoded index names, which is what let its sort and filter menus work on a non-Plone CMS."
+      "why": "The contents view against an adapter: it asks for the querystring vocabulary the CMS actually advertises rather than Plone's hardcoded index names, which is what let its sort and filter menus work on a non-Plone CMS. Its default export opens the site's other spaces (components/Contents), and its breadcrumb starts from them."
     },
     "volto/components/manage/Diff/Diff.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Diff/Diff.jsx",

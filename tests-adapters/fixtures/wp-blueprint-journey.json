@@ -21,6 +21,10 @@
       "step": "writeFile",
       "path": "/wordpress/wp-content/mu-plugins/hydra-test-apppasswords.php",
       "data": "<?php\n/**\n * Allow application passwords over plain http, for tests only.\n *\n * WordPress gates the application-password flow behind HTTPS\n * (wp_is_application_passwords_available), so on a local http Playground\n * `wp-admin/authorize-application.php` 501s and the flow cannot run at all.\n *\n * This enables the REAL core feature rather than faking identity. It replaces\n * a determine_current_user filter that treated every request as the admin,\n * which made the suite pass while testing none of the authentication the\n * design depends on. A production install has HTTPS and needs none of this.\n */\nadd_filter('wp_is_application_passwords_available', '__return_true');\n"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php require_once '/wordpress/wp-load.php';\n// One menu, so that Contents has a space beside the pages.\n$menu = wp_create_nav_menu('Primary');\nif (is_wp_error($menu)) { throw new Exception($menu->get_error_message()); }\n"
     }
   ]
 }

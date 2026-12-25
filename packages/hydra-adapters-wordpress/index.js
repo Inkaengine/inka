@@ -236,6 +236,12 @@ const FORM_FIELDS = {
   description: { arg: 'excerpt', title: 'Excerpt', widget: 'textarea' },
 };
 
+/**
+ * What a menu entry is called: its own label as it was typed, or, where it has
+ * none, the title of the page it is for, which only `rendered` has.
+ */
+const placementTitle = (item) => item.title.raw || item.title.rendered;
+
 const formFieldsToPost = (data) =>
   Object.fromEntries(
     Object.entries(FORM_FIELDS)
@@ -530,6 +536,44 @@ export class WordPressAdapter extends BaseAdapter {
       });
     }
     return page.id;
+  }
+
+  /** Whether there is a page at `/`. */
+  async hasFrontPage() {
+    try {
+      await this.frontPageId();
+      return true;
+    } catch (err) {
+      if (err?.code !== 'NOT_FOUND') throw err;
+      return false;
+    }
+  }
+
+  /** The screens WordPress has for the person and the site. */
+  ownScreens() {
+    return [
+      {
+        // Your own account belongs to the CMS that holds it. Changing a
+        // password or an email is not something to reimplement here, and
+        // the admin has no credentials to do it with anyway.
+        id: 'preferences',
+        title: 'Your profile',
+        url: `${this.cmsBaseUrl}/wp-admin/profile.php`,
+        category: 'user',
+        // Answers the admin's own Profile screen, which against
+        // WordPress would PATCH endpoints that do not exist.
+        panel: 'profile',
+      },
+      {
+        id: 'wp-settings',
+        title: 'Site settings',
+        url: `${this.cmsBaseUrl}/wp-admin/options-general.php`,
+        category: 'site',
+        target: 'window',
+        // Answers Site Setup.
+        panel: 'site-setup',
+      },
+    ];
   }
 
   /**
@@ -934,7 +978,7 @@ export class WordPressAdapter extends BaseAdapter {
       path: `${base}/${item.id}`,
       // "link" is not a type, it is the ABSENCE of a reference.
       type: item.type === 'post_type' ? 'placement' : 'link',
-      title: item.title?.rendered ?? '',
+      title: placementTitle(item),
       blocks: {},
       blocksLayout: { items: [] },
       fields: {
@@ -986,23 +1030,90 @@ export class WordPressAdapter extends BaseAdapter {
         { code: 'INVALID_MOVE', status: 400 },
       );
     }
-    if (toView.rest) {
-      throw new AdapterError(
-        'wordpress: reparenting inside a menu is not implemented yet; this ' +
-          'moves a placement between the menu and its Excluded node',
-        { code: 'NOT_IMPLEMENTED', status: 501 },
+    const placementId = Number(fromView.rest);
+    const items = await this.menuItems(toView.menu);
+    // What is under it goes with it, in or out of the menu: an entry whose
+    // parent a visitor cannot see is drawn at the menu's top level.
+    const moving = [placementId];
+    for (const id of moving) {
+      moving.push(
+        ...items.filter((item) => Number(item.parent) === id).map((i) => i.id),
       );
     }
-
-    const placementId = Number(fromView.rest);
-    const updated = await this.fetchJson(`/wp/v2/menu-items/${placementId}`, {
-      method: 'POST',
-      body: { status: toView.excluded ? 'draft' : 'publish' },
-    });
+    const parent = toView.rest ? Number(toView.rest) : 0;
+    if (moving.includes(parent)) {
+      throw new AdapterError('Cannot move a menu entry inside itself', {
+        code: 'INVALID_MOVE',
+        status: 400,
+      });
+    }
+    const status = toView.excluded ? 'draft' : 'publish';
+    const last = Math.max(...items.map((item) => Number(item.menu_order)));
+    for (const id of moving) {
+      await this.fetchJson(`/wp/v2/menu-items/${id}`, {
+        method: 'POST',
+        body: {
+          status,
+          ...(id === placementId ? { parent, menu_order: last + 1 } : {}),
+        },
+      });
+    }
     const base = toView.excluded
       ? `/${VIEW_PREFIX}/${toView.menu}/${EXCLUDED_NODE}`
       : `/${VIEW_PREFIX}/${toView.menu}`;
-    return { path: `${base}/${placementId}`, id: String(updated.id) };
+    return { path: `${base}/${placementId}`, id: String(placementId) };
+  }
+
+  /** Everything in a menu, and everything taken out of it, in order. */
+  async menuItems(menu) {
+    const term = await this.menuForView(menu);
+    const items = await this.fetchJson('/wp/v2/menu-items', {
+      params: {
+        menus: String(term.id),
+        per_page: '100',
+        status: 'publish,draft',
+        context: 'edit',
+      },
+    });
+    return items.sort((a, b) => a.menu_order - b.menu_order);
+  }
+
+  /** Move an entry among those beside it. The menu's order, not the pages'. */
+  async orderPlacement(view, args) {
+    const items = await this.menuItems(view.menu);
+    const placement = items.find((item) => item.id === Number(view.rest));
+    if (!placement) {
+      throw new AdapterError(`wordpress: no menu entry at ${args.path}`, {
+        code: 'NOT_FOUND',
+        status: 404,
+      });
+    }
+    const beside = items.filter(
+      (item) =>
+        item.parent === placement.parent && item.status === placement.status,
+    );
+    const rest = beside.filter((item) => item !== placement);
+    const index = resolveOrderPosition({
+      targetIndex: args.targetIndex,
+      delta: args.delta,
+      from: beside.indexOf(placement),
+      count: rest.length,
+    });
+    rest.splice(index, 0, placement);
+    // The same positions, dealt out again: nothing outside this run moves.
+    const positions = new Set(beside.map((item) => item.menu_order));
+    const slots =
+      positions.size === beside.length
+        ? [...positions]
+        : beside.map((_, i) => i + 1);
+    for (const [i, item] of rest.entries()) {
+      if (item.menu_order === slots[i]) continue;
+      await this.fetchJson(`/wp/v2/menu-items/${item.id}`, {
+        method: 'POST',
+        body: { menu_order: slots[i] },
+      });
+    }
+    return null;
   }
 
   /**
@@ -1027,18 +1138,8 @@ export class WordPressAdapter extends BaseAdapter {
     }
     const pageId = reference ? await this.resolvePath(reference) : null;
 
-    const existing = await this.fetchJson('/wp/v2/menu-items', {
-      params: {
-        menus: String(term.id),
-        per_page: '100',
-        status: 'publish,draft',
-        context: 'edit',
-      },
-    });
-    const lastOrder = (existing ?? []).reduce(
-      (highest, item) => Math.max(highest, Number(item.menu_order ?? 0)),
-      0,
-    );
+    const existing = await this.menuItems(menu);
+    const lastOrder = Math.max(0, ...existing.map((item) => item.menu_order));
 
     const created = await this.fetchJson('/wp/v2/menu-items', {
       method: 'POST',
@@ -1062,7 +1163,7 @@ export class WordPressAdapter extends BaseAdapter {
       id: String(created.id),
       path: `/${VIEW_PREFIX}/${menu}/${created.id}`,
       type: reference ? 'placement' : 'link',
-      title: created.title?.rendered ?? '',
+      title: placementTitle(created),
       blocks: {},
       blocksLayout: { items: [] },
       fields: { reference: reference ?? null, url: created.url ?? url },
@@ -1348,6 +1449,16 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'content.update': {
+        const placement = parseViewPath(args.path);
+        if (placement) {
+          // Its label. The page it is for keeps its own title.
+          await this.fetchJson(`/wp/v2/menu-items/${Number(placement.rest)}`, {
+            method: 'POST',
+            body: { title: args.data.title },
+          });
+          return null;
+        }
+
         const id = await this.resolvePath(args.path);
         const body = formFieldsToPost(args.data);
         if (args.data.blocks !== undefined) {
@@ -1447,6 +1558,26 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'state.get': {
+        if (args.path === '/' && !(await this.hasFrontPage())) {
+          // Nothing to edit or publish, but the pages are listed under it.
+          return {
+            state: null,
+            transitions: [],
+            effective: {
+              canEdit: false,
+              canPublish: false,
+              canDelete: false,
+              canShare: false,
+              canComment: false,
+            },
+            shareEntries: null,
+            actions: [
+              { id: 'folderContents', title: 'Contents', category: 'object' },
+              ...this.ownScreens(),
+            ],
+          };
+        }
+
         const id = await this.resolvePath(args.path);
         const post = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
           params: { context: 'edit' },
@@ -1495,27 +1626,7 @@ export class WordPressAdapter extends BaseAdapter {
               category: 'object',
               target: 'window',
             },
-            {
-              // Your own account belongs to the CMS that holds it. Changing a
-              // password or an email is not something to reimplement here, and
-              // the admin has no credentials to do it with anyway.
-              id: 'preferences',
-              title: 'Your profile',
-              url: `${this.cmsBaseUrl}/wp-admin/profile.php`,
-              category: 'user',
-              // Answers the admin's own Profile screen, which against
-              // WordPress would PATCH endpoints that do not exist.
-              panel: 'profile',
-            },
-            {
-              id: 'wp-settings',
-              title: 'Site settings',
-              url: `${this.cmsBaseUrl}/wp-admin/options-general.php`,
-              category: 'site',
-              target: 'window',
-              // Answers Site Setup.
-              panel: 'site-setup',
-            },
+            ...this.ownScreens(),
           ],
         };
       }
@@ -2139,6 +2250,9 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'content.order': {
+        const placement = parseViewPath(args.path);
+        if (placement) return this.orderPlacement(placement, args);
+
         const id = await this.resolvePath(args.path);
 
         // resolvePath cached this post's parent on the way past, so the

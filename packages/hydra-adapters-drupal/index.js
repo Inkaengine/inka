@@ -1476,9 +1476,10 @@ export class DrupalAdapter extends BaseAdapter {
         // because `menu_name` is not modelled yet, so this adapter knows exactly
         // one menu; see the build order in the design spec.
         //
-        // `ordered: 'own'` — a link's weight is its own, independent of anything
-        // on the node. `allowsLabels: true` — a link carries its own title, so a
-        // menu can say "About" where the node is titled "About our organisation".
+        // `ordered: 'main'` — the content tree is read out of this same menu, so
+        // arranging one arranges the other. `allowsLabels: true` — a link
+        // carries its own title, so a menu can say "About" where the node is
+        // titled "About our organisation".
         const views = [
           {
             id: 'content',
@@ -1495,7 +1496,7 @@ export class DrupalAdapter extends BaseAdapter {
             title: 'Main menu',
             shape: 'hierarchy',
             prefix: `${VIEW_PREFIX}/main`,
-            ordered: 'own',
+            ordered: 'main',
             holdsContent: true,
             allowsLinks: true,
             allowsLabels: true,

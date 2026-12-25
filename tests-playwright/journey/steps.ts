@@ -49,6 +49,26 @@ export async function stableRows(
 }
 
 /**
+ * Do something the listing answers by loading again, and wait until it has.
+ *
+ * The overlay says so. The rows cannot: until a slow CMS answers they are the
+ * old ones, unchanged for as long as anyone cares to look. A CMS quick enough
+ * for the overlay to be missed has already answered.
+ */
+export async function reloadsListing(
+  page: Page,
+  action: () => Promise<void>,
+): Promise<void> {
+  const overlay = page.locator('#page-contents .ui.dimmer.active');
+  const seen = overlay
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .catch(() => {});
+  await action();
+  await seen;
+  await expect(overlay).toHaveCount(0, { timeout: 60_000 });
+}
+
+/**
  * Sign in to the CMS, if the proxy says nobody is.
  *
  * This is the REAL flow, not a fixture: the proxy frame offers a button, the

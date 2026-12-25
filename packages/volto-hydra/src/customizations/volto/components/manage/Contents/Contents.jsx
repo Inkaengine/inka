@@ -51,7 +51,6 @@ import Toolbar from '@plone/volto/components/manage/Toolbar/Toolbar';
 import Toast from '@plone/volto/components/manage/Toast/Toast';
 import Icon from '@plone/volto/components/theme/Icon/Icon';
 import Unauthorized from '@plone/volto/components/theme/Unauthorized/Unauthorized';
-import ContentsBreadcrumbs from '@plone/volto/components/manage/Contents/ContentsBreadcrumbs';
 import ContentsIndexHeader from '@plone/volto/components/manage/Contents/ContentsIndexHeader';
 import ContentsItem from '@plone/volto/components/manage/Contents/ContentsItem';
 import { ContentsRenameModal } from '@plone/volto/components/manage/Contents';
@@ -72,6 +71,8 @@ import copySVG from '@plone/volto/icons/copy.svg';
 import tagSVG from '@plone/volto/icons/tag.svg';
 import renameSVG from '@plone/volto/icons/rename.svg';
 import semaphoreSVG from '@plone/volto/icons/semaphore.svg';
+import ContentsSpaces from '../../../../../components/Contents/ContentsSpaces';
+import SpacesBreadcrumbs from '../../../../../components/Contents/SpacesBreadcrumbs';
 import uploadSVG from '@plone/volto/icons/upload.svg';
 import propertiesSVG from '@plone/volto/icons/properties.svg';
 import pasteSVG from '@plone/volto/icons/paste.svg';
@@ -1640,7 +1641,7 @@ class Contents extends Component {
                           attached
                           className="contents-breadcrumbs"
                         >
-                          <ContentsBreadcrumbs items={this.props.breadcrumbs} />
+                          <SpacesBreadcrumbs items={this.props.breadcrumbs} />
                           <Dropdown
                             item
                             upward={false}
@@ -2162,6 +2163,11 @@ export const ContentsComponent = compose(
   ),
 )(Contents);
 
+/** The pages, or whichever of the site's other spaces is open. */
+const Spaces = (props) => (
+  <ContentsSpaces {...props} Pages={ContentsComponent} />
+);
+
 export default asyncConnect([
   {
     key: 'actions',
@@ -2170,4 +2176,4 @@ export default asyncConnect([
     promise: async ({ location, store: { dispatch } }) =>
       await dispatch(listActions(getBaseUrl(location.pathname))),
   },
-])(ContentsComponent);
+])(Spaces);

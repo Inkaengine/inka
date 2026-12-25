@@ -378,6 +378,8 @@ export function plonify(intent, result, { path, endpoint } = {}) {
           result?.defaultLanguage,
         ].filter(Boolean),
         ...(result?.title ? { 'plone.site_title': result.title } : {}),
+        // The places the Contents screen offers. Not a Plone key.
+        ...(result?.views ? { views: result.views } : {}),
         features: {
           multilingual: Boolean(result?.features?.multilingual),
           // How this site holds translations, which decides whether the admin

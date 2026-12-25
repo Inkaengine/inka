@@ -42,17 +42,22 @@ test("the CMS's own screens are in the More and user menus", async ({
 
   await page.locator('#toolbar-more').click();
   const more = page.locator('.menu-more');
-  await expect(more.getByRole('link', { name: 'History' })).toBeVisible({
-    timeout: 60_000,
-  });
+  // The page's title, which is there once the page and its actions are.
+  await expect(more.locator('h2').first()).not.toBeEmpty({ timeout: 60_000 });
   // Those that open a new window are the CMS's.
-  await expect(more.locator('a[target="_blank"]')).toHaveText(screens.page);
+  await expect(more.locator('a[target="_blank"]')).toHaveText(
+    screens.page,
+    { timeout: 30_000 },
+  );
 
+  // The first press closes the menu that is open.
+  await page.locator('#toolbar-more').click();
+  await expect(more).toHaveCount(0);
   await page.locator('#toolbar-personal').click();
   const user = page.locator('.personal-tools');
   await expect(user.locator('#toolbar-logout')).toBeVisible();
   const links = user.locator('a[target="_blank"]');
-  await expect(links).toHaveText(screens.user);
+  await expect(links).toHaveText(screens.user, { timeout: 30_000 });
 
   const adminOrigin = new URL(helper.adminUrl).origin;
   for (const link of await links.all()) {

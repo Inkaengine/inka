@@ -208,6 +208,115 @@ describe('view membership', () => {
 });
 
 /**
+ * Arranging a menu that has an order of its own.
+ *
+ * Where a view is ordered by the content tree (`ordered: 'main'`), arranging the
+ * tree is how it is done, and content.order's own tests cover that.
+ */
+describe('arranging a menu', () => {
+  const ownMenu = async (ctx: any) => {
+    const site: any = await target.adapter.dispatch('site.get', {});
+    const view = site.views.find(
+      (v: any) => String(v.id).startsWith('menu:') && v.ordered === 'own',
+    );
+    if (!view) ctx.skip(`${target.name}'s menu is arranged as its content is`);
+    return view;
+  };
+  const list = async (parent: string) =>
+    (
+      (await target.adapter.dispatch('tree.list', { parent })) as any
+    ).items.filter((n: any) => n.type !== 'bucket');
+  const add = (view: any, title: string) =>
+    target.adapter.dispatch('content.create', {
+      parentPath: `/${view.prefix}`,
+      data: { url: `https://example.org/${title}`, title },
+    }) as Promise<any>;
+  const titles = (nodes: any[]) => nodes.map((n) => n.title);
+
+  it('puts an entry where it is asked to go', async (ctx) => {
+    const view = await ownMenu(ctx);
+    const root = `/${view.prefix}`;
+    const one = await add(view, 'One');
+    const two = await add(view, 'Two');
+    expect(titles(await list(root)).slice(-2)).toEqual(['One', 'Two']);
+
+    await target.adapter.dispatch('content.order', { path: two.path, delta: -1 });
+    expect(titles(await list(root)).slice(-2)).toEqual(['Two', 'One']);
+
+    await target.adapter.dispatch('content.order', {
+      path: one.path,
+      targetIndex: 0,
+    });
+    expect(titles(await list(root))[0]).toBe('One');
+  });
+
+  it('puts an entry under another, and takes it out with what is under it', async (ctx) => {
+    const view = await ownMenu(ctx);
+    const root = `/${view.prefix}`;
+    const over = await add(view, 'Over');
+    const under = await add(view, 'Under');
+
+    await target.adapter.dispatch('content.move', {
+      path: under.path,
+      targetParentPath: over.path,
+    });
+    expect(titles(await list(root))).not.toContain('Under');
+    expect(titles(await list(over.path))).toEqual(['Under']);
+
+    await expect(
+      target.adapter.dispatch('content.move', {
+        path: over.path,
+        targetParentPath: under.path,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_MOVE' });
+
+    const visitorSees = async () =>
+      (await target.publicMenuEntries())!.map((entry) => entry.label);
+    await target.adapter.dispatch('content.move', {
+      path: over.path,
+      targetParentPath: `${root}/@@excluded`,
+    });
+    expect(await visitorSees()).not.toContain('Under');
+    expect(await visitorSees()).not.toContain('Over');
+
+    await target.adapter.dispatch('content.move', {
+      path: over.path,
+      targetParentPath: root,
+    });
+    expect(titles(await list(over.path))).toEqual(['Under']);
+  });
+
+  it('lists an entry taken out from under another', async (ctx) => {
+    const view = await ownMenu(ctx);
+    const root = `/${view.prefix}`;
+    const over = await add(view, 'Over');
+    const under = await add(view, 'Under');
+    await target.adapter.dispatch('content.move', {
+      path: under.path,
+      targetParentPath: over.path,
+    });
+    await target.adapter.dispatch('content.move', {
+      path: under.path,
+      targetParentPath: `${root}/@@excluded`,
+    });
+    expect(titles(await list(`${root}/@@excluded`))).toContain('Under');
+  });
+
+  it('changes what an entry is called, as it was typed', async (ctx) => {
+    const view = await ownMenu(ctx);
+    const entry = await add(view, 'Before');
+    await target.adapter.dispatch('content.update', {
+      path: entry.path,
+      data: { title: 'Q & A' },
+    });
+    const now = (await list(`/${view.prefix}`)).find(
+      (n: any) => n.path === entry.path,
+    );
+    expect(now.title).toBe('Q & A');
+  });
+});
+
+/**
  * What a PICKER may store after browsing a view.
  *
  * The design spec calls this the likeliest bug in the whole views model: a view's

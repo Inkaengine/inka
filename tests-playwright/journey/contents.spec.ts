@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 import { fixtureFor } from './fixtures';
 import { seedFor } from './seedFor';
-import { browseListing, stableRows, waitForRows } from './steps';
+import { browseListing, reloadsListing, stableRows, waitForRows } from './steps';
 
 /**
  * The contents view's own behaviour: listing, filtering, sorting.
@@ -103,7 +103,7 @@ test('the listing can be sorted', async ({ page }, testInfo) => {
     // The element IS the intended target; only the hit-testing is unreliable.
     // Dispatching the event calls its handler directly and leaves the page
     // where it is.
-    await item.dispatchEvent('click');
+    await reloadsListing(page, () => item.dispatchEvent('click'));
     await waitForRows(page);
     // Settled, not first-paint: see stableRows. Reading straight after the
     // click returned the order from BEFORE the rearrange landed, so the two
@@ -202,7 +202,7 @@ test('the rearrange menu is the CMS\'s own sort keys', async ({
     await openConfigure();
     const item = page.locator(`.sort_${index}_${direction}`).first();
     await item.waitFor({ state: 'visible', timeout: 10_000 });
-    await item.dispatchEvent('click');
+    await reloadsListing(page, () => item.dispatchEvent('click'));
     await waitForRows(page);
     const rows = await stableRows(page);
     // A sort that emptied the listing — an adapter answering an error — is a

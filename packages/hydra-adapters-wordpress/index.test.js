@@ -157,4 +157,19 @@ describe('the front page', () => {
     answers({ '/hydra/v1/front-page': [200, { shows: 'posts', front_page: null }] });
     await expect(front()).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
+
+  it('has pages to list all the same, and nothing at / to edit', async () => {
+    answers({ '/hydra/v1/front-page': [200, { shows: 'posts', front_page: null }] });
+    const state = await new WordPressAdapter({
+      cmsBaseUrl: 'https://cms.example',
+      credentials: { username: 'demo', appPassword: 'x' },
+    }).dispatch('state.get', { path: '/' });
+    expect(state.state).toBeNull();
+    expect(state.effective.canEdit).toBe(false);
+    expect(state.actions.map((action) => action.id)).toEqual([
+      'folderContents',
+      'preferences',
+      'wp-settings',
+    ]);
+  });
 });

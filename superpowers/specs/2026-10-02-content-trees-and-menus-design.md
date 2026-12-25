@@ -422,6 +422,17 @@ difference between losing a page and tidying a menu), `allowsLinks` (whether
 Caveat: `site.get` is session-cached, so a menu created in the CMS will not
 appear until reload.
 
+### Built instead: a level above the pages (2026-12-26)
+
+The selector below was never built, and no admin screen could open a menu until
+now: everything under "Done since" is the adapters and their contract. What the
+admin has is a level it draws itself. The home icon in the Contents breadcrumb
+lists the site's spaces, and each opens like a folder. It is in the query
+(`/contents?space=menu:primary`), so no other screen meets a path that is not
+content. A view with `ordered: 'main'` is the pages seen again and is not a
+space, so Plone, Drupal and Strapi have no such level. The picker does not have
+it yet.
+
 ### The selector sits at the ROOT OF THE BREADCRUMB
 
 `[Main menu v] / Products / Widgets`. Not decoration: it says the trail is
@@ -567,10 +578,9 @@ named" in all three, it is only that Plone's node is a page.
 - **`menu_name`** (prerequisite 1). Drupal advertises `content` as its main view
   and `menu:main` beside it, but for Drupal those are the SAME hierarchy: its nodes
   are flat, so a menu is all it has. The honest descriptor needs `menu_name` first.
-- **Reparenting inside a menu.** `content.move` between the menu and its Excluded
-  node works; moving a placement UNDER another placement throws NOT_IMPLEMENTED in
-  the WordPress adapter, and Drupal's `addPlacement` takes a parent but no move
-  does.
+- **Reparenting inside a menu** on Drupal: its `addPlacement` takes a parent but
+  no move does. WordPress does it.
+- **The picker** browses pages only.
 - **A real Drupal in CI.** Costed at ~38s install on SQLite and ~174ms reset by
   file copy; the blocker is provisioning the content model, since the `standard`
   profile ships no field matching the fixture.
