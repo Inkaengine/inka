@@ -39,6 +39,19 @@ test.describe('Toolbar More menu', () => {
     await expect(menu.locator('a[href$="/rules"]')).toHaveCount(1);
   });
 
+  test('on a phone, a menu opened from it is on the screen', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(helper.contentUrl('/test-page'));
+    await page.locator('#toolbar-more').click();
+    await page.getByRole('button', { name: 'Personal tools' }).click();
+    // It opened to the right of the More menu, off the edge of the screen.
+    await expect(page.getByRole('link', { name: 'Site Setup' })).toBeInViewport();
+    await page.locator('.personal-tools .back').click();
+    await expect(page.locator('.menu-more .state-menu')).toBeInViewport();
+  });
+
   test("a page's state, and who can reach it, are in one menu", async ({ page }) => {
     const helper = new AdminUIHelper(page);
     await helper.login();
