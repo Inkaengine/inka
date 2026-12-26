@@ -1,5 +1,6 @@
 /**
- * The spaces of a site: its pages, and each menu that is arranged on its own.
+ * The spaces of a site: its pages, its uploads where they are kept apart from
+ * those, and each menu that is arranged on its own.
  *
  * The adapter says what there is (`views` on site.get). Only the admin draws
  * them, as a level above the pages, and which one is open is in the QUERY of
@@ -15,7 +16,7 @@ export const ALL_SPACES = 'all';
  */
 export const spacesOf = (siteData) => {
   const spaces = (siteData?.views ?? []).filter(
-    (view) => view.main || view.ordered === 'own',
+    (view) => view.main || view.ordered !== 'main',
   );
   return spaces.length > 1 ? spaces : [];
 };

@@ -242,6 +242,19 @@ const FORM_FIELDS = {
  */
 const placementTitle = (item) => item.title.raw || item.title.rendered;
 
+/**
+ * Where uploads are. WordPress keeps them in one flat library beside the pages,
+ * so each is addressed by its id in a place no page can be.
+ */
+const MEDIA_PREFIX = '@@media';
+const MEDIA_PATH = `/${MEDIA_PREFIX}`;
+
+/** The upload a path is for; null when it is a path to anything else. */
+const mediaIdOf = (path) =>
+  path.startsWith(`${MEDIA_PATH}/`)
+    ? Number(path.slice(MEDIA_PATH.length + 1))
+    : null;
+
 const formFieldsToPost = (data) =>
   Object.fromEntries(
     Object.entries(FORM_FIELDS)
@@ -1064,6 +1077,77 @@ export class WordPressAdapter extends BaseAdapter {
     return { path: `${base}/${placementId}`, id: String(placementId) };
   }
 
+  /** One upload, as content. */
+  mediaDocument(media, path) {
+    const isImage = media.mime_type.startsWith('image/');
+    const sizes = media.media_details?.sizes ?? {};
+    return {
+      id: String(media.id),
+      path,
+      type: media.type,
+      title: media.title.raw ?? media.title.rendered,
+      blocks: {},
+      blocksLayout: { items: [] },
+      // `url` is what the image widget reads back after an upload (see
+      // assetToPlone); source_url is already absolute, which is the
+      // requirement — an <img src> cannot resolve a CMS-relative path.
+      fields: {
+        link: media.source_url,
+        url: media.source_url,
+        // The name it was stored under, which WordPress makes unique.
+        filename: media.source_url.split('/').pop(),
+        contentType: media.mime_type,
+        created: `${media.date_gmt}Z`,
+        alt: media.alt_text,
+        // Something small to know it by. A small image has no smaller size.
+        preview: isImage
+          ? (sizes.thumbnail?.source_url ?? media.source_url)
+          : null,
+        // WordPress's OWN sizes, in WordPress's terms, for whatever renders
+        // this later. The frontend ships with this adapter, so it can read
+        // them; nothing in the admin looks inside (it rewrites a relative
+        // `download`, and every url here is already absolute).
+        //
+        // Not mapped onto Plone's scale names: that would put WordPress in
+        // a shared helper and hand the frontend a dialect its backend does
+        // not speak — the mistake the index vocabulary used to make.
+        scales: Object.fromEntries(
+          Object.entries(sizes).map(([name, size]) => [
+            name,
+            {
+              source_url: size.source_url,
+              width: size.width,
+              height: size.height,
+            },
+          ]),
+        ),
+      },
+      state: 'published',
+      _adapter: { raw: media },
+    };
+  }
+
+  /** The uploads, newest first, or those a search finds. */
+  async listMedia({ query, start = 0, limit = 50 }) {
+    const found = await this.fetchJson('/wp/v2/media', {
+      params: {
+        context: 'edit',
+        per_page: String(limit),
+        offset: String(start),
+        orderby: 'date',
+        order: 'desc',
+        ...(query ? { search: query } : {}),
+      },
+    });
+    const total = this.lastTotal;
+    return {
+      items: found.map((media) =>
+        this.mediaDocument(media, `${MEDIA_PATH}/${media.id}`),
+      ),
+      total,
+    };
+  }
+
   /** Everything in a menu, and everything taken out of it, in order. */
   async menuItems(menu) {
     const term = await this.menuForView(menu);
@@ -1449,6 +1533,19 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'content.update': {
+        const mediaId = mediaIdOf(args.path);
+        if (mediaId) {
+          const { title, alt } = args.data;
+          await this.fetchJson(`/wp/v2/media/${mediaId}`, {
+            method: 'POST',
+            body: {
+              ...(title !== undefined ? { title } : {}),
+              ...(alt !== undefined ? { alt_text: alt } : {}),
+            },
+          });
+          return null;
+        }
+
         const placement = parseViewPath(args.path);
         if (placement) {
           // Its label. The page it is for keeps its own title.
@@ -1522,6 +1619,16 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'content.delete': {
+        const mediaId = mediaIdOf(args.path);
+        if (mediaId) {
+          // WordPress has no trash for uploads, and refuses without `force`.
+          await this.fetchJson(`/wp/v2/media/${mediaId}`, {
+            method: 'DELETE',
+            params: { force: 'true' },
+          });
+          return null;
+        }
+
         const placement = parseViewPath(args.path);
         if (placement) {
           const placementId = placement.rest ? Number(placement.rest) : null;
@@ -1706,14 +1813,18 @@ export class WordPressAdapter extends BaseAdapter {
         // resolvePath first, so a path that does not exist is NOT_FOUND rather
         // than an empty list: "nothing links to it" must not be the answer to a
         // typo, which is the one answer a delete dialog must never give.
-        const id = await this.resolvePath(args.path);
-        const self = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
-          params: { context: 'edit' },
-        });
-        const path = await this.pathOfPost(self);
-        // Both encodings a link here can carry: the path an author picks, and
-        // the ?page_id= form that survives a slug change.
-        const needles = [path, `?page_id=${id}`].filter(Boolean);
+        const mediaId = mediaIdOf(args.path);
+        const id = mediaId ?? (await this.resolvePath(args.path));
+        const self = await this.fetchJson(
+          `/wp/v2/${mediaId ? 'media' : this.postType}/${id}`,
+          { params: { context: 'edit' } },
+        );
+        // An upload is used by its file's address, whatever the site's own is.
+        // A page by both encodings a link here can carry: the path an author
+        // picks, and the ?page_id= form that survives a slug change.
+        const needles = mediaId
+          ? [new URL(self.source_url).pathname]
+          : [await this.pathOfPost(self), `?page_id=${id}`];
 
         const byId = new Map();
         for (const needle of needles) {
@@ -1748,6 +1859,8 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'search': {
+        if (args.path === MEDIA_PATH) return this.listMedia(args);
+
         // Scoped, when a scope was asked for. This ignored `args.path`
         // altogether, so the contents view's filter box — which filters the
         // folder it is listing — answered with matches from anywhere on the
@@ -1785,6 +1898,8 @@ export class WordPressAdapter extends BaseAdapter {
       }
 
       case 'tree.list': {
+        if (args.parent === MEDIA_PATH) return this.listMedia({});
+
         const view = parseViewPath(args.parent);
         if (view) {
           return this.listPlacements({
@@ -2067,44 +2182,7 @@ export class WordPressAdapter extends BaseAdapter {
           );
         }
         const media = await res.json();
-        return {
-          id: String(media.id),
-          path: `/${media.slug}`,
-          type: media.type,
-          title: media.title?.rendered ?? args.filename,
-          blocks: {},
-          blocksLayout: { items: [] },
-          // `url` is what the image widget reads back after an upload (see
-          // assetToPlone); source_url is already absolute, which is the
-          // requirement — an <img src> cannot resolve a CMS-relative path.
-          fields: {
-            link: media.source_url,
-            url: media.source_url,
-            filename: args.filename,
-            // WordPress's OWN sizes, in WordPress's terms, for whatever renders
-            // this later. The frontend ships with this adapter, so it can read
-            // them; nothing in the admin looks inside (it rewrites a relative
-            // `download`, and every url here is already absolute).
-            //
-            // Not mapped onto Plone's scale names: that would put WordPress in
-            // a shared helper and hand the frontend a dialect its backend does
-            // not speak — the mistake the index vocabulary used to make.
-            scales: Object.fromEntries(
-              Object.entries(media.media_details?.sizes ?? {}).map(
-                ([name, size]) => [
-                  name,
-                  {
-                    source_url: size.source_url,
-                    width: size.width,
-                    height: size.height,
-                  },
-                ],
-              ),
-            ),
-          },
-          state: 'published',
-          _adapter: { raw: media },
-        };
+        return this.mediaDocument(media, `/${media.slug}`);
       }
 
       case 'asset.imageUrl': {
@@ -2402,6 +2480,15 @@ export class WordPressAdapter extends BaseAdapter {
               prefix: '',
               ordered: 'own',
               holdsContent: true,
+              remove: 'delete',
+            },
+            {
+              id: 'media',
+              title: 'Media',
+              shape: 'collection',
+              prefix: MEDIA_PREFIX,
+              ordered: 'date',
+              holdsAssets: true,
               remove: 'delete',
             },
             ...(menus ?? []).map((menu) => ({

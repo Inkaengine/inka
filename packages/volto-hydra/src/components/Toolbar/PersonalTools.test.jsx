@@ -10,7 +10,7 @@ import configureStore from 'redux-mock-store';
 import { Provider } from 'react-intl-redux';
 import { MemoryRouter } from 'react-router-dom';
 import config from '@plone/volto/registry';
-import PersonalTools from './PersonalTools';
+import PersonalTools from '../../customizations/volto/components/manage/Toolbar/PersonalTools';
 
 vi.mock('@plone/volto/components/manage/Pluggable', () => ({
   Pluggable: () => null,

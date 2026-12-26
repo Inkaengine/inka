@@ -100,3 +100,85 @@ describe('asset.imageUrl', () => {
     expect(res.headers.get('content-type')).toMatch(/^image\//);
   });
 });
+
+/**
+ * Uploads a CMS keeps apart from its pages, as a space of their own.
+ *
+ * Plone's are among its pages, so it has no such space.
+ */
+describe('the media space', () => {
+  const space = async (ctx: any) => {
+    const site: any = await target.adapter.dispatch('site.get', {});
+    const view = site.views.find((v: any) => v.holdsAssets);
+    if (!view) ctx.skip(`${target.name} has no space for uploads`);
+    return `/${view.prefix}`;
+  };
+  const upload = (filename: string) =>
+    target.adapter.dispatch('asset.upload', {
+      parentPath: '/news',
+      filename,
+      contentType: 'image/png',
+      data: PNG_1X1,
+    }) as Promise<any>;
+  const find = (path: string, query?: string, more = {}) =>
+    target.adapter.dispatch('search', { path, query, ...more }) as Promise<any>;
+
+  it('lists uploads newest first, a page at a time', async (ctx) => {
+    const path = await space(ctx);
+    const older = await upload('older-one.png');
+    const newer = await upload('newer-one.png');
+    const all = await find(path, undefined, { limit: 100 });
+    const ids = all.items.map((item: any) => item.id);
+    expect(ids).toContain(older.id);
+    expect(ids).toContain(newer.id);
+    expect(all.items[0].fields.url).toMatch(/^https?:/);
+    expect(all.items[0].fields.preview).toMatch(/^https?:/);
+
+    const second = await find(path, undefined, { start: 1, limit: 1 });
+    expect(second.items.map((item: any) => item.id)).toEqual([ids[1]]);
+    expect(second.total).toBe(all.total);
+  });
+
+  it('finds, describes and deletes one', async (ctx) => {
+    const path = await space(ctx);
+    const uploaded = await upload('harbour.png');
+    const [found] = (await find(path, 'harbour')).items;
+    expect(found.id).toBe(uploaded.id);
+
+    await target.adapter.dispatch('content.update', {
+      path: found.path,
+      data: { title: 'Boats & nets', alt: 'Two boats' },
+    });
+    const [now] = (await find(path, 'Boats')).items;
+    expect(now).toMatchObject({
+      id: uploaded.id,
+      title: 'Boats & nets',
+      fields: { alt: 'Two boats' },
+    });
+
+    await target.adapter.dispatch('content.delete', { path: found.path });
+    expect((await find(path, 'Boats')).items).toEqual([]);
+  });
+
+  it('says which pages use one', async (ctx) => {
+    const path = await space(ctx);
+    const uploaded = await upload('used.png');
+    const [found] = (await find(path, 'used')).items;
+    const users = async () =>
+      (
+        (await target.adapter.dispatch('reference.dependents', {
+          path: found.path,
+        })) as any
+      ).references.map((page: any) => page.path);
+    expect(await users()).toEqual([]);
+
+    await target.adapter.dispatch('content.update', {
+      path: '/about',
+      data: {
+        blocks: { i: { '@type': 'image', url: uploaded.fields.url } },
+        blocksLayout: { items: ['i'] },
+      },
+    });
+    expect(await users()).toEqual(['/about']);
+  });
+});

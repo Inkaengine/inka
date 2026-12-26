@@ -5,8 +5,13 @@ const pages = { id: 'content', title: 'Pages', main: true, ordered: 'own' };
 const menu = { id: 'menu:primary', title: 'Primary', ordered: 'own' };
 
 describe('the spaces of a site', () => {
-  it('are its pages and its menus', () => {
-    expect(spacesOf({ views: [pages, menu] })).toEqual([pages, menu]);
+  it('are its pages, its uploads and its menus', () => {
+    const media = { id: 'media', title: 'Media', ordered: 'date' };
+    expect(spacesOf({ views: [pages, media, menu] })).toEqual([
+      pages,
+      media,
+      menu,
+    ]);
   });
 
   it('are none where the menu is the pages seen again', () => {

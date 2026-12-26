@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Loader, Menu, Message, Table } from 'semantic-ui-react';
+import { Button, Menu, Message, Table } from 'semantic-ui-react';
 import { defineMessages, useIntl } from 'react-intl';
 import { compose } from 'redux';
 import Icon from '@plone/volto/components/theme/Icon/Icon';
@@ -18,13 +18,14 @@ import outdentSVG from '@plone/volto/icons/outdent.svg';
 import removeSVG from '@plone/volto/icons/remove.svg';
 import renameSVG from '@plone/volto/icons/rename.svg';
 import undoSVG from '@plone/volto/icons/undo.svg';
-import { getBridgeRpc, whenAdapterReady } from '../../bridge/client';
-import MenuEntryForm from './MenuEntryForm';
+import EntryForm from './EntryForm';
 import SpaceScreen from './SpaceScreen';
+import { request } from './request';
 import { spaceUrl } from './spaces';
 
 const messages = defineMessages({
   addPage: { id: 'Add a page', defaultMessage: 'Add a page' },
+  address: { id: 'Web address', defaultMessage: 'Web address' },
   addLink: { id: 'Add a link', defaultMessage: 'Add a link' },
   drag: { id: 'Drag to reorder', defaultMessage: 'Drag to reorder' },
   empty: { id: 'Nothing here yet', defaultMessage: 'Nothing here yet' },
@@ -41,10 +42,6 @@ const messages = defineMessages({
 });
 
 const EXCLUDED = '@@excluded';
-const request = async (intent, args) => {
-  await whenAdapterReady();
-  return getBridgeRpc().request(intent, args);
-};
 
 const Action = ({ icon, children, onClick }) => (
   <Menu.Item className="right-dropdown icon-align" onClick={onClick}>
@@ -131,6 +128,7 @@ const MenuContents = ({
   const here = entry ? `${root}/${entry}` : root;
   const outside = entry === EXCLUDED || entry?.startsWith(`${EXCLUDED}/`);
   const [entries, setEntries] = useState(null);
+  const [busy, setBusy] = useState(true);
   const [above, setAbove] = useState([]);
   const [error, setError] = useState(null);
   const [form, setForm] = useState(null);
@@ -159,18 +157,23 @@ const MenuContents = ({
   useEffect(() => {
     setEntries(null);
     setError(null);
-    load().catch(setError);
+    setBusy(true);
+    load()
+      .catch(setError)
+      .finally(() => setBusy(false));
   }, [load]);
 
   // Read again even after a refusal: the CMS says what the menu is now.
   const change = async (intent, args) => {
     setError(null);
+    setBusy(true);
     try {
       await request(intent, args);
     } catch (err) {
       setError(err);
     }
     await load().catch(setError);
+    setBusy(false);
   };
   const move = (item, targetParentPath) =>
     change('content.move', { path: item.path, targetParentPath });
@@ -252,6 +255,7 @@ const MenuContents = ({
 
   return (
     <SpaceScreen
+      busy={busy}
       trail={[
         { title: space.title, url: spaceUrl(space) },
         ...above.map((item) => ({
@@ -277,7 +281,6 @@ const MenuContents = ({
       }
     >
       {error && <Message negative role="alert" content={error.message} />}
-      {!entries && !error && <Loader active inline="centered" />}
       {entries && (
         <dndKitCore.DndContext
           collisionDetection={dndKitCore.closestCenter}
@@ -333,8 +336,28 @@ const MenuContents = ({
         </dndKitCore.DndContext>
       )}
       {form && (
-        <MenuEntryForm
-          entry={form.entry}
+        <EntryForm
+          heading={intl.formatMessage(
+            form.entry ? messages.rename : messages.addLink,
+          )}
+          fields={[
+            {
+              name: 'title',
+              label: intl.formatMessage(messages.label),
+              required: true,
+            },
+            ...(form.entry
+              ? []
+              : [
+                  {
+                    name: 'url',
+                    label: intl.formatMessage(messages.address),
+                    type: 'url',
+                    required: true,
+                  },
+                ]),
+          ]}
+          values={{ title: form.entry?.title }}
           onCancel={() => setForm(null)}
           onSubmit={(data) => {
             setForm(null);

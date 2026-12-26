@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { Message } from 'semantic-ui-react';
 import { FormattedMessage } from 'react-intl';
 import { ALL_SPACES, openSpace, spacesOf } from './spaces';
+import MediaContents from './MediaContents';
 import MenuContents from './MenuContents';
 import SpaceList from './SpaceList';
 import SpaceScreen from './SpaceScreen';
@@ -32,6 +33,7 @@ const ContentsSpaces = ({ Pages, ...props }) => {
       </SpaceScreen>
     );
   }
+  if (space.holdsAssets) return <MediaContents space={space} />;
   return (
     <MenuContents
       key={space.id}

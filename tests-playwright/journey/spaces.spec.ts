@@ -1,12 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 import { seedFor } from './seedFor';
+import { reloadsListing } from './steps';
 
 /**
- * A site's spaces in Contents: its pages, and its menus.
+ * A site's spaces in Contents: its pages, its uploads, and its menus.
  *
- * WordPress keeps menus apart from pages. The contract suite arranges one
- * through the adapter; an editor does it here, from the home icon at the start
+ * WordPress keeps the last two apart from pages. The contract suite reaches
+ * them through the adapter; an editor does it here, from the home icon at the start
  * of the Contents breadcrumb.
  */
 test.beforeAll(async ({}, testInfo) => {
@@ -72,6 +73,26 @@ test('an editor arranges a menu', async ({ page }, testInfo) => {
       .toBe(-1);
   });
 
+  await test.step('reorder by dragging', async () => {
+    const handle = (label: string) =>
+      row(page, label).getByRole('button', { name: 'Drag to reorder' });
+    const from = (await handle('Standards').boundingBox())!;
+    const to = (await handle('Help & advice').boundingBox())!;
+    await page.mouse.move(from.x + 5, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 5, to.y + to.height / 2, { steps: 10 });
+    await reloadsListing(page, () => page.mouse.up());
+    // As WordPress has it, not only as it was dropped.
+    await page.reload();
+    await expect(row(page, 'Standards')).toBeVisible(slow);
+    const names = await labels(page).allInnerTexts();
+    expect(names.indexOf('Standards')).toBe(names.indexOf('Help & advice') - 1);
+    await act(page, 'Help & advice', 'Move up');
+    await expect
+      .poll(async () => (await labels(page).allInnerTexts()).indexOf('Standards'), slow)
+      .toBe(names.indexOf('Help & advice'));
+  });
+
   await test.step('put one under another, and bring it back', async () => {
     await act(page, 'Standards', 'Put under Help & advice');
     await expect(row(page, 'Standards')).toHaveCount(0, slow);
@@ -106,4 +127,74 @@ test('an editor arranges a menu', async ({ page }, testInfo) => {
     await row(page, 'Pages').getByRole('link').click();
     await expect(page.locator('tr[aria-label="/archive"]')).toBeVisible(slow);
   });
+});
+
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('an editor looks after the uploads', async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'journey-wordpress',
+    'its uploads are not a space of their own',
+  );
+  test.setTimeout(300_000);
+  const slow = { timeout: 60_000 };
+  const file = (name: string) =>
+    page.locator('#page-contents tbody tr').filter({ hasText: name });
+
+  const helper = new AdminUIHelper(page);
+  await helper.login();
+  await page.goto(`${helper.adminUrl}/contents?space=all`);
+  await row(page, 'Media').getByRole('link').click(slow);
+
+  await test.step('upload two', async () => {
+    const files = ['harbour.png', 'lighthouse.png'].map((name) => ({
+      name,
+      mimeType: 'image/png',
+      buffer: PNG_1X1,
+    }));
+    await page.locator('#page-contents input[type="file"]').setInputFiles(files);
+    await expect(file('harbour.png')).toBeVisible(slow);
+    await expect(file('lighthouse.png')).toBeVisible(slow);
+    // Drawn, not only listed.
+    await expect
+      .poll(
+        () =>
+          file('harbour.png')
+            .locator('img')
+            .evaluate((img: HTMLImageElement) => img.naturalWidth),
+        slow,
+      )
+      .toBeGreaterThan(0);
+  });
+
+  await test.step('find one', async () => {
+    await page.getByLabel('Search files').fill('harbour');
+    await expect(file('lighthouse.png')).toHaveCount(0, slow);
+    await expect(file('harbour.png')).toBeVisible();
+  });
+
+  await test.step('describe it', async () => {
+    await file('harbour.png').getByRole('button', { name: /^Edit/ }).click();
+    await page.getByLabel('Name').fill('Boats in the harbour');
+    await page.getByLabel(/^What it shows/).fill('Two boats');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(file('Boats in the harbour')).toBeVisible(slow);
+    await file('harbour.png').getByRole('button', { name: /^Edit/ }).click();
+    await expect(page.getByLabel(/^What it shows/)).toHaveValue('Two boats');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
+  await test.step('delete it', async () => {
+    await file('harbour.png').getByRole('button', { name: /^Delete/ }).click();
+    const dialog = page.locator('.ui.modal');
+    await expect(dialog).toContainText('deleted for good');
+    await dialog.getByRole('button', { name: 'Delete' }).click(slow);
+    await expect(file('harbour.png')).toHaveCount(0, slow);
+  });
+
+  await page.getByLabel('Search files').fill('');
+  await expect(file('lighthouse.png')).toBeVisible(slow);
 });
