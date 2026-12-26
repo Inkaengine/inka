@@ -418,6 +418,29 @@
   opacity: 1;
 }
 
+/* Object Browser: a row that is a place, or an entry of a menu */
+.object-browser .ob-place {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  gap: 8px;
+  text-align: left;
+}
+
+.object-browser .ob-place-detail {
+  overflow: hidden;
+  color: #878f93;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Object Browser: list items layout with selection controls */
 .object-browser ul.object-listing li {
   display: flex;

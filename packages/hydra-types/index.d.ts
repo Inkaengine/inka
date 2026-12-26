@@ -169,6 +169,9 @@ export type Intent =
    * not the depth answered with grandchildren the folder does not contain, and
    * one that ignored both answered with matches from the whole site; either way
    * the listing quietly stopped being a listing of that folder.
+   *
+   * In a view that `holdsAssets` it lists the uploads, newest first, from
+   * `start`; `contentType: 'image'` keeps to the images.
    */
   | 'search'
   | 'navigation.get'

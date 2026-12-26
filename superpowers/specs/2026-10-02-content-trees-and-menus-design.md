@@ -430,8 +430,9 @@ admin has is a level it draws itself. The home icon in the Contents breadcrumb
 lists the site's spaces, and each opens like a folder. It is in the query
 (`/contents?space=menu:primary`), so no other screen meets a path that is not
 content. A view with `ordered: 'main'` is the pages seen again and is not a
-space, so Plone, Drupal and Strapi have no such level. The picker does not have
-it yet.
+space, so Plone, Drupal and Strapi have no such level. The picker has
+the same level behind its own home icon, for a link; an image is picked from the
+uploads alone, and a field that takes only pages has the pages alone.
 
 ### The selector sits at the ROOT OF THE BREADCRUMB
 
@@ -580,7 +581,8 @@ named" in all three, it is only that Plone's node is a page.
   are flat, so a menu is all it has. The honest descriptor needs `menu_name` first.
 - **Reparenting inside a menu** on Drupal: its `addPlacement` takes a parent but
   no move does. WordPress does it.
-- **The picker** browses pages only.
+- **The picker** offers menus and uploads to a link and uploads to an image. A
+  field that names the types it takes, or takes several, still browses pages.
 - **A real Drupal in CI.** Costed at ~38s install on SQLite and ~174ms reset by
   file copy; the blocker is provisioning the content model, since the `standard`
   profile ships no field matching the fixture.

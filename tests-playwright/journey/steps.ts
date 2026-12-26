@@ -691,6 +691,10 @@ export async function pickLinkTarget(
   // part of the browser's own chrome and always there.
   await helper.objectBrowserNavigateHome(objectBrowser);
 
+  // Home is the site's spaces where it has more than its pages.
+  const pages = objectBrowser.getByRole('button', { name: 'Pages', exact: true });
+  if (await pages.isVisible()) await pages.click();
+
   // Also title-tolerant: passing the raw id matched no row, and this helper
   // treats "folder not found" as "already inside it" and navigates nowhere, so
   // the mismatch surfaced later as a missing target rather than a failed hop.

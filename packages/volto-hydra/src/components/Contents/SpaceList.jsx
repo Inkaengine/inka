@@ -8,7 +8,7 @@ import listSVG from '@plone/volto/icons/list-bullet.svg';
 import SpaceScreen from './SpaceScreen';
 import { spaceUrl } from './spaces';
 
-const iconOf = (space) => {
+export const iconOf = (space) => {
   if (space.main) return folderSVG;
   return space.holdsAssets ? imagesSVG : listSVG;
 };

@@ -139,6 +139,21 @@ describe('the media space', () => {
     expect(second.total).toBe(all.total);
   });
 
+  it('lists the images alone, where only one will do', async (ctx) => {
+    const path = await space(ctx);
+    const image = await upload('only-an-image.png');
+    const text = (await target.adapter.dispatch('asset.upload', {
+      parentPath: '/news',
+      filename: 'only-words.txt',
+      contentType: 'text/plain',
+      data: btoa('words'),
+    })) as any;
+    const ids = async (more = {}) =>
+      (await find(path, 'only', more)).items.map((item: any) => item.id);
+    expect(await ids()).toEqual(expect.arrayContaining([image.id, text.id]));
+    expect(await ids({ contentType: 'image' })).toEqual([image.id]);
+  });
+
   it('finds, describes and deletes one', async (ctx) => {
     const path = await space(ctx);
     const uploaded = await upload('harbour.png');

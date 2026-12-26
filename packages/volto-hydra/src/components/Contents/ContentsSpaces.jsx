@@ -41,6 +41,8 @@ const ContentsSpaces = ({ Pages, ...props }) => {
       entry={open.entry}
       location={props.location}
       pathname="/"
+      // What goes in a menu from the picker is a page.
+      pagesOnly
     />
   );
 };

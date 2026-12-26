@@ -54,6 +54,10 @@ import headingSVG from '@plone/volto/icons/heading.svg';
 import downloadSVG from '@plone/volto/icons/download.svg';
 
 import ObjectBrowserNav from '@plone/volto/components/manage/Sidebar/ObjectBrowserNav';
+import PickFromSpace, {
+  PickerTrail,
+} from '../../../../../components/Contents/PickFromSpace';
+import { pickableSpaces } from '../../../../../components/Contents/pickFrom';
 
 // A type's schema, fetched once per type for every picker: which of its fields
 // are files decides whether its items have downloads. A failed fetch is not
@@ -218,7 +222,15 @@ class ObjectBrowserBody extends Component {
       props.mode === 'link' && props.contextURL
         ? parseDownloadUrl(props.contextURL)
         : null;
+    const uploads = this.spaces().find((space) => space.holdsAssets);
     this.state = {
+      // Where in the site's spaces this is (PickFromSpace); null is among the
+      // pages. An image is chosen from the uploads, where those have a space.
+      place:
+        props.mode === 'image' && uploads
+          ? { space: uploads, within: [] }
+          : null,
+      placeQuery: '',
       currentFolder:
         this.props.mode === 'multiple'
           ? defaultMultiplePath
@@ -315,6 +327,7 @@ class ObjectBrowserBody extends Component {
    * @returns {undefined}
    */
   componentDidMount() {
+    if (this.state.place) return;
     this.initialSearch(this.props.mode);
     this.loadLevelDownloads();
   }
@@ -331,6 +344,7 @@ class ObjectBrowserBody extends Component {
     this.findTypesWithFiles();
     if (
       this.props.mode !== 'link' ||
+      this.state.place ||
       this.state.showSearchInput ||
       this.state.currentFolder === '/' ||
       this.state.levelMode !== 'items' ||
@@ -546,6 +560,44 @@ class ObjectBrowserBody extends Component {
     });
   };
 
+  spaces = () => pickableSpaces(this.props.siteData, this.props);
+
+  // The spaces, where the site has some to go to; else the top of its pages.
+  goHome = () => {
+    if (this.spaces().length) {
+      this.openPlace({ space: null, within: [] });
+    } else {
+      this.navigateTo(this.languageRoot() || '/');
+    }
+  };
+
+  openPlace = (place) => {
+    if (place.space?.main) {
+      this.navigateTo('/');
+    } else {
+      this.setState({ place, placeQuery: '', showSearchInput: false });
+    }
+  };
+
+  // One step out: of an entry, of a space, or up a folder.
+  goBack = () => {
+    const { place } = this.state;
+    if (!place) {
+      this.navigateTo(this.state.parentFolder);
+    } else if (place.within.length) {
+      this.openPlace({ ...place, within: place.within.slice(0, -1) });
+    } else {
+      this.goHome();
+    }
+  };
+
+  canGoBack = () => {
+    const { place } = this.state;
+    if (!place) return this.state.currentFolder !== '/';
+    // The uploads are all an image is chosen from: there is nothing outside.
+    return place.within.length > 0 || (!!place.space && this.props.mode !== 'image');
+  };
+
   languageRoot = () =>
     languageRootOf(this.props.contextURL || this.props.pathname, {
       multilingual: this.props.multilingual,
@@ -564,6 +616,7 @@ class ObjectBrowserBody extends Component {
       `${this.props.block}-${this.props.mode}`,
     );
     this.setState(() => ({
+      place: null,
       parentFolder: getParentURL(id),
       currentFolder: id || '/',
       // A new level starts on its items; if it turns out to have none,
@@ -580,11 +633,14 @@ class ObjectBrowserBody extends Component {
     this.setState(
       (prevState) => ({
         showSearchInput: !prevState.showSearchInput,
+        placeQuery: '',
+        // The uploads have a search of their own. Anywhere else it is for pages.
+        place: prevState.place?.space?.holdsAssets ? prevState.place : null,
       }),
       () => {
         if (this.searchInputRef?.current) {
           this.searchInputRef.current.focus();
-        } else {
+        } else if (!this.state.place) {
           this.props.searchContent(
             this.state.currentFolder,
             {
@@ -605,6 +661,10 @@ class ObjectBrowserBody extends Component {
     }));
 
   doSearch = (text) => {
+    if (this.state.place) {
+      this.setState({ placeQuery: text.trim() });
+      return;
+    }
     if (text.startsWith('/')) {
       this.setState({ currentFolder: text });
       this.props.searchContent(
@@ -928,6 +988,24 @@ class ObjectBrowserBody extends Component {
     }
   };
 
+  // In the trail to a page: which of the site's spaces it is in.
+  renderPagesStep = () => {
+    const pages = this.spaces().find((space) => space.main);
+    return (
+      pages && (
+        <>
+          <Breadcrumb.Divider />
+          <Breadcrumb.Section
+            role="button"
+            onClick={() => this.navigateTo('/')}
+          >
+            {pages.title}
+          </Breadcrumb.Section>
+        </>
+      )
+    );
+  };
+
   /**
    * Render method.
    * @method render
@@ -949,7 +1027,7 @@ class ObjectBrowserBody extends Component {
             />
           ) : (
             <>
-              {this.state.currentFolder === '/' ? (
+              {!this.canGoBack() ? (
                 <>
                   {this.props.mode === 'image' ? (
                     <Icon name={folderSVG} size="24px" />
@@ -960,7 +1038,7 @@ class ObjectBrowserBody extends Component {
               ) : (
                 <button
                   aria-label={this.props.intl.formatMessage(messages.back)}
-                  onClick={() => this.navigateTo(this.state.parentFolder)}
+                  onClick={this.goBack}
                 >
                   <Icon name={backSVG} size="24px" />
                 </button>
@@ -1016,7 +1094,13 @@ class ObjectBrowserBody extends Component {
               />
             </button>
           )}
-          {!this.state.showSearchInput ? (
+          {this.state.place && !this.state.showSearchInput ? (
+            <PickerTrail
+              place={this.state.place}
+              pages={this.props.mode !== 'image'}
+              onOpen={this.openPlace}
+            />
+          ) : !this.state.showSearchInput ? (
             <Breadcrumb>
               {this.state.currentFolder !== '/' ? (
                 this.state.currentFolder
@@ -1026,7 +1110,7 @@ class ObjectBrowserBody extends Component {
                       <React.Fragment key={`divider-${item}-${index}`}>
                         {index === 0 ? (
                           <Breadcrumb.Section
-                            onClick={() => this.navigateTo(this.languageRoot() || '/')}
+                            onClick={this.goHome}
                             role="button"
                             aria-label={this.props.intl.formatMessage(
                               messages.home,
@@ -1043,6 +1127,7 @@ class ObjectBrowserBody extends Component {
                           </Breadcrumb.Section>
                         ) : (
                           <>
+                            {index === 1 && this.renderPagesStep()}
                             <Breadcrumb.Divider key={`divider-${item.url}`} />
                             <Breadcrumb.Section
                               role="button"
@@ -1061,7 +1146,7 @@ class ObjectBrowserBody extends Component {
                   })
               ) : (
                 <Breadcrumb.Section
-                  onClick={() => this.navigateTo(this.languageRoot() || '/')}
+                  onClick={this.goHome}
                   aria-label={this.props.intl.formatMessage(messages.home)}
                 >
                   <Icon
@@ -1073,6 +1158,7 @@ class ObjectBrowserBody extends Component {
                   />
                 </Breadcrumb.Section>
               )}
+              {this.state.currentFolder === '/' && this.renderPagesStep()}
             </Breadcrumb>
           ) : (
             <div className="searchResults">
@@ -1082,7 +1168,7 @@ class ObjectBrowserBody extends Component {
               />
             </div>
           )}
-          {this.languageRoot() && (
+          {this.languageRoot() && !this.state.place && (
             <select
               className="ob-search-within"
               aria-label={this.props.intl.formatMessage(messages.searchWithin)}
@@ -1108,6 +1194,7 @@ class ObjectBrowserBody extends Component {
               whole list area. Link mode only — fragments are link targets. */}
           {this.props.mode === 'link' &&
             !this.state.showSearchInput &&
+            !this.state.place &&
             this.state.currentFolder !== '/' && (
               <div className="ob-level-mode">
                 <button
@@ -1192,7 +1279,25 @@ class ObjectBrowserBody extends Component {
                     : this.props.intl.formatMessage(messages.upload)}
                 </button>
               </Segment>
-              {this.state.levelMode === 'downloads' ? (
+              {this.state.place ? (
+                <PickFromSpace
+                  place={this.state.place}
+                  spaces={this.spaces()}
+                  mode={this.props.mode}
+                  view={this.state.view}
+                  query={this.state.placeQuery}
+                  selected={[
+                    {
+                      '@id':
+                        this.props.mode === 'image'
+                          ? this.state.selectedImage
+                          : this.state.selectedHref,
+                    },
+                  ]}
+                  onOpen={this.openPlace}
+                  onPick={this.handleSelectItem}
+                />
+              ) : this.state.levelMode === 'downloads' ? (
                 <Segment className="ob-downloads">{this.renderDownloads()}</Segment>
               ) : this.state.levelMode === 'fragments' ? (
                 <Segment className="ob-fragments">
@@ -1270,6 +1375,7 @@ export default compose(
       pathname: state.router?.location?.pathname,
       multilingual: !!state.site?.data?.features?.multilingual,
       languages: state.site?.data?.['plone.available_languages'],
+      siteData: state.site?.data,
     }),
     { searchContent, getContent, createContent },
   ),

@@ -330,4 +330,7 @@ const ManageTranslations = (props) => {
   );
 };
 
-export default withObjectBrowser(ManageTranslations);
+const WithPicker = withObjectBrowser(ManageTranslations);
+
+/** A translation of a page is a page. */
+export default (props) => <WithPicker {...props} pagesOnly />;

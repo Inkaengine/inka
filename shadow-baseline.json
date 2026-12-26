@@ -111,7 +111,7 @@
     "volto/components/manage/Sidebar/ObjectBrowserBody.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Sidebar/ObjectBrowserBody.jsx",
       "hash": "0beebb12d006ea4085ae38c8796a67bad48f2fa28076e652d5747eb2867b0657",
-      "why": "Adds upload-in-place via a Dropzone, and a second listing mode: a level shows either its child items or that page's deep-link FRAGMENTS, toggled from the bar and reset to 'items' on navigation so one page's fragments never linger over another level's listing. Fragments are how a link targets a block inside a page, which upstream's object browser has no concept of."
+      "why": "Adds upload-in-place via a Dropzone, and a second listing mode: a level shows either its child items or that page's deep-link FRAGMENTS, toggled from the bar and reset to 'items' on navigation so one page's fragments never linger over another level's listing. Fragments are how a link targets a block inside a page, which upstream's object browser has no concept of. Where a site keeps its uploads or menus apart from its pages, the home icon lists those places and PickFromSpace browses them."
     },
     "volto/components/manage/Sidebar/ObjectBrowserNav.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Sidebar/ObjectBrowserNav.jsx",

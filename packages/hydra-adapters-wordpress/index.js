@@ -1128,7 +1128,7 @@ export class WordPressAdapter extends BaseAdapter {
   }
 
   /** The uploads, newest first, or those a search finds. */
-  async listMedia({ query, start = 0, limit = 50 }) {
+  async listMedia({ query, contentType, start = 0, limit = 50 }) {
     const found = await this.fetchJson('/wp/v2/media', {
       params: {
         context: 'edit',
@@ -1137,6 +1137,7 @@ export class WordPressAdapter extends BaseAdapter {
         orderby: 'date',
         order: 'desc',
         ...(query ? { search: query } : {}),
+        ...(contentType ? { media_type: contentType } : {}),
       },
     });
     const total = this.lastTotal;

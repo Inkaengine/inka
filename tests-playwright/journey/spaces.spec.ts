@@ -1,7 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
+import { fixtureFor } from './fixtures';
 import { seedFor } from './seedFor';
-import { reloadsListing } from './steps';
+import {
+  findImageBlockUid,
+  reloadsListing,
+  waitForBlocks,
+  waitForEditorSchema,
+} from './steps';
 
 /**
  * A site's spaces in Contents: its pages, its uploads, and its menus.
@@ -197,4 +203,86 @@ test('an editor looks after the uploads', async ({ page }, testInfo) => {
 
   await page.getByLabel('Search files').fill('');
   await expect(file('lighthouse.png')).toBeVisible(slow);
+});
+
+test('an editor picks from the uploads and from a menu', async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'journey-wordpress',
+    'its picker has the pages alone, which hold its uploads and its menu',
+  );
+  test.setTimeout(400_000);
+  const slow = { timeout: 60_000 };
+
+  const helper = new AdminUIHelper(page);
+  await helper.login();
+  await page.goto(`${helper.adminUrl}/contents?space=media`);
+  await page
+    .locator('#page-contents input[type="file"]')
+    .setInputFiles({ name: 'quay.png', mimeType: 'image/png', buffer: PNG_1X1 });
+  const stored = page.getByRole('link', { name: 'quay.png' });
+  await expect(stored).toBeVisible(slow);
+  const address = (await stored.getAttribute('href'))!;
+
+  await page.goto(`${helper.adminUrl}/contents?space=menu:primary`);
+  await page.getByText('Add a page').click(slow);
+  // A menu takes pages, so there is nowhere else to pick from.
+  await expect(page.locator('.object-browser .breadcrumbs')).not.toContainText(
+    'Pages',
+  );
+  await helper.objectBrowserSelectItem(page.locator('.object-browser'), /^news$/i);
+  await expect(row(page, 'News').first()).toContainText('/news', slow);
+
+  await page.goto(
+    `${helper.adminUrl}${fixtureFor(testInfo.project.name).withImage}/edit`,
+  );
+  await waitForBlocks(helper);
+  await waitForEditorSchema(page);
+  const block = (await findImageBlockUid(helper))!;
+  await helper.clickBlockInIframe(block);
+
+  const sidebar = page.locator('#sidebar-properties');
+  const link = sidebar.locator('.field-wrapper-href').first();
+  const picker = page.locator('.object-browser');
+  const place = (name: string) =>
+    picker.getByRole('button', { name, exact: true });
+
+  await test.step('an image, from the uploads', async () => {
+    await sidebar.getByRole('button', { name: 'Clear image' }).click();
+    await sidebar
+      .locator('.field-wrapper-url')
+      .first()
+      .getByRole('button', { name: 'Open object browser' })
+      .click();
+    // Images are uploads here, so it opens on them and has nowhere else to go.
+    await expect(picker.locator('.breadcrumbs')).toContainText('Media', slow);
+    await expect(place('Home')).toHaveCount(0);
+    await picker.locator('[title^="' + address + '"]').click(slow);
+    await expect(picker).toHaveCount(0);
+    await expect(
+      helper.getIframe().locator(`[data-block-uid="${block}"] img`),
+    ).toHaveAttribute('src', address, slow);
+  });
+
+  await test.step('the page an entry of a menu is for', async () => {
+    await helper.openObjectBrowserFromField(link);
+    await place('Home').click();
+    await place('Primary').click();
+    const entries = picker.locator('.object-listing li');
+    await expect(entries.first()).toBeVisible(slow);
+    // The bucket is where a menu keeps what was taken out of it.
+    await expect(picker).not.toContainText('Not in this menu');
+    await entries.filter({ hasText: '/news' }).first().locator('.ob-place').click();
+    await expect(picker).toHaveCount(0, slow);
+    await expect(link).toContainText('News', slow);
+  });
+
+  await test.step('they are what WordPress keeps', async () => {
+    await page.locator('#toolbar-save').click();
+    await expect(page).not.toHaveURL(/\/edit$/, slow);
+    await expect(
+      helper.getIframe().locator(`a[href$="/news"] img[src="${address}"]`),
+    ).toBeVisible(slow);
+  });
 });
