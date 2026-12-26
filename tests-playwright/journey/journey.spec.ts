@@ -301,17 +301,15 @@ test('create a page, link to another, then move it', async ({ page }, testInfo) 
   // content.update path.
   await page.locator('#toolbar-save, button:has-text("Save")').first().click();
 
-  // Saving an existing page keeps you on /edit — unlike the create, which
-  // leaves /add. Asserting a navigation that does not happen would have been a
-  // wrong premise, so assert the two things that ARE true: no error surfaced,
-  // and the editor settled back on this document.
+  // A finished save opens the page's own view. Waiting for that is what says the
+  // save is over: leave for the listing before it and the admin still opens the
+  // page when the save lands, taking the editor out of the listing.
+  await expect(page).toHaveURL(new RegExp(`${createdPath}$`), {
+    timeout: 25_000,
+  });
   await expect(
     page.locator('.Toastify__toast--error, .toast.error'),
   ).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`${createdPath}(/edit)?$`), {
-    timeout: 25_000,
-  });
-
 
   reqs.mark("3. image upload + link");
 
