@@ -39,6 +39,7 @@
 
 .state-menu-empty,
 .state-consequence,
+.state-saves,
 .state-relocates {
   font-size: 0.9em;
   opacity: 0.8;

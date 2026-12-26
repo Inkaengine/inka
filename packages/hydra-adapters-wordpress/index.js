@@ -1284,6 +1284,57 @@ export class WordPressAdapter extends BaseAdapter {
   /**
    * WordPress's pre-publish panel, as data.
    */
+  /** A page's fields and blocks, as WordPress is sent them. */
+  async postBody(id, data) {
+    const body = formFieldsToPost(data);
+    if (data.blocks !== undefined) {
+      const current = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
+        params: { context: 'edit' },
+      });
+      const { legacy } = parseBlocks(current.content?.raw ?? '');
+      const serialized = serializeBlocks(
+        data.blocks,
+        data.blocksLayout ?? { items: [] },
+      );
+      body.content = legacy ? `${serialized}\n${legacy}` : serialized;
+    }
+    return body;
+  }
+
+  /**
+   * One write. WordPress has no transition call: state, schedule and
+   * visibility are fields on the post, beside its title and content. Which is
+   * the same reason its pre-publish panel exists — this IS the transition.
+   */
+  async saveWithTransition({ path, data, transition }) {
+    const id = await this.resolvePath(path);
+    const forms = await this.transitionForms(path);
+    const form = this.offeredTransition(forms, transition.id);
+    this.assertDeclared(transition.data, form.schema, transition.id);
+    const asked = transition.data ?? {};
+
+    const body = {
+      ...(await this.postBody(id, data)),
+      status: asked.visibility === 'private' ? 'private' : transition.id,
+    };
+    if (asked.date) body.date = asked.date;
+    if (asked.slug) body.slug = asked.slug;
+    // Sent unconditionally when visibility was answered: clearing a password
+    // is how you make a protected post public again, and skipping an empty
+    // value would silently leave it protected.
+    if (asked.visibility !== undefined) {
+      body.password = asked.visibility === 'password' ? asked.password : '';
+    }
+
+    const saved = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
+      method: 'POST',
+      body,
+    });
+    // The session has to follow a page that moved.
+    if (!asked.slug || asked.slug === form.data.slug) return null;
+    return { redirect: await this.pathOfPost(saved) };
+  }
+
   async transitionForms(path) {
     const id = await this.resolvePath(path);
     const post = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
@@ -1452,18 +1503,7 @@ export class WordPressAdapter extends BaseAdapter {
     const requests = await Promise.all(
       operations.map(async ({ args: opArgs }) => {
         const id = await this.resolvePath(opArgs.path);
-        const body = formFieldsToPost(opArgs.data);
-        if (opArgs.data.blocks !== undefined) {
-          const current = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
-            params: { context: 'edit' },
-          });
-          const { legacy } = parseBlocks(current.content?.raw ?? '');
-          const serialized = serializeBlocks(
-            opArgs.data.blocks,
-            opArgs.data.blocksLayout ?? { items: [] },
-          );
-          body.content = legacy ? `${serialized}\n${legacy}` : serialized;
-        }
+        const body = await this.postBody(id, opArgs.data);
         return { method: 'POST', path: `/wp/v2/${this.postType}/${id}`, body };
       }),
     );
@@ -1557,20 +1597,10 @@ export class WordPressAdapter extends BaseAdapter {
           return null;
         }
 
+        if (args.transition) return this.saveWithTransition(args);
+
         const id = await this.resolvePath(args.path);
-        const body = formFieldsToPost(args.data);
-        if (args.data.blocks !== undefined) {
-          const current = await this.fetchJson(
-            `/wp/v2/${this.postType}/${id}`,
-            { params: { context: 'edit' } },
-          );
-          const { legacy } = parseBlocks(current.content?.raw ?? '');
-          const serialized = serializeBlocks(
-            args.data.blocks,
-            args.data.blocksLayout ?? { items: [] },
-          );
-          body.content = legacy ? `${serialized}\n${legacy}` : serialized;
-        }
+        const body = await this.postBody(id, args.data);
         await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
           method: 'POST',
           body,
@@ -1742,32 +1772,12 @@ export class WordPressAdapter extends BaseAdapter {
       case 'state.getForms':
         return this.transitionForms(args.path);
 
-      case 'state.transition': {
-        const id = await this.resolvePath(args.path);
-        const forms = await this.transitionForms(args.path);
-        this.assertDeclared(args.data, this.offeredTransition(forms, args.id).schema, args.id);
-        const d = args.data ?? {};
-
-        // WordPress has no transition call: state, schedule and visibility are
-        // all fields on the post, set in the one write. Which is the same
-        // reason its pre-publish panel exists — this IS the transition.
-        const body = { status: args.id };
-        if (d.date) body.date = d.date;
-        if (d.slug) body.slug = d.slug;
-        if (d.visibility === 'private') body.status = 'private';
-        // Sent unconditionally when visibility was answered: clearing a
-        // password is how you make a protected post public again, and skipping
-        // an empty value would silently leave it protected.
-        if (d.visibility !== undefined) {
-          body.password = d.visibility === 'password' ? d.password : '';
-        }
-
-        await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
-          method: 'POST',
-          body,
+      case 'state.transition':
+        return this.saveWithTransition({
+          path: args.path,
+          data: {},
+          transition: args,
         });
-        return null;
-      }
 
       case 'auth.logout':
         return this.logout();

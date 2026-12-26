@@ -24,3 +24,14 @@
     overflow-y: auto;
   }
 }
+
+/*
+ * An open toolbar menu is over the page being edited, and over the selected
+ * block's own toolbar with it (z-index 10), which takes the clicks meant for the
+ * menu even once it has faded. On a phone the menu is a sheet: mobile-tablet.css.
+ */
+@media (min-width: 768px) {
+  #toolbar .toolbar-content.show {
+    z-index: var(--hydra-z-toolbars);
+  }
+}

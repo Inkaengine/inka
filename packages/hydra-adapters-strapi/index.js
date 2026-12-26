@@ -1000,6 +1000,7 @@ export class StrapiAdapter extends BaseAdapter {
       }
 
       case 'content.update': {
+        if (args.transition) return this.saveWithTransition(args);
         const entry = await this.entryForPath(args.path);
         const data = await this.plainFields(args.data);
         if (args.data?.blocks !== undefined) {

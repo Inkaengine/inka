@@ -725,6 +725,7 @@ export class DrupalAdapter extends BaseAdapter {
       }
 
       case 'content.update': {
+        if (args.transition) return this.saveWithTransition(args);
         const node = await this.nodeByAlias(args.path);
         const attributes = await this.siteFields(args.data);
         if (args.data.title !== undefined) attributes.title = args.data.title;

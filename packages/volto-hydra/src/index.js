@@ -13,6 +13,7 @@ import frontendPreviewUrl, { viewportPreset } from './reducers';
 import FrontendSwitcherPlug from './components/Toolbar/FrontendSwitcherPlug';
 import ClearFormattingButton from './components/Toolbar/ClearFormattingButton';
 import formatClearIcon from '@plone/volto/icons/format-clear.svg';
+import StatePlug, { StatePanel } from './components/Toolbar/StatePlug';
 import SidebarToggleToolbarPlug from './components/Toolbar/SidebarToggleToolbarPlug';
 import FrontendSwitcherPanel from './components/Toolbar/FrontendSwitcherPanel';
 import MobileSubmenuClose from './components/Toolbar/MobileSubmenuClose';
@@ -255,6 +256,7 @@ const applyConfig = (config) => {
   // Frontend Switcher toolbar menu (viewport + frontend URL switching)
 config.settings.additionalToolbarComponents = {
     ...config.settings.additionalToolbarComponents,
+    state: { component: StatePanel, wrapper: null },
     frontendSwitcher: {
       component: FrontendSwitcherPanel,
       wrapper: null,
@@ -266,6 +268,7 @@ config.settings.additionalToolbarComponents = {
     ...(config.settings.appExtras || []),
     { match: '/', component: FrontendSwitcherPlug },
     { match: '/', component: SidebarToggleToolbarPlug },
+    { match: '/', component: StatePlug },
     { match: '/', component: MobileSubmenuClose },
     // window.__inkaSite, the site-wide agent API (an MCP server drives it).
     { match: '/', component: AgentSite },

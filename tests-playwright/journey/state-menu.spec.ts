@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 import { fixtureFor } from './fixtures';
 import { seedFor } from './seedFor';
+import { browseListing, createPage, waitForBlocks } from './steps';
 
 /**
  * Status and access, in one menu.
@@ -215,4 +216,100 @@ test('checking out a draft moves the session to it, and back again', async ({
   // Discarding ends the draft, so the session goes back to what it was a copy
   // of.
   await page.waitForURL((url) => url.pathname === ROOT, { timeout: 30_000 });
+});
+
+/**
+ * The state, beside Save.
+ *
+ * Publishing on its own publishes what is stored. While someone is editing that
+ * is not what they are looking at, so there the two go together.
+ */
+test.describe('while editing', () => {
+  const slow = { timeout: 60_000 };
+  const title = (page: import('@playwright/test').Page) =>
+    page.locator('input[id="field-title"]').first();
+  // Selecting a block, which opening the editor does, folds the page's fields.
+  const retitle = async (page: import('@playwright/test').Page, to: string) => {
+    await expect(async () => {
+      if (!(await title(page).isVisible())) {
+        await page
+          .locator('#sidebar-metadata')
+          .getByText('Default', { exact: true })
+          .click({ timeout: 2000 });
+      }
+      await title(page).fill(to, { timeout: 2000 });
+    }).toPass(slow);
+  };
+  const stateButton = (page: import('@playwright/test').Page) =>
+    page.getByRole('button', { name: /^State: / });
+
+  test('an edit is saved with the change of state', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const { root: ROOT } = fixtureFor(testInfo.project.name);
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await browseListing(page, helper, ROOT);
+    const path = await createPage(page, helper, ROOT, `Unsaved ${Date.now()}`);
+
+    const edited = `Saved with its state ${Date.now()}`;
+    await retitle(page, edited);
+    await expect(stateButton(page)).toBeVisible(slow);
+    const before = await stateButton(page).getAttribute('aria-label');
+    await stateButton(page).click();
+
+    // One that stays on this page, whichever this CMS offers first.
+    await page
+      .locator('.state-menu-transition:not([data-entry-id="checkout"])')
+      .first()
+      .click(slow);
+    await expect(page.getByText('Your changes are saved with it.')).toBeVisible();
+    await page.getByRole('button', { name: /^Save: / }).click(slow);
+
+    // Out of the editor, on the page, as after any save.
+    await expect(page).toHaveURL((url) => url.pathname === path, slow);
+    await openMore(page);
+    await expect(page.locator('.menu-more h2')).toHaveText(edited, slow);
+    await expect(page.locator('.state-current')).not.toHaveText(
+      before!.replace('State: ', ''),
+      slow,
+    );
+  });
+
+  test('edits to a live page can go in a copy of it instead', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const { root: ROOT } = fixtureFor(testInfo.project.name);
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(`${helper.adminUrl}${ROOT}/edit`);
+    await expect(title(page)).not.toHaveValue('', slow);
+    await waitForBlocks(helper);
+    const live = await title(page).inputValue();
+    await stateButton(page).click(slow);
+
+    // Only Plone keeps a copy beside the live page.
+    await expect(page.locator('.state-menu-entry').first()).toBeVisible(slow);
+    const copy = page.getByRole('button', { name: 'Work on a draft copy' });
+    test.skip(!(await copy.isVisible()), 'this CMS keeps no copy of a live page');
+    // The button closes what it opened.
+    await stateButton(page).click();
+    await expect(copy).toBeHidden();
+
+    await retitle(page, 'Only in the copy');
+    await stateButton(page).click();
+    await copy.click();
+    await expect(page.getByText('This page stays as it is.')).toBeVisible();
+    await page.getByRole('button', { name: /^Save: / }).click(slow);
+
+    await expect(page).not.toHaveURL(new RegExp(`${ROOT}(/edit)?$`), slow);
+    await openMore(page);
+    await expect(page.locator('.menu-more h2')).toHaveText('Only in the copy', slow);
+
+    await page.goto(`${helper.adminUrl}${ROOT}`);
+    await openMore(page);
+    await expect(page.locator('.menu-more h2')).toHaveText(live, slow);
+  });
 });

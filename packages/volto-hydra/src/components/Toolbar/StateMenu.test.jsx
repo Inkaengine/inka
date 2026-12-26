@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import configureStore from 'redux-mock-store';
 import { Provider } from 'react-intl-redux';
 import { MemoryRouter } from 'react-router-dom';
@@ -26,10 +26,10 @@ vi.mock('@plone/volto/components/manage/Form/InlineForm', () => ({
 }));
 
 const store = configureStore()({ intl: { locale: 'en', messages: {} } });
-const Menu = () => (
+const Menu = (props) => (
   <Provider store={store}>
     <MemoryRouter>
-      <StateMenu pathname="/news" />
+      <StateMenu pathname="/news" {...props} />
     </MemoryRouter>
   </Provider>
 );
@@ -74,6 +74,39 @@ describe('StateMenu', () => {
     expect(transition).toHaveBeenCalledWith('retract', {
       effective: 'today',
       comment: 'Out of date',
+    });
+  });
+
+  describe('while editing', () => {
+    const asksNothing = {
+      retract: { schema: { fieldsets: [], properties: {} }, data: {} },
+    };
+    const choose = (props) => {
+      useContentState.mockReturnValue(state(asksNothing));
+      transition.mockClear();
+      render(<Menu {...props} />);
+      fireEvent.click(screen.getByText('Retract'));
+      expect(screen.getByText('Your changes are saved with it.')).toBeTruthy();
+      fireEvent.click(screen.getByText('Save: Retract'));
+    };
+
+    it('saves with the transition rather than making it alone', async () => {
+      const save = vi.fn(async () => '/news');
+      const closeMenu = vi.fn();
+      choose({ save, closeMenu });
+      await waitFor(() => expect(closeMenu).toHaveBeenCalled());
+      expect(save).toHaveBeenCalledWith({ id: 'retract', data: {} });
+      expect(transition).not.toHaveBeenCalled();
+    });
+
+    it('stays open and says why, when it could not be saved', async () => {
+      const closeMenu = vi.fn();
+      const save = vi.fn(async () => {
+        throw new Error('The site refused.');
+      });
+      choose({ save, closeMenu });
+      expect(await screen.findByText('The site refused.')).toBeTruthy();
+      expect(closeMenu).not.toHaveBeenCalled();
     });
   });
 });

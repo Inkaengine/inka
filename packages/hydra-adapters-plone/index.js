@@ -40,6 +40,9 @@ const STATE_MAP = { published: 'published', private: 'draft' };
  */
 const givenHere = (role) => role === true;
 
+/** Plone refuses a write to a locked page without the token its lock gave. */
+const lockHeaders = (token) => (token ? { 'Lock-Token': token } : {});
+
 export class PloneAdapter extends BaseAdapter {
   constructor({ cmsBaseUrl, authToken, getAuthToken } = {}) {
     super({
@@ -686,14 +689,18 @@ export class PloneAdapter extends BaseAdapter {
    * @param {Object} was - the form's data as it was offered
    * @returns {Promise<{redirect: string}|null>} where the page went, if it moved
    */
-  async savePageFields(path, data, was) {
+  async savePageFields(path, data, was, lockToken) {
     const fields = Object.fromEntries(
       ['exclude_from_nav', 'id']
         .filter((name) => data[name] !== undefined && data[name] !== was[name])
         .map((name) => [name, data[name]]),
     );
     if (!Object.keys(fields).length) return null;
-    await this.fetchJson(path, { method: 'PATCH', body: fields });
+    await this.fetchJson(path, {
+      method: 'PATCH',
+      body: fields,
+      headers: lockHeaders(lockToken),
+    });
     // The session has to follow a page that moved.
     if (!fields.id) return null;
     return { redirect: `${path.slice(0, path.lastIndexOf('/'))}/${fields.id}` };
@@ -797,12 +804,17 @@ export class PloneAdapter extends BaseAdapter {
       }
 
       case 'content.update': {
+        if (args.transition) return this.saveWithTransition(args);
         const body = { ...args.data };
         if (body.blocksLayout) {
           body.blocks_layout = body.blocksLayout;
           delete body.blocksLayout;
         }
-        await this.fetchJson(args.path, { method: 'PATCH', body });
+        await this.fetchJson(args.path, {
+          method: 'PATCH',
+          body,
+          headers: lockHeaders(args.lockToken),
+        });
         return null;
       }
 
@@ -1555,6 +1567,7 @@ export class PloneAdapter extends BaseAdapter {
             id: 'checkout',
             label: 'Work on a draft copy',
             relocates: true,
+            edits: 'copied',
           });
         }
         if (hasButton('iterate_checkin')) {
@@ -1567,6 +1580,7 @@ export class PloneAdapter extends BaseAdapter {
             id: 'cancel-checkout',
             label: 'Discard the draft',
             relocates: true,
+            edits: 'discarded',
           });
         }
 
@@ -1624,7 +1638,7 @@ export class PloneAdapter extends BaseAdapter {
 
           // The rest of the form is document metadata, in a second write
           // because @sharing takes none of it.
-          return this.savePageFields(args.path, d, forms.update.data);
+          return this.savePageFields(args.path, d, forms.update.data, args.lockToken);
         }
 
         if (args.id === 'checkout') {
@@ -1675,7 +1689,7 @@ export class PloneAdapter extends BaseAdapter {
         // The document's own fields go in a second write, because @workflow
         // does not take them. Transition first so this one addresses a path
         // that still exists: renaming changes it.
-        return this.savePageFields(args.path, d, forms[args.id].data);
+        return this.savePageFields(args.path, d, forms[args.id].data, args.lockToken);
       }
 
       case 'breadcrumbs.get': {

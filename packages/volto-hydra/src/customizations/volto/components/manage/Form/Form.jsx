@@ -58,7 +58,7 @@ import {
 } from '@volto-hydra/helpers';
 import { PAGE_BLOCK_UID } from '@volto-hydra/helpers/buildBlockPathMap.js';
 import Api from '@plone/volto/helpers/Api/Api';
-import { flattenToAppURL } from '@plone/volto/helpers/Url/Url';
+import { flattenToAppURL, getBaseUrl } from '@plone/volto/helpers/Url/Url';
 import {
   releaseImages,
   uploadPendingImages,
@@ -98,6 +98,8 @@ import { validateBlocksAgainstSchemas } from '../../../../../utils/validateBlock
 import { withoutUndeclaredFields } from '../../../../../utils/withoutUndeclaredFields';
 import { loadContentTypeSchemas } from '../../../../../utils/contentTypeSchemas';
 import { reportBlockErrors } from '../../../../../utils/reportBlockErrors';
+import { saveWithTransition } from '../../../../../bridge/saveWithTransition';
+import { editingForm } from '../../../../../components/Toolbar/editingForm';
 import './styles.css';
 
 /**
@@ -527,6 +529,8 @@ class Form extends Component {
 
   componentDidMount() {
     this.setState({ isClient: true });
+    // `global` tells the page's own form from one shown beside it.
+    if (this.props.isEditForm && this.props.global) editingForm.current = this;
 
     // The language this page was translated from, read ONCE when the page
     // opens rather than on every save. Kept as the promise so a save that
@@ -599,6 +603,7 @@ class Form extends Component {
    */
   componentWillUnmount() {
     this.unmounted = true;
+    if (editingForm.current === this) editingForm.current = null;
     // Saved or cancelled: the images held for this edit are done with.
     releaseImages();
     if (this.handleSaveShortcut) {
@@ -726,25 +731,54 @@ class Form extends Component {
     if (event) {
       event.preventDefault();
     }
+    await this.saveThrough(this.props.onSubmit);
+  }
+
+  /**
+   * Save, and change the page's state with it. Answers where the session goes
+   * next, or null when the form refused to save, which it says itself.
+   */
+  async saveWithTransition(transition) {
+    const { pathname, formData } = this.props;
+    let result;
+    const saved = await this.saveThrough(async (data) => {
+      result = await saveWithTransition({
+        path: getBaseUrl(pathname),
+        data,
+        lockToken: formData?.lock?.token,
+        transition,
+      });
+    });
+    if (!saved) return null;
+    // As Edit leaves it: the next form starts from its own page.
+    this.props.setFormData({});
+    return result?.redirect ?? getBaseUrl(pathname);
+  }
+
+  /**
+   * Save with `send`, keeping the author's draft in step with what became of it.
+   */
+  async saveThrough(send) {
     // Nothing is drafted while saving: the save's own flush would set a draft
     // write going (Volto's, 300ms on) that lands after the save, newer than
     // the page, and is offered back as unsaved work.
     this.saving = true;
     let saved = false;
     try {
-      saved = await this.save();
+      saved = await this.save(send);
     } finally {
       this.saving = false;
+      if (saved) {
+        // Saved, so the draft goes now. onCancelDraft clears it 500ms later,
+        // which a tab closed straight after the save never sees.
+        this.draftBaseline = this.state.formData;
+        localStorage.removeItem(this.draftKey());
+      } else {
+        // Not saved (refused, or an upload failed): still the author's work.
+        this.saveDraft(this.state.formData);
+      }
     }
-    if (saved) {
-      // Saved, so the draft goes now. onCancelDraft clears it 500ms later,
-      // which a tab closed straight after the save never sees.
-      this.draftBaseline = this.state.formData;
-      localStorage.removeItem(this.draftKey());
-    } else {
-      // Not saved (refused, or an upload failed): still the author's work.
-      this.saveDraft(this.state.formData);
-    }
+    return saved;
   }
 
   /**
@@ -763,9 +797,10 @@ class Form extends Component {
   }
 
   /**
-   * Validate and save. Resolves true once the save has been sent.
+   * Validate, and hand what is to be stored to `send`. Resolves true once it has
+   * been sent.
    */
-  async save() {
+  async save(send) {
     // Flush the iframe's pending inline edits FIRST: text typed on the canvas
     // reaches formData after a debounce, so a required field typed and saved
     // straight away would otherwise be validated as empty and the save refused.
@@ -919,9 +954,9 @@ class Form extends Component {
       // text, which is what the words are compared by (sourceFingerprint).
       pageFormData = await this.restampTranslation(pageFormData);
       if (this.props.isEditForm) {
-        this.props.onSubmit(this.getOnlyFormModifiedValues(pageFormData));
+        await send(this.getOnlyFormModifiedValues(pageFormData));
       } else {
-        this.props.onSubmit(pageFormData);
+        await send(pageFormData);
       }
       // Saved: the draft was this work, and must not be offered back on the
       // next edit (or to the next page added here) as if it were unsaved.

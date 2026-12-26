@@ -396,6 +396,43 @@ export class BaseAdapter {
   }
 
   /**
+   * `content.update` with a `transition`: the edits and the state, together.
+   *
+   * Checked before anything is written, so that a transition this page does not
+   * offer leaves the page as it was. The edits go in first, since publishing
+   * publishes what is stored; except that a transition which makes a copy to
+   * work on takes them to the copy, and the page keeps what it has.
+   *
+   * A CMS that can do both in one write overrides this.
+   */
+  async saveWithTransition({ path, data, transition, lockToken }) {
+    const { id } = transition;
+    const forms = await this.dispatch('state.getForms', { path });
+    this.assertDeclared(
+      transition.data,
+      this.offeredTransition(forms, id).schema,
+      id,
+    );
+    const { transitions } = await this.dispatch('state.get', { path });
+    const change = { path, id, data: transition.data, lockToken };
+
+    if (transitions.find((each) => each.id === id)?.edits === 'copied') {
+      const result = await this.dispatch('state.transition', change);
+      await this.dispatch('content.update', { path: result.redirect, data });
+      return result;
+    }
+
+    await this.dispatch('content.update', { path, data, lockToken });
+    try {
+      return await this.dispatch('state.transition', change);
+    } catch (error) {
+      // Half of it stands, and only the CMS's own words say which half did not.
+      error.message = `Your changes were saved, but not the change of state: ${error.message}`;
+      throw error;
+    }
+  }
+
+  /**
    * Forget the credential. Signing out, for every CMS.
    *
    * Implemented once here because it is the same act everywhere: the session

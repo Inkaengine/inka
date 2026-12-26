@@ -127,6 +127,13 @@ export type Capability =
 export type Intent =
   | 'content.get'
   | 'content.create'
+  /**
+   * Takes an optional `transition`, `{ id, data }` as `state.transition` does:
+   * the edits are saved and the state changed, as one request, answering
+   * `{ redirect }` where the session should follow. Nothing is written when the
+   * transition is not one the page offers. `lockToken` is the page's lock,
+   * where the CMS gave one.
+   */
   | 'content.update'
   | 'content.delete'
   /**
@@ -540,6 +547,13 @@ export interface PermissionsAndState {
      * because being relocated is not something to discover afterwards.
      */
     relocates?: boolean;
+    /**
+     * What becomes of edits saved with it. Absent, they are saved to this page.
+     * `copied`: they go in the copy it makes, and this page keeps what it has.
+     * `discarded`: it throws this page's edits away, so it is not offered as a
+     * way to save them.
+     */
+    edits?: 'copied' | 'discarded';
   }>;
   /** What the current user may do. UI gates visible/enabled controls on this. */
   effective: {

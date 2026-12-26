@@ -85,8 +85,10 @@ export function drawable({ schema, data }, path) {
 /**
  * @param {object} pas - PermissionsAndState from `state.get`
  * @param {object} forms - TransitionForms from `state.getForms`
+ * @param {object} [options]
+ * @param {boolean} [options.saving] - the entries save the edits as well
  */
-export function menuEntriesFrom(pas, forms) {
+export function menuEntriesFrom(pas, forms, { saving = false } = {}) {
   const current = pas?.state?.name;
 
   const entries = (pas?.transitions ?? [])
@@ -95,11 +97,14 @@ export function menuEntriesFrom(pas, forms) {
     // where it leads — Plone's @workflow names no destination, and dropping
     // those would empty its menu entirely.
     .filter((t) => t.targetState === undefined || t.targetState !== current)
+    .filter((t) => !(saving && t.edits === 'discarded'))
     .map((t) => ({
       ...entry(t.id, t.label, 'transition', forms),
       // Whether committing ends with the editor somewhere else. The dialog
       // says so first.
       relocates: Boolean(t.relocates),
+      // Whether saved edits go in the copy it makes.
+      copies: t.edits === 'copied',
     }));
 
   if (forms?.[UPDATE_ID]) {

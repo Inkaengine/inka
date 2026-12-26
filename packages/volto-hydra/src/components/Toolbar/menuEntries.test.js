@@ -182,3 +182,23 @@ describe('drawable', () => {
     expect(changed('comment', 'x')).toEqual({ comment: 'x' });
   });
 });
+
+describe('entries that save the edits', () => {
+  const pas = {
+    state: { name: 'published', label: 'Published' },
+    transitions: [
+      { id: 'checkout', label: 'Work on a draft copy', edits: 'copied' },
+      { id: 'cancel-checkout', label: 'Discard the draft', edits: 'discarded' },
+    ],
+  };
+  const ids = (options) => menuEntriesFrom(pas, {}, options).map(({ id }) => id);
+
+  it('leave out what would throw the edits away', () => {
+    expect(ids({ saving: true })).toEqual(['checkout']);
+    expect(ids()).toEqual(['checkout', 'cancel-checkout']);
+  });
+
+  it('say which one puts them in a copy', () => {
+    expect(menuEntriesFrom(pas, {})[0].copies).toBe(true);
+  });
+});

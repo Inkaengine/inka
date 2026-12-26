@@ -23,8 +23,11 @@ import './StateMenu.css';
  *
  * Nothing fires on the click that opened this. That is the whole difference
  * from the component it replaces.
+ *
+ * With `save`, what is being edited is saved in the same step. Publishing on its
+ * own would publish what is stored, not what is on the screen.
  */
-const StateMenu = ({ pathname, closeMenu }) => {
+const StateMenu = ({ pathname, closeMenu, save }) => {
   const dispatch = useDispatch();
   const history = useHistory();
   const { pas, forms, error, loadForms, transition } =
@@ -55,7 +58,7 @@ const StateMenu = ({ pathname, closeMenu }) => {
     );
   }
 
-  const entries = menuEntriesFrom(pas, forms);
+  const entries = menuEntriesFrom(pas, forms, { saving: Boolean(save) });
 
   const choose = (entry) => {
     setFailure(null);
@@ -73,6 +76,13 @@ const StateMenu = ({ pathname, closeMenu }) => {
     setFailure(null);
 
     try {
+      if (save) {
+        const next = await save({ id: chosen.id, data: formData });
+        closeMenu?.();
+        // The form refused, and is showing the author what to fix.
+        if (next) history.push(next);
+        return;
+      }
       const result = await transition(chosen.id, formData);
       setChosenId(null);
       // Volto closed this menu after acting, and so must we — it survives a
@@ -131,6 +141,14 @@ const StateMenu = ({ pathname, closeMenu }) => {
           />
         )}
 
+        {save && (
+          <p className="state-saves">
+            {chosen.copies
+              ? 'Your changes go in the copy. This page stays as it is.'
+              : 'Your changes are saved with it.'}
+          </p>
+        )}
+
         {chosen.relocates && (
           // Said before committing, not discovered after: this ends with the
           // editor looking at a different document.
@@ -146,7 +164,7 @@ const StateMenu = ({ pathname, closeMenu }) => {
           onClick={commit}
           disabled={busy || !forms}
         >
-          {busy ? 'Working…' : chosen.label}
+          {busy ? 'Working…' : save ? `Save: ${chosen.label}` : chosen.label}
         </button>
       </div>
     );

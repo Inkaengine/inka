@@ -373,6 +373,16 @@
     margin-left: 10px !important;
   }
 
+  /* Editing has six of them, and Save must not hang off the edge: closer
+   * together, in place of the padding that kept five apart. State's wrapper has
+   * the margin that its button would have. */
+  body.view-editview #toolbar-body button {
+    padding: 6px 4px !important;
+  }
+  #toolbar-body .toolbar-state button {
+    margin-left: 0 !important;
+  }
+
   /* Iframe canvas: fills the area between top affordances and the
    * main toolbar at the bottom (44px). The TOP reservation depends on
    * mode:

@@ -320,6 +320,75 @@ describe('state.transition with data', () => {
 });
 
 /**
+ * A save that changes the state too.
+ *
+ * Publishing while the form holds unsaved edits must publish THOSE edits, so
+ * the two travel as one request and the adapter decides how: in one write where
+ * its CMS can, and otherwise in whichever order keeps the promise.
+ */
+describe('content.update with a transition', () => {
+  const titleAt = async (path: string) =>
+    (await target.adapter.dispatch('content.get', { path }) as any).title;
+  const stateAt = async (path: string) =>
+    (await target.adapter.dispatch('state.get', { path }) as any).state.name;
+  const offered = async () =>
+    ((await target.adapter.dispatch('state.get', { path: PATH })) as any)
+      .transitions;
+
+  it('saves the edits and changes the state', async (ctx) => {
+    if (!advertises('state')) ctx.skip();
+    const before = await stateAt(PATH);
+    const move = (await offered()).find((t: any) => !t.relocates);
+    if (!move) ctx.skip();
+
+    await target.adapter.dispatch('content.update', {
+      path: PATH,
+      data: { title: 'Saved with its state' },
+      transition: { id: move.id },
+    });
+
+    expect(await titleAt(PATH)).toBe('Saved with its state');
+    expect(await stateAt(PATH)).not.toBe(before);
+  });
+
+  it('sends the edits to the copy it makes, and leaves the page alone', async (ctx) => {
+    if (!advertises('state')) ctx.skip();
+    const copy = (await offered()).find((t: any) => t.edits === 'copied');
+    if (!copy) ctx.skip(); // this CMS keeps no copy beside the live page
+    const before = await titleAt(PATH);
+
+    const result: any = await target.adapter.dispatch('content.update', {
+      path: PATH,
+      data: { title: 'Only in the copy' },
+      transition: { id: copy.id },
+    });
+
+    expect(await titleAt(result.redirect)).toBe('Only in the copy');
+    expect(await titleAt(PATH)).toBe(before);
+  });
+
+  it('saves nothing when the state change is not one it can make', async (ctx) => {
+    if (!advertises('state')) ctx.skip();
+    const before = await titleAt(PATH);
+    const move = (await offered())[0];
+
+    for (const transition of [
+      { id: 'no-such-transition' },
+      ...(move ? [{ id: move.id, data: { notAFieldAnyoneDeclared: 'x' } }] : []),
+    ]) {
+      await expect(
+        target.adapter.dispatch('content.update', {
+          path: PATH,
+          data: { title: 'Should not be saved' },
+          transition,
+        }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }
+    expect(await titleAt(PATH)).toBe(before);
+  });
+});
+
+/**
  * Screens the CMS answers for itself.
  *
  * Volto has its own Profile and Site Setup. Against a CMS that is not Plone
