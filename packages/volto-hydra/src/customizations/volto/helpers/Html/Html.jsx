@@ -2,13 +2,17 @@
  * Html helper.
  * @module helpers/Html
  *
- * VOLTO-HYDRA SHADOW.
- * Identical to the stock @plone/volto Html helper EXCEPT that every script it
- * writes carries the nonce of the request's Content Security Policy, when the
- * proxy in front sent one (express-middleware/cspNonce.js): the inline
- * `window.env`, `window.__data` and critical-CSS scripts, Helmet's scripts,
- * the chunk scripts and their preloads. The admin's policy can then allow scripts by nonce, not
+ * VOLTO-HYDRA SHADOW, forked for TWO things.
+ *
+ * One: every script it writes carries the nonce of the request's Content
+ * Security Policy, when the proxy in front sent one
+ * (express-middleware/cspNonce.js): the inline `window.env`, `window.__data`
+ * and critical-CSS scripts, Helmet's scripts, the chunk scripts and their
+ * preloads. The admin's policy can then allow scripts by nonce, not
  * `'unsafe-inline'`.
+ *
+ * Two: a bridge-backed admin is handed an honest "nothing loaded yet" in
+ * `window.__data` (clientInitialState, below).
  *
  * The Hydra additions are tagged with `HYDRA:` comments to keep
  * upstream-rebase diffing trivial.
@@ -77,6 +81,26 @@ export const loadReducers = (state = {}) => {
  * @class Html
  * @extends Component
  */
+
+/**
+ * HYDRA: hand the browser an honest "nothing loaded yet".
+ *
+ * asyncConnect skips its client-side load whenever reduxAsyncConnect.loaded is
+ * true, trusting that the server already fetched the data. The server
+ * fetched nothing and could not have: the adapter runs in the browser. Serialising loaded:true
+ * would tell the client the data is present when the store is empty, and the
+ * view would sit there waiting for content nobody ever requested.
+ *
+ * Only the flag is reset. Everything the server legitimately established —
+ * language, site data, the user's session — is preserved.
+ */
+function clientInitialState(state) {
+  return {
+    ...state,
+    reduxAsyncConnect: { ...state.reduxAsyncConnect, loaded: false },
+  };
+}
+
 class Html extends Component {
   /**
    * Property types.
@@ -225,7 +249,7 @@ class Html extends Component {
             nonce={nonce}
             dangerouslySetInnerHTML={{
               __html: `window.__data=${serialize(
-                loadReducers(store.getState()),
+                loadReducers(clientInitialState(store.getState())),
               )};`,
             }}
             charSet="UTF-8"

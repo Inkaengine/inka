@@ -418,6 +418,12 @@
     transform: none !important;
     will-change: auto !important;
   }
+  /* A menu opened from a menu (More -> the person -> Preferences) is laid out
+   * to the right of it, and that transform is what slid it into view. Without
+   * it, show the last one opened, which is the one the others led to. */
+  #toolbar .pusher-puller > :not(:last-child) {
+    display: none !important;
+  }
   /* The toolbar's outer #toolbar-body has its own z-index: 100 (set by
    * my own mobile rule) which becomes a stacking context — any popup
    * rendered inside it is trapped below other toolbar descendants like

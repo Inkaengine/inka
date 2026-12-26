@@ -368,6 +368,7 @@ test.describe('Sidebar pickers', () => {
       'plone.app.vocabularies.MetadataFields',
       'plone.app.vocabularies.ReallyUserFriendlyTypes',
       'plone.app.vocabularies.Roles',
+      'plone.app.vocabularies.Users',
       'plone.app.vocabularies.WorkflowStates',
       'plone.app.vocabularies.WorkflowTransitions',
       'plone.contentrules.events',

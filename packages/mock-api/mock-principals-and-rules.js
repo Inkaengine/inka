@@ -116,6 +116,19 @@ const EXTRA_VOCABULARIES = {
     title: g.title,
   })),
   'plone.app.vocabularies.Roles': ROLES.map((r) => ({ token: r, title: r })),
+  // The users a `Creator` facet picks from. @querystring points `Creator` at
+  // this name, so without it the sidebar's "created by" facet has nothing to
+  // offer — and the mock was already naming it among the vocabularies it
+  // closes to an anonymous caller, so an authenticated one got a 404 from a
+  // vocabulary the site claimed to have.
+  //
+  // From the same USERS this module serves at @users, titled as
+  // plone.app.vocabularies' own UsersFactory titles them: the fullname, or the
+  // id when there is none.
+  'plone.app.vocabularies.Users': USERS.map((u) => ({
+    token: u.id,
+    title: u.fullname || u.id,
+  })),
 };
 
 // Registry-backed panels: their settings, as a form schema of switches. The
@@ -643,6 +656,17 @@ function register(app, { getSessionId, origin, titleOf }) {
     for (const id of jsonBody(req).rule_ids || []) mine?.delete(id);
     res.status(204).end();
   });
+
+  return {
+    /** The users and groups a search on @sharing finds, by id or name. */
+    findPrincipals(req, search) {
+      const wanted = search.toLowerCase();
+      return [
+        ...GROUPS.map((g) => ({ id: g.id, title: g.title, type: 'group' })),
+        ...[...state(req).users.values()].map((u) => ({ id: u.id, title: u.fullname, type: 'user' })),
+      ].filter((e) => [e.id, e.title].some((name) => name.toLowerCase().includes(wanted)));
+    },
+  };
 }
 
 export { EXTRA_VOCABULARIES,register };

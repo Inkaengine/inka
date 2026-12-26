@@ -1,0 +1,184 @@
+import { describe, it, expect } from 'vitest';
+import { drawable, menuEntriesFrom } from './menuEntries';
+
+const forms = {
+  publish: {
+    schema: { fieldsets: [], properties: { comment: {} }, required: [] },
+    data: {},
+  },
+  retract: {
+    schema: { fieldsets: [], properties: {}, required: [] },
+    data: {},
+  },
+  update: {
+    schema: {
+      fieldsets: [],
+      properties: { Reader: { vocabulary: 'principals' } },
+      required: [],
+    },
+    data: { Reader: ['alice'] },
+  },
+};
+
+describe('menuEntriesFrom', () => {
+  it('lists a transition per available move, with its form attached', () => {
+    const entries = menuEntriesFrom(
+      {
+        state: { name: 'private' },
+        transitions: [{ id: 'publish', label: 'Publish' }],
+      },
+      forms,
+    );
+    expect(entries.map((e) => e.id)).toEqual(['publish', 'update']);
+    expect(entries[0].schema.properties.comment).toBeDefined();
+  });
+
+  it('drops a transition that leads where we already are', () => {
+    // The design's rule: choosing the current state does nothing, so offering
+    // it invites a click that cannot have an effect.
+    const entries = menuEntriesFrom(
+      {
+        state: { name: 'published' },
+        transitions: [
+          { id: 'publish', label: 'Publish', targetState: 'published' },
+          { id: 'retract', label: 'Retract', targetState: 'private' },
+        ],
+      },
+      forms,
+    );
+    expect(entries.map((e) => e.id)).toEqual(['retract', 'update']);
+  });
+
+  it('keeps a transition that cannot say where it leads', () => {
+    // Plone names no destination. Dropping those would empty its menu.
+    const entries = menuEntriesFrom(
+      {
+        state: { name: 'private' },
+        transitions: [{ id: 'publish', label: 'Publish' }],
+      },
+      forms,
+    );
+    expect(entries.map((e) => e.id)).toContain('publish');
+  });
+
+  it('offers the stay-here entry separately, and only when the CMS has it', () => {
+    const withUpdate = menuEntriesFrom(
+      { state: { name: 'x', label: 'Published' }, transitions: [] },
+      forms,
+    );
+    expect(withUpdate.map((e) => e.kind)).toEqual(['update']);
+    // Named for the state it keeps you in, so it reads as "change something
+    // else" rather than as a transition that does nothing.
+    expect(withUpdate[0].label).toContain('Published');
+
+    const without = menuEntriesFrom(
+      { state: { name: 'x' }, transitions: [] },
+      { publish: forms.publish },
+    );
+    expect(without).toEqual([]);
+  });
+
+  it('says which entries will ask something before they fire', () => {
+    // Drives the dialog: an entry with nothing to ask is a sentence and a
+    // confirm, not an empty form.
+    const entries = menuEntriesFrom(
+      {
+        state: { name: 'private' },
+        transitions: [
+          { id: 'publish', label: 'Publish' },
+          { id: 'retract', label: 'Retract' },
+        ],
+      },
+      forms,
+    );
+    expect(entries.find((e) => e.id === 'publish').asks).toBe(true);
+    expect(entries.find((e) => e.id === 'retract').asks).toBe(false);
+  });
+
+  it('carries whether committing will move the editor elsewhere', () => {
+    // Checking out a copy puts the draft at another path. The dialog has to say
+    // so before it happens rather than leave it to be discovered.
+    const entries = menuEntriesFrom(
+      {
+        state: { name: 'published' },
+        transitions: [
+          { id: 'checkout', label: 'Work on a draft copy', relocates: true },
+          { id: 'retract', label: 'Retract' },
+        ],
+      },
+      forms,
+    );
+    expect(entries.find((e) => e.id === 'checkout').relocates).toBe(true);
+    expect(entries.find((e) => e.id === 'retract').relocates).toBe(false);
+  });
+
+  it('survives a transition the adapter offered no form for', () => {
+    const entries = menuEntriesFrom(
+      {
+        state: { name: 'private' },
+        transitions: [{ id: 'mystery', label: 'Mystery' }],
+      },
+      forms,
+    );
+    expect(entries.find((e) => e.id === 'mystery').asks).toBe(false);
+  });
+});
+
+describe('drawable', () => {
+  const sharing = {
+    schema: {
+      fieldsets: [
+        { id: 'default', title: 'Default', fields: ['Editor', 'Reader', 'id'] },
+      ],
+      properties: {
+        Editor: {
+          title: 'Can edit',
+          vocabulary: 'principals',
+          choices: [['staff', 'All staff']],
+        },
+        Reader: {
+          title: 'Can view',
+          vocabulary: 'principals',
+          choices: [['staff', 'All staff']],
+        },
+        id: { title: 'Short name' },
+      },
+      required: [],
+    },
+    data: { Editor: [], Reader: ['staff'], id: 'news' },
+  };
+
+  it('draws a field per role as one field about people', () => {
+    const { schema, data } = drawable(sharing, '/news');
+    expect(schema.fieldsets[0].fields).toEqual(['principals', 'id']);
+    expect(schema.properties.principals).toMatchObject({
+      widget: 'principals',
+      path: '/news',
+      roles: [
+        { id: 'Editor', title: 'Can edit' },
+        { id: 'Reader', title: 'Can view' },
+      ],
+      choices: [['staff', 'All staff']],
+    });
+    expect(data).toEqual({
+      id: 'news',
+      principals: { Editor: [], Reader: ['staff'] },
+    });
+  });
+
+  it('gives a change back in the fields the adapter asked for', () => {
+    const { changed } = drawable(sharing, '/news');
+    expect(changed('principals', { Editor: ['staff'], Reader: [] })).toEqual({
+      Editor: ['staff'],
+      Reader: [],
+    });
+    expect(changed('id', 'latest')).toEqual({ id: 'latest' });
+  });
+
+  it('leaves a form with no people in it as the adapter wrote it', () => {
+    const { schema, data, changed } = drawable(forms.publish, '/news');
+    expect(schema).toBe(forms.publish.schema);
+    expect(data).toBe(forms.publish.data);
+    expect(changed('comment', 'x')).toEqual({ comment: 'x' });
+  });
+});
