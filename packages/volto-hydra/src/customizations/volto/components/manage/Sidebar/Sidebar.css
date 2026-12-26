@@ -445,6 +445,22 @@
 .object-browser ul.object-listing li {
   display: flex;
   align-items: center;
+  /* Volto spreads a row's parts, which without a chevron moves the title. */
+  justify-content: flex-start;
+}
+
+.object-browser ul.object-listing li .ob-open-item {
+  margin-left: auto;
+}
+
+/* Object Browser: the trail's steps are buttons, and look like its links */
+.object-browser .breadcrumbs button.section {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0074a3;
+  cursor: pointer;
+  font: inherit;
 }
 
 /* Layouts section: one row per region — its name, then its layout choice. */

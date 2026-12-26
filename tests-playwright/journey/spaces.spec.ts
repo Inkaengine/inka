@@ -161,6 +161,8 @@ test('an editor looks after the uploads', async ({ page }, testInfo) => {
       mimeType: 'image/png',
       buffer: PNG_1X1,
     }));
+    // Uploading is behind the loading screen until the files are listed.
+    await expect(page.getByText(/^\d+ of \d+ files$/)).toBeVisible(slow);
     await page.locator('#page-contents input[type="file"]').setInputFiles(files);
     await expect(file('harbour.png')).toBeVisible(slow);
     await expect(file('lighthouse.png')).toBeVisible(slow);
@@ -218,9 +220,17 @@ test('an editor picks from the uploads and from a menu', async ({
   const helper = new AdminUIHelper(page);
   await helper.login();
   await page.goto(`${helper.adminUrl}/contents?space=media`);
+  // Uploading is behind the loading screen until the files are listed.
+  await expect(page.getByText(/^\d+ of \d+ files$/)).toBeVisible(slow);
   await page
     .locator('#page-contents input[type="file"]')
-    .setInputFiles({ name: 'quay.png', mimeType: 'image/png', buffer: PNG_1X1 });
+    .setInputFiles(
+      ['the-harbour-wall-at-low-tide.png', 'quay.png'].map((name) => ({
+        name,
+        mimeType: 'image/png',
+        buffer: PNG_1X1,
+      })),
+    );
   const stored = page.getByRole('link', { name: 'quay.png' });
   await expect(stored).toBeVisible(slow);
   const address = (await stored.getAttribute('href'))!;
@@ -265,9 +275,30 @@ test('an editor picks from the uploads and from a menu', async ({
     ).toHaveAttribute('src', address, slow);
   });
 
-  await test.step('the page an entry of a menu is for', async () => {
+  await test.step('from the keyboard, in rows that line up', async () => {
     await helper.openObjectBrowserFromField(link);
-    await place('Home').click();
+    await place('Home').press('Enter');
+    await place('Pages').press('Enter');
+    // The top of the pages has a Home of its own.
+    await expect(picker.locator('.breadcrumbs')).not.toContainText(
+      'with-image',
+      slow,
+    );
+    await place('Home').press('Enter');
+    await place('Media').press('Enter');
+    const files = picker.locator('.object-listing li');
+    await expect(files.filter({ hasText: 'quay' }).first()).toBeVisible(slow);
+    // However long its title, a file's icon is under the one above it.
+    const icons = files.locator('svg');
+    const lefts = await icons.evaluateAll((all) =>
+      all.map((icon) => Math.round(icon.getBoundingClientRect().left)),
+    );
+    expect(lefts.length).toBeGreaterThan(1);
+    expect([...new Set(lefts)]).toHaveLength(1);
+  });
+
+  await test.step('the page an entry of a menu is for', async () => {
+    await place('Home').press('Enter');
     await place('Primary').click();
     const entries = picker.locator('.object-listing li');
     await expect(entries.first()).toBeVisible(slow);

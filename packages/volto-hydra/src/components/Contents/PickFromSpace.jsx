@@ -35,7 +35,8 @@ export const PickerTrail = ({ place, pages, onOpen }) => {
     <Breadcrumb>
       {pages && (
         <Breadcrumb.Section
-          role="button"
+          as="button"
+          type="button"
           aria-label={intl.formatMessage(messages.home)}
           onClick={() => onOpen({ space: null, within: [] })}
         >
@@ -45,7 +46,11 @@ export const PickerTrail = ({ place, pages, onOpen }) => {
       {steps.map((step, index) => (
         <React.Fragment key={index}>
           {(pages || index > 0) && <Breadcrumb.Divider />}
-          <Breadcrumb.Section role="button" onClick={() => onOpen(step.place)}>
+          <Breadcrumb.Section
+            as="button"
+            type="button"
+            onClick={() => onOpen(step.place)}
+          >
             {step.title}
           </Breadcrumb.Section>
         </React.Fragment>
@@ -100,7 +105,9 @@ const PickFromSpace = ({
   const [found, setFound] = useState(null);
   const [error, setError] = useState(null);
   const { space, within } = place;
-  const parent = within.length ? within[within.length - 1].path : `/${space?.prefix}`;
+  const parent = within.length
+    ? within[within.length - 1].path
+    : `/${space?.prefix}`;
   // The latest question asked. An answer to an earlier one arrives too late.
   const asked = useRef(0);
 
@@ -167,7 +174,9 @@ const PickFromSpace = ({
     const files = found.items.map((file) => ({
       ...pickOfFile(file),
       // Something small to draw, which is not for keeping.
-      ...(isImageFile(file) ? { image: { download: file.fields.preview } } : {}),
+      ...(isImageFile(file)
+        ? { image: { download: file.fields.preview } }
+        : {}),
       file,
     }));
     const pick = ({ file }) => onPick(pickOfFile(file));

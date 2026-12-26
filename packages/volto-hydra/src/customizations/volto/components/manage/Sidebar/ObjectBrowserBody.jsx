@@ -996,7 +996,8 @@ class ObjectBrowserBody extends Component {
         <>
           <Breadcrumb.Divider />
           <Breadcrumb.Section
-            role="button"
+            as="button"
+            type="button"
             onClick={() => this.navigateTo('/')}
           >
             {pages.title}
@@ -1111,7 +1112,8 @@ class ObjectBrowserBody extends Component {
                         {index === 0 ? (
                           <Breadcrumb.Section
                             onClick={this.goHome}
-                            role="button"
+                            as="button"
+                            type="button"
                             aria-label={this.props.intl.formatMessage(
                               messages.home,
                             )}
@@ -1130,7 +1132,8 @@ class ObjectBrowserBody extends Component {
                             {index === 1 && this.renderPagesStep()}
                             <Breadcrumb.Divider key={`divider-${item.url}`} />
                             <Breadcrumb.Section
-                              role="button"
+                              as="button"
+                              type="button"
                               onClick={() =>
                                 this.navigateTo(
                                   items.slice(0, index + 1).join('/'),
@@ -1146,13 +1149,14 @@ class ObjectBrowserBody extends Component {
                   })
               ) : (
                 <Breadcrumb.Section
+                  as="button"
+                  type="button"
                   onClick={this.goHome}
                   aria-label={this.props.intl.formatMessage(messages.home)}
                 >
                   <Icon
                     className="home-icon"
                     name={homeSVG}
-                    role="button"
                     size="18px"
                     title={this.props.intl.formatMessage(messages.home)}
                   />
