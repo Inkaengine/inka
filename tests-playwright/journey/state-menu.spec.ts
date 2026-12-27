@@ -107,8 +107,8 @@ test('choosing an entry changes nothing until it is committed', async ({
   const label = await entry.textContent();
   await entry.click();
 
-  // Every choice stays in sight.
-  await expect(page.locator('.state-menu-entry').nth(1)).toBeVisible();
+  // The choice stays in sight.
+  await expect(entry).toBeVisible();
 
   // The whole point. Volto's control dispatched the transition from its
   // select's onChange; this one waits, and says what it is about to do.
