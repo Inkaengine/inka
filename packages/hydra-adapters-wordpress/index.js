@@ -1307,7 +1307,8 @@ export class WordPressAdapter extends BaseAdapter {
     // The edits it is saved with may have set the same thing, so an answer left
     // as it was offered is not one.
     const changed = (name) =>
-      asked[name] !== undefined && asked[name] !== form.data[name];
+      asked[name] !== undefined &&
+      JSON.stringify(asked[name]) !== JSON.stringify(form.data[name]);
 
     const body = await this.postBody(id, data);
     if (transition.id !== 'update') {
@@ -1315,6 +1316,9 @@ export class WordPressAdapter extends BaseAdapter {
     }
     if (asked.date && changed('date')) body.date = asked.date;
     if (asked.slug && changed('slug')) body.slug = asked.slug;
+    for (const [name, { taxonomy }] of Object.entries(form.schema.properties)) {
+      if (taxonomy && changed(name)) body[name] = asked[name].map(Number);
+    }
     // An empty password is sent too: clearing it is how you make a protected
     // post public again.
     if (changed('visibility') || changed('password')) {
@@ -1366,6 +1370,44 @@ export class WordPressAdapter extends BaseAdapter {
     return Boolean(post._links?.['https://api.w.org/action-publish']);
   }
 
+  /** The hundred terms used most, and any other of these the post has. */
+  async termsFor(base, ids) {
+    const read = (params) =>
+      this.fetchJson(`/wp/v2/${base}`, {
+        params: { per_page: '100', _fields: 'id,name', ...params },
+      });
+    const most = await this.cachedRead(`terms:${base}`, () =>
+      read({ orderby: 'count', order: 'desc' }),
+    );
+    const others = ids.filter((id) => !most.some((term) => term.id === id));
+    if (!others.length) return most;
+    return [...most, ...(await read({ include: others.join(',') }))];
+  }
+
+  /**
+   * A field per taxonomy this post type has: its tags and categories, and
+   * whatever a plugin registers. Pages have none unless the site gives them one.
+   */
+  async termFields(post) {
+    const taxonomies = await this.cachedMeta('taxonomies', () =>
+      this.fetchJson('/wp/v2/taxonomies'),
+    );
+    const properties = {};
+    const data = {};
+    for (const { name, types, rest_base: base } of Object.values(taxonomies)) {
+      if (!types.includes(post.type) || post[base] === undefined) continue;
+      const terms = await this.termsFor(base, post[base]);
+      properties[base] = {
+        title: name,
+        type: 'array',
+        choices: terms.map(({ id, name: term }) => [String(id), term]),
+        taxonomy: true,
+      };
+      data[base] = post[base].map(String);
+    }
+    return { properties, data };
+  }
+
   async transitionForms(path) {
     const id = await this.resolvePath(path);
     const post = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
@@ -1403,13 +1445,16 @@ export class WordPressAdapter extends BaseAdapter {
         title: 'URL slug',
         description: 'The last part of this post\u2019s address.',
         type: 'string',
+        onePage: true,
       },
     };
+    const terms = await this.termFields(post);
     const current = {
       date: post.status === 'future' ? post.date : '',
       visibility: post.password ? 'password' : 'public',
       password: post.password ?? '',
       slug: post.slug,
+      ...terms.data,
     };
     const form = (properties, data) => {
       const names = Object.keys(properties);
@@ -1429,7 +1474,10 @@ export class WordPressAdapter extends BaseAdapter {
     for (const status of await this.statusesFor(post)) {
       // Only becoming visible asks anything. Taking it away from an audience
       // has nothing to configure.
-      forms[status.slug] = form(status.public ? fields : {}, current);
+      forms[status.slug] = form(
+        status.public ? { ...fields, ...terms.properties } : {},
+        current,
+      );
     }
 
     // Staying as it is. Published, or about to be, that has a date and an
@@ -1440,12 +1488,13 @@ export class WordPressAdapter extends BaseAdapter {
       reaches
         ? {
             ...fields,
+            ...terms.properties,
             date: {
               ...fields.date,
               description: 'A future date takes it off the site until then.',
             },
           }
-        : { slug },
+        : { slug, ...terms.properties },
       { ...current, date: post.date },
     );
     return forms;

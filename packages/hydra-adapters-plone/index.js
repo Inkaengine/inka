@@ -40,6 +40,9 @@ const STATE_MAP = { published: 'published', private: 'draft' };
  */
 const givenHere = (role) => role === true;
 
+/** Whether a form's value is as it was offered, lists included. */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 /** Plone refuses a write to a locked page without the token its lock gave. */
 const lockHeaders = (token) => (token ? { 'Lock-Token': token } : {});
 
@@ -532,7 +535,7 @@ export class PloneAdapter extends BaseAdapter {
     };
   }
 
-  /** The page's own fields: its address, and whether menus list it. */
+  /** The page's own fields: its address, its tags, and whether menus list it. */
   listingFields(doc) {
     return {
       properties: {
@@ -541,6 +544,12 @@ export class PloneAdapter extends BaseAdapter {
           description:
             'The last part of this item\u2019s address. Changing it after people have linked here breaks those links.',
           type: 'string',
+          onePage: true,
+        },
+        subjects: {
+          title: 'Tags',
+          type: 'array',
+          vocabulary: { '@id': 'plone.app.vocabularies.Keywords' },
         },
         exclude_from_nav: {
           title: 'Exclude from navigation',
@@ -549,7 +558,11 @@ export class PloneAdapter extends BaseAdapter {
           type: 'boolean',
         },
       },
-      data: { id: doc.id, exclude_from_nav: Boolean(doc.exclude_from_nav) },
+      data: {
+        id: doc.id,
+        subjects: doc.subjects,
+        exclude_from_nav: Boolean(doc.exclude_from_nav),
+      },
     };
   }
 
@@ -572,6 +585,26 @@ export class PloneAdapter extends BaseAdapter {
         },
       },
       data: { effective: doc.effective, expires: doc.expires },
+    };
+  }
+
+  /** Whose it is. Not about when it is seen, so asked only when it stays as it is. */
+  ownerFields(doc) {
+    return {
+      properties: {
+        creators: {
+          title: 'Creators',
+          description: 'The first one listed is the principal creator.',
+          type: 'array',
+        },
+        rights: {
+          title: 'Rights',
+          description: 'Copyright statement or other rights information.',
+          type: 'string',
+          widget: 'textarea',
+        },
+      },
+      data: { creators: doc.creators, rights: doc.rights },
     };
   }
 
@@ -679,7 +712,7 @@ export class PloneAdapter extends BaseAdapter {
   async savePageFields(path, names, data, was, lockToken) {
     const fields = Object.fromEntries(
       names
-        .filter((name) => data[name] !== undefined && data[name] !== was[name])
+        .filter((name) => data[name] !== undefined && !same(data[name], was[name]))
         .map((name) => [name, data[name]]),
     );
     if (!Object.keys(fields).length) return null;
@@ -741,7 +774,10 @@ export class PloneAdapter extends BaseAdapter {
     // Staying in the state it is in, and changing what matters there: an
     // already-published document has no publish transition to do it from.
     if (effective.canShare || effective.canEdit) {
-      forms.update = form(access, effective.canEdit ? dates : none, listing);
+      forms.update = form(
+        access,
+        ...(effective.canEdit ? [dates, listing, this.ownerFields(doc)] : []),
+      );
     }
     return forms;
   }
@@ -1612,7 +1648,7 @@ export class PloneAdapter extends BaseAdapter {
         if (args.id === 'update') {
           return this.savePageFields(
             args.path,
-            ['id', 'exclude_from_nav', 'effective', 'expires'],
+            ['id', 'subjects', 'exclude_from_nav', 'effective', 'expires', 'creators', 'rights'],
             d,
             form.data,
             args.lockToken,
@@ -1671,7 +1707,7 @@ export class PloneAdapter extends BaseAdapter {
         // that still exists: renaming changes it.
         return this.savePageFields(
           args.path,
-          ['id', 'exclude_from_nav'],
+          ['id', 'subjects', 'exclude_from_nav'],
           d,
           form.data,
           args.lockToken,

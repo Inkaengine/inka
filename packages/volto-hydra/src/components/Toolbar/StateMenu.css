@@ -55,18 +55,23 @@
 }
 
 /* Volto's menus capitalise what is in them, and these are sentences. */
-#toolbar .state-menu label,
-#toolbar .state-menu button {
+:is(#toolbar, .state-dialog) .state-menu label,
+:is(#toolbar, .state-dialog) .state-menu button {
   text-transform: none !important;
 }
 
+/* Contents' dialog has the page behind it, and scrolls by itself. */
+.state-dialog .state-menu ul {
+  padding-left: 1.2em;
+}
+
 /* The menu is too narrow for a date beside its name. */
-#toolbar .state-menu .ui.form .inline.field .row > .wide.column {
+:is(#toolbar, .state-dialog) .state-menu .ui.form .inline.field .row > .wide.column {
   width: 100% !important;
 }
 
 /* In reach however long the form is: what it asks scrolls under it. */
-#toolbar .state-menu > .state-commit {
+:is(#toolbar, .state-dialog) .state-menu > .state-commit {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -84,9 +89,14 @@
   cursor: pointer;
 }
 
-#toolbar .state-menu > .state-commit:disabled {
+:is(#toolbar, .state-dialog) .state-menu > .state-commit:disabled {
   background: #6b7a80;
   cursor: default;
+}
+
+/* Over the dialog's own padding, where the form would show under it. */
+.state-dialog .state-menu > .state-commit {
+  bottom: -1.5rem !important;
 }
 
 /*
@@ -103,7 +113,7 @@
 
 /* Beside the sheet's back button, in the room the sheet leaves for that. */
 @media (max-width: 767px) {
-  #toolbar .state-menu > .state-commit {
+  :is(#toolbar, .state-dialog) .state-menu > .state-commit {
     bottom: -44px;
     width: calc(100% - 48px);
     margin-left: 48px;

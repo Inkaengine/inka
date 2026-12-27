@@ -87,8 +87,13 @@ export function drawable({ schema, data }, path) {
  * @param {object} forms - TransitionForms from `state.getForms`
  * @param {object} [options]
  * @param {boolean} [options.saving] - the entries save the edits as well
+ * @param {boolean} [options.many] - they are about several pages
  */
-export function menuEntriesFrom(pas, forms, { saving = false } = {}) {
+export function menuEntriesFrom(
+  pas,
+  forms,
+  { saving = false, many = false } = {},
+) {
   const current = pas?.state?.name;
 
   const moves = (pas?.transitions ?? [])
@@ -113,13 +118,18 @@ export function menuEntriesFrom(pas, forms, { saving = false } = {}) {
   if (!saving && !forms?.[UPDATE_ID]) return moves;
   return [
     {
-      ...entry(UPDATE_ID, `Keep it ${pas.state.label}`, 'update', forms),
+      ...entry(UPDATE_ID, keepLabel(pas.state, many), 'update', forms),
       description: pas.state.description,
       // Nothing for the adapter to do but save.
       onlySaves: !forms?.[UPDATE_ID],
     },
     ...moves,
   ];
+}
+
+function keepLabel({ name, label }, many) {
+  if (!many) return `Keep it ${label}`;
+  return name === undefined ? 'Keep them as they are' : `Keep them ${label}`;
 }
 
 function entry(id, label, kind, forms) {

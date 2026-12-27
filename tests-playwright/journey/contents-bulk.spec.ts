@@ -126,3 +126,47 @@ test('rename a selection, changing every one of them', async ({
     ).toHaveCount(1, { timeout: 30_000 });
   }
 });
+
+test('change the state of a selection, in the dialog a page has', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(400_000);
+  const slow = { timeout: 60_000 };
+  const { root: ROOT } = fixtureFor(testInfo.project.name);
+
+  const helper = new AdminUIHelper(page);
+  await helper.login();
+  const stamp = Date.now();
+  const titles = [`State one ${stamp}`, `State two ${stamp}`];
+  const paths: string[] = [];
+  for (const title of titles) {
+    await page.goto(`${helper.adminUrl}${ROOT}`);
+    paths.push(await createPage(page, helper, ROOT, title));
+  }
+  await page.goto(`${helper.adminUrl}${ROOT}/contents`);
+  for (const title of titles) await selectRow(page, new RegExp(title, 'i'));
+
+  // One button for what were three.
+  await expect(page.getByRole('button', { name: 'Tags', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Properties', exact: true })).toHaveCount(0);
+  // The list has a State column too, whose heading is a button.
+  await page.getByLabel('State', { exact: true }).click();
+
+  const dialog = page.locator('.state-dialog');
+  await expect(dialog.getByText('State of 2 pages')).toBeVisible(slow);
+  const before = await dialog.locator('.state-current').textContent();
+  // Whichever this CMS offers first of a new page's state.
+  await dialog.locator('.state-menu-transition').first().click(slow);
+  // What only one page can have is not asked of two.
+  await expect(dialog.getByLabel(/Short name|URL slug|Address/)).toHaveCount(0);
+  await dialog.locator('.state-commit').click(slow);
+  await expect(dialog).toBeHidden(slow);
+
+  // Both, not just the first.
+  for (const path of paths) {
+    await page.goto(`${helper.adminUrl}${path}`);
+    await page.locator('#toolbar-more').click(slow);
+    await expect(page.locator('.state-current')).toBeVisible(slow);
+    await expect(page.locator('.state-current')).not.toHaveText(before!, slow);
+  }
+});

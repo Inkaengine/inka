@@ -100,6 +100,38 @@ describe('StateMenu', () => {
     });
   });
 
+  describe('for several pages', () => {
+    const pages = [
+      { path: '/a', title: 'First' },
+      { path: '/b', title: 'Second' },
+    ];
+    const open = (refused) => {
+      const transitionEach = vi.fn(async () => refused);
+      const onDone = vi.fn();
+      useContentState.mockReturnValue({ ...state({}), transitionEach });
+      render(<Menu pages={pages} onDone={onDone} />);
+      expect(screen.getByText('State of 2 pages')).toBeTruthy();
+      pick(/^Retract/);
+      fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+      return { transitionEach, onDone };
+    };
+
+    it('does it to each, and says so when all are done', async () => {
+      const { transitionEach, onDone } = open([]);
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith([]));
+      expect(transitionEach).toHaveBeenCalledWith('retract', {});
+    });
+
+    it('names the page that refused, and why', async () => {
+      const { onDone } = open([{ path: '/b', message: 'It is locked.' }]);
+      expect(await screen.findByText('Changed 1 of 2. These were not:')).toBeTruthy();
+      expect(screen.getByText('Second')).toBeTruthy();
+      expect(screen.getByText(/It is locked/)).toBeTruthy();
+      fireEvent.click(screen.getByText('Close'));
+      expect(onDone).toHaveBeenCalledWith(['/b']);
+    });
+  });
+
   describe('while editing', () => {
     const open = (forms, props) => {
       useContentState.mockReturnValue(state(forms));

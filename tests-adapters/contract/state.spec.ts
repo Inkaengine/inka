@@ -163,6 +163,22 @@ describe('state.getForms', () => {
     }
   });
 
+  it('marks the address as one page\'s own', async (ctx) => {
+    if (!advertises('state')) ctx.skip();
+    const forms: any = await target.adapter.dispatch('state.getForms', {
+      path: PATH,
+    });
+    // The admin puts the forms of several pages together. Offered there, the
+    // address would be given to all of them.
+    const own = PATH.split('/').pop();
+    for (const [id, form] of Object.entries<any>(forms)) {
+      for (const [name, value] of Object.entries<any>(form.data)) {
+        if (value !== own && value !== PATH) continue;
+        expect(form.schema.properties[name].onePage, `${id}.${name}`).toBe(true);
+      }
+    }
+  });
+
   it('puts principal fields in the stay-here form exactly where grants exist', async (ctx) => {
     if (!advertises('state')) ctx.skip();
     const forms: any = await target.adapter.dispatch('state.getForms', {

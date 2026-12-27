@@ -363,8 +363,13 @@ export interface Schema {
  * the `title` typed and the `path` of the page. A CMS with nothing to ask returns an empty schema
  * and the dialog is a sentence and a confirm.
  *
+ * A field with `onePage: true` holds what no two pages can share, such as an
+ * address. The adapter is only ever asked about one page: for several, the admin
+ * asks about each, shows what their forms have in common without those fields,
+ * and takes the transition once per page.
+ *
  * Two reserved ids beyond the adapter's own transitions:
- *  - `access` — change who can see this WITHOUT moving state.
+ *  - `update` — change what matters in the state it is in, WITHOUT moving it.
  *  - `inherit` — a boolean field, where `hierarchical-permissions` is
  *    advertised.
  *

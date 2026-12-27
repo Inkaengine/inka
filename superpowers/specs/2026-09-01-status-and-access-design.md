@@ -1,6 +1,8 @@
 # Status and access, in one place
 
-**Status:** built, except the same dialog in Contents and tags in it. One change
+**Status:** built. In Contents the same dialog is about every selected page: the
+adapter still answers about one, and the admin puts the answers together
+(`components/Toolbar/manyPages.js`). One change
 from what is below, decided 27 December: the list of outcomes and the dialog are
 one thing. "Save this page and…" keeps every choice in sight, each saying what
 it does, with what the CMS asks for the chosen one under them. Keeping the state

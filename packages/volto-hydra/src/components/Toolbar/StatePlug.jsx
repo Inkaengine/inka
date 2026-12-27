@@ -14,7 +14,7 @@ import { useContentState } from './useContentState';
  * it, and does both. Says which state the page is in.
  */
 const StateButton = ({ path, onClickHandler }) => {
-  const { pas } = useContentState(path);
+  const { pas } = useContentState([path]);
   const [place, setPlace] = useState(null);
 
   // Volto gives a plug no way in between its Save and Cancel. The view's toolbar

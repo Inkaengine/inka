@@ -56,9 +56,6 @@ import ContentsItem from '@plone/volto/components/manage/Contents/ContentsItem';
 import { ContentsRenameModal } from '@plone/volto/components/manage/Contents';
 import ContentsUploadModal from '@plone/volto/components/manage/Contents/ContentsUploadModal';
 import ContentsDeleteModal from '@plone/volto/components/manage/Contents/ContentsDeleteModal';
-import ContentsWorkflowModal from '@plone/volto/components/manage/Contents/ContentsWorkflowModal';
-import ContentsTagsModal from '@plone/volto/components/manage/Contents/ContentsTagsModal';
-import ContentsPropertiesModal from '@plone/volto/components/manage/Contents/ContentsPropertiesModal';
 
 import Helmet from '@plone/volto/helpers/Helmet/Helmet';
 import { injectLazyLibs } from '@plone/volto/helpers/Loadable/Loadable';
@@ -68,13 +65,12 @@ import backSVG from '@plone/volto/icons/back.svg';
 import cutSVG from '@plone/volto/icons/cut.svg';
 import deleteSVG from '@plone/volto/icons/delete.svg';
 import copySVG from '@plone/volto/icons/copy.svg';
-import tagSVG from '@plone/volto/icons/tag.svg';
 import renameSVG from '@plone/volto/icons/rename.svg';
 import semaphoreSVG from '@plone/volto/icons/semaphore.svg';
 import ContentsSpaces from '../../../../../components/Contents/ContentsSpaces';
 import SpacesBreadcrumbs from '../../../../../components/Contents/SpacesBreadcrumbs';
+import StateDialog from '../../../../../components/Contents/StateDialog';
 import uploadSVG from '@plone/volto/icons/upload.svg';
-import propertiesSVG from '@plone/volto/icons/properties.svg';
 import pasteSVG from '@plone/volto/icons/paste.svg';
 import zoomSVG from '@plone/volto/icons/zoom.svg';
 import checkboxUncheckedSVG from '@plone/volto/icons/checkbox-unchecked.svg';
@@ -159,10 +155,6 @@ const messages = defineMessages({
     id: 'Paste',
     defaultMessage: 'Paste',
   },
-  properties: {
-    id: 'Properties',
-    defaultMessage: 'Properties',
-  },
   rearrangeBy: {
     id: 'Rearrange items by…',
     defaultMessage: 'Rearrange items by…',
@@ -190,10 +182,6 @@ const messages = defineMessages({
   state: {
     id: 'State',
     defaultMessage: 'State',
-  },
-  tags: {
-    id: 'Tags',
-    defaultMessage: 'Tags',
   },
   upload: {
     id: 'Upload',
@@ -392,10 +380,6 @@ class Contents extends Component {
     this.onUploadCancel = this.onUploadCancel.bind(this);
     this.onRenameOk = this.onRenameOk.bind(this);
     this.onRenameCancel = this.onRenameCancel.bind(this);
-    this.onTagsOk = this.onTagsOk.bind(this);
-    this.onTagsCancel = this.onTagsCancel.bind(this);
-    this.onPropertiesOk = this.onPropertiesOk.bind(this);
-    this.onPropertiesCancel = this.onPropertiesCancel.bind(this);
     this.onWorkflowOk = this.onWorkflowOk.bind(this);
     this.onWorkflowCancel = this.onWorkflowCancel.bind(this);
     this.onChangeFilter = this.onChangeFilter.bind(this);
@@ -412,8 +396,6 @@ class Contents extends Component {
     this.delete = this.delete.bind(this);
     this.upload = this.upload.bind(this);
     this.rename = this.rename.bind(this);
-    this.tags = this.tags.bind(this);
-    this.properties = this.properties.bind(this);
     this.workflow = this.workflow.bind(this);
     this.paste = this.paste.bind(this);
     this.fetchContents = this.fetchContents.bind(this);
@@ -424,8 +406,6 @@ class Contents extends Component {
       showDelete: false,
       showUpload: false,
       showRename: false,
-      showTags: false,
-      showProperties: false,
       showWorkflow: false,
       itemsToDelete: [],
       items: this.props.items,
@@ -998,62 +978,18 @@ class Contents extends Component {
   }
 
   /**
-   * On tags ok
-   * @method onTagsOk
-   * @returns {undefined}
-   */
-  onTagsOk() {
-    this.setState({
-      showTags: false,
-      selected: [],
-    });
-  }
-
-  /**
-   * On tags cancel
-   * @method onTagsCancel
-   * @returns {undefined}
-   */
-  onTagsCancel() {
-    this.setState({
-      showTags: false,
-    });
-  }
-
-  /**
-   * On properties ok
-   * @method onPropertiesOk
-   * @returns {undefined}
-   */
-  onPropertiesOk() {
-    this.setState({
-      showProperties: false,
-      selected: [],
-    });
-  }
-
-  /**
-   * On properties cancel
-   * @method onPropertiesCancel
-   * @returns {undefined}
-   */
-  onPropertiesCancel() {
-    this.setState({
-      showProperties: false,
-    });
-  }
-
-  /**
    * On workflow ok
    * @method onWorkflowOk
+   * @param {string[]} refused Those left as they were, which stay selected
    * @returns {undefined}
    */
-  onWorkflowOk() {
+  onWorkflowOk(refused) {
     this.fetchContents();
     this.setState({
       showWorkflow: false,
-      selected: [],
+      selected: refused,
     });
+    if (refused.length) return;
     this.props.toastify.toast.success(
       <Toast
         success
@@ -1193,28 +1129,6 @@ class Contents extends Component {
   }
 
   /**
-   * Tags handler
-   * @method tags
-   * @returns {undefined}
-   */
-  tags() {
-    this.setState({
-      showTags: true,
-    });
-  }
-
-  /**
-   * Properties handler
-   * @method properties
-   * @returns {undefined}
-   */
-  properties() {
-    this.setState({
-      showProperties: true,
-    });
-  }
-
-  /**
    * Workflow handler
    * @method workflow
    * @returns {undefined}
@@ -1332,30 +1246,14 @@ class Contents extends Component {
                         id: this.getFieldById(item, 'id'),
                       }))}
                     />
-                    <ContentsTagsModal
-                      open={this.state.showTags}
-                      onCancel={this.onTagsCancel}
-                      onOk={this.onTagsOk}
-                      items={map(this.state.selected, (item) => ({
-                        url: item,
-                        subjects: this.getFieldById(item, 'Subject'),
-                      }))}
-                    />
-                    <ContentsPropertiesModal
-                      open={this.state.showProperties}
-                      onCancel={this.onPropertiesCancel}
-                      onOk={this.onPropertiesOk}
-                      items={this.state.selected}
-                      values={map(this.state.selected, (id) =>
-                        find(this.state.items, { '@id': id }),
-                      ).filter((item) => item)}
-                    />
                     {this.state.showWorkflow && (
-                      <ContentsWorkflowModal
-                        open={this.state.showWorkflow}
+                      <StateDialog
+                        pages={map(this.state.selected, (path) => ({
+                          path,
+                          title: this.getFieldById(path, 'title'),
+                        }))}
                         onCancel={this.onWorkflowCancel}
-                        onOk={this.onWorkflowOk}
-                        items={this.state.selected}
+                        onDone={this.onWorkflowOk}
                       />
                     )}
                     <section id="content-core">
@@ -1440,57 +1338,6 @@ class Contents extends Component {
                               )}
                               size="mini"
                             />
-                            <Popup
-                              trigger={
-                                <Menu.Item
-                                  icon
-                                  as={Button}
-                                  onClick={this.tags}
-                                  disabled={!selected}
-                                  aria-label={this.props.intl.formatMessage(
-                                    messages.tags,
-                                  )}
-                                >
-                                  <Icon
-                                    name={tagSVG}
-                                    color={selected ? '#826a6a' : 'grey'}
-                                    size="24px"
-                                    className="tag"
-                                  />
-                                </Menu.Item>
-                              }
-                              position="top center"
-                              content={this.props.intl.formatMessage(
-                                messages.tags,
-                              )}
-                              size="mini"
-                            />
-
-                            <Popup
-                              trigger={
-                                <Menu.Item
-                                  icon
-                                  as={Button}
-                                  onClick={this.properties}
-                                  disabled={!selected}
-                                  aria-label={this.props.intl.formatMessage(
-                                    messages.properties,
-                                  )}
-                                >
-                                  <Icon
-                                    name={propertiesSVG}
-                                    color={selected ? '#826a6a' : 'grey'}
-                                    size="24px"
-                                    className="properties"
-                                  />
-                                </Menu.Item>
-                              }
-                              position="top center"
-                              content={this.props.intl.formatMessage(
-                                messages.properties,
-                              )}
-                              size="mini"
-                            />
                           </Menu.Menu>
                           <Menu.Menu className="top-menu-menu">
                             <Popup
@@ -1543,7 +1390,6 @@ class Contents extends Component {
                               )}
                               size="mini"
                             />
-
                             <Popup
                               trigger={
                                 <Menu.Item
@@ -1569,7 +1415,6 @@ class Contents extends Component {
                               )}
                               size="mini"
                             />
-
                             <Popup
                               trigger={
                                 <Menu.Item

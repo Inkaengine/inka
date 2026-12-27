@@ -24,14 +24,19 @@ const inSentence = (label) => label.charAt(0).toLowerCase() + label.slice(1);
  * WordPress asks for a date and a password, Drupal for a revision log, Plone
  * for dates and who has access.
  *
+ * With `pages`, it is about all of them: the choices and the fields they share,
+ * and what is chosen is done to each. That is Contents' dialog.
+ *
  * Nothing fires on choosing. That is the whole difference from the component it
  * replaces.
  */
-const StateMenu = ({ pathname, closeMenu, save }) => {
+const StateMenu = ({ pathname, closeMenu, save, pages, onDone }) => {
+  const many = Boolean(pages);
+  const paths = many ? pages.map(({ path }) => path) : [pathname];
   const dispatch = useDispatch();
   const history = useHistory();
-  const { pas, forms, error, loadForms, transition } =
-    useContentState(pathname);
+  const { pas, forms, error, loadForms, transition, transitionEach } =
+    useContentState(paths);
 
   // The entry's ID, as its form may still be on its way when it is chosen.
   // Saving keeps the state unless told otherwise; viewing has nothing to do.
@@ -41,6 +46,8 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
   const [changes, setChanges] = useState({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
+  // Of several pages, those that refused, and why.
+  const [failed, setFailed] = useState([]);
 
   useEffect(() => {
     loadForms();
@@ -60,13 +67,35 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
     );
   }
 
-  const entries = menuEntriesFrom(pas, forms, { saving: Boolean(save) });
+  if (failed.length) {
+    const titles = new Map(pages.map(({ path, title }) => [path, title]));
+    return (
+      <div className="state-menu">
+        <p>{`Changed ${pages.length - failed.length} of ${pages.length}. These were not:`}</p>
+        <ul>
+          {failed.map(({ path, message }) => (
+            <li key={path}>
+              <strong>{titles.get(path)}</strong> {message}
+            </li>
+          ))}
+        </ul>
+        <button
+          className="state-commit"
+          onClick={() => onDone(failed.map(({ path }) => path))}
+        >
+          Close
+        </button>
+      </div>
+    );
+  }
+
+  const entries = menuEntriesFrom(pas, forms, { saving: Boolean(save), many });
   const chosen = entries.find((entry) => entry.id === chosenId) ?? null;
   const changed = changes[chosenId] ?? {};
   const form = chosen?.asks
     ? drawable(
         { schema: chosen.schema, data: { ...chosen.data, ...changed } },
-        pathname,
+        paths[0],
       )
     : null;
 
@@ -82,6 +111,12 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
         closeMenu?.();
         // The form refused, and is showing the author what to fix.
         if (next) history.push(next);
+        return;
+      }
+      if (many) {
+        const refused = await transitionEach(chosen.id, changed);
+        if (refused.length) setFailed(refused);
+        else onDone([]);
         return;
       }
       const result = await transition(chosen.id, changed);
@@ -120,7 +155,9 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
         <h2 className="state-title">Save this page and…</h2>
       ) : (
         <>
-          <span className="state-label">State</span>
+          <span className="state-label">
+            {many ? `State of ${pages.length} pages` : 'State'}
+          </span>
           <span className={`state-current state-${pas.state.name}`}>
             {pas.state.label}
           </span>

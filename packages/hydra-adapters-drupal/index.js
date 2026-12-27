@@ -650,6 +650,7 @@ export class DrupalAdapter extends BaseAdapter {
       description:
         'The whole path, and it carries no structure — moving this document in the menu will not change it. Changing it after people have linked here breaks those links.',
       type: 'string',
+      onePage: true,
     };
   }
 

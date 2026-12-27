@@ -195,6 +195,11 @@ describe('a choice in the state dialog', () => {
     flags('wc-processing', 'Processing', {}),
   ]);
 
+  const taxonomies = {
+    category: { name: 'Categories', types: ['post'], rest_base: 'categories' },
+    post_tag: { name: 'Tags', types: ['post', 'page'], rest_base: 'tags' },
+  };
+
   const site = (post, mayPublish = true) => {
     const stored = {
       id: 7, slug: 'news', parent: 0, type: 'page', password: '',
@@ -211,6 +216,10 @@ describe('a choice in the state dialog', () => {
         const route = new URL(url).searchParams.get('rest_route');
         const answer = route.endsWith('/statuses')
           ? statuses
+          : route.endsWith('/taxonomies')
+          ? taxonomies
+          : route.endsWith('/tags')
+          ? [{ id: 3, name: 'Roads' }, { id: 4, name: 'Rail' }]
           : route.endsWith('/7')
             ? stored
             : [stored];
@@ -267,6 +276,14 @@ describe('a choice in the state dialog', () => {
     const { forms, take } = site({ status: 'private' });
     const { publish } = await forms();
     expect(await take('publish', publish.data)).toEqual([{ status: 'publish' }]);
+  });
+
+  it('asks for tags where the site gives pages some', async () => {
+    const { forms, take } = site({ status: 'draft', tags: [3] });
+    const { tags } = (await forms()).update.schema.properties;
+    expect(tags).toMatchObject({ title: 'Tags', choices: [['3', 'Roads'], ['4', 'Rail']] });
+    expect((await forms()).update.data.tags).toEqual(['3']);
+    expect(await take('update', { tags: ['3', '4'] })).toEqual([{ tags: [3, 4] }]);
   });
 
   it('asks a draft that stays one only for its address', async () => {

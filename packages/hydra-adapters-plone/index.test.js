@@ -342,6 +342,9 @@ describe('PloneAdapter transitions', () => {
             exclude_from_nav: false,
             effective: '2026-01-01T09:00:00',
             expires: null,
+            subjects: ['roads'],
+            creators: ['admin'],
+            rights: '',
           },
           '/news/@workflow': {
             state: { id: 'private', title: 'Private' },
@@ -395,6 +398,17 @@ describe('PloneAdapter transitions', () => {
     expect(writes).toEqual([['PATCH', '/news', { effective: null }]]);
   });
 
+  test('tags are saved when they changed, and not when they did not', async () => {
+    const { adapter, writes } = site();
+    await send(adapter, 'update', { subjects: ['roads'], creators: ['admin'] });
+    expect(writes).toEqual([]);
+    await send(adapter, 'publish', { subjects: ['roads', 'rail'] });
+    expect(writes).toEqual([
+      ['POST', '/news/@workflow/publish', {}],
+      ['PATCH', '/news', { subjects: ['roads', 'rail'] }],
+    ]);
+  });
+
   test('asks only for what this person may change', async () => {
     const fields = async (may, id) =>
       Object.keys(
@@ -410,7 +424,10 @@ describe('PloneAdapter transitions', () => {
       'effective',
       'expires',
       'id',
+      'subjects',
       'exclude_from_nav',
+      'creators',
+      'rights',
     ]);
   });
 
