@@ -1560,11 +1560,15 @@ export class PloneAdapter extends BaseAdapter {
           this.fetchJson(`${args.path}/@actions`),
         ]);
 
+        const object = actions.object ?? [];
+        const has = (id) => object.some((a) => a.id === id);
+
         // Anonymous gets history/transitions with no `state` key at all (see
-        // live_workflow_anon.json). The admin is always authenticated, so an
-        // absent state means the session is not what we think it is — say so
-        // rather than invent a review state.
-        if (!wf.state) {
+        // live_workflow_anon.json), and so does an editor of something with no
+        // workflow, such as the site root. Only the editor may edit it: anyone
+        // else has a session that is not what we think it is — say so rather
+        // than invent a review state.
+        if (!wf.state && !has('edit')) {
           throw new AdapterError('plone: @workflow returned no state', {
             code: 'UNAUTHORIZED',
             status: 401,
@@ -1576,9 +1580,7 @@ export class PloneAdapter extends BaseAdapter {
         // view/edit/folderContents/history/local_roles in object. Reading
         // `delete` from `object` found nothing on a real Plone — it only
         // worked here because our mock had put it in the wrong category.
-        const object = actions.object ?? [];
         const buttons = actions.object_buttons ?? [];
-        const has = (id) => object.some((a) => a.id === id);
         const hasButton = (id) => buttons.some((a) => a.id === id);
         // The site's own workflow, in its own words. Deliberately no targetState
         // and no description: @workflow gives neither, and an id does not say
@@ -1620,7 +1622,9 @@ export class PloneAdapter extends BaseAdapter {
         }
 
         return {
-          state: { name: wf.state.id, label: wf.state.title },
+          state: wf.state
+            ? { name: wf.state.id, label: wf.state.title }
+            : null,
           transitions,
           effective: {
             canEdit: has('edit'),

@@ -366,6 +366,30 @@ describe('PloneAdapter transitions', () => {
   const send = (adapter, id, data) =>
     adapter.dispatch('state.transition', { path: '/news', id, data });
 
+  test('an editor of a page with no workflow is told so, and nobody else', async () => {
+    const rootFor = (may) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url) => {
+          const { pathname } = new URL(url);
+          const answer = pathname.endsWith('/@workflow')
+            ? { history: [], transitions: [] }
+            : { object: may.map((id) => ({ id })) };
+          return new Response(JSON.stringify(answer), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }),
+      );
+      return new PloneAdapter({ cmsBaseUrl: 'http://cms', getAuthToken: () => 't' });
+    };
+    await expect(
+      rootFor(['view', 'edit']).dispatch('state.get', { path: '/' }),
+    ).resolves.toMatchObject({ state: null, transitions: [] });
+    await expect(
+      rootFor(['view']).dispatch('state.get', { path: '/' }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
   test('offers what the workflow does, in its words, and claims nothing about it', async () => {
     const { adapter } = site();
     const { state, transitions } = await adapter.dispatch('state.get', { path: '/news' });

@@ -752,7 +752,7 @@ class Form extends Component {
     if (!saved) return null;
     // As Edit leaves it: the next form starts from its own page.
     this.props.setFormData({});
-    return result?.redirect ?? getBaseUrl(pathname);
+    return result?.redirect ?? (getBaseUrl(pathname) || '/');
   }
 
   /**

@@ -269,12 +269,11 @@ const More = (props) => {
         <ul>
           <Pluggable name="toolbar-more-menu-list" />
           <Plug pluggable="toolbar-more-menu-list" id="state">
-            {content?.['@type'] !== 'Plone Site' && (
-              // Plone Site does not have workflow
-              <li className="state-select">
-                <Workflow pathname={path} closeMenu={props.closeMenu} />
-              </li>
-            )}
+            {/* Not left out for a Plone Site, as core does: the adapter says
+                which pages have a state. */}
+            <li className="state-select">
+              <Workflow pathname={path} closeMenu={props.closeMenu} />
+            </li>
           </Plug>
           <Plug pluggable="toolbar-more-menu-list" id="view">
             {content?.['@type'] !== 'Plone Site' && (

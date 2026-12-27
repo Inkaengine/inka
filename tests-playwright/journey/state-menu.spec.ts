@@ -281,6 +281,25 @@ test.describe('while editing', () => {
     );
   });
 
+  test('the front page has its state too', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    // The others' fixtures have no page at / to edit: WordPress's shows posts.
+    test.skip(
+      testInfo.project.name !== 'journey-plone-seeded',
+      'this fixture has no front page to edit',
+    );
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await page.goto(`${helper.adminUrl}/edit`);
+    await waitForBlocks(helper);
+    await stateButton(page).click(slow);
+    await expect(page.getByRole('button', { name: /^Save and keep it / })).toBeEnabled(slow);
+
+    await page.goto(helper.adminUrl);
+    await openMore(page);
+    await expect(page.locator('.state-menu-entry').first()).toBeVisible(slow);
+  });
+
   test('edits to a live page can go in a copy of it instead', async ({
     page,
   }, testInfo) => {

@@ -25,13 +25,13 @@ export function useContentState(paths) {
   const [allForms, setAllForms] = useState(null);
   const [error, setError] = useState(null);
   // The same pages are the same question, whichever array holds them.
-  const asked = paths.join('\n');
+  // The front page's path is empty in Volto, and / to an adapter.
+  const asked = paths.map((path) => path || '/').join('\n');
 
   const hasState = () => Boolean(getAdapterInfo()?.capabilities?.includes('state'));
 
   useEffect(() => {
     let live = true;
-    if (!asked) return undefined;
     (async () => {
       await whenAdapterReady();
       if (!live || !hasState()) return;
@@ -51,7 +51,6 @@ export function useContentState(paths) {
   }, [asked]);
 
   const loadForms = useCallback(async () => {
-    if (!asked) return;
     // Readiness FIRST, capability second. Reversed, this asked whether the
     // adapter does `state` before the adapter had said anything at all, so it
     // was always false on mount and the access entry never loaded — while

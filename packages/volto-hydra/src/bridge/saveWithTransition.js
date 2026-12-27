@@ -11,7 +11,7 @@ export async function saveWithTransition({ path, data, lockToken, transition }) 
   await whenAdapterReady();
   const { intent, args } = routeToIntent({
     op: 'patch',
-    path,
+    path: path || '/',
     data: nestContent(data),
   });
   return getBridgeRpc().request(intent, { ...args, transition, lockToken });

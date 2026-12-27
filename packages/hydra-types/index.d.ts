@@ -515,13 +515,13 @@ export interface Vocabulary {
  * lights up the parts it supports; capabilities gate the rest.
  */
 export interface PermissionsAndState {
-  /** Lifecycle position. Always present. */
+  /** Lifecycle position. Null for what has none, such as Plone's site root. */
   state: {
     name: string;
     label: string;
     /** Who can see the page in this state, as a sentence, where the CMS says. */
     description?: string;
-  };
+  } | null;
   /**
    * Transitions available to the current user right now. The state menu
    * renders from this — there is no separate workflow concept.
