@@ -112,6 +112,23 @@ describe('menuEntriesFrom', () => {
     expect(entries.find((e) => e.id === 'retract').relocates).toBe(false);
   });
 
+  it('does not offer staying put where that would change nothing', () => {
+    // Several pages with no field in common have an `update` form with nothing
+    // in it. While editing it still saves.
+    const pas = {
+      state: { name: 'published', label: 'Published' },
+      transitions: [{ id: 'retract', label: 'Retract' }],
+    };
+    const empty = {
+      ...forms,
+      update: { schema: { fieldsets: [], properties: {}, required: [] }, data: {} },
+    };
+    const ids = (options) =>
+      menuEntriesFrom(pas, empty, options).map((e) => e.id);
+    expect(ids({ many: true })).toEqual(['retract']);
+    expect(ids({ saving: true })).toEqual(['update', 'retract']);
+  });
+
   it('survives a transition the adapter offered no form for', () => {
     const entries = menuEntriesFrom(
       {

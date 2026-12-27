@@ -113,9 +113,9 @@ export function menuEntriesFrom(
       copies: t.edits === 'copied',
     }));
 
-  // A save can always leave the state alone, even where the CMS has nothing
-  // else to ask about it.
-  if (!saving && !forms?.[UPDATE_ID]) return moves;
+  // A save can always leave the state alone. Otherwise there has to be
+  // something else to change.
+  if (!saving && !asks(forms?.[UPDATE_ID])) return moves;
   return [
     {
       ...entry(UPDATE_ID, keepLabel(pas.state, many), 'update', forms),
@@ -132,9 +132,10 @@ function keepLabel({ name, label }, many) {
   return name === undefined ? 'Keep them as they are' : `Keep them ${label}`;
 }
 
+const asks = (form) => Object.keys(form?.schema?.properties ?? {}).length > 0;
+
 function entry(id, label, kind, forms) {
   const form = forms?.[id];
-  const properties = form?.schema?.properties ?? {};
   return {
     id,
     label,
@@ -143,6 +144,6 @@ function entry(id, label, kind, forms) {
     data: form?.data ?? {},
     // Nothing to ask means the dialog is a sentence and a confirm rather than
     // an empty form. An adapter that offered no form at all lands here too.
-    asks: Object.keys(properties).length > 0,
+    asks: asks(form),
   };
 }
