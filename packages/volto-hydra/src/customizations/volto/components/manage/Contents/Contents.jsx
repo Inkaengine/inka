@@ -50,7 +50,6 @@ import Popup from '@plone/volto/components/theme/Popup/Popup';
 import Toolbar from '@plone/volto/components/manage/Toolbar/Toolbar';
 import Toast from '@plone/volto/components/manage/Toast/Toast';
 import Icon from '@plone/volto/components/theme/Icon/Icon';
-import Unauthorized from '@plone/volto/components/theme/Unauthorized/Unauthorized';
 import ContentsIndexHeader from '@plone/volto/components/manage/Contents/ContentsIndexHeader';
 import ContentsItem from '@plone/volto/components/manage/Contents/ContentsItem';
 import { ContentsRenameModal } from '@plone/volto/components/manage/Contents';
@@ -68,6 +67,7 @@ import copySVG from '@plone/volto/icons/copy.svg';
 import renameSVG from '@plone/volto/icons/rename.svg';
 import semaphoreSVG from '@plone/volto/icons/semaphore.svg';
 import ContentsSpaces from '../../../../../components/Contents/ContentsSpaces';
+import NoContents from '../../../../../components/Contents/NoContents';
 import SpacesBreadcrumbs from '../../../../../components/Contents/SpacesBreadcrumbs';
 import StateDialog from '../../../../../components/Contents/StateDialog';
 import uploadSVG from '@plone/volto/icons/upload.svg';
@@ -1946,11 +1946,19 @@ class Contents extends Component {
             </Dimmer.Dimmable>
           </Container>
         ) : (
-          <Unauthorized staticContext={this.props.staticContext} />
+          <NoContents
+            token={this.props.token}
+            actions={this.props.actionsRequest}
+            staticContext={this.props.staticContext}
+          />
         )}
       </>
     ) : (
-      <Unauthorized staticContext={this.props.staticContext} />
+      <NoContents
+        token={this.props.token}
+        actions={this.props.actionsRequest}
+        staticContext={this.props.staticContext}
+      />
     );
   }
 }
@@ -1983,6 +1991,7 @@ export const ContentsComponent = compose(
         deleteRequest: store.content.delete,
         updateRequest: store.content.update,
         objectActions: store.actions.actions.object,
+        actionsRequest: store.actions,
         orderRequest: store.content.order,
         // What THIS backend says it can be ordered by, in its own names.
         sortableIndexes: store.querystring.sortable_indexes,
