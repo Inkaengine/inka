@@ -39,8 +39,10 @@ const StateMenu = ({ pathname, closeMenu, save, pages, onDone }) => {
     useContentState(paths);
 
   // The entry's ID, as its form may still be on its way when it is chosen.
-  // Saving keeps the state unless told otherwise; viewing has nothing to do.
-  const [chosenId, setChosenId] = useState(save ? UPDATE_ID : null);
+  // Saving keeps the state unless told otherwise, and so does Contents, where
+  // tags, dates and sharing are as likely to be what the editor came for. In the
+  // More menu they would push the rest of it out of sight.
+  const [chosenId, setChosenId] = useState(save || many ? UPDATE_ID : null);
   // What the editor has changed in each choice's form. Only that is sent: the
   // rest is as it was when the form came, and the page may have been edited since.
   const [changes, setChanges] = useState({});
@@ -147,7 +149,13 @@ const StateMenu = ({ pathname, closeMenu, save, pages, onDone }) => {
   };
 
   const does = chosen && inSentence(chosen.label);
-  const button = save ? `Save and ${does}` : chosen?.label;
+  const keeps = many && chosenId === UPDATE_ID;
+  const button = save
+    ? `Save and ${does}`
+    : keeps
+      ? 'Save changes'
+      : chosen?.label;
+  const nothingToDo = keeps && !Object.keys(changed).length;
 
   return (
     <div className="state-menu">
@@ -156,7 +164,7 @@ const StateMenu = ({ pathname, closeMenu, save, pages, onDone }) => {
       ) : (
         <>
           <span className="state-label">
-            {many ? `State of ${pages.length} pages` : 'State'}
+            {many ? `State and settings of ${pages.length} pages` : 'State'}
           </span>
           <span className={`state-current state-${pas.state.name}`}>
             {pas.state.label}
@@ -226,7 +234,7 @@ const StateMenu = ({ pathname, closeMenu, save, pages, onDone }) => {
         <button
           className="state-commit"
           onClick={commit}
-          disabled={busy || !forms}
+          disabled={busy || !forms || nothingToDo}
         >
           {busy ? 'Working…' : button}
         </button>

@@ -149,12 +149,19 @@ test('change the state of a selection, in the dialog a page has', async ({
   // One button for what were three.
   await expect(page.getByRole('button', { name: 'Tags', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Properties', exact: true })).toHaveCount(0);
-  // The list has a State column too, whose heading is a button.
-  await page.getByLabel('State', { exact: true }).click();
+  await page.getByLabel('State and settings', { exact: true }).click();
 
   const dialog = page.locator('.state-dialog');
-  await expect(dialog.getByText('State of 2 pages')).toBeVisible(slow);
+  await expect(dialog.getByText('State and settings of 2 pages')).toBeVisible(slow);
   const before = await dialog.locator('.state-current').textContent();
+  // What they share besides their state is in sight without choosing anything.
+  // What that is differs: Plone is the one with all of it.
+  if (/plone/.test(testInfo.project.name)) {
+    await expect(dialog.getByRole('radio', { name: /^Keep them / })).toBeChecked(slow);
+    for (const name of ['Tags', 'Publishing date', 'Who has access here']) {
+      await expect(dialog.getByText(name, { exact: true })).toBeVisible(slow);
+    }
+  }
   // Whichever this CMS offers first of a new page's state.
   await dialog.locator('.state-menu-transition').first().click(slow);
   // What only one page can have is not asked of two.

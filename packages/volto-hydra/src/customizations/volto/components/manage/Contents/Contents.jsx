@@ -180,9 +180,9 @@ const messages = defineMessages({
     id: 'sort',
     defaultMessage: 'sort',
   },
-  state: {
-    id: 'State',
-    defaultMessage: 'State',
+  stateAndSettings: {
+    id: 'State and settings',
+    defaultMessage: 'State and settings',
   },
   upload: {
     id: 'Upload',
@@ -1323,7 +1323,7 @@ class Contents extends Component {
                                   onClick={this.workflow}
                                   disabled={!selected}
                                   aria-label={this.props.intl.formatMessage(
-                                    messages.state,
+                                    messages.stateAndSettings,
                                   )}
                                 >
                                   <Icon
@@ -1336,7 +1336,7 @@ class Contents extends Component {
                               }
                               position="top center"
                               content={this.props.intl.formatMessage(
-                                messages.state,
+                                messages.stateAndSettings,
                               )}
                               size="mini"
                             />

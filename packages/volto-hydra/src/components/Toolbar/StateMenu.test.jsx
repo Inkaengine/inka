@@ -110,11 +110,29 @@ describe('StateMenu', () => {
       const onDone = vi.fn();
       useContentState.mockReturnValue({ ...state({}), transitionEach });
       render(<Menu pages={pages} onDone={onDone} />);
-      expect(screen.getByText('State of 2 pages')).toBeTruthy();
+      expect(screen.getByText('State and settings of 2 pages')).toBeTruthy();
       pick(/^Retract/);
       fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
       return { transitionEach, onDone };
     };
+
+    it('opens with what they share in sight, and saves that once it is changed', async () => {
+      const transitionEach = vi.fn(async () => []);
+      const onDone = vi.fn();
+      const theirs = { ...state({ update: asking('effective') }), transitionEach };
+      useContentState.mockReturnValue(theirs);
+      render(<Menu pages={pages} onDone={onDone} />);
+      expect(screen.getByRole('radio', { name: /^Keep them Published/ }).checked).toBe(true);
+      const save = screen.getByRole('button', { name: 'Save changes' });
+      expect(save.disabled).toBe(true);
+      fireEvent.change(screen.getByLabelText('effective'), {
+        target: { value: 'tomorrow' },
+      });
+      expect(save.disabled).toBe(false);
+      fireEvent.click(save);
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith([]));
+      expect(transitionEach).toHaveBeenCalledWith('update', { effective: 'tomorrow' });
+    });
 
     it('does it to each, and says so when all are done', async () => {
       const { transitionEach, onDone } = open([]);
