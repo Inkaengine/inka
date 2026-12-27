@@ -9,8 +9,8 @@
  * neither file as the problem.
  *
  * Plone keeps workflow, sharing and working copies in three separate screens.
- * They answer one question — who can do what, when — so they are one list here,
- * and every entry opens a dialog that says what it will do before it does it.
+ * They answer one question — who can do what, when — so they are one list of
+ * choices here, each saying what it will do before it does it.
  *
  * Pure, so the rules below are testable without mounting a toolbar.
  */
@@ -91,7 +91,7 @@ export function drawable({ schema, data }, path) {
 export function menuEntriesFrom(pas, forms, { saving = false } = {}) {
   const current = pas?.state?.name;
 
-  const entries = (pas?.transitions ?? [])
+  const moves = (pas?.transitions ?? [])
     // A transition to where we already are cannot have an effect, so offering
     // it invites a click that does nothing. Kept when the adapter cannot say
     // where it leads — Plone's @workflow names no destination, and dropping
@@ -100,6 +100,7 @@ export function menuEntriesFrom(pas, forms, { saving = false } = {}) {
     .filter((t) => !(saving && t.edits === 'discarded'))
     .map((t) => ({
       ...entry(t.id, t.label, 'transition', forms),
+      description: t.description,
       // Whether committing ends with the editor somewhere else. The dialog
       // says so first.
       relocates: Boolean(t.relocates),
@@ -107,16 +108,18 @@ export function menuEntriesFrom(pas, forms, { saving = false } = {}) {
       copies: t.edits === 'copied',
     }));
 
-  if (forms?.[UPDATE_ID]) {
-    // Named for the state it keeps you in, so it cannot be misread as a
-    // transition that does nothing.
-    const label = pas?.state?.label
-      ? `Update — stays ${pas.state.label}`
-      : 'Update';
-    entries.push(entry(UPDATE_ID, label, 'update', forms));
-  }
-
-  return entries;
+  // A save can always leave the state alone, even where the CMS has nothing
+  // else to ask about it.
+  if (!saving && !forms?.[UPDATE_ID]) return moves;
+  return [
+    {
+      ...entry(UPDATE_ID, `Keep it ${pas.state.label}`, 'update', forms),
+      description: pas.state.description,
+      // Nothing for the adapter to do but save.
+      onlySaves: !forms?.[UPDATE_ID],
+    },
+    ...moves,
+  ];
 }
 
 function entry(id, label, kind, forms) {

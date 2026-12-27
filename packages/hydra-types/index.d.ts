@@ -511,7 +511,12 @@ export interface Vocabulary {
  */
 export interface PermissionsAndState {
   /** Lifecycle position. Always present. */
-  state: { name: string; label: string };
+  state: {
+    name: string;
+    label: string;
+    /** Who can see the page in this state, as a sentence, where the CMS says. */
+    description?: string;
+  };
   /**
    * Transitions available to the current user right now. The state menu
    * renders from this — there is no separate workflow concept.
@@ -527,6 +532,8 @@ export interface PermissionsAndState {
   transitions: Array<{
     id: string;
     label: string;
+    /** What taking it does to who can see the page, as a sentence. */
+    description?: string;
     /**
      * Optional because one of the three cannot answer it. Plone's `@workflow`
      * returns each transition as `{@id, title}` and nothing else — the

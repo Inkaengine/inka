@@ -326,7 +326,7 @@ describe('PloneAdapter sharing', () => {
 describe('PloneAdapter transitions', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const site = () => {
+  const site = (may = ['edit', 'local_roles']) => {
     const writes = [];
     vi.stubGlobal(
       'fetch',
@@ -337,12 +337,17 @@ describe('PloneAdapter transitions', () => {
           return new Response(null, { status: 204 });
         }
         const answer = {
-          '/news': { id: 'news', exclude_from_nav: false },
+          '/news': {
+            id: 'news',
+            exclude_from_nav: false,
+            effective: '2026-01-01T09:00:00',
+            expires: null,
+          },
           '/news/@workflow': {
             state: { id: 'private', title: 'Private' },
             transitions: [{ '@id': 'http://cms/news/@workflow/publish', title: 'Publish' }],
           },
-          '/news/@actions': { object: [{ id: 'local_roles' }] },
+          '/news/@actions': { object: may.map((id) => ({ id })) },
           '/news/@sharing': { available_roles: [], entries: [], inherit: true },
         }[path];
         return new Response(JSON.stringify(answer), {
@@ -358,10 +363,55 @@ describe('PloneAdapter transitions', () => {
   const send = (adapter, id, data) =>
     adapter.dispatch('state.transition', { path: '/news', id, data });
 
+  test('offers what the workflow does, in its words, and claims nothing about it', async () => {
+    const { adapter } = site();
+    const { state, transitions } = await adapter.dispatch('state.get', { path: '/news' });
+    expect(state).toEqual({ name: 'private', label: 'Private' });
+    expect(transitions).toEqual([{ id: 'publish', label: 'Publish' }]);
+  });
+
   test('publishing saves nothing on the page when nothing on it changed', async () => {
     const { adapter, writes } = site();
     await send(adapter, 'publish', { id: 'news', exclude_from_nav: false, comment: 'Ready' });
     expect(writes).toEqual([['POST', '/news/@workflow/publish', { comment: 'Ready' }]]);
+  });
+
+  test('publishing sets the dates that changed, and who has access first', async () => {
+    const { adapter, writes } = site();
+    await send(adapter, 'publish', {
+      effective: '2026-01-01T09:00:00',
+      expires: '2027-01-01T09:00:00',
+      inherit: false,
+    });
+    expect(writes).toEqual([
+      ['POST', '/news/@sharing', { entries: [], inherit: false }],
+      ['POST', '/news/@workflow/publish', { expires: '2027-01-01T09:00:00' }],
+    ]);
+  });
+
+  test('a page that stays as it is can have its dates changed', async () => {
+    const { adapter, writes } = site();
+    await send(adapter, 'update', { effective: null, expires: null });
+    expect(writes).toEqual([['PATCH', '/news', { effective: null }]]);
+  });
+
+  test('asks only for what this person may change', async () => {
+    const fields = async (may, id) =>
+      Object.keys(
+        (await site(may).adapter.dispatch('state.getForms', { path: '/news' }))[id]?.schema
+          .properties ?? {},
+      );
+    const recorded = ['effective', 'expires', 'comment', 'include_children'];
+    expect(await fields([], 'publish')).toEqual(recorded);
+    expect(await fields([], 'update')).toEqual([]);
+    expect(await fields(['local_roles'], 'publish')).toEqual(['inherit', ...recorded]);
+    expect(await fields(['local_roles'], 'update')).toEqual(['inherit']);
+    expect(await fields(['edit'], 'update')).toEqual([
+      'effective',
+      'expires',
+      'id',
+      'exclude_from_nav',
+    ]);
   });
 
   test('publishing saves what did change, and follows a new address', async () => {

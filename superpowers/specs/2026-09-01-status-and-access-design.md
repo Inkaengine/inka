@@ -1,9 +1,10 @@
 # Status and access, in one place
 
-**Status:** design. Nothing here is built. The capability vocabulary and
-`PermissionsAndState` exist; no adapter advertises `per-content-permissions`
-today, so the sharing half is hidden on all three CMSes and `shareEntries` is
-`null` everywhere.
+**Status:** built, except the same dialog in Contents and tags in it. One change
+from what is below, decided 27 December: the list of outcomes and the dialog are
+one thing. "Save this page and…" keeps every choice in sight, each saying what
+it does, with what the CMS asks for the chosen one under them. Keeping the state
+is one of the choices. Save itself is still one tap.
 
 ## Short version
 

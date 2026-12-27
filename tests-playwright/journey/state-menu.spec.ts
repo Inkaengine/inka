@@ -107,17 +107,22 @@ test('choosing an entry changes nothing until it is committed', async ({
   const label = await entry.textContent();
   await entry.click();
 
+  // Every choice stays in sight.
+  await expect(page.locator('.state-menu-entry').nth(1)).toBeVisible();
+
   // The whole point. Volto's control dispatched the transition from its
   // select's onChange; this one waits, and says what it is about to do.
   const commit = page.locator('.state-commit');
   await expect(commit).toBeVisible({ timeout: 15_000 });
 
-  await page.locator('.state-back').click();
+  await page.reload();
+  await openMore(page);
+  // The page is loaded again from the start, which against WordPress is slow.
   await expect(page.locator('.state-current')).toHaveText(before ?? '', {
-    timeout: 15_000,
+    timeout: 60_000,
   });
   // eslint-disable-next-line no-console
-  console.log(`[state-menu] "${label?.trim()}" opened and backed out cleanly`);
+  console.log(`[state-menu] "${label?.trim()}" chosen and left cleanly`);
 });
 
 test('sharing and working copy no longer sit beside it', async ({
@@ -264,8 +269,7 @@ test.describe('while editing', () => {
       .locator('.state-menu-transition:not([data-entry-id="checkout"])')
       .first()
       .click(slow);
-    await expect(page.getByText('Your changes are saved with it.')).toBeVisible();
-    await page.getByRole('button', { name: /^Save: / }).click(slow);
+    await page.getByRole('button', { name: /^Save and [^…]*$/ }).click(slow);
 
     // Out of the editor, on the page, as after any save.
     await expect(page).toHaveURL((url) => url.pathname === path, slow);
@@ -292,7 +296,7 @@ test.describe('while editing', () => {
 
     // Only Plone keeps a copy beside the live page.
     await expect(page.locator('.state-menu-entry').first()).toBeVisible(slow);
-    const copy = page.getByRole('button', { name: 'Work on a draft copy' });
+    const copy = page.getByRole('radio', { name: /^Work on a draft copy/ });
     test.skip(!(await copy.isVisible()), 'this CMS keeps no copy of a live page');
     // The button closes what it opened.
     await stateButton(page).click();
@@ -301,8 +305,8 @@ test.describe('while editing', () => {
     await retitle(page, 'Only in the copy');
     await stateButton(page).click();
     await copy.click();
-    await expect(page.getByText('This page stays as it is.')).toBeVisible();
-    await page.getByRole('button', { name: /^Save: / }).click(slow);
+    await expect(page.getByText('Your changes go in the copy')).toBeVisible();
+    await page.getByRole('button', { name: /^Save and [^…]*$/ }).click(slow);
 
     await expect(page).not.toHaveURL(new RegExp(`${ROOT}(/edit)?$`), slow);
     await openMore(page);

@@ -458,11 +458,11 @@ export class StrapiAdapter extends BaseAdapter {
     const published = Boolean(entry.publishedAt);
     return {
       state: published
-        ? { name: 'published', label: 'Published' }
-        : { name: 'draft', label: 'Draft' },
+        ? { name: 'published', label: 'Published', description: 'Visitors can see it.' }
+        : { name: 'draft', label: 'Draft', description: 'Visitors cannot see it.' },
       transitions: published
-        ? [{ id: 'unpublish', label: 'Unpublish', targetState: 'draft' }]
-        : [{ id: 'publish', label: 'Publish', targetState: 'published' }],
+        ? [{ id: 'unpublish', label: 'Unpublish', description: 'Takes it off the site.', targetState: 'draft' }]
+        : [{ id: 'publish', label: 'Publish', description: 'Visitors can see it.', targetState: 'published' }],
       effective: {
         // What an API TOKEN may do, which is all or nothing: Strapi's
         // per-token scope is set in its own admin and is not readable over the

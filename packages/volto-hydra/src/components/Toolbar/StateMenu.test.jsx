@@ -1,7 +1,6 @@
 /**
- * A transition's form can still be on its way when the transition is chosen.
- * The menu used to keep the entry as it was at the click, so it said the CMS
- * asked for nothing, and never showed the form.
+ * One dialog: every choice in sight with what it does, and under them what the
+ * CMS asks for the one chosen, whose form can still be on its way.
  */
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -37,8 +36,20 @@ const Menu = (props) => (
 const transition = vi.fn(async () => ({ redirect: '/news' }));
 const state = (forms) => ({
   pas: {
-    state: { name: 'published', label: 'Published' },
-    transitions: [{ id: 'retract', label: 'Retract' }],
+    state: {
+      name: 'published',
+      label: 'Published',
+      description: 'Visitors can see it.',
+    },
+    transitions: [
+      { id: 'retract', label: 'Retract', description: 'Takes it off the site.' },
+      {
+        id: 'checkout',
+        label: 'Work on a draft copy',
+        relocates: true,
+        edits: 'copied',
+      },
+    ],
   },
   forms,
   error: null,
@@ -46,54 +57,86 @@ const state = (forms) => ({
   transition,
 });
 
+const asking = (...names) => ({
+  schema: {
+    fieldsets: [{ id: 'default', fields: names }],
+    properties: Object.fromEntries(names.map((name) => [name, {}])),
+    required: [],
+  },
+  data: { effective: 'today' },
+});
+const pick = (name) => fireEvent.click(screen.getByRole('radio', { name }));
+
 describe('StateMenu', () => {
-  it('waits for the form of the transition that was chosen, and sends what is typed', async () => {
+  it('says what each choice does, and offers no button until one is chosen', () => {
+    useContentState.mockReturnValue(state({}));
+    render(<Menu />);
+    expect(screen.getByText('Takes it off the site.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('waits for the form of the transition that was chosen, and sends what is changed', async () => {
     useContentState.mockReturnValue(state(null));
     const { rerender } = render(<Menu />);
-    fireEvent.click(screen.getByText('Retract'));
-    expect(screen.queryByText(/asks for nothing else/)).toBeNull();
-    expect(screen.getByText('Retract').disabled).toBe(true);
+    pick(/^Retract/);
+    expect(screen.getByRole('button', { name: 'Retract' }).disabled).toBe(true);
 
     useContentState.mockReturnValue(
-      state({
-        retract: {
-          schema: {
-            fieldsets: [{ id: 'default', fields: ['comment', 'effective'] }],
-            properties: { comment: {}, effective: {} },
-            required: [],
-          },
-          data: { effective: 'today' },
-        },
-      }),
+      state({ retract: asking('comment', 'effective') }),
     );
     rerender(<Menu />);
+    expect(screen.getByLabelText('effective').value).toBe('today');
     fireEvent.change(screen.getByLabelText('comment'), {
       target: { value: 'Out of date' },
     });
-    fireEvent.click(screen.getByText('Retract'));
+    // Looking at another choice loses nothing, and all of them stay in sight.
+    pick(/^Work on a draft copy/);
+    expect(screen.queryByLabelText('comment')).toBeNull();
+    pick(/^Retract/);
+    fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+    // Not the date, which was never touched.
     expect(transition).toHaveBeenCalledWith('retract', {
-      effective: 'today',
       comment: 'Out of date',
     });
   });
 
   describe('while editing', () => {
-    const asksNothing = {
-      retract: { schema: { fieldsets: [], properties: {} }, data: {} },
-    };
-    const choose = (props) => {
-      useContentState.mockReturnValue(state(asksNothing));
+    const open = (forms, props) => {
+      useContentState.mockReturnValue(state(forms));
       transition.mockClear();
       render(<Menu {...props} />);
-      fireEvent.click(screen.getByText('Retract'));
-      expect(screen.getByText('Your changes are saved with it.')).toBeTruthy();
-      fireEvent.click(screen.getByText('Save: Retract'));
+      expect(screen.getByText('Save this page and…')).toBeTruthy();
     };
+
+    it('starts at keeping the state, with what can be changed in it', async () => {
+      const save = vi.fn(async () => '/news');
+      open({ update: asking('effective') }, { save });
+      expect(screen.getByRole('radio', { name: /^Keep it Published/ }).checked).toBe(true);
+      fireEvent.change(screen.getByLabelText('effective'), {
+        target: { value: 'tomorrow' },
+      });
+      fireEvent.click(screen.getByText('Save and keep it Published'));
+      await waitFor(() =>
+        expect(save).toHaveBeenCalledWith({
+          id: 'update',
+          data: { effective: 'tomorrow' },
+        }),
+      );
+    });
+
+    it('only saves, where the CMS asks nothing of a page that stays as it is', async () => {
+      const save = vi.fn(async () => '/news');
+      open({}, { save });
+      fireEvent.click(screen.getByText('Save and keep it Published'));
+      await waitFor(() => expect(save).toHaveBeenCalledWith(null));
+    });
 
     it('saves with the transition rather than making it alone', async () => {
       const save = vi.fn(async () => '/news');
       const closeMenu = vi.fn();
-      choose({ save, closeMenu });
+      open({}, { save, closeMenu });
+      pick(/^Retract/);
+      fireEvent.click(screen.getByText('Save and retract'));
       await waitFor(() => expect(closeMenu).toHaveBeenCalled());
       expect(save).toHaveBeenCalledWith({ id: 'retract', data: {} });
       expect(transition).not.toHaveBeenCalled();
@@ -104,7 +147,8 @@ describe('StateMenu', () => {
       const save = vi.fn(async () => {
         throw new Error('The site refused.');
       });
-      choose({ save, closeMenu });
+      open({}, { save, closeMenu });
+      fireEvent.click(screen.getByText('Save and keep it Published'));
       expect(await screen.findByText('The site refused.')).toBeTruthy();
       expect(closeMenu).not.toHaveBeenCalled();
     });

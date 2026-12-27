@@ -17,29 +17,31 @@
   margin-bottom: 0.5em;
 }
 
-.state-menu-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.state-menu .state-title {
+  margin: 0 0 0.5em;
+  font-size: 1.1em;
 }
 
 .state-menu-entry {
-  display: block;
-  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.6em;
+  align-items: baseline;
   padding: 0.5em 0;
-  border: 0;
-  background: none;
-  text-align: left;
   cursor: pointer;
 }
 
-.state-menu-entry:hover {
-  text-decoration: underline;
+.state-entry-label {
+  font-weight: 600;
+}
+
+.state-entry-does {
+  grid-column: 2;
+  font-size: 0.9em;
+  opacity: 0.8;
 }
 
 .state-menu-empty,
-.state-consequence,
-.state-saves,
 .state-relocates {
   font-size: 0.9em;
   opacity: 0.8;
@@ -52,17 +54,39 @@
   margin: 0.5em 0;
 }
 
-.state-back {
+/* Volto's menus capitalise what is in them, and these are sentences. */
+#toolbar .state-menu label,
+#toolbar .state-menu button {
+  text-transform: none !important;
+}
+
+/* The menu is too narrow for a date beside its name. */
+#toolbar .state-menu .ui.form .inline.field .row > .wide.column {
+  width: 100% !important;
+}
+
+/* In reach however long the form is: what it asks scrolls under it. */
+#toolbar .state-menu > .state-commit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  margin-top: 0.75em;
+  padding: 0.75em 1em;
   border: 0;
-  background: none;
-  padding: 0 0 0.5em;
+  border-radius: 3px;
+  background: #007eb1;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  text-transform: none;
   cursor: pointer;
 }
 
-.state-commit {
-  margin-top: 0.75em;
-  padding: 0.5em 1em;
-  cursor: pointer;
+#toolbar .state-menu > .state-commit:disabled {
+  background: #6b7a80;
+  cursor: default;
 }
 
 /*
@@ -74,5 +98,14 @@
   #toolbar .menu-more.pastanaga-menu {
     max-height: 100vh;
     overflow-y: auto;
+  }
+}
+
+/* Beside the sheet's back button, in the room the sheet leaves for that. */
+@media (max-width: 767px) {
+  #toolbar .state-menu > .state-commit {
+    bottom: -44px;
+    width: calc(100% - 48px);
+    margin-left: 48px;
   }
 }

@@ -513,55 +513,50 @@ export class PloneAdapter extends BaseAdapter {
   }
 
   /**
-   * The transition body Plone accepts, from its own recorded example —
-   * tests-adapters/fixtures/plone/workflow_post_with_body.req. Nothing here is
-   * invented: comment, effective, expires and include_children are what
-   * POST @workflow/<id> already takes.
+   * What each choice in the state menu asks, as fields: who has access, how the
+   * page is listed, and its dates. Curated, not "everything the endpoints take":
+   * the moment something becomes visible is the moment its address and whether it
+   * is listed matter, and Plone burying short name in a metadata accordion is
+   * why nobody sets it until the URL is already wrong.
    */
-  transitionSchema({ visibility = false } = {}) {
-    // Curated per transition, not "everything the endpoint takes". The moment
-    // something becomes visible is the moment its address and whether it is
-    // listed actually matter — WordPress has always asked for both here, and
-    // Plone burying short name in a metadata accordion is the reason nobody
-    // sets it until the URL is already wrong. Retracting asks for none of it.
-    const visibilityFields = visibility ? ['id', 'exclude_from_nav'] : [];
+  formOf(properties, data) {
     return {
-      fieldsets: [
-        {
-          id: 'default',
-          title: 'Default',
-          fields: [
-            ...visibilityFields,
-            'comment',
-            'effective',
-            'expires',
-            'include_children',
-          ],
-        },
-      ],
+      schema: {
+        fieldsets: [
+          { id: 'default', title: 'Default', fields: Object.keys(properties) },
+        ],
+        properties,
+        required: [],
+      },
+      data,
+    };
+  }
+
+  /** The page's own fields: its address, and whether menus list it. */
+  listingFields(doc) {
+    return {
       properties: {
-        ...(visibility
-          ? {
-              id: {
-                title: 'Short name',
-                description:
-                  'The last part of this item\u2019s address. Changing it after people have linked here breaks those links.',
-                type: 'string',
-              },
-              exclude_from_nav: {
-                title: 'Exclude from navigation',
-                description:
-                  'Still readable by anyone who has the address \u2014 just not listed in menus.',
-                type: 'boolean',
-              },
-            }
-          : {}),
-        comment: {
-          title: 'Comment',
-          description: 'Recorded in this item\u2019s workflow history.',
+        id: {
+          title: 'Short name',
+          description:
+            'The last part of this item\u2019s address. Changing it after people have linked here breaks those links.',
           type: 'string',
-          widget: 'textarea',
         },
+        exclude_from_nav: {
+          title: 'Exclude from navigation',
+          description:
+            'Still readable by anyone who has the address \u2014 just not listed in menus.',
+          type: 'boolean',
+        },
+      },
+      data: { id: doc.id, exclude_from_nav: Boolean(doc.exclude_from_nav) },
+    };
+  }
+
+  /** Its dates, which a transition can set and so can an edit. */
+  dateFields(doc) {
+    return {
+      properties: {
         effective: {
           title: 'Publishing date',
           description:
@@ -575,13 +570,8 @@ export class PloneAdapter extends BaseAdapter {
           type: 'string',
           widget: 'datetime',
         },
-        include_children: {
-          title: 'Include contained items',
-          description: 'Apply the same change to everything inside this item.',
-          type: 'boolean',
-        },
       },
-      required: [],
+      data: { effective: doc.effective, expires: doc.expires },
     };
   }
 
@@ -590,16 +580,14 @@ export class PloneAdapter extends BaseAdapter {
    *
    * Plone's @sharing is entry-major — `entries[].roles` is a {Role: bool} map,
    * the grid. Role-major is what the dialog needs, so one field per role with
-   * the principals holding it, and back again on write. See
+   * the principals holding it, and back again on write (`share`). See
    * tests-adapters/fixtures/plone/sharing_folder_get.resp.
    */
-  async updateForm(path) {
+  async sharingFields(path) {
     const sharing = await this.fetchJson(`${path}/@sharing`);
-    const roles = sharing.available_roles ?? [];
-
     const properties = {};
     const data = {};
-    for (const role of roles) {
+    for (const role of sharing.available_roles) {
       properties[role.id] = {
         // Plone already writes the phrase: "Can view", "Can edit", "Can add".
         title: role.title,
@@ -612,49 +600,48 @@ export class PloneAdapter extends BaseAdapter {
         .filter((e) => givenHere(e.roles[role.id]))
         .map((e) => e.id);
     }
-
-    // Not only permissions. This is the entry for the state the document is
-    // already in, so it carries what matters there — an already-published
-    // document has no publish transition, and without this there would be
-    // nowhere to change its address or take it out of the menu.
-    const doc = await this.fetchJson(path);
-    properties.id = {
-      title: 'Short name',
-      description:
-        'The last part of this item\u2019s address. Changing it after people have linked here breaks those links.',
-      type: 'string',
-    };
-    data.id = doc?.id ?? path.split('/').pop();
-    properties.exclude_from_nav = {
-      title: 'Exclude from navigation',
-      description:
-        'Still readable by anyone who has the address \u2014 just not listed in menus.',
-      type: 'boolean',
-    };
-    data.exclude_from_nav = Boolean(doc?.exclude_from_nav);
-
     properties.inherit = {
       title: 'Inherit permissions from parent',
       description:
-        'On, people given access further up the tree also have it here. How many that is, Plone cannot say \u2014 @sharing reports inherited roles only for principals you have already named.',
+        'People given access to the folder this is in have it here too.',
       type: 'boolean',
     };
-    data.inherit = sharing.inherit ?? true;
+    data.inherit = sharing.inherit;
+    return { properties, data };
+  }
 
-    return {
-      schema: {
-        fieldsets: [
-          {
-            id: 'default',
-            title: 'Default',
-            fields: [...roles.map((r) => r.id), 'id', 'exclude_from_nav', 'inherit'],
-          },
-        ],
-        properties,
-        required: [],
-      },
-      data,
-    };
+  /**
+   * Write what a form changed of who has access. Role-major fields become
+   * Plone's entry-major {Role: bool} maps. A role the form did not send stays as
+   * it is, and so does anyone nothing changed for.
+   */
+  async share(path, form, d) {
+    if (!('inherit' in form.data)) return;
+    const sharing = await this.fetchJson(`${path}/@sharing`);
+    const roles = sharing.available_roles.map((r) => r.id);
+    const known = new Map(sharing.entries.map((e) => [e.id, e]));
+    const holds = (role, id) => givenHere(known.get(id)?.roles[role]);
+    const named = new Set([
+      ...known.keys(),
+      ...roles.flatMap((role) => d[role] ?? []),
+    ]);
+    const entries = [];
+    for (const id of named) {
+      const now = Object.fromEntries(
+        roles.map((role) => [role, d[role]?.includes(id) ?? holds(role, id)]),
+      );
+      if (roles.every((role) => now[role] === holds(role, id))) continue;
+      const type = known.get(id)?.type ?? (await this.principalType(path, id));
+      entries.push({ id, type, roles: now });
+    }
+
+    const inherit = d.inherit ?? sharing.inherit;
+    if (entries.length || inherit !== sharing.inherit) {
+      await this.fetchJson(`${path}/@sharing`, {
+        method: 'POST',
+        body: { entries, inherit },
+      });
+    }
   }
 
   /** The people and groups `typed` finds, whom a role could be given to on `path`. */
@@ -682,16 +669,16 @@ export class PloneAdapter extends BaseAdapter {
   }
 
   /**
-   * Save what a transition's form changed on the page itself: its address, and
-   * whether menus list it. Nothing when nothing did: a save is a version in the
-   * page's history, and whoever may publish a page may not be able to edit it.
+   * Save what a transition's form changed on the page itself. Nothing when
+   * nothing did: a save is a version in the page's history.
    *
+   * @param {string[]} names - the form's fields that are the page's own
    * @param {Object} was - the form's data as it was offered
    * @returns {Promise<{redirect: string}|null>} where the page went, if it moved
    */
-  async savePageFields(path, data, was, lockToken) {
+  async savePageFields(path, names, data, was, lockToken) {
     const fields = Object.fromEntries(
-      ['exclude_from_nav', 'id']
+      names
         .filter((name) => data[name] !== undefined && data[name] !== was[name])
         .map((name) => [name, data[name]]),
     );
@@ -707,47 +694,54 @@ export class PloneAdapter extends BaseAdapter {
   }
 
   async transitionForms(path) {
-    const wf = await this.fetchJson(`${path}/@workflow`);
-    const ids = (wf.transitions ?? []).map((t) => t['@id'].split('/').pop());
+    const { transitions, effective } = await this.dispatch('state.get', { path });
+    const doc = await this.fetchJson(path);
 
-    // Only fetched when something here actually asks for the document's own
-    // fields, so the common case stays one request.
-    const doc = ids.includes('publish')
-      ? await this.fetchJson(path)
-      : null;
+    // Offered only to whom Plone would take them from. A form for something the
+    // CMS then refuses is a menu that argues with itself.
+    const none = { properties: {}, data: {} };
+    const access = effective.canShare ? await this.sharingFields(path) : none;
+    const listing = effective.canEdit ? this.listingFields(doc) : none;
+    const dates = this.dateFields(doc);
+    const form = (...parts) =>
+      this.formOf(
+        Object.assign({}, ...parts.map((part) => part.properties)),
+        Object.assign({}, ...parts.map((part) => part.data)),
+      );
+    // comment, effective, expires and include_children are what POST
+    // @workflow/<id> takes, from Plone's own recorded example:
+    // tests-adapters/fixtures/plone/workflow_post_with_body.req.
+    const recorded = {
+      properties: {
+        comment: {
+          title: 'Comment',
+          description: 'Recorded in this item\u2019s workflow history.',
+          type: 'string',
+          widget: 'textarea',
+        },
+        include_children: {
+          title: 'Include contained items',
+          description: 'Apply the same change to everything inside this item.',
+          type: 'boolean',
+        },
+      },
+      data: {},
+    };
 
     const forms = {};
-    for (const t of wf.transitions ?? []) {
-      const id = t['@id'].split('/').pop();
-      const visibility = id === 'publish';
-      forms[id] = {
-        schema: this.transitionSchema({ visibility }),
-        data: visibility
-          ? {
-              id: doc?.id ?? path.split('/').pop(),
-              exclude_from_nav: Boolean(doc?.exclude_from_nav),
-            }
-          : {},
-      };
-    }
-    // Working copies take no body at all (neither PATCH nor DELETE @workingcopy
-    // does), so these are a sentence and a confirm rather than a form. They are
-    // listed by state.get only where the CMS said they are possible; an empty
-    // schema here is what makes the dialog render as prose.
-    const empty = { fieldsets: [], properties: {}, required: [] };
-    for (const id of ['checkout', 'checkin', 'cancel-checkout']) {
-      forms[id] = { schema: empty, data: {} };
+    for (const { id, relocates } of transitions) {
+      // Working copies take no body at all (neither PATCH nor DELETE
+      // @workingcopy does), so there is nothing to ask.
+      if (relocates) forms[id] = { schema: { fieldsets: [], properties: {}, required: [] }, data: {} };
+      // The address and menus matter most when a page becomes visible, and Plone
+      // does not say which of a site's transitions do that.
+      else forms[id] = form(access, dates, listing, recorded);
     }
 
-    // Changing who can reach this without moving it. A transition in the menu
-    // like any other; its target state is the one it is already in.
-    //
-    // Gated on the same flag the UI gates the control on. Offering the form
-    // while `effective.canShare` says no is a menu entry that argues with
-    // itself, and the user finds out which half was right by clicking it.
-    const { effective } = await this.dispatch('state.get', { path });
-    if (effective.canShare) {
-      forms.update = await this.updateForm(path);
+    // Staying in the state it is in, and changing what matters there: an
+    // already-published document has no publish transition to do it from.
+    if (effective.canShare || effective.canEdit) {
+      forms.update = form(access, effective.canEdit ? dates : none, listing);
     }
     return forms;
   }
@@ -1550,10 +1544,12 @@ export class PloneAdapter extends BaseAdapter {
         const buttons = actions.object_buttons ?? [];
         const has = (id) => object.some((a) => a.id === id);
         const hasButton = (id) => buttons.some((a) => a.id === id);
+        // The site's own workflow, in its own words. Deliberately no targetState
+        // and no description: @workflow gives neither, and an id does not say
+        // who will see the page. On an intranet, `publish` is for staff.
         const transitions = (wf.transitions ?? []).map((t) => ({
           id: t['@id'].split('/').pop(),
           label: t.title,
-          // Deliberately no targetState: @workflow does not name one.
         }));
 
         // Checking out a copy IS a state change — the document gains a draft
@@ -1566,6 +1562,7 @@ export class PloneAdapter extends BaseAdapter {
           transitions.push({
             id: 'checkout',
             label: 'Work on a draft copy',
+            description: 'This page stays as it is until you publish the copy.',
             relocates: true,
             edits: 'copied',
           });
@@ -1574,11 +1571,13 @@ export class PloneAdapter extends BaseAdapter {
           transitions.push({
             id: 'checkin',
             label: 'Publish the draft',
+            description: 'It replaces the page it is a copy of.',
             relocates: true,
           });
           transitions.push({
             id: 'cancel-checkout',
             label: 'Discard the draft',
+            description: 'The page it is a copy of stays as it is.',
             relocates: true,
             edits: 'discarded',
           });
@@ -1605,40 +1604,19 @@ export class PloneAdapter extends BaseAdapter {
         this.assertDeclared(args.data, this.offeredTransition(forms, args.id).schema, args.id);
         const d = args.data ?? {};
 
+        const form = forms[args.id];
+
+        // First, while the page is still in the state its sharing was offered in.
+        await this.share(args.path, form, d);
+
         if (args.id === 'update') {
-          // Transpose back: role-major fields become Plone's entry-major
-          // {Role: bool} maps. A role the form did not send stays as it is, and
-          // so does anyone nothing changed for.
-          const sharing = await this.fetchJson(`${args.path}/@sharing`);
-          const roles = sharing.available_roles.map((r) => r.id);
-          const known = new Map(sharing.entries.map((e) => [e.id, e]));
-          const holds = (role, id) => givenHere(known.get(id)?.roles[role]);
-          const named = new Set([
-            ...known.keys(),
-            ...roles.flatMap((role) => d[role] ?? []),
-          ]);
-          const entries = [];
-          for (const id of named) {
-            const now = Object.fromEntries(
-              roles.map((role) => [role, d[role]?.includes(id) ?? holds(role, id)]),
-            );
-            if (roles.every((role) => now[role] === holds(role, id))) continue;
-            const type =
-              known.get(id)?.type ?? (await this.principalType(args.path, id));
-            entries.push({ id, type, roles: now });
-          }
-
-          const inherit = d.inherit ?? sharing.inherit;
-          if (entries.length || inherit !== sharing.inherit) {
-            await this.fetchJson(`${args.path}/@sharing`, {
-              method: 'POST',
-              body: { entries, inherit },
-            });
-          }
-
-          // The rest of the form is document metadata, in a second write
-          // because @sharing takes none of it.
-          return this.savePageFields(args.path, d, forms.update.data, args.lockToken);
+          return this.savePageFields(
+            args.path,
+            ['id', 'exclude_from_nav', 'effective', 'expires'],
+            d,
+            form.data,
+            args.lockToken,
+          );
         }
 
         if (args.id === 'checkout') {
@@ -1679,7 +1657,9 @@ export class PloneAdapter extends BaseAdapter {
 
         const body = {};
         for (const field of ['comment', 'effective', 'expires', 'include_children']) {
-          if (d[field] !== undefined) body[field] = d[field];
+          if (d[field] !== undefined && d[field] !== form.data[field]) {
+            body[field] = d[field];
+          }
         }
         await this.fetchJson(`${args.path}/@workflow/${args.id}`, {
           method: 'POST',
@@ -1689,7 +1669,13 @@ export class PloneAdapter extends BaseAdapter {
         // The document's own fields go in a second write, because @workflow
         // does not take them. Transition first so this one addresses a path
         // that still exists: renaming changes it.
-        return this.savePageFields(args.path, d, forms[args.id].data, args.lockToken);
+        return this.savePageFields(
+          args.path,
+          ['id', 'exclude_from_nav'],
+          d,
+          form.data,
+          args.lockToken,
+        );
       }
 
       case 'breadcrumbs.get': {

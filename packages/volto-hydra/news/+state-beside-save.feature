@@ -1,1 +1,1 @@
-While editing, a State button beside Save saves the page and changes its state in one step. On Plone the edits can go in a draft copy instead, leaving the live page as it is.
+While editing, a State button beside Save asks what else to do with the page: keep its state, change it, or on Plone work on a draft copy and leave the live page as it is. Every choice says what it does and shows what the CMS asks for with it, such as dates and who has access. The same dialog is in the More menu when viewing a page.

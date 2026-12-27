@@ -146,6 +146,23 @@ describe('state.getForms', () => {
     }
   });
 
+  it('asks who has access with every change of state, where grants exist', async (ctx) => {
+    if (!advertises('state') || !advertises('per-content-permissions')) ctx.skip();
+    const pas: any = await target.adapter.dispatch('state.get', { path: PATH });
+    if (!pas.effective.canShare) ctx.skip();
+    const forms: any = await target.adapter.dispatch('state.getForms', {
+      path: PATH,
+    });
+    const people = (id: string) =>
+      Object.values<any>(forms[id].schema.properties).filter(
+        (field) => field.vocabulary === 'principals',
+      ).length;
+    // Making a copy is not a change to who can see this page.
+    for (const { id, relocates } of pas.transitions) {
+      if (!relocates) expect(people(id), id).toBeGreaterThan(0);
+    }
+  });
+
   it('puts principal fields in the stay-here form exactly where grants exist', async (ctx) => {
     if (!advertises('state')) ctx.skip();
     const forms: any = await target.adapter.dispatch('state.getForms', {
@@ -349,6 +366,22 @@ describe('content.update with a transition', () => {
 
     expect(await titleAt(PATH)).toBe('Saved with its state');
     expect(await stateAt(PATH)).not.toBe(before);
+  });
+
+  it('keeps the state, when that is what was chosen', async (ctx) => {
+    if (!advertises('state')) ctx.skip();
+    const forms: any = await target.adapter.dispatch('state.getForms', { path: PATH });
+    if (!forms.update) ctx.skip(); // nothing to ask, so a plain save does it
+    const before = await stateAt(PATH);
+
+    await target.adapter.dispatch('content.update', {
+      path: PATH,
+      data: { title: 'Saved as it was' },
+      transition: { id: 'update', data: {} },
+    });
+
+    expect(await titleAt(PATH)).toBe('Saved as it was');
+    expect(await stateAt(PATH)).toBe(before);
   });
 
   it('sends the edits to the copy it makes, and leaves the page alone', async (ctx) => {

@@ -10,8 +10,8 @@ import StateMenu from './StateMenu';
 import { useContentState } from './useContentState';
 
 /**
- * The state of the page being edited, beside Save: Save keeps the state, and
- * this saves and changes it. Named for the state the page is in.
+ * Beside Save, which saves the page as it is: this asks what else to do with
+ * it, and does both. Says which state the page is in.
  */
 const StateButton = ({ path, onClickHandler }) => {
   const { pas } = useContentState(path);

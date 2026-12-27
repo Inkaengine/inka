@@ -1278,10 +1278,11 @@ export class DrupalAdapter extends BaseAdapter {
           state: {
             name: published ? 'published' : 'draft',
             label: published ? 'Published' : 'Draft',
+            description: published ? 'Visitors can see it.' : 'Visitors cannot see it.',
           },
           transitions: published
-            ? [{ id: 'unpublish', label: 'Unpublish', targetState: 'draft' }]
-            : [{ id: 'publish', label: 'Publish', targetState: 'published' }],
+            ? [{ id: 'unpublish', label: 'Unpublish', description: 'Takes it off the site.', targetState: 'draft' }]
+            : [{ id: 'publish', label: 'Publish', description: 'Visitors can see it.', targetState: 'published' }],
           effective: {
             canEdit: true,
             canPublish: true,

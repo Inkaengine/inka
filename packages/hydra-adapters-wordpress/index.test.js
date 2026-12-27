@@ -173,3 +173,104 @@ describe('the front page', () => {
     ]);
   });
 });
+
+/** State, schedule and audience are fields on the post, so a choice is one write. */
+describe('a choice in the state dialog', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // As WordPress answers /wp/v2/statuses, with one from a review plugin and
+  // one of a shop's orders.
+  const flags = (slug, name, is) => [
+    slug,
+    { slug, name, public: false, private: false, protected: false, ...is },
+  ];
+  const statuses = Object.fromEntries([
+    flags('publish', 'Published', { public: true }),
+    flags('future', 'Scheduled', { protected: true }),
+    flags('draft', 'Draft', { protected: true }),
+    flags('pending', 'Pending', { protected: true }),
+    flags('private', 'Private', { private: true }),
+    flags('trash', 'Trash', {}),
+    flags('legal', 'With legal', { protected: true }),
+    flags('wc-processing', 'Processing', {}),
+  ]);
+
+  const site = (post, mayPublish = true) => {
+    const stored = {
+      id: 7, slug: 'news', parent: 0, type: 'page', password: '',
+      date: '2026-01-01T09:00:00', link: 'https://cms.example/news/',
+      title: { raw: 'News' }, content: { raw: '' },
+      _links: mayPublish ? { 'https://api.w.org/action-publish': [{}] } : {},
+      ...post,
+    };
+    const writes = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, { method, body } = {}) => {
+        if (method === 'POST') writes.push(JSON.parse(body));
+        const route = new URL(url).searchParams.get('rest_route');
+        const answer = route.endsWith('/statuses')
+          ? statuses
+          : route.endsWith('/7')
+            ? stored
+            : [stored];
+        return new Response(JSON.stringify(answer), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+    const adapter = new WordPressAdapter({
+      cmsBaseUrl: 'https://cms.example',
+      credentials: { username: 'demo', appPassword: 'x' },
+    });
+    const forms = () => adapter.dispatch('state.getForms', { path: '/news' });
+    const take = async (id, data) => {
+      await adapter.dispatch('state.transition', { path: '/news', id, data });
+      return writes;
+    };
+    const state = () => adapter.dispatch('state.get', { path: '/news' });
+    return { forms, take, state };
+  };
+
+  it("offers the site's own statuses, in its words", async () => {
+    const { state, forms } = site({ status: 'publish' });
+    const { state: now, transitions } = await state();
+    expect(now).toEqual({
+      name: 'published',
+      label: 'Published',
+      description: 'Visitors can see it.',
+    });
+    expect(transitions.map(({ id, label }) => [id, label])).toEqual([
+      ['draft', 'Change to Draft'],
+      ['pending', 'Change to Pending'],
+      ['private', 'Change to Private'],
+      ['legal', 'Change to With legal'],
+    ]);
+    expect(Object.keys(await forms())).toEqual(['draft', 'pending', 'private', 'legal', 'update']);
+  });
+
+  it('does not offer to publish to someone who may not', async () => {
+    const { state } = site({ status: 'draft' }, false);
+    expect((await state()).transitions.map(({ id }) => id)).toEqual(['pending', 'legal']);
+  });
+
+  it('gives a published page a password without touching its state or date', async () => {
+    const { forms, take } = site({ status: 'publish' });
+    const { update } = await forms();
+    expect(update.data).toMatchObject({ date: '2026-01-01T09:00:00', visibility: 'public' });
+    expect(
+      await take('update', { ...update.data, visibility: 'password', password: 'secret' }),
+    ).toEqual([{ password: 'secret' }]);
+  });
+
+  it('publishes a private page as public', async () => {
+    const { forms, take } = site({ status: 'private' });
+    const { publish } = await forms();
+    expect(await take('publish', publish.data)).toEqual([{ status: 'publish' }]);
+  });
+
+  it('asks a draft that stays one only for its address', async () => {
+    const { update } = await site({ status: 'draft' }).forms();
+    expect(Object.keys(update.schema.properties)).toEqual(['slug']);
+  });
+});

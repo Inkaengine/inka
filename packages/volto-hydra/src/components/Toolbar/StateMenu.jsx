@@ -7,25 +7,25 @@ import { useContentState } from './useContentState';
 import { drawable, menuEntriesFrom, UPDATE_ID } from './menuEntries';
 import './StateMenu.css';
 
+/** A choice's name, in the middle of the button's sentence. */
+const inSentence = (label) => label.charAt(0).toLowerCase() + label.slice(1);
+
 /**
- * Status and access, in one list.
+ * Status and access, in one dialog.
  *
- * Rendered into Volto's own state slot in the More menu — a compact control
- * inside an <li>, not a panel — so it inherits being available in view mode as
- * well as edit, and publishing does not require opening the editor.
+ * Rendered into Volto's own state slot in the More menu, so it inherits being
+ * available in view mode as well as edit, and publishing does not require
+ * opening the editor. With `save`, beside Save while editing, what is being
+ * edited is saved in the same step: publishing on its own would publish what is
+ * stored, not what is on the screen.
  *
- * Two states. The list of things that change what this document is or who can
- * reach it, and then the one you chose: a plain confirm where the CMS asks for
- * nothing, the adapter's own schema where it does. What the schema contains is
- * not the admin's business — WordPress asks for a date and a password, Drupal
- * for a revision log, Plone for effective and expiration dates and, on the
- * access entry, a field per role.
+ * Every choice stays in sight, each saying what it does, and under them what
+ * the CMS asks for the one chosen. What that is, is not the admin's business —
+ * WordPress asks for a date and a password, Drupal for a revision log, Plone
+ * for dates and who has access.
  *
- * Nothing fires on the click that opened this. That is the whole difference
- * from the component it replaces.
- *
- * With `save`, what is being edited is saved in the same step. Publishing on its
- * own would publish what is stored, not what is on the screen.
+ * Nothing fires on choosing. That is the whole difference from the component it
+ * replaces.
  */
 const StateMenu = ({ pathname, closeMenu, save }) => {
   const dispatch = useDispatch();
@@ -34,8 +34,10 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
     useContentState(pathname);
 
   // The entry's ID, as its form may still be on its way when it is chosen.
-  const [chosenId, setChosenId] = useState(null);
-  // What the editor has changed, over what the adapter's form came with.
+  // Saving keeps the state unless told otherwise; viewing has nothing to do.
+  const [chosenId, setChosenId] = useState(save ? UPDATE_ID : null);
+  // What the editor has changed in each choice's form. Only that is sent: the
+  // rest is as it was when the form came, and the page may have been edited since.
   const [changes, setChanges] = useState({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -59,16 +61,13 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
   }
 
   const entries = menuEntriesFrom(pas, forms, { saving: Boolean(save) });
-
-  const choose = (entry) => {
-    setFailure(null);
-    setChosenId(entry.id);
-    setChanges({});
-  };
   const chosen = entries.find((entry) => entry.id === chosenId) ?? null;
-  const formData = { ...chosen?.data, ...changes };
+  const changed = changes[chosenId] ?? {};
   const form = chosen?.asks
-    ? drawable({ schema: chosen.schema, data: formData }, pathname)
+    ? drawable(
+        { schema: chosen.schema, data: { ...chosen.data, ...changed } },
+        pathname,
+      )
     : null;
 
   const commit = async () => {
@@ -77,14 +76,17 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
 
     try {
       if (save) {
-        const next = await save({ id: chosen.id, data: formData });
+        const next = await save(
+          chosen.onlySaves ? null : { id: chosen.id, data: changed },
+        );
         closeMenu?.();
         // The form refused, and is showing the author what to fix.
         if (next) history.push(next);
         return;
       }
-      const result = await transition(chosen.id, formData);
+      const result = await transition(chosen.id, changed);
       setChosenId(null);
+      setChanges({});
       // Volto closed this menu after acting, and so must we — it survives a
       // route change, so leaving it open means the next thing the user opens
       // is a menu describing the document they just left.
@@ -109,91 +111,89 @@ const StateMenu = ({ pathname, closeMenu, save }) => {
     }
   };
 
-  if (chosen) {
-    return (
-      <div className="state-menu state-menu-chosen">
-        <button className="state-back" onClick={() => setChosenId(null)}>
-          ← {pas.state.label}
-        </button>
+  const does = chosen && inSentence(chosen.label);
+  const button = save ? `Save and ${does}` : chosen?.label;
 
-        {chosen.kind === UPDATE_ID ? (
-          <p className="state-consequence">
-            {`Stays ${pas.state.label}. Everything below applies to it as it is
-              — who can reach it, and how it appears.`}
-          </p>
-        ) : (
-          forms &&
-          !chosen.asks && (
-            <p className="state-consequence">
-              {`“${chosen.label}” takes effect immediately. This CMS asks for nothing else.`}
-            </p>
-          )
-        )}
+  return (
+    <div className="state-menu">
+      {save ? (
+        <h2 className="state-title">Save this page and…</h2>
+      ) : (
+        <>
+          <span className="state-label">State</span>
+          <span className={`state-current state-${pas.state.name}`}>
+            {pas.state.label}
+          </span>
+        </>
+      )}
+      <div
+        className="state-menu-list"
+        role="radiogroup"
+        aria-label={save ? 'Save this page and' : 'State'}
+      >
+        {entries.map((entry) => (
+          <label
+            key={entry.id}
+            className={`state-menu-entry state-menu-${entry.kind}`}
+            data-entry-id={entry.id}
+          >
+            <input
+              type="radio"
+              name="state-menu"
+              checked={entry.id === chosenId}
+              onChange={() => {
+                setFailure(null);
+                setChosenId(entry.id);
+              }}
+            />
+            <span className="state-entry-label">{entry.label}</span>
+            {entry.description && (
+              <span className="state-entry-does">{entry.description}</span>
+            )}
+          </label>
+        ))}
+      </div>
+      {entries.length === 0 && (
+        // Not an error: a document can legitimately have nowhere to go and
+        // no per-document grants to hand out.
+        <p className="state-menu-empty">Nothing to change from here.</p>
+      )}
 
-        {form && (
-          <InlineForm
-            schema={form.schema}
-            formData={form.data}
-            onChangeField={(id, value) =>
-              setChanges((data) => ({ ...data, ...form.changed(id, value) }))
-            }
-            title={chosen.label}
-          />
-        )}
+      {form && (
+        <InlineForm
+          key={chosen.id}
+          schema={form.schema}
+          formData={form.data}
+          onChangeField={(id, value) =>
+            setChanges((all) => ({
+              ...all,
+              [chosen.id]: { ...all[chosen.id], ...form.changed(id, value) },
+            }))
+          }
+        />
+      )}
 
-        {save && (
-          <p className="state-saves">
-            {chosen.copies
-              ? 'Your changes go in the copy. This page stays as it is.'
-              : 'Your changes are saved with it.'}
-          </p>
-        )}
+      {chosen?.relocates && (
+        // Said before committing, not discovered after: this ends with the
+        // editor looking at a different document.
+        <p className="state-relocates">
+          {save && chosen.copies
+            ? 'Your changes go in the copy, and this will take you to it.'
+            : 'This will take you to the other copy.'}
+        </p>
+      )}
 
-        {chosen.relocates && (
-          // Said before committing, not discovered after: this ends with the
-          // editor looking at a different document.
-          <p className="state-relocates">
-            This will take you to the copy you will be working on.
-          </p>
-        )}
+      {failure && <p className="state-error">{failure}</p>}
 
-        {failure && <p className="state-error">{failure}</p>}
-
+      {chosen && (
         <button
           className="state-commit"
           onClick={commit}
           disabled={busy || !forms}
         >
-          {busy ? 'Working…' : save ? `Save: ${chosen.label}` : chosen.label}
+          {busy ? 'Working…' : button}
         </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="state-menu">
-      <span className="state-label">State</span>
-      <span className={`state-current state-${pas.state.name}`}>
-        {pas.state.label}
-      </span>
-      <ul className="state-menu-list">
-        {entries.map((entry) => (
-          <li key={entry.id}>
-            <button
-              className={`state-menu-entry state-menu-${entry.kind}`}
-              data-entry-id={entry.id}
-              onClick={() => choose(entry)}
-            >
-              {entry.label}
-            </button>
-          </li>
-        ))}
-        {entries.length === 0 && (
-          // Not an error: a document can legitimately have nowhere to go and
-          // no per-document grants to hand out.
-          <li className="state-menu-empty">Nothing to change from here.</li>
-        )}
-      </ul>
+      )}
     </div>
   );
 };

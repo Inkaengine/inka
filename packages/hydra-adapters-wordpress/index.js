@@ -27,20 +27,12 @@ const STATE_MAP = {
   future: 'scheduled',
 };
 
-const TRANSITIONS = {
-  draft: [
-    { id: 'publish', label: 'Publish', targetState: 'published' },
-    { id: 'pending', label: 'Submit for review', targetState: 'pending' },
-  ],
-  pending: [
-    { id: 'publish', label: 'Publish', targetState: 'published' },
-    { id: 'draft', label: 'Back to draft', targetState: 'draft' },
-  ],
-  publish: [
-    { id: 'draft', label: 'Unpublish', targetState: 'draft' },
-    { id: 'private', label: 'Make private', targetState: 'private' },
-  ],
-  private: [{ id: 'publish', label: 'Publish', targetState: 'published' }],
+/** Who can see a page in a status, from what WordPress says of the status. */
+const whoSees = (status) => {
+  if (status.slug === 'future') return 'Visitors can see it from its publishing date.';
+  if (status.public) return 'Visitors can see it.';
+  if (status.private) return 'Only people allowed to read private pages can see it.';
+  return 'Visitors cannot see it.';
 };
 
 /**
@@ -1312,18 +1304,22 @@ export class WordPressAdapter extends BaseAdapter {
     const form = this.offeredTransition(forms, transition.id);
     this.assertDeclared(transition.data, form.schema, transition.id);
     const asked = transition.data ?? {};
+    // The edits it is saved with may have set the same thing, so an answer left
+    // as it was offered is not one.
+    const changed = (name) =>
+      asked[name] !== undefined && asked[name] !== form.data[name];
 
-    const body = {
-      ...(await this.postBody(id, data)),
-      status: asked.visibility === 'private' ? 'private' : transition.id,
-    };
-    if (asked.date) body.date = asked.date;
-    if (asked.slug) body.slug = asked.slug;
-    // Sent unconditionally when visibility was answered: clearing a password
-    // is how you make a protected post public again, and skipping an empty
-    // value would silently leave it protected.
-    if (asked.visibility !== undefined) {
-      body.password = asked.visibility === 'password' ? asked.password : '';
+    const body = await this.postBody(id, data);
+    if (transition.id !== 'update') {
+      body.status = transition.id;
+    }
+    if (asked.date && changed('date')) body.date = asked.date;
+    if (asked.slug && changed('slug')) body.slug = asked.slug;
+    // An empty password is sent too: clearing it is how you make a protected
+    // post public again.
+    if (changed('visibility') || changed('password')) {
+      const { visibility, password } = { ...form.data, ...asked };
+      body.password = visibility === 'password' ? password : '';
     }
 
     const saved = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
@@ -1331,8 +1327,43 @@ export class WordPressAdapter extends BaseAdapter {
       body,
     });
     // The session has to follow a page that moved.
-    if (!asked.slug || asked.slug === form.data.slug) return null;
+    if (!body.slug) return null;
     return { redirect: await this.pathOfPost(saved) };
+  }
+
+  /** This site's statuses, a plugin's among them, by slug. */
+  async statuses() {
+    return this.cachedRead('statuses', () =>
+      this.fetchJson('/wp/v2/statuses', { params: { context: 'edit' } }),
+    );
+  }
+
+  /**
+   * The statuses this person can put a page in. WordPress has no workflow to
+   * ask: any status can follow any other, and what limits it is the right to
+   * publish, which it answers for each page.
+   */
+  async statusesFor(post) {
+    const mayPublish = this.mayPublish(post);
+    return Object.values(await this.statuses()).filter(
+      (status) =>
+        status.slug !== post.status &&
+        // Publishing with a date to come is how a page is scheduled.
+        status.slug !== 'future' &&
+        // One that is none of these is not about who sees a page: the trash, or
+        // a shop's order statuses.
+        (status.public || status.private || status.protected) &&
+        (mayPublish || !(status.public || status.private)),
+    );
+  }
+
+  /**
+   * WordPress answers "may this user publish this post" per object, in the
+   * edit-context response: the presence of wp:action-publish IS the answer. A
+   * Contributor holds edit_posts without publish_posts.
+   */
+  mayPublish(post) {
+    return Boolean(post._links?.['https://api.w.org/action-publish']);
   }
 
   async transitionForms(path) {
@@ -1345,70 +1376,78 @@ export class WordPressAdapter extends BaseAdapter {
     // special case worth hardcoding in the admin — it is just what this
     // CMS asks for when you publish, the way Plone asks for effective and
     // expiration dates.
-    const publishSchema = {
-      fieldsets: [
-        {
-          id: 'default',
-          title: 'Default',
-          fields: ['date', 'visibility', 'password', 'slug'],
-        },
-      ],
-      properties: {
-        date: {
-          title: 'Publish',
-          description:
-            'Leave empty to publish immediately. A future date schedules it — the post stays invisible until then.',
-          type: 'string',
-          widget: 'datetime',
-        },
-        visibility: {
-          title: 'Visibility',
-          description:
-            'Private is visible to editors and administrators only. Password-protected is visible to anyone who has the password.',
-          type: 'string',
-          choices: [
-            ['public', 'Public'],
-            ['private', 'Private'],
-            ['password', 'Password protected'],
-          ],
-        },
-        password: {
-          title: 'Password',
-          description: 'Used only when visibility is password-protected.',
-          type: 'string',
-        },
-        slug: {
-          title: 'URL slug',
-          description: 'The last part of this post\u2019s address.',
-          type: 'string',
-        },
+    const fields = {
+      date: {
+        title: 'Publish',
+        description:
+          'Leave empty to publish immediately. A future date schedules it — the post stays invisible until then.',
+        type: 'string',
+        widget: 'datetime',
       },
-      required: [],
+      visibility: {
+        title: 'Visibility',
+        description:
+          'Password-protected is visible to anyone who has the password.',
+        type: 'string',
+        choices: [
+          ['public', 'Public'],
+          ['password', 'Password protected'],
+        ],
+      },
+      password: {
+        title: 'Password',
+        description: 'Used only when visibility is password-protected.',
+        type: 'string',
+      },
+      slug: {
+        title: 'URL slug',
+        description: 'The last part of this post\u2019s address.',
+        type: 'string',
+      },
     };
-
     const current = {
       date: post.status === 'future' ? post.date : '',
-      visibility:
-        post.status === 'private'
-          ? 'private'
-          : post.password
-            ? 'password'
-            : 'public',
+      visibility: post.password ? 'password' : 'public',
       password: post.password ?? '',
       slug: post.slug,
     };
+    const form = (properties, data) => {
+      const names = Object.keys(properties);
+      return {
+        schema: {
+          fieldsets: names.length
+            ? [{ id: 'default', title: 'Default', fields: names }]
+            : [],
+          properties,
+          required: [],
+        },
+        data: Object.fromEntries(names.map((name) => [name, data[name]])),
+      };
+    };
 
-    const empty = { fieldsets: [], properties: {}, required: [] };
     const forms = {};
-    for (const t of TRANSITIONS[post.status] ?? []) {
-      // Only becoming visible asks anything. Going back to draft or
-      // pending takes it away from an audience; there is nothing to
-      // configure about that.
-      forms[t.id] =
-        t.targetState === 'published' || t.targetState === 'private'
-          ? { schema: publishSchema, data: current }
-          : { schema: empty, data: {} };
+    for (const status of await this.statusesFor(post)) {
+      // Only becoming visible asks anything. Taking it away from an audience
+      // has nothing to configure.
+      forms[status.slug] = form(status.public ? fields : {}, current);
     }
+
+    // Staying as it is. Published, or about to be, that has a date and an
+    // audience.
+    const { slug } = fields;
+    const reaches = ['publish', 'future'].includes(post.status);
+    forms.update = form(
+      reaches
+        ? {
+            ...fields,
+            date: {
+              ...fields.date,
+              description: 'A future date takes it off the site until then.',
+            },
+          }
+        : { slug },
+      { ...current, date: post.date },
+    );
     return forms;
   }
 
@@ -1720,23 +1759,22 @@ export class WordPressAdapter extends BaseAdapter {
         const post = await this.fetchJson(`/wp/v2/${this.postType}/${id}`, {
           params: { context: 'edit' },
         });
-        // WordPress answers "may this user publish this post" per object, in
-        // the edit-context response we already have: the presence of
-        // wp:action-publish IS the answer. A Contributor holds edit_posts
-        // without publish_posts, and hardcoding true here put a Publish button
-        // in front of them that the REST API then refused.
-        const canPublish = Boolean(
-          post._links?.['https://api.w.org/action-publish'],
-        );
+        const status = (await this.statuses())[post.status];
         return {
           state: {
             name: STATE_MAP[post.status] ?? post.status,
-            label: post.status,
+            label: status.name,
+            description: whoSees(status),
           },
-          transitions: TRANSITIONS[post.status] ?? [],
+          transitions: (await this.statusesFor(post)).map((to) => ({
+            id: to.slug,
+            label: `Change to ${to.name}`,
+            description: whoSees(to),
+            targetState: STATE_MAP[to.slug] ?? to.slug,
+          })),
           effective: {
             canEdit: true,
-            canPublish,
+            canPublish: this.mayPublish(post),
             canDelete: true,
             canShare: false,
             canComment: post.comment_status === 'open',

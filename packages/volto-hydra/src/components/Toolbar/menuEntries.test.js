@@ -29,8 +29,8 @@ describe('menuEntriesFrom', () => {
       },
       forms,
     );
-    expect(entries.map((e) => e.id)).toEqual(['publish', 'update']);
-    expect(entries[0].schema.properties.comment).toBeDefined();
+    expect(entries.map((e) => e.id)).toEqual(['update', 'publish']);
+    expect(entries[1].schema.properties.comment).toBeDefined();
   });
 
   it('drops a transition that leads where we already are', () => {
@@ -46,7 +46,7 @@ describe('menuEntriesFrom', () => {
       },
       forms,
     );
-    expect(entries.map((e) => e.id)).toEqual(['retract', 'update']);
+    expect(entries.map((e) => e.id)).toEqual(['update', 'retract']);
   });
 
   it('keeps a transition that cannot say where it leads', () => {
@@ -194,8 +194,14 @@ describe('entries that save the edits', () => {
   const ids = (options) => menuEntriesFrom(pas, {}, options).map(({ id }) => id);
 
   it('leave out what would throw the edits away', () => {
-    expect(ids({ saving: true })).toEqual(['checkout']);
+    expect(ids({ saving: true })).toEqual(['update', 'checkout']);
     expect(ids()).toEqual(['checkout', 'cancel-checkout']);
+  });
+
+  it('can always leave the state alone, and only save where nothing is asked', () => {
+    const [keep] = menuEntriesFrom(pas, {}, { saving: true });
+    expect(keep).toMatchObject({ label: 'Keep it Published', onlySaves: true });
+    expect(menuEntriesFrom(pas, forms, { saving: true })[0].onlySaves).toBe(false);
   });
 
   it('say which one puts them in a copy', () => {

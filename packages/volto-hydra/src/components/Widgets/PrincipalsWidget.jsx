@@ -86,6 +86,7 @@ const PrincipalsWidget = (props) => {
   return (
     <FormFieldWrapper {...props} columns={1}>
       <div className="principals-widget">
+        <span className="principals-title">{props.title}</span>
         <Select
           inputId={`field-${id}`}
           aria-label={intl.formatMessage(messages.search)}
