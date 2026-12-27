@@ -288,6 +288,33 @@ describe('querystring.getIndexes', () => {
     );
   });
 
+  it('gives each page in a listing a value for those', async () => {
+    // Under the index's own name, which is how the column finds it. Without
+    // one the column is there and every cell in it is empty.
+    const { indexes }: any = await target.adapter.dispatch(
+      'querystring.getIndexes',
+      {},
+    );
+    const shown = Object.entries<any>(indexes).filter(([, i]) => i.column);
+    const listed: any = await target.adapter.dispatch('tree.list', {
+      parent: '/news',
+    });
+    const page = listed.items.find((i: any) => i.path === '/news/first-post');
+    for (const [name, index] of shown) {
+      for (const item of listed.items) {
+        expect(Object.keys(item.columns), item.path).toContain(name);
+      }
+      const value = page.columns[name];
+      expect(value, `${name} of a published page`).toBeTruthy();
+      if (index.type === 'date') {
+        expect(new Date(value).getTime(), `${name}: ${value}`).not.toBeNaN();
+      } else if (index.values) {
+        // Said as the index says it, which is where its title is.
+        expect(Object.keys(index.values), name).toContain(value);
+      }
+    }
+  });
+
   it('names its own sort keys', async () => {
     // `sortable_indexes` is a SEPARATE key in a real @querystring response, and
     // a separate VOCABULARY — not the queryable indexes filtered on a flag.

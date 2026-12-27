@@ -66,6 +66,7 @@ import deleteSVG from '@plone/volto/icons/delete.svg';
 import copySVG from '@plone/volto/icons/copy.svg';
 import renameSVG from '@plone/volto/icons/rename.svg';
 import semaphoreSVG from '@plone/volto/icons/semaphore.svg';
+import { asShown } from '../../../../../components/Contents/columns';
 import ContentsSpaces from '../../../../../components/Contents/ContentsSpaces';
 import NoContents from '../../../../../components/Contents/NoContents';
 import SpacesBreadcrumbs from '../../../../../components/Contents/SpacesBreadcrumbs';
@@ -280,6 +281,7 @@ export function columnsFromIndexes(indexes) {
     values[name] = {
       label: index.title ?? name,
       type: index.type,
+      titles: index.values,
       selected: index.column === true,
     };
   }
@@ -1865,7 +1867,10 @@ class Contents extends Component {
                                   {this.state.items.map((item, order) => (
                                     <ContentsItem
                                       key={item['@id']}
-                                      item={item}
+                                      item={asShown(
+                                        item,
+                                        this.state.index.values,
+                                      )}
                                       order={order}
                                       selected={
                                         indexOf(

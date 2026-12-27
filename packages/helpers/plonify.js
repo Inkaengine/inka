@@ -26,7 +26,8 @@ const isFolderish = (doc) =>
 
 export function documentToPlone(doc) {
   if (!doc) return doc;
-  const { blocks, blocksLayout, fields, _adapter, id, path, type, title, state, context, ...rest } = doc;
+  // `columns` is for a row of a listing (rowToPlone), not for the page itself.
+  const { columns, blocks, blocksLayout, fields, _adapter, id, path, type, title, state, context, ...rest } = doc;
   return {
     ...fields,
     ...rest,
@@ -75,9 +76,12 @@ function componentsToPlone(context, path) {
   );
 }
 
+/** A row has its columns beside its fields, as a catalog result does. */
+const rowToPlone = (doc) => ({ ...doc.columns, ...documentToPlone(doc) });
+
 /** Listings, search and folder contents share one envelope in Plone. */
 function resultsToPlone(result, path) {
-  const items = (result?.items ?? []).map(documentToPlone);
+  const items = (result?.items ?? []).map(rowToPlone);
   return {
     '@id': path,
     items,

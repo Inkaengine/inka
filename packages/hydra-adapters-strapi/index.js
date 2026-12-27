@@ -927,6 +927,7 @@ export class StrapiAdapter extends BaseAdapter {
       // the state IS here — Strapi has no permission-bearing states, just the
       // two variants.
       state: entry.publishedAt ? 'published' : 'draft',
+      columns: { publishedAt: entry.publishedAt, updatedAt: entry.updatedAt },
       _adapter: { raw: entry },
     };
   }

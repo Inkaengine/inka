@@ -273,4 +273,15 @@ test('the columns on offer are the backend\'s own fields', async ({
     headers.length,
     `column headers rendered (offered: ${offered.join(', ')})`,
   ).toBeGreaterThan(1);
+
+  // With something in them, for a page that has been published and saved.
+  await page.keyboard.press('Escape');
+  const { published } = fixtureFor(testInfo.project.name);
+  const row = page.locator(`tr[aria-label="${published.path}"]`);
+  // Between the handle, tick and title before them and the menu after.
+  const cells = row.locator('td');
+  await expect(cells.nth(4)).toBeVisible();
+  for (let at = 3; at < (await cells.count()) - 1; at += 1) {
+    await expect(cells.nth(at), `column ${at}`).not.toHaveText(/^\s*(None)?\s*$/);
+  }
 });

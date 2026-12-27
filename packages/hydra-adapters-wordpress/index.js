@@ -898,6 +898,7 @@ export class WordPressAdapter extends BaseAdapter {
           : {}),
       },
       state: STATE_MAP[post.status] ?? post.status,
+      columns: { status: post.status, modified: post.modified },
       _adapter: { raw: post },
     };
   }
@@ -1338,7 +1339,10 @@ export class WordPressAdapter extends BaseAdapter {
   /** This site's statuses, a plugin's among them, by slug. */
   async statuses() {
     return this.cachedRead('statuses', () =>
-      this.fetchJson('/wp/v2/statuses', { params: { context: 'edit' } }),
+      this.fetchJson('/wp/v2/statuses', {
+        // A visitor may not ask for more than the public ones.
+        params: this.authenticated ? { context: 'edit' } : {},
+      }),
     );
   }
 
@@ -1354,9 +1358,7 @@ export class WordPressAdapter extends BaseAdapter {
         status.slug !== post.status &&
         // Publishing with a date to come is how a page is scheduled.
         status.slug !== 'future' &&
-        // One that is none of these is not about who sees a page: the trash, or
-        // a shop's order statuses.
-        (status.public || status.private || status.protected) &&
+        isAboutPages(status) &&
         (mayPublish || !(status.public || status.private)),
     );
   }
@@ -2620,9 +2622,10 @@ export class WordPressAdapter extends BaseAdapter {
         // magazine has article/section. Hardcoding "categories and tags"
         // would offer a query builder that does not describe this site, which
         // is exactly as useless as offering Plone's portal_type here.
-        const [types, taxonomies] = await Promise.all([
+        const [types, taxonomies, statuses] = await Promise.all([
           this.cachedMeta('types', () => this.fetchJson('/wp/v2/types')),
           this.cachedMeta('taxonomies', () => this.fetchJson('/wp/v2/taxonomies')),
+          this.statuses(),
         ]);
 
         const indexes = {
@@ -2673,12 +2676,13 @@ export class WordPressAdapter extends BaseAdapter {
             // `?status=` takes a list; there is no status_exclude.
             operations: ['selection.any'],
             operators: operatorsFor(['selection.any']),
-            values: {
-              publish: { title: 'Published' },
-              draft: { title: 'Draft' },
-              pending: { title: 'Pending review' },
-              private: { title: 'Private' },
-            },
+            values: Object.fromEntries(
+              Object.values(statuses)
+                // A visitor is told less of each: only the public ones, and
+                // not that they are.
+                .filter((s) => !this.authenticated || isAboutPages(s))
+                .map(({ slug, name }) => [slug, { title: name }]),
+            ),
           },
           author: {
             title: 'Author',
@@ -3026,6 +3030,13 @@ const WP_ORDERBY = new Set([
   'title',
   'menu_order',
 ]);
+
+/**
+ * One that is not public, private or protected says nothing of who sees a page:
+ * the trash, or a shop's order statuses.
+ */
+const isAboutPages = (status) =>
+  status.public || status.private || status.protected;
 
 function orderByFor(index) {
   if (WP_ORDERBY.has(index)) return index;

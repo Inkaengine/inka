@@ -342,6 +342,12 @@ export interface Document {
   fields: Record<string, unknown>;
   /** Canonical workflow state, mapped by the adapter from its CMS's names. */
   state?: string;
+  /**
+   * What a listing shows of it: its value for each index this CMS marks
+   * `column`, by the index's name. An index with `values` is given one of their
+   * keys. Null where the page has none.
+   */
+  columns?: Record<string, unknown>;
   /** Escape hatch for adapter-internal use. Never read by the admin. */
   _adapter?: { raw: unknown };
 }
@@ -460,7 +466,7 @@ export interface QueryIndex {
   sortable: boolean;
   /** What KIND of value it holds, for a caller drawing it as a column. */
   type?: 'string' | 'date' | 'boolean' | 'array' | 'number';
-  /** Offered as a contents column by default. */
+  /** Offered as a contents column by default: see `Document.columns`. */
   column?: boolean;
   /** This CMS's operation ids for this index, e.g. 'selection.any'. */
   operations: string[];

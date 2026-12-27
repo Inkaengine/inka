@@ -623,6 +623,10 @@ export class DrupalAdapter extends BaseAdapter {
         ),
       },
       state: STATE_MAP[String(flat.attributes.status)] ?? 'draft',
+      columns: {
+        status: flat.attributes.status ? 'published' : 'draft',
+        changed: flat.attributes.changed,
+      },
       _adapter: { raw: flat },
     };
   }
@@ -1576,7 +1580,7 @@ export class DrupalAdapter extends BaseAdapter {
             title: 'State',
             // Shown as a column by default: see the contract.
             column: true,
-            type: 'boolean',
+            type: 'string',
             group: 'Metadata',
             enabled: true,
             sortable: false,

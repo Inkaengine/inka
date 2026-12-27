@@ -1226,6 +1226,21 @@ function blocksSearchableText(blocks) {
 }
 
 /**
+ * A stable, distinct date per document, so ordering by one is observable.
+ * Minutes apart within one day: far enough to order, close enough that a
+ * fixture reads as "about the same time".
+ */
+const mockDateFor = (path, offsetMinutes) => {
+  let hash = 0;
+  for (const ch of String(path)) hash = (hash * 31 + ch.charCodeAt(0)) % 1440;
+  const minutes = (hash + offsetMinutes) % 1440;
+  const day = 1 + (hash % 27);
+  return new Date(
+    Date.UTC(2025, 0, day, Math.floor(minutes / 60), minutes % 60),
+  ).toISOString();
+};
+
+/**
  * Format a content item for search results
  * Includes image_field and image_scales matching real Plone API structure
  * Includes is_folderish for folder navigation in object browser
@@ -1440,6 +1455,9 @@ function formatSearchItem(content, baseUrl) {
     // The catalog's floor for an item with no publishing date.
     'effective': content.effective || UNSET_EFFECTIVE,
     'created': content.created || null,
+    // The date the page itself answers with.
+    'modified':
+      content.modified || mockDateFor(new URL(content['@id'], baseUrl || 'http://mock').pathname, 7),
     // Catalog brain attributes that nav-shaped listings rely on:
     // - getObjPositionInParent: position within immediate parent folder
     //   (from __metadata__.json ordering). The hierarchical post-sort
@@ -3167,19 +3185,6 @@ function enrichContent(content, urlPath, baseUrl, expandList = [], sessionId, ex
 
   // Transform distribution blob_path fields to download URLs
   const transformed = transformBlobPaths(content, fullUrl);
-
-  // A stable, distinct date per document, so ordering by one is observable.
-  // Minutes apart within one day: far enough to order, close enough that a
-  // fixture reads as "about the same time".
-  const mockDateFor = (path, offsetMinutes) => {
-    let hash = 0;
-    for (const ch of String(path)) hash = (hash * 31 + ch.charCodeAt(0)) % 1440;
-    const minutes = (hash + offsetMinutes) % 1440;
-    const day = 1 + (hash % 27);
-    return new Date(
-      Date.UTC(2025, 0, day, Math.floor(minutes / 60), minutes % 60),
-    ).toISOString();
-  };
 
   // Dynamically build items (folder children) like Plone does,
   // sorted by __metadata__.json ordering

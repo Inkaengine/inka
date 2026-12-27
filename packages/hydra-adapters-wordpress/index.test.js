@@ -200,6 +200,8 @@ describe('a choice in the state dialog', () => {
     post_tag: { name: 'Tags', types: ['post', 'page'], rest_base: 'tags' },
   };
 
+  const types = { page: { name: 'Pages', rest_base: 'pages' } };
+
   const site = (post, mayPublish = true) => {
     const stored = {
       id: 7, slug: 'news', parent: 0, type: 'page', password: '',
@@ -218,6 +220,8 @@ describe('a choice in the state dialog', () => {
           ? statuses
           : route.endsWith('/taxonomies')
           ? taxonomies
+          : route.endsWith('/types')
+          ? types
           : route.endsWith('/tags')
           ? [{ id: 3, name: 'Roads' }, { id: 4, name: 'Rail' }]
           : route.endsWith('/7')
@@ -238,8 +242,22 @@ describe('a choice in the state dialog', () => {
       return writes;
     };
     const state = () => adapter.dispatch('state.get', { path: '/news' });
-    return { forms, take, state };
+    const indexes = async () =>
+      (await adapter.dispatch('querystring.getIndexes', {})).indexes;
+    return { forms, take, state, indexes };
   };
+
+  it('is called the same in a listing', async () => {
+    const { status } = await site({ status: 'legal' }).indexes();
+    expect(status.values).toEqual({
+      publish: { title: 'Published' },
+      future: { title: 'Scheduled' },
+      draft: { title: 'Draft' },
+      pending: { title: 'Pending' },
+      private: { title: 'Private' },
+      legal: { title: 'With legal' },
+    });
+  });
 
   it("offers the site's own statuses, in its words", async () => {
     const { state, forms } = site({ status: 'publish' });

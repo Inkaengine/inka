@@ -18,6 +18,35 @@ describe('plonify: the search envelope', () => {
     expect(out.items_total).toBe(1);
   });
 
+  it("puts a page's values for the CMS's own columns where a row is read", () => {
+    const out = plonify(
+      'tree.list',
+      {
+        items: [
+          {
+            ...results.items[0],
+            state: 'published',
+            columns: { status: 'publish', modified: '2026-01-02', title: 'x' },
+          },
+        ],
+      },
+      { path: '/news' },
+    );
+    expect(out.items[0]).toMatchObject({
+      status: 'publish',
+      modified: '2026-01-02',
+      review_state: 'published',
+      title: 'First post',
+    });
+    expect('columns' in out.items[0]).toBe(false);
+  });
+
+  it('keeps them out of the page itself, which is saved back', () => {
+    const page = { ...results.items[0], columns: { status: 'publish' } };
+    const out = plonify('content.get', page, { path: '/news/first-post' });
+    expect('columns' in out || 'status' in out).toBe(false);
+  });
+
   it('passes batching through when there is some', () => {
     const batched = {
       ...results,

@@ -511,6 +511,9 @@ export class PloneAdapter extends BaseAdapter {
       blocksLayout: { items: [] },
       fields: raw,
       state: STATE_MAP[raw.review_state] ?? raw.review_state,
+      columns: Object.fromEntries(
+        [...PLONE_DEFAULT_COLUMNS].map((name) => [name, raw[name]]),
+      ),
       _adapter: { raw },
     };
   }
@@ -1507,7 +1510,7 @@ export class PloneAdapter extends BaseAdapter {
         // reads raw.UID for the document's id, so without this every listed
         // document's id was its URL against a real Plone, while our mock (which
         // used to send every field unasked) showed a proper id.
-        params.set('metadata_fields', 'UID');
+        for (const name of BRIEF_FIELDS) params.append('metadata_fields', name);
         const raw = await this.fetchJson(
           `${args.path ?? ''}/@search?${params.toString()}`,
         );
@@ -1542,11 +1545,11 @@ export class PloneAdapter extends BaseAdapter {
         // positions on disk and ignored a reorder made in the session — the
         // same shape as the @order incident this adapter already carries a
         // note about: the write was corrected and the read was never checked.
-        // metadata_fields=UID for the same reason as search above: toBrief
-        // reads it, and a default summary does not carry it.
+        // metadata_fields for the same reason as search above: toBrief reads
+        // them, and a default summary does not carry them.
         const raw = await this.fetchJson(
           `${base}/@search?path.depth=1&sort_on=getObjPositionInParent` +
-            `&metadata_fields=UID`,
+            BRIEF_FIELDS.map((name) => `&metadata_fields=${name}`).join(''),
         );
         return {
           items: (raw.items ?? []).map((i) => this.toBrief(i)),
@@ -1760,6 +1763,8 @@ export class PloneAdapter extends BaseAdapter {
  * nothing to say it is wrong.
  */
 const PLONE_DEFAULT_COLUMNS = new Set(['review_state', 'modified', 'effective']);
+/** What toBrief reads of a catalog result that has to be asked for. */
+const BRIEF_FIELDS = ['UID', ...PLONE_DEFAULT_COLUMNS];
 const PLONE_MULTI_VALUED = new Set(['Subject']);
 const PLONE_NUMERIC = new Set(['total_comments']);
 
