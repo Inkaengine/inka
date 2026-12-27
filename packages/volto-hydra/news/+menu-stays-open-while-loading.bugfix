@@ -1,1 +1,1 @@
-A toolbar menu opened just as the page finishes loading no longer closes by itself.
+A toolbar menu no longer closes by itself when the page takes the keyboard, as it does while loading: only a click in the page closes it.

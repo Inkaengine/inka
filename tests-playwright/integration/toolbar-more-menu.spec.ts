@@ -65,26 +65,23 @@ test.describe('Toolbar More menu', () => {
   });
 
   test('a menu opened while the page is loading stays open', async ({ page }) => {
-    // The page takes the keyboard as it loads. A slow one says so late: here,
-    // once the menu is open.
+    // The page takes the keyboard as it loads, and takes it back to put a caret
+    // where it was. Here it says so late, once the menu is open.
     await page.addInitScript(() => {
       if (window.top === window) return;
       const listen = window.addEventListener.bind(window);
-      window.addEventListener = (type: string, handler: any, options?: any) => {
-        if (type !== 'focus') return listen(type, handler, options);
-        listen(type, () => ((window as any).sayFocused = handler), options);
-      };
+      const onFocus: any[] = [];
+      (window as any).sayFocused = () => onFocus.forEach((handler) => handler());
+      window.addEventListener = (type: string, handler: any, options?: any) =>
+        type === 'focus' ? onFocus.push(handler) : listen(type, handler, options);
     });
     const helper = new AdminUIHelper(page);
     await helper.login();
     await helper.navigateToEdit('/test-page');
-    const frame = page.frames().find((each) => each.name() === 'previewIframe' || each.parentFrame())!;
-    await frame.waitForFunction(() => (window as any).sayFocused);
-
     await page.getByRole('button', { name: /^State: / }).click();
     const retract = page.getByRole('radio', { name: /^Retract/ });
     await expect(retract).toBeVisible();
-    await frame.evaluate(() => (window as any).sayFocused());
+    await helper.getIframe().locator('body').evaluate(() => (window as any).sayFocused());
     await retract.check({ timeout: 5000 });
     await expect(page.getByRole('button', { name: 'Save and retract' })).toBeVisible();
   });

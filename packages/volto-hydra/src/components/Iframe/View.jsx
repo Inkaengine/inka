@@ -822,18 +822,12 @@ const rewriteTemplateRefs = (node, oldId, newId) => {
  * The page being edited takes the keyboard as it loads, so keys reach it
  * without a click first — when nothing else has focus. The author may already
  * be in the sidebar or in a field of the admin, and the page can't see that, so
- * the bridge doesn't focus itself: the admin does, from here. The page reports
- * that focus like any other (CANVAS_FOCUSED), so `focusingEditingPage` says the
- * next report is of this and not of the author.
+ * the bridge doesn't focus itself: the admin does, from here.
  */
-let focusingEditingPage = false;
 function focusEditingPageIfIdle() {
   const iframe = document.getElementById('previewIframe');
   const active = document.activeElement;
-  if (iframe && (!active || active === document.body)) {
-    focusingEditingPage = true;
-    iframe.focus();
-  }
+  if (iframe && (!active || active === document.body)) iframe.focus();
 }
 
 const Iframe = (props) => {
@@ -4250,13 +4244,10 @@ const Iframe = (props) => {
           // The author moved into the page being edited — clicked or tabbed
           // into it. It takes the sidebar back from the other language.
           setSelectedPane('edit');
-          // Not the author but the admin, as the page loaded: a menu they have
-          // opened since is theirs to close.
-          if (focusingEditingPage) {
-            focusingEditingPage = false;
-            break;
-          }
-          // And it is a click (or key) outside whatever the admin has open (a
+          // Focus the author did not bring by clicking there closes nothing: a
+          // menu they have just opened is theirs to close.
+          if (event.data.clicked === false) break;
+          // And it is a click outside whatever the admin has open (a
           // link or image box, a toolbar menu), which this document never
           // sees. Their click-outside handlers listen for
           // mousedown, so give them one. On body, not document: Volto's

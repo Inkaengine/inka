@@ -12342,13 +12342,21 @@ export class Bridge {
    * arrives from elsewhere, not for each click or key inside.
    *
    * The admin can't see this itself: focus moving into an iframe, or from one
-   * iframe to another, fires nothing on the admin's side. And it is always the
-   * author: the bridge never moves focus into its own page by itself (not on
-   * load, nor when the admin selects a block — see SELECT_BLOCK).
+   * iframe to another, fires nothing on the admin's side.
+   *
+   * `clicked` says whether the author pressed in this page to bring it. Focus
+   * also comes without them: the admin gives it as the page loads, and putting a
+   * caret back after a re-render takes it, even from an author who has that
+   * moment clicked in the admin.
    */
   reportCanvasFocus() {
+    let clicked = false;
+    // Capturing: a frontend may stop its own events. Before focus, which is what
+    // a press does next.
+    window.addEventListener('pointerdown', () => (clicked = true), true);
+    window.addEventListener('blur', () => (clicked = false));
     window.addEventListener('focus', () => {
-      window.parent.postMessage({ type: 'CANVAS_FOCUSED' }, this.adminOrigin);
+      window.parent.postMessage({ type: 'CANVAS_FOCUSED', clicked }, this.adminOrigin);
     });
   }
 
