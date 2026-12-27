@@ -767,7 +767,7 @@ export default defineConfig({
       // come in bursts (two out of three boots, minutes apart, from a machine
       // whose network is otherwise fine and which can `curl` the same host),
       // which is what a rate limit looks like after a day of booting this.
-      command: `sh -c 'sleep_for=5; for attempt in 1 2 3 4; do pnpm dlx @wp-playground/cli@3.1.51 server --port ${PORTS.wordpress} --blueprint tests-adapters/fixtures/wp-blueprint-journey.json && exit 0; echo "[wp] boot failed (attempt $attempt); waiting $sleep_for" >&2; sleep $sleep_for; sleep_for=$((sleep_for * 3)); done; exit 1'`,
+      command: `sh -c 'blueprint=$(node scripts/wp-journey-blueprint.mjs) || exit 1; sleep_for=5; for attempt in 1 2 3 4; do pnpm dlx @wp-playground/cli@3.1.51 server --port ${PORTS.wordpress} --blueprint "$blueprint" && exit 0; echo "[wp] boot failed (attempt $attempt); waiting $sleep_for" >&2; sleep $sleep_for; sleep_for=$((sleep_for * 3)); done; exit 1'`,
       // PINNED, not @latest: dlx fetches into the pnpm store, so @latest
       // quietly adds another copy of WordPress-on-WASM every time upstream
       // publishes. The design doc names this version; keeping them equal also

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 import { fixtureFor } from './fixtures';
 import { seedFor } from './seedFor';
+import { seedWordPress } from './seedWordPress';
 import { browseListing, createPage, waitForBlocks } from './steps';
 
 /**
@@ -283,11 +284,14 @@ test.describe('while editing', () => {
 
   test('the front page has its state too', async ({ page }, testInfo) => {
     test.setTimeout(240_000);
-    // The others' fixtures have no page at / to edit: WordPress's shows posts.
+    const isWordPress = testInfo.project.name === 'journey-wordpress';
     test.skip(
-      testInfo.project.name !== 'journey-plone-seeded',
+      !isWordPress && testInfo.project.name !== 'journey-plone-seeded',
       'this fixture has no front page to edit',
     );
+    // A site chooses its home page in Settings > Reading. The next spec's own
+    // seeding puts posts back.
+    if (isWordPress) await seedWordPress({ frontPage: '/with-image' });
     const helper = new AdminUIHelper(page);
     await helper.login();
     await page.goto(`${helper.adminUrl}/edit`);

@@ -41,7 +41,12 @@ const seed = JSON.parse(
   ),
 ) as { documents: Array<Record<string, unknown>> };
 
-export async function seedWordPress(): Promise<void> {
+export async function seedWordPress({
+  frontPage,
+}: {
+  /** The page to show at `/`. Without one, WordPress shows its posts there. */
+  frontPage?: string;
+} = {}): Promise<void> {
   // Prime once WITHOUT following redirects, and keep the cookies.
   //
   // Playground answers a cookie-less client with a 302 to the same URL so it
@@ -90,7 +95,7 @@ export async function seedWordPress(): Promise<void> {
       'X-Hydra-Test': 'seed',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ documents }),
+    body: JSON.stringify({ documents, front_page: frontPage }),
   });
   if (res.status !== 200) {
     throw new Error(
