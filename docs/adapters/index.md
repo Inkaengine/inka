@@ -167,6 +167,16 @@ new WordPressAdapter({ cmsBaseUrl, nonce, credentials, postType });
 new DrupalAdapter({ cmsBaseUrl, credentials, bundle });
 ```
 
+### What a Drupal site needs
+
+Drupal 11, with a content type that has a long plain-text field called `field_hydra_blocks`, a media type called `image`, and these:
+
+- **The Hydra Companion module.** It comes with the adapter: copy `companion-module/hydra_companion` into the site's `modules/custom` and enable it. It turns on what else it needs. JSON:API alone cannot say which page is at an address, shows menus only to whoever administers them, and takes no change to a page that has a draft newer than its live version.
+- **JSON:API allowed to write**, at `/admin/config/services/jsonapi`, and the HTTP Basic Authentication module enabled.
+- **CORS allowed for your frontend**, in the site's `services.yml` (`cors.config`), with the headers `authorization`, `content-type` and `content-disposition`.
+
+Each person can do in Inka what Drupal lets them do. If the content type has a workflow, its states are the ones in the state dialog, and each person is offered those they may use. Somebody who may not administer menus can add a page, but it has no place in the menu until somebody who may gives it one.
+
 ## Rendering a site that is not on Plone
 
 The adapter is only for editing. Your frontend renders straight from its CMS, as any headless frontend does, and a visitor's page never goes near the adapter — the admin sends a page over the bridge only while that page is being edited.

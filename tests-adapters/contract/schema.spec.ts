@@ -58,6 +58,8 @@ describe('types.getSchema', () => {
       data: { type: addable[0].id, title: 'Addable probe' },
     });
     expect(created.path.startsWith('/news/')).toBe(true);
+    // As the type asked for: the admin waits for one, and would wait for ever.
+    expect(created.type).toBe(addable[0].id);
   });
 
   /**

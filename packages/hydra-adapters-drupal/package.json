@@ -10,7 +10,9 @@
   },
   "files": [
     "index.js",
-    "normalize.js"
+    "normalize.js",
+    "publicRead.js",
+    "companion-module"
   ],
   "dependencies": {
     "@volto-hydra/hydra-adapters-core": "workspace:*",

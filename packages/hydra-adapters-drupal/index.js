@@ -1270,7 +1270,15 @@ export class DrupalAdapter extends BaseAdapter {
 
       case 'types.list': {
         const { types } = await this.fetchJson('/hydra/type');
-        return { items: types };
+        return {
+          items: types.map(({ id, title, addable }) => ({
+            id,
+            title,
+            // The one type this adapter was set up to edit (`bundle`). Another
+            // would be made as a page of that one.
+            addable: addable && id === this.bundle,
+          })),
+        };
       }
 
       case 'types.getSchema': {
