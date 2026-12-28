@@ -3,8 +3,23 @@
  *
  * See the note in the Plone reader for why a public read is its own problem.
  *
- * OPTIONAL: each function is a thin wrapper over ONE documented JSON:API request.
+ * OPTIONAL: thin wrappers over documented JSON:API requests, and over the
+ * companion module's for what JSON:API cannot answer: which page is at an
+ * address, and what a menu holds.
  */
+
+/** The most JSON:API gives in one page, whatever is asked for. */
+const PAGE_MAX = 50;
+
+const descending = (order) => String(order).startsWith('desc');
+
+const sortField = (sortOn) => (sortOn === 'sortable_title' ? 'title' : sortOn);
+
+const byAttribute = (field, order) => (a, b) =>
+  (descending(order) ? -1 : 1) *
+  String(a.attributes[field]).localeCompare(String(b.attributes[field]), undefined, {
+    numeric: true,
+  });
 
 /**
  * @param {object} options
@@ -15,16 +30,41 @@ export function createPublicReader({ cmsBaseUrl, fetch: fetchImpl = globalThis.f
   const base = cmsBaseUrl.replace(/\/+$/, '');
   const jsonApi = { headers: { Accept: 'application/vnd.api+json' } };
 
+  /** The companion module's answer, or null when a visitor may not have it. */
+  async function companion(route) {
+    const res = await fetchImpl(`${base}/hydra/${route}`);
+    return res.ok ? res.json() : null;
+  }
+
+  /** The node at an address, or null when a visitor cannot read one there. */
+  async function nodeAt(path) {
+    const found = await companion(`node?${new URLSearchParams({ path })}`);
+    if (!found) return null;
+    const res = await fetchImpl(
+      `${base}/jsonapi/node/${found.type}/${found.id}`,
+      jsonApi,
+    );
+    return res.ok ? (await res.json()).data : null;
+  }
+
+  /** Every page below this one in the menu, or null when there is no menu. */
+  async function idsUnder(path) {
+    const menu = await companion('menu/main');
+    if (!menu) return null;
+    const below = [];
+    let level = menu.links.filter((link) => link.node?.path === path);
+    while (level.length) {
+      const parents = new Set(level.map((link) => link.id));
+      level = menu.links.filter((link) => parents.has(link.parent));
+      below.push(...level.flatMap((link) => (link.node ? [link.node.id] : [])));
+    }
+    return below;
+  }
+
   return {
     /** A node's blocks, or null when it is not readable. */
     async blocks(path) {
-      const res = await fetchImpl(
-        `${base}/jsonapi/node/page?filter[path.alias]=${encodeURIComponent(path)}`,
-        jsonApi,
-      );
-      if (!res.ok) return null;
-      const body = await res.json();
-      const node = body?.data?.[0];
+      const node = await nodeAt(path);
       if (!node) return null;
       const raw = node.attributes?.field_hydra_blocks;
       if (!raw) return {};
@@ -80,37 +120,50 @@ export function createPublicReader({ cmsBaseUrl, fetch: fetchImpl = globalThis.f
       // No criteria at all means this page's own subtree, which is what Volto
       // shows for an unconfigured listing.
       if (scope === null) scope = contextPath;
-      // The subtree, which JSON:API can express exactly: a path alias is a
-      // string and STARTS_WITH is a documented operator.
-      if (scope && scope !== '/') {
-        params.set('filter[sub][condition][path]', 'path.alias');
-        params.set('filter[sub][condition][operator]', 'STARTS_WITH');
-        params.set('filter[sub][condition][value]', scope);
-      }
       if (text) {
         params.set('filter[q][condition][path]', 'title');
         params.set('filter[q][condition][operator]', 'CONTAINS');
         params.set('filter[q][condition][value]', text);
       }
       if (sortOn) {
-        const field = sortOn === 'sortable_title' ? 'title' : sortOn;
-        params.set('sort', `${String(sortOrder).startsWith('desc') ? '-' : ''}${field}`);
+        params.set('sort', `${descending(sortOrder) ? '-' : ''}${sortField(sortOn)}`);
       }
-      params.set('page[offset]', String(start));
-      params.set('page[limit]', String(size));
-      const res = await fetchImpl(
-        `${base}/jsonapi/node/page?${params}`,
-        jsonApi,
-      );
-      if (!res.ok) return null;
-      const body = await res.json();
-      return {
-        items: (body.data ?? []).map((node) => ({
-          path: node.attributes?.path?.alias ?? '',
-          title: node.attributes?.title ?? '',
-        })),
-        total: body.meta?.count ?? (body.data ?? []).length,
-      };
+      const listed = (nodes) =>
+        nodes.map((node) => ({
+          path: node.attributes.path?.alias ?? '',
+          title: node.attributes.title,
+        }));
+
+      if (scope === '/') {
+        params.set('page[offset]', String(start));
+        params.set('page[limit]', String(size));
+        const res = await fetchImpl(`${base}/jsonapi/node/page?${params}`, jsonApi);
+        if (!res.ok) return null;
+        const body = await res.json();
+        return { items: listed(body.data), total: body.meta.count };
+      }
+
+      // The menu is what puts one page under another, and JSON:API cannot ask it.
+      // So: the pages below this one by id, a request's worth at a time, and the
+      // order and the page of results worked out here, over all of them.
+      const ids = await idsUnder(scope);
+      if (!ids) return null;
+      const found = [];
+      for (let at = 0; at < ids.length; at += PAGE_MAX) {
+        const some = new URLSearchParams(params);
+        some.set('filter[id][operator]', 'IN');
+        some.set('page[limit]', String(PAGE_MAX));
+        for (const id of ids.slice(at, at + PAGE_MAX)) {
+          some.append('filter[id][value][]', id);
+        }
+        const res = await fetchImpl(`${base}/jsonapi/node/page?${some}`, jsonApi);
+        if (!res.ok) return null;
+        found.push(...(await res.json()).data);
+      }
+      const ordered = sortOn
+        ? found.sort(byAttribute(sortField(sortOn), sortOrder))
+        : ids.flatMap((id) => found.filter((node) => node.id === id));
+      return { items: listed(ordered.slice(start, start + size)), total: found.length };
     },
 
     /**
@@ -120,12 +173,7 @@ export function createPublicReader({ cmsBaseUrl, fetch: fetchImpl = globalThis.f
      * both, and an anonymous view has no adapter to ask for the rest.
      */
     async document(path) {
-      const res = await fetchImpl(
-        `${base}/jsonapi/node/page?filter[path.alias]=${encodeURIComponent(path)}`,
-        jsonApi,
-      );
-      if (!res.ok) return null;
-      const node = (await res.json())?.data?.[0];
+      const node = await nodeAt(path);
       if (!node) return null;
       let stored = { blocks: {}, blocks_layout: { items: [] } };
       try {
@@ -146,32 +194,15 @@ export function createPublicReader({ cmsBaseUrl, fetch: fetchImpl = globalThis.f
      * The menu, which in Drupal is the hierarchy — its nodes are flat, so
      * menu_link_content is where the tree lives.
      *
-     * A stock Drupal 11 serves menu_link_content to anonymous callers. MEASURED:
-     * an earlier mock wrongly forbade it, and a module was invented to work
-     * around a restriction that was not there.
+     * From the companion module: JSON:API answers a visitor asking for menu
+     * links with an empty list, not a refusal.
      */
     async navigation() {
-      const res = await fetchImpl(
-        // `include=node` resolves every link's target in ONE request — JSON:API's
-        // answer to N+1. Without it this fetched each referenced node separately.
-        `${base}/jsonapi/menu_link_content/menu_link_content?include=node`,
-        jsonApi,
-      );
-      if (!res.ok) return null;
-      const body = await res.json();
-      const aliasByUuid = new Map(
-        (body.included ?? []).map((n) => [n.id, n.attributes?.path?.alias ?? '']),
-      );
-      return (body.data ?? [])
-        .filter(
-          (link) =>
-            !link.relationships?.parent?.data &&
-            link.attributes?.enabled !== false,
-        )
-        .map((link) => ({
-          path: aliasByUuid.get(link.relationships?.node?.data?.id) ?? '',
-          title: link.attributes?.title ?? '',
-        }));
+      const menu = await companion('menu/main');
+      if (!menu) return null;
+      return menu.links
+        .filter((link) => !link.parent && link.enabled)
+        .map((link) => ({ path: link.node?.path ?? '', title: link.title }));
     },
   };
 }

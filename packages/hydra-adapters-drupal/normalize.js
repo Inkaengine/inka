@@ -32,7 +32,7 @@ export function resolveRelationship(relationship, index) {
   // only need the id (walking a menu tree, say) would see an empty tree.
   return refs.map((ref) => {
     const entity = index.get(`${ref.type}:${ref.id}`);
-    return entity ? { ...entity, id: ref.id, type: ref.type } : { id: ref.id, type: ref.type };
+    return { ...entity, ...ref };
   });
 }
 

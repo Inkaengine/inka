@@ -68,5 +68,8 @@ tests-adapters/fixtures/wp-plugins/
 # scaffolded by `pnpm strapi:fixture`. The committed part is the content model
 # in tests-adapters/fixtures/strapi-app/src.
 tests-adapters/fixtures/strapi-app/app/
+# The Drupal the contract suite runs against, built by `pnpm drupal:fixture`.
+# The committed part is beside it, in tests-adapters/fixtures/drupal-app.
+tests-adapters/fixtures/drupal-app/app/
 
 /packages/content-validator/volto-validation.cjs

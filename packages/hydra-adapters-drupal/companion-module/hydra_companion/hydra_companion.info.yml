@@ -1,0 +1,10 @@
+name: Hydra Companion
+type: module
+description: "Lets Inka's Drupal adapter find a page by its address, read a menu as the person asking may see it, and count a listing."
+package: Web services
+core_version_requirement: ^11
+dependencies:
+  - drupal:jsonapi
+  - drupal:menu_link_content
+  - drupal:node
+  - drupal:path

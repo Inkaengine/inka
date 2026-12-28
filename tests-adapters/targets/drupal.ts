@@ -131,22 +131,13 @@ const target: Target = {
     proc = null;
   },
 
-  /**
-   * The CSRF token is what Drupal checks on every write, so invalidating it
-   * reproduces an expired session exactly as a real one would fail.
-   */
+  /** An expired session fails reads as well as writes. */
   async expireSession(onEvent) {
-    // Invalidate the CREDENTIALS, not just the CSRF token: an expired Drupal
-    // session fails reads as well as writes, and only invalidating the token
-    // would leave every GET succeeding — a test that proves nothing.
-    adapter.credentials = { username: 'expired', password: 'expired' };
-    adapter.csrfToken = 'expired-token';
     await adapter.init({
       cmsBaseUrl: BASE,
       emit: (event, payload) => onEvent(event, payload),
     });
     adapter.credentials = { username: 'expired', password: 'expired' };
-    adapter.csrfToken = 'expired-token';
   },
 
   async fetchAsSession(url: string) {
@@ -183,7 +174,6 @@ const target: Target = {
       method: 'POST',
       headers: { Authorization: `Basic ${btoa('admin:admin')}` },
     });
-    adapter.csrfToken = null;
     await adapter.init({ cmsBaseUrl: BASE, emit: () => {} });
   },
 };

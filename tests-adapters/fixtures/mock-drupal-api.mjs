@@ -5,7 +5,8 @@
  * real drupal:11 by capture/capture-drupal.sh — a static replay cannot serve
  * writes, so behaviour is simulated while the shape stays honest. The
  * normalizer's tests run against the raw capture, so drift between the two
- * shows up there.
+ * shows up there. What it DOES is held to a real one by the `drupal-real`
+ * contract target: run that before teaching this anything new.
  *
  * Two Drupal facts drive the design:
  *
@@ -178,6 +179,15 @@ function seedTerms() {
   );
 }
 
+// What a file is, Drupal works out from its name.
+const MIME_TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+};
+
 // --- helpers -------------------------------------------------------------
 // (lookup helpers are inlined per-request now that state is session-scoped)
 
@@ -227,13 +237,30 @@ function toResource(n) {
   };
 }
 
-const collection = (items, included) => ({
+const collection = (items) => ({
   jsonapi: { version: '1.0' },
   data: items,
   links: { self: { href: BASE() } },
+  // The companion module's doing: a stock Drupal gives no count.
   meta: { count: items.length },
-  ...(included ? { included } : {}),
 });
+
+/** One page of a listing. Fifty at most, however many are asked for. */
+function paged(req, all, toItem = (item) => item) {
+  const { limit = 50, offset = 0 } = req.query.page ?? {};
+  const end = Number(offset) + Math.min(Number(limit), 50);
+  return {
+    ...collection(all.slice(Number(offset), end).map(toItem)),
+    links: {
+      self: { href: BASE() },
+      ...(end < all.length ? { next: { href: `${BASE()}/next` } } : {}),
+    },
+    meta: { count: all.length },
+  };
+}
+
+const refused = (res, status, detail) =>
+  res.status(status).json({ errors: [{ status: String(status), detail }] });
 
 const single = (item) => ({ jsonapi: { version: '1.0' }, data: item });
 
@@ -273,9 +300,8 @@ function valueAtPath(node, path) {
       return node.title;
     case 'status':
       return node.status;
-    case 'path.alias':
-      return node.alias;
-    case 'node_type':
+    case 'id':
+      return node.uuid;
     case 'node_type.meta.drupal_internal__target_id':
       return node.type;
     case 'field_hydra_blocks':
@@ -371,18 +397,10 @@ function applyFilters(list, req) {
   });
 }
 
-function pageLimit(req) {
-  const page = req.query.page;
-  const limit = page && typeof page === 'object' ? page.limit : undefined;
-  return limit === undefined ? undefined : Number(limit);
-}
-
 const notFound = (res, what) =>
   res.status(404).json({ errors: [{ status: '404', detail: `Not found: ${what}` }] });
 
 // --- auth ----------------------------------------------------------------
-// Drupal writes need a CSRF token; the contract's expireSession invalidates it.
-const VALID_TOKEN = 'drupal-csrf-token';
 
 function authed(req) {
   const auth = req.headers.authorization || '';
@@ -390,64 +408,69 @@ function authed(req) {
   const [user, pass] = Buffer.from(auth.slice(6), 'base64').toString().split(':');
   // Bad credentials fail everything, reads included — that is what an expired
   // session actually looks like.
-  if (user !== 'admin' || pass !== 'admin') return false;
-  // Writes additionally need the CSRF token, as real Drupal requires.
-  if (req.method === 'GET') return true;
-  return req.headers['x-csrf-token'] === VALID_TOKEN;
+  // No CSRF token asked for: Drupal wants one only from a session cookie.
+  return user === 'admin' && pass === 'admin';
 }
 
 /**
- * No credentials is not the same as WRONG credentials.
- *
- * This used to 401 every unauthenticated /jsonapi request, which made the mock
- * a Drupal that no visitor can read — and the public site is read by a
- * frontend holding no session at all. A standard Drupal grants the anonymous
- * role "access content", so anonymous GETs of PUBLISHED nodes succeed; writes
- * are forbidden (403, not 401 — there is nothing wrong with the credentials,
- * there are none); and bad credentials still fail everything.
+ * WRONG credentials are the same as none, as they are in a real Drupal: basic
+ * auth that does not check out leaves the caller a visitor. A visitor reads what
+ * is published, and writes nothing.
  */
 app.use((req, res, next) => {
+  req.anonymous = !authed(req);
   if (!req.path.startsWith('/jsonapi')) return next();
-
-  const presented = req.headers.authorization || '';
-  if (!presented) {
-    if (req.method !== 'GET') {
-      return res
-        .status(403)
-        .json({ errors: [{ status: '403', detail: 'Forbidden: anonymous may not write' }] });
-    }
-    // CONTENT only. A standard Drupal grants the anonymous role "access
-    // content", which is nodes — not "access user profiles", so /jsonapi/user
-    // stays forbidden. That distinction is load-bearing: auth.whoami reads
-    // /jsonapi/user/user, and the contract requires it to fail after logout.
-    // Allowing every anonymous GET made a logged-out session look signed in.
-    // MEASURED against a real Drupal 11, not reasoned about: a stock install
-    // serves /jsonapi, /jsonapi/node, /jsonapi/menu_link_content AND
-    // /jsonapi/user/user to anonymous callers. An earlier version of this mock
-    // allowed only /jsonapi/node, on the theory that anonymous gets "access
-    // content" but not "access user profiles". That was wrong, and the views
-    // spec drew a conclusion from it — that Drupal needs jsonapi_menu_items to
-    // make menus public — which did not survive contact with the real thing.
-    const publicToAnonymous =
-      req.path === '/jsonapi' ||
-      req.path.startsWith('/jsonapi/node') ||
-      req.path.startsWith('/jsonapi/menu_link_content') ||
-      req.path.startsWith('/jsonapi/user');
-    if (!publicToAnonymous) {
-      return res
-        .status(403)
-        .json({ errors: [{ status: '403', detail: 'Forbidden: anonymous' }] });
-    }
-    // Readable, but only what is published — enforced in the node handlers,
-    // since that is where a node's status is known.
-    req.anonymous = true;
-    return next();
-  }
-
-  if (!authed(req)) {
-    return res.status(401).json({ errors: [{ status: '401', detail: 'Unauthorized' }] });
+  if (req.anonymous && req.method !== 'GET') {
+    return refused(res, 401, 'No authentication credentials provided.');
   }
   next();
+});
+
+// --- the companion module --------------------------------------------------
+// packages/hydra-adapters-drupal/companion-module, which every site needs.
+app.use('/hydra', (req, res, next) => {
+  if (req.headers.authorization && req.anonymous) {
+    return res.status(403).json({ message: 'The sign-in was not accepted.' });
+  }
+  next();
+});
+
+app.get('/hydra', (req, res) => res.json({ module: 'hydra_companion' }));
+
+app.get('/hydra/node', (req, res) => {
+  const { nodes } = stateFor(req);
+  const { path: at } = req.query;
+  const node = [...nodes.values()].find(
+    (n) => n.alias === at || `/node/${n.nid}` === at,
+  );
+  if (!node || (req.anonymous && !node.status)) {
+    return res.status(404).json({ message: `Nothing at ${at}` });
+  }
+  res.json({ id: node.uuid, type: node.type });
+});
+
+app.get('/hydra/menu/:menu', (req, res) => {
+  const { menuLinks, nodes } = stateFor(req);
+  if (req.params.menu !== 'main') return notFound(res, req.params.menu);
+  const links = [...menuLinks.values()]
+    .sort((a, b) => a.weight - b.weight || a.title.localeCompare(b.title))
+    .map((link) => ({ link, node: nodes.get(link.nodeUuid) }))
+    .filter(
+      ({ link, node }) =>
+        !req.anonymous || (link.enabled !== false && (!node || node.status)),
+    )
+    .map(({ link, node }) => ({
+      id: link.uuid,
+      title: link.title,
+      weight: link.weight,
+      enabled: link.enabled !== false,
+      parent: link.parentUuid ?? null,
+      node: node
+        ? { id: node.uuid, type: node.type, path: node.alias || `/node/${node.nid}` }
+        : null,
+      url: node ? null : link.uri,
+    }));
+  res.json({ links });
 });
 
 // Hand out a session cookie on first contact, the way Drupal does. Each
@@ -459,7 +482,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/session/token', (req, res) => res.type('text').send(VALID_TOKEN));
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 // --- root ----------------------------------------------------------------
@@ -496,7 +518,17 @@ const adminUser = () => ({
     display_name: 'admin',
     name: 'admin',
     mail: 'admin@example.com',
-    roles: ['authenticated', 'administrator'],
+  },
+  relationships: {
+    roles: {
+      data: [
+        {
+          type: 'user_role--user_role',
+          id: 'role-administrator',
+          meta: { drupal_internal__target_id: 'administrator' },
+        },
+      ],
+    },
   },
 });
 
@@ -513,8 +545,8 @@ app.get('/jsonapi/user/user', (req, res) =>
           display_name: 'Anonymous',
           name: '',
           mail: null,
-          roles: ['anonymous'],
         },
+        relationships: { roles: { data: [] } },
       },
       adminUser(),
     ]),
@@ -545,6 +577,10 @@ app.get('/jsonapi/media_type/media_type', (req, res) =>
 );
 
 app.post('/jsonapi/media/:bundle/:field', (req, res) => {
+  // The only type Drupal takes a file as.
+  if (req.headers['content-type'] !== 'application/octet-stream') {
+    return refused(res, 415, 'No route found that matches "Content-Type".');
+  }
   const { files } = stateFor(req);
   const disposition = req.headers['content-disposition'] || '';
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'upload.bin';
@@ -553,7 +589,7 @@ app.post('/jsonapi/media/:bundle/:field', (req, res) => {
     id,
     filename,
     url: `/sites/default/files/${filename}`,
-    mime: req.headers['content-type'] || 'application/octet-stream',
+    mime: MIME_TYPES[path.extname(filename).toLowerCase()],
   };
   files.set(id, file);
   res.status(201).json(
@@ -608,7 +644,8 @@ app.get('/jsonapi/node_type/node_type', (req, res) =>
 
 app.get('/jsonapi/field_config/field_config', (req, res) =>
   res.json(
-    collection(
+    paged(
+      req,
       // The field KINDS matter, not just the names: what an index can be
       // queried with follows from its field type, so a fixture with nothing
       // but strings left the adapter's field loop unexercised — every
@@ -661,7 +698,11 @@ app.get('/jsonapi/field_config/field_config', (req, res) =>
           entity_type: 'node',
           ...(settings ? { settings } : {}),
         },
-      })),
+      })).filter(({ attributes }) =>
+        ['bundle', 'entity_type'].every((name) =>
+          [undefined, attributes[name]].includes(filterValue(req, name)),
+        ),
+      ),
     ),
   ),
 );
@@ -672,106 +713,79 @@ app.get('/jsonapi/taxonomy_term/:vocab', (req, res) => {
   if (!all) return notFound(res, req.params.vocab);
   const nameFilter = filterValue(req, 'name');
   const ids = filterValue(req, 'id');
-  // Drupal's OffsetPage gives fifty at most, however many are asked for.
-  const limit = Math.min(pageLimit(req) ?? 50, 50);
   const matched = all.filter(
     (t) =>
       (nameFilter === undefined || t.name.includes(String(nameFilter))) &&
       (ids === undefined || [].concat(ids).includes(t.uuid)),
   );
-  res.json({
-    jsonapi: { version: '1.0' },
-    data: matched.slice(0, limit).map((t) => ({
+  res.json(
+    paged(req, matched, (t) => ({
       type: `taxonomy_term--${req.params.vocab}`,
       id: t.uuid,
       attributes: { name: t.name, drupal_internal__tid: 1 },
     })),
-    meta: { count: matched.length },
-  });
+  );
 });
 
 // --- menu links (the hierarchy) -----------------------------------------
-app.get('/jsonapi/menu_link_content/menu_link_content', (req, res) => {
-  const { menuLinks, nodes } = stateFor(req);
-  const parent = filterValue(req, 'parent');
-  const list = [...menuLinks.values()].filter((l) =>
-    parent === undefined ? true : (l.parentUuid ?? '') === (parent === 'null' ? '' : parent),
-  );
-  res.json(
-    collection(
-      list.map((l) => ({
-        type: 'menu_link_content--menu_link_content',
-        id: l.uuid,
-        // A Drupal menu link carries its OWN title and an enabled flag,
-        // independent of the node it points at. That is how Drupal expresses
-        // "call it something shorter in the menu" and "keep this out of the
-        // menu" — neither of which the node knows about.
-        attributes: {
-          weight: l.weight,
-          enabled: l.enabled !== false,
-          title: l.title ?? null,
-          link: { uri: l.uri ?? (l.nodeUuid ? `entity:node/${l.nodeUuid}` : null) },
-        },
-        relationships: {
-          node: { data: { type: 'node--page', id: l.nodeUuid } },
-          parent: {
-            data: l.parentUuid
-              ? { type: 'menu_link_content--menu_link_content', id: l.parentUuid }
-              : null,
-          },
-        },
-      })),
-      // JSON:API's answer to N+1: `?include=node` returns the referenced
-      // entities alongside, so a caller resolving every link's target does one
-      // request instead of one per link. Real Drupal supports this on any
-      // relationship; modelled here for `node`, which is the one we use.
-      String(req.query.include ?? '')
-        .split(',')
-        .includes('node')
-        ? [...nodes.values()]
-            .filter((n) => list.some((l) => l.nodeUuid === n.uuid))
-            .map((n) => toResource(n))
-        : undefined,
-    ),
-  );
-});
+// Read through the companion module, not here: JSON:API answers whoever does not
+// administer menus with an empty list. A link names its page by `link.uri` and
+// its parent by a plugin id, both plain strings.
+const PARENT_PREFIX = 'menu_link_content:';
+
+function linkAttributes(state, attrs) {
+  const changes = {};
+  for (const name of ['title', 'weight', 'enabled']) {
+    if (attrs[name] !== undefined) changes[name] = attrs[name];
+  }
+  if (attrs.parent !== undefined) {
+    changes.parentUuid = attrs.parent
+      ? attrs.parent.slice(PARENT_PREFIX.length)
+      : null;
+  }
+  if (attrs.link !== undefined) {
+    const nid = /^entity:node\/(\d+)$/.exec(attrs.link.uri)?.[1];
+    const node = [...state.nodes.values()].find((n) => String(n.nid) === nid);
+    changes.nodeUuid = node?.uuid ?? null;
+    changes.uri = node ? null : attrs.link.uri;
+  }
+  return changes;
+}
+
+const linkResource = (link) =>
+  single({
+    type: 'menu_link_content--menu_link_content',
+    id: link.uuid,
+    attributes: { title: link.title, weight: link.weight, enabled: link.enabled },
+  });
 
 app.patch('/jsonapi/menu_link_content/menu_link_content/:uuid', (req, res) => {
-  const { menuLinks } = stateFor(req);
-  const link = menuLinks.get(req.params.uuid);
+  const state = stateFor(req);
+  const link = state.menuLinks.get(req.params.uuid);
   if (!link) return notFound(res, req.params.uuid);
-  // PATCH is a PARTIAL update: a field that is absent means "leave it alone",
-  // not "set it to null". Treating absence as null made a weight-only PATCH
-  // silently detach the link from its parent and flatten the whole tree.
-  const relationships = req.body?.data?.relationships;
-  if (relationships && 'parent' in relationships) {
-    const rel = relationships.parent?.data;
-    link.parentUuid = rel ? rel.id : null;
-  }
-  const attrs = req.body?.data?.attributes ?? {};
-  if (attrs.weight !== undefined) link.weight = attrs.weight;
-  if (attrs.enabled !== undefined) link.enabled = attrs.enabled;
-  if (attrs.title !== undefined) link.title = attrs.title;
-  res.json(single({ type: 'menu_link_content--menu_link_content', id: link.uuid }));
+  // PATCH is a PARTIAL update: a field that is absent means "leave it alone".
+  Object.assign(link, linkAttributes(state, req.body.data.attributes));
+  res.json(linkResource(link));
 });
 
 app.post('/jsonapi/menu_link_content/menu_link_content', (req, res) => {
-  const { menuLinks } = stateFor(req);
-  const rel = req.body?.data?.relationships ?? {};
-  const id = uuid();
-  menuLinks.set(id, {
-    uuid: id,
-    nodeUuid: rel.node?.data?.id ?? null,
-    parentUuid: rel.parent?.data?.id ?? null,
-    weight: req.body?.data?.attributes?.weight ?? 0,
-    enabled: req.body?.data?.attributes?.enabled ?? true,
-    title: req.body?.data?.attributes?.title ?? null,
-    // An EXTERNAL link carries a uri and points at no node. Drupal stores both on
-    // the same entity — `link.uri` is `entity:node/12` for a node and a plain url
-    // for anything else — which is why a menu entry does not have to be content.
-    uri: req.body?.data?.attributes?.link?.uri ?? null,
-  });
-  res.status(201).json(single({ type: 'menu_link_content--menu_link_content', id }));
+  const state = stateFor(req);
+  if (Object.keys(req.body.data.relationships ?? {}).length) {
+    return refused(res, 422, 'A menu link has no such relationship.');
+  }
+  const attrs = req.body.data.attributes;
+  if (!attrs.title || !attrs.link?.uri) {
+    return refused(res, 422, 'title, link: This value should not be null.');
+  }
+  const link = {
+    uuid: uuid(),
+    weight: 0,
+    enabled: true,
+    parentUuid: null,
+    ...linkAttributes(state, attrs),
+  };
+  state.menuLinks.set(link.uuid, link);
+  res.status(201).json(linkResource(link));
 });
 
 // --- files ---------------------------------------------------------------
@@ -786,7 +800,7 @@ app.post('/jsonapi/:entity/:bundle/field_media_image', (req, res) => {
   files.set(id, {
     uuid: id,
     filename,
-    mime: req.headers['content-type'] || 'application/octet-stream',
+    mime: MIME_TYPES[path.extname(filename).toLowerCase()],
     bytes: Buffer.isBuffer(req.body) ? req.body : Buffer.from(''),
   });
   res.status(201).json(
@@ -817,9 +831,7 @@ app.get('/jsonapi/node/:bundle/:uuid', (req, res) => {
   // Drupal answers 403 for an unpublished node the caller may not see, rather
   // than 404 — it exists, you simply may not have it.
   if (req.anonymous && !n.status) {
-    return res
-      .status(403)
-      .json({ errors: [{ status: '403', detail: 'Forbidden: unpublished' }] });
+    return refused(res, 403, 'Forbidden: unpublished');
   }
   res.json(single(toResource(n)));
 });
@@ -831,18 +843,22 @@ app.get('/jsonapi/node/:bundle', (req, res) => {
   // absent from the collection, which is how Drupal's node access works.
   if (req.anonymous) list = list.filter((n) => n.status);
 
+  const paths = Object.entries(req.query.filter ?? {})
+    .filter(([, entry]) => !entry.group)
+    .map(([key, entry]) => entry.condition?.path ?? entry.path ?? key);
+  // An address is computed, never stored, and Drupal falls over looking for it.
+  if (paths.includes('path.alias')) {
+    return refused(res, 500, 'Call to a member function isMultiple() on null');
+  }
   // A reference is filtered on by something OF what it points at. Drupal
   // refuses the bare field.
-  if (req.query.filter?.field_topic !== undefined) {
-    return res.status(400).json({
-      errors: [
-        {
-          status: '400',
-          detail:
-            'Invalid nested filtering. The field `field_topic`, given in the path `field_topic` is incomplete.',
-        },
-      ],
-    });
+  const bare = paths.find((name) => ['field_topic', 'node_type'].includes(name));
+  if (bare) {
+    return refused(
+      res,
+      400,
+      `Invalid nested filtering. The field \`${bare}\`, given in the path \`${bare}\` is incomplete.`,
+    );
   }
   list = applyFilters(list, req);
 
@@ -892,11 +908,7 @@ app.get('/jsonapi/node/:bundle', (req, res) => {
     });
   }
 
-  const total = list.length;
-  const limit = pageLimit(req);
-  if (limit !== undefined) list = list.slice(0, limit);
-
-  res.json({ ...collection(list.map(toResource)), meta: { count: total } });
+  res.json(paged(req, list, toResource));
 });
 
 app.post('/jsonapi/node/:bundle', (req, res) => {

@@ -158,6 +158,8 @@ const TARGETS: Record<string, () => Promise<{ default: Target }>> = {
   'plone-real': () => import('./plone-real'),
   wordpress: () => import('./wordpress'),
   drupal: () => import('./drupal'),
+  // And a real Drupal, for the same reason. See drupal-real.ts.
+  'drupal-real': () => import('./drupal-real'),
   strapi: () => import('./strapi'),
 };
 

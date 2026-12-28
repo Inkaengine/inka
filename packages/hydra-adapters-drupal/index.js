@@ -57,6 +57,21 @@ const DRUPAL_FIELD_TYPES = {
   boolean: { type: 'boolean' },
 };
 
+/**
+ * The field types a listing can search as text. Any other a site has, a picture
+ * or formatted text, JSON:API refuses to filter by its name alone.
+ */
+const TEXT_FIELDS = new Set([
+  'string',
+  'string_long',
+  'list_string',
+  'email',
+  'telephone',
+]);
+
+/** What a node's content type is filtered by. */
+const NODE_TYPE_NAME = 'node_type.meta.drupal_internal__target_id';
+
 /** The most JSON:API gives in one page, whatever is asked for. */
 const PAGE_MAX = 50;
 
@@ -72,6 +87,17 @@ function vocabularyOf({ attributes: { field_type: type, settings } }) {
   const names = Object.keys(settings.handler_settings.target_bundles ?? {});
   return names.length === 1 ? names[0] : null;
 }
+
+/** The menu a site's hierarchy is read from. */
+const MAIN_MENU = 'main';
+
+const LINKS = '/jsonapi/menu_link_content/menu_link_content';
+const LINK_TYPE = 'menu_link_content--menu_link_content';
+
+/** How a link names its parent: as a plugin id, and the top level as nothing. */
+const parentPlugin = (id) => (id ? `menu_link_content:${id}` : '');
+
+const nodeUri = (node) => `entity:node/${node.attributes.drupal_internal__nid}`;
 
 const isSiteField = (name) => name.startsWith('field_') && name !== BLOCKS_FIELD;
 
@@ -195,7 +221,6 @@ export class DrupalAdapter extends BaseAdapter {
     this.credentials = credentials ?? null;
     this.bundle = bundle;
     this.translationsMode = translations;
-    this.csrfToken = null;
   }
 
   /**
@@ -231,8 +256,27 @@ export class DrupalAdapter extends BaseAdapter {
   async init(ctx) {
     await super.init(ctx);
     this.cmsBaseUrl = ctx.cmsBaseUrl ?? this.cmsBaseUrl;
-    if (!this.csrfToken) this.csrfToken = await this.fetchCsrfToken();
+    await this.assertCompanionInstalled();
     await this.assertMediaAvailable();
+  }
+
+  /**
+   * Say which module is missing, rather than call every page not found.
+   *
+   * Without it a site answers its own 404 for the module's addresses, which
+   * would read as a site with no pages.
+   */
+  async assertCompanionInstalled() {
+    const res = await fetch(`${this.cmsBaseUrl}/hydra`, { credentials: 'omit' });
+    // Read, so that the connection can be closed.
+    await res.text();
+    if (res.status === 404) {
+      throw new AdapterError(
+        'This Drupal does not have the Hydra Companion module, which the ' +
+          'adapter finds pages and menus through. Install hydra_companion.',
+        { code: 'SETUP_REQUIRED', status: 404 },
+      );
+    }
   }
 
   /**
@@ -252,6 +296,7 @@ export class DrupalAdapter extends BaseAdapter {
     // An auth failure is NOT a missing module. Conflating them would send an
     // integrator to install Media on a site that already has it, so leave 401
     // and 403 to the normal auth path.
+    const text = await res.text();
     if (res.status === 401 || res.status === 403) return;
     if (!res.ok) {
       throw new AdapterError(
@@ -260,7 +305,7 @@ export class DrupalAdapter extends BaseAdapter {
         { code: 'SETUP_REQUIRED', status: res.status },
       );
     }
-    const bundles = (flattenPayload(await res.json()) ?? []).map(
+    const bundles = (flattenPayload(JSON.parse(text)) ?? []).map(
       (t) => t.attributes?.drupal_internal__id,
     );
     if (!bundles.includes(MEDIA_BUNDLE)) {
@@ -270,16 +315,6 @@ export class DrupalAdapter extends BaseAdapter {
         { code: 'SETUP_REQUIRED' },
       );
     }
-  }
-
-  /** Drupal requires a CSRF token for every write. */
-  async fetchCsrfToken() {
-    const res = await fetch(`${this.cmsBaseUrl}/session/token`, {
-      credentials: 'omit',
-      headers: this.authHeaders(),
-    });
-    if (!res.ok) return null;
-    return (await res.text()).trim();
   }
 
   authHeaders() {
@@ -308,7 +343,6 @@ export class DrupalAdapter extends BaseAdapter {
       ...this.authHeaders(),
     };
     if (body !== undefined) headers['Content-Type'] = 'application/vnd.api+json';
-    if (method !== 'GET' && this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken;
 
     const res = await fetch(`${this.cmsBaseUrl}${route}${qs}`, {
       // NEVER cookies, with or without credentials.
@@ -332,6 +366,8 @@ export class DrupalAdapter extends BaseAdapter {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
+    // Before anything is made of it: an answer left unread holds its connection.
+    const text = await res.text();
     if (res.status === 401 || res.status === 403) {
       throw new AdapterError('Unauthorized', { code: 'UNAUTHORIZED', status: 401 });
     }
@@ -339,27 +375,50 @@ export class DrupalAdapter extends BaseAdapter {
       throw new AdapterError(`Not found: ${route}`, { code: 'NOT_FOUND', status: 404 });
     }
     if (!res.ok) {
-      throw new AdapterError(`Drupal returned ${res.status} for ${route}`, {
-        code: 'SERVER_ERROR',
-        status: res.status,
-      });
+      // Drupal says what was wrong, where it is JSON:API that refused.
+      const detail = /json/.test(res.headers.get('content-type') ?? '')
+        ? JSON.parse(text).errors?.map((e) => e.detail).join(' ')
+        : null;
+      throw new AdapterError(
+        `Drupal returned ${res.status} for ${route}${detail ? `: ${detail}` : ''}`,
+        {
+          code: 'SERVER_ERROR',
+          status: res.status,
+        },
+      );
     }
-    if (res.status === 204) return null;
-    const text = await res.text();
     return text.length === 0 ? null : JSON.parse(text);
   }
 
   // --- lookups -----------------------------------------------------------
 
   async nodeByAlias(alias) {
-    const payload = await this.fetchJson(`/jsonapi/node/${this.bundle}`, {
-      params: `filter[path.alias]=${encodeURIComponent(alias)}`,
+    // The companion module's: JSON:API cannot find a node by its address.
+    const { id } = await this.fetchJson('/hydra/node', {
+      params: new URLSearchParams({ path: alias }).toString(),
     });
-    const flat = flattenPayload(payload) ?? [];
-    if (flat.length === 0) {
-      throw new AdapterError(`Not found: ${alias}`, { code: 'NOT_FOUND', status: 404 });
+    return this.nodeByUuid(id);
+  }
+
+  /** These nodes, in this order, in as few requests as JSON:API allows. */
+  async nodesByUuid(ids) {
+    const found = new Map();
+    for (let at = 0; at < ids.length; at += PAGE_MAX) {
+      const params = new URLSearchParams({
+        'filter[id][operator]': 'IN',
+        'page[limit]': String(PAGE_MAX),
+      });
+      for (const id of ids.slice(at, at + PAGE_MAX)) {
+        params.append('filter[id][value][]', id);
+      }
+      const nodes = flattenPayload(
+        await this.fetchJson(`/jsonapi/node/${this.bundle}`, {
+          params: params.toString(),
+        }),
+      );
+      for (const node of nodes) found.set(node.id, node);
     }
-    return flat[0];
+    return ids.filter((id) => found.has(id)).map((id) => found.get(id));
   }
 
   async nodeByUuid(id) {
@@ -367,24 +426,55 @@ export class DrupalAdapter extends BaseAdapter {
     return flattenPayload(payload);
   }
 
-/**
-   * Menu links WITH the node each one points at, in one request.
+  /**
+   * The menu's links, in the order the menu shows them, each with the page it
+   * points at.
    *
-   * `include=node` is JSON:API's answer to N+1 — without it this fetched every
-   * referenced node separately.
+   * From the companion module: JSON:API gives menu links only to whoever
+   * administers menus, and names a link's page and parent as strings.
    */
-  async menuLinksWithNodes() {
-    const payload = await this.fetchJson(
-      '/jsonapi/menu_link_content/menu_link_content?include=node',
+  async menuLinks(menu = MAIN_MENU) {
+    const { links } = await this.fetchJson(`/hydra/menu/${menu}`);
+    return links;
+  }
+
+  async writeLink(id, attributes) {
+    await this.fetchJson(`${LINKS}/${id}`, {
+      method: 'PATCH',
+      body: { data: { type: LINK_TYPE, id, attributes } },
+    });
+  }
+
+  /** Add a link at the end of its menu level. Returns its id. */
+  async createLink(menu, { title, uri, parent }) {
+    const siblings = (await this.menuLinks(menu)).filter(
+      (link) => link.parent === parent,
     );
-    const aliasByUuid = new Map(
-      (payload?.included ?? []).map((node) => [node.id, aliasOf(node) ?? '']),
+    const weight = Math.max(-1, ...siblings.map((link) => link.weight)) + 1;
+    const created = flattenPayload(
+      await this.fetchJson(LINKS, {
+        method: 'POST',
+        body: {
+          data: {
+            type: LINK_TYPE,
+            attributes: {
+              title,
+              menu_name: menu,
+              link: { uri },
+              parent: parentPlugin(parent),
+              weight,
+              enabled: true,
+            },
+          },
+        },
+      }),
     );
-    return { links: flattenPayload(payload) ?? [], aliasByUuid };
+    return created.id;
   }
 
   /** A node in a menu view: the LINK, which is a placement, not the node. */
-  toPlacement(menu, link, reference, excluded) {
+  toPlacement(menu, link, excluded) {
+    const reference = link.node?.path ?? null;
     const base = excluded
       ? `/${VIEW_PREFIX}/${menu}/${EXCLUDED_NODE}`
       : `/${VIEW_PREFIX}/${menu}`;
@@ -393,17 +483,14 @@ export class DrupalAdapter extends BaseAdapter {
       path: `${base}/${link.id}`,
       // "link" is not a type, it is the ABSENCE of a reference.
       type: reference ? 'placement' : 'link',
-      title: link.attributes?.title ?? '',
+      title: link.title,
       blocks: {},
       blocksLayout: { items: [] },
       fields: {
-        reference: reference || null,
-        // Only an EXTERNAL link has a url worth handing out. A node link's uri is
-        // `entity:node/<uuid>`, which is Drupal's internal form and not something
-        // a frontend could follow.
-        url: reference ? null : (link.attributes?.link?.uri ?? null),
+        reference,
+        url: link.url,
       },
-      state: link.attributes?.enabled === false ? 'private' : 'published',
+      state: link.enabled ? 'published' : 'private',
       _adapter: { raw: link },
     };
   }
@@ -416,30 +503,13 @@ export class DrupalAdapter extends BaseAdapter {
    * that is what the view's Excluded node holds.
    */
   async listPlacements({ menu, excluded, rest }) {
-    const { links, aliasByUuid } = await this.menuLinksWithNodes();
-    const wantedParent = rest || null;
-    const children = links
-      .filter((link) => {
-        const disabled = link.attributes?.enabled === false;
-        if (disabled !== Boolean(excluded)) return false;
-        const parent = link.relationships?.parent?.id ?? null;
-        return (parent ?? null) === wantedParent;
-      })
-      .sort(
-        (a, b) =>
-          (a.attributes?.weight ?? 0) - (b.attributes?.weight ?? 0) ||
-          String(a.attributes?.title ?? '').localeCompare(
-            String(b.attributes?.title ?? ''),
-          ),
-      );
+    const children = (await this.menuLinks(menu)).filter(
+      (link) =>
+        link.enabled === !excluded && link.parent === (rest || null),
+    );
 
     const nodes = children.map((link) =>
-      this.toPlacement(
-        menu,
-        link,
-        aliasByUuid.get(link.relationships?.node?.id),
-        Boolean(excluded),
-      ),
+      this.toPlacement(menu, link, Boolean(excluded)),
     );
 
     // Offered at the view's ROOT, so what was taken out of the menu is
@@ -481,54 +551,23 @@ export class DrupalAdapter extends BaseAdapter {
       );
     }
     const node = reference ? await this.nodeByAlias(reference) : null;
-    const links = await this.allMenuLinks();
-    const lastWeight = links.reduce(
-      (highest, link) => Math.max(highest, Number(link.attributes?.weight ?? 0)),
-      0,
-    );
-
-    const created = await this.fetchJson(
-      '/jsonapi/menu_link_content/menu_link_content',
-      {
-        method: 'POST',
-        body: {
-          data: {
-            type: 'menu_link_content--menu_link_content',
-            attributes: {
-              title: data.title ?? null,
-              weight: lastWeight + 1,
-              enabled: true,
-              ...(reference ? {} : { link: { uri: url } }),
-            },
-            relationships: {
-              ...(node ? { node: { data: { type: node.type, id: node.id } } } : {}),
-              ...(rest
-                ? {
-                    parent: {
-                      data: {
-                        type: 'menu_link_content--menu_link_content',
-                        id: rest,
-                      },
-                    },
-                  }
-                : {}),
-            },
-          },
-        },
-      },
-    );
-
-    const id = created?.data?.id ?? created?.id;
+    // Drupal refuses a link with no title, so the page's own is what it gets.
+    const title = data.title ?? node?.attributes.title ?? url;
+    const id = await this.createLink(menu, {
+      title,
+      uri: node ? nodeUri(node) : url,
+      parent: rest || null,
+    });
     return {
       id,
       path: `/${VIEW_PREFIX}/${menu}/${id}`,
       type: reference ? 'placement' : 'link',
-      title: data.title ?? '',
+      title,
       blocks: {},
       blocksLayout: { items: [] },
       fields: { reference: reference ?? null, url: reference ? null : url },
       state: 'published',
-      _adapter: { raw: created },
+      _adapter: { raw: null },
     };
   }
 
@@ -552,30 +591,11 @@ export class DrupalAdapter extends BaseAdapter {
         { code: 'INVALID_MOVE', status: 400 },
       );
     }
-    await this.fetchJson(
-      `/jsonapi/menu_link_content/menu_link_content/${fromView.rest}`,
-      {
-        method: 'PATCH',
-        body: {
-          data: {
-            type: 'menu_link_content--menu_link_content',
-            id: fromView.rest,
-            attributes: { enabled: !toView.excluded },
-          },
-        },
-      },
-    );
+    await this.writeLink(fromView.rest, { enabled: !toView.excluded });
     const base = toView.excluded
       ? `/${VIEW_PREFIX}/${toView.menu}/${EXCLUDED_NODE}`
       : `/${VIEW_PREFIX}/${toView.menu}`;
     return { path: `${base}/${fromView.rest}` };
-  }
-
-  async allMenuLinks() {
-    const payload = await this.fetchJson(
-      '/jsonapi/menu_link_content/menu_link_content',
-    );
-    return flattenPayload(payload) ?? [];
   }
 
   /**
@@ -604,12 +624,31 @@ export class DrupalAdapter extends BaseAdapter {
     );
   }
 
+  /** Every page of a listing, for what is only useful whole. */
+  async fetchAll(route, filters = {}) {
+    const items = [];
+    let more = true;
+    while (more) {
+      const payload = await this.fetchJson(route, {
+        params: new URLSearchParams({
+          ...filters,
+          'page[limit]': String(PAGE_MAX),
+          'page[offset]': String(items.length),
+        }).toString(),
+      });
+      const page = flattenPayload(payload);
+      items.push(...page);
+      more = page.length > 0 && Boolean(payload.links.next);
+    }
+    return items;
+  }
+
   /** The fields a site has added to a content type, as Drupal configures them. */
   async fieldConfig(bundle) {
-    const flat = flattenPayload(
-      await this.fetchJson('/jsonapi/field_config/field_config'),
-    );
-    return flat.filter((f) => f.attributes.bundle === bundle);
+    return this.fetchAll('/jsonapi/field_config/field_config', {
+      'filter[entity_type]': 'node',
+      'filter[bundle]': bundle,
+    });
   }
 
   /** What a form sent for the site's own fields: those `types.getSchema` offers. */
@@ -873,7 +912,7 @@ export class DrupalAdapter extends BaseAdapter {
         // Give it a place in the tree straight away, under the requested
         // parent — otherwise a newly created document would land in the
         // virtual folder, which is for content that never got filed.
-        await this.linkNode(created.id, args.parentPath);
+        await this.linkNode(created, args.parentPath);
         return this.toDocument(created);
       }
 
@@ -914,7 +953,7 @@ export class DrupalAdapter extends BaseAdapter {
           });
         }
         const node = await this.nodeByAlias(args.path);
-        await this.linkNode(node.id, args.targetParentPath);
+        await this.linkNode(node, args.targetParentPath);
         // The alias is deliberately untouched: in Drupal the URL is not the
         // tree position, and re-filing a document must not break its links.
         return this.toDocument(await this.nodeByUuid(node.id));
@@ -1021,8 +1060,8 @@ export class DrupalAdapter extends BaseAdapter {
 
       case 'content.order': {
         const node = await this.nodeByAlias(args.path);
-        const links = await this.allMenuLinks();
-        const link = links.find((l) => l.relationships.node?.id === node.id);
+        const links = await this.menuLinks();
+        const link = links.find((l) => l.node?.id === node.id);
         if (!link) {
           throw new AdapterError(`${args.path} has no menu link to order`, {
             code: 'NOT_FOUND',
@@ -1034,10 +1073,7 @@ export class DrupalAdapter extends BaseAdapter {
         // index as a weight. Menu weights start life all-equal, so setting one
         // to 0 among zeroes is a tie and reorders nothing — the operation
         // would appear to succeed and do nothing at all.
-        const parentId = link.relationships.parent?.id ?? null;
-        const siblings = links
-          .filter((l) => (l.relationships.parent?.id ?? null) === parentId)
-          .sort((a, b) => (a.attributes.weight ?? 0) - (b.attributes.weight ?? 0));
+        const siblings = links.filter((l) => l.parent === link.parent);
 
         const without = siblings.filter((l) => l.id !== link.id);
         const at = resolveOrderPosition({
@@ -1049,19 +1085,9 @@ export class DrupalAdapter extends BaseAdapter {
         without.splice(at, 0, link);
 
         for (const [index, sibling] of without.entries()) {
-          await this.fetchJson(
-            `/jsonapi/menu_link_content/menu_link_content/${sibling.id}`,
-            {
-              method: 'PATCH',
-              body: {
-                data: {
-                  type: 'menu_link_content--menu_link_content',
-                  id: sibling.id,
-                  attributes: { weight: index },
-                },
-              },
-            },
-          );
+          if (sibling.weight !== index) {
+            await this.writeLink(sibling.id, { weight: index });
+          }
         }
         return null;
       }
@@ -1118,34 +1144,23 @@ export class DrupalAdapter extends BaseAdapter {
         const view = parseViewPath(args.parent);
         if (view) return this.listPlacements(view);
 
-        const links = await this.allMenuLinks();
+        const links = await this.menuLinks();
 
         // The virtual folder: everything with no menu link. Without it a
         // document created outside Hydra would exist and be unreachable.
         if (args.parent === UNFILED_PATH) {
-          const filed = new Set(
-            links.map((l) => l.relationships.node?.id).filter(Boolean),
-          );
-          const all = flattenPayload(
-            await this.fetchJson(`/jsonapi/node/${this.bundle}`),
-          );
-          const unfiled = all.filter((n) => !filed.has(n.id));
+          const filed = new Set(links.map((l) => l.node?.id));
+          const unfiled = (await this.fetchAll(`/jsonapi/node/${this.bundle}`))
+            .filter((n) => !filed.has(n.id));
           return { items: unfiled.map((n) => this.toDocument(n)), total: unfiled.length };
         }
 
         const parentLinkId =
           args.parent === '/' ? null : await this.linkIdForPath(args.parent);
-        const children = links
-          .filter((l) => (l.relationships.parent?.id ?? null) === parentLinkId)
-          // Menu weight IS the sibling order; without sorting, content.order
-          // would appear to do nothing.
-          .sort((a, b) => (a.attributes.weight ?? 0) - (b.attributes.weight ?? 0));
-        const items = [];
-        for (const child of children) {
-          const nodeId = child.relationships.node?.id;
-          if (!nodeId) continue;
-          items.push(this.toDocument(await this.nodeByUuid(nodeId)));
-        }
+        const nodes = links
+          .filter((l) => l.parent === parentLinkId && l.node)
+          .map((l) => l.node.id);
+        const items = (await this.nodesByUuid(nodes)).map((n) => this.toDocument(n));
         // Menu weight above is the folder's OWN order, which is what a listing
         // gets when nothing else is asked for. An explicit sort replaces it.
         return {
@@ -1155,60 +1170,33 @@ export class DrupalAdapter extends BaseAdapter {
       }
 
       case 'breadcrumbs.get': {
-        const links = await this.allMenuLinks();
+        const links = await this.menuLinks();
         const byId = new Map(links.map((l) => [l.id, l]));
-        let current = links.find(
-          async (l) => l.relationships.node?.id === (await this.nodeByAlias(args.path)).id,
-        );
         const node = await this.nodeByAlias(args.path);
-        current = links.find((l) => l.relationships.node?.id === node.id) ?? null;
-
-        const trail = [];
+        const nodes = [];
+        let current = links.find((l) => l.node?.id === node.id);
         while (current) {
-          const nodeId = current.relationships.node?.id;
-          if (nodeId) trail.unshift(this.toDocument(await this.nodeByUuid(nodeId)));
-          const parentId = current.relationships.parent?.id ?? null;
-          current = parentId ? byId.get(parentId) : null;
+          if (current.node) nodes.unshift(current.node.id);
+          current = byId.get(current.parent);
         }
+        const trail = (await this.nodesByUuid(nodes)).map((n) => this.toDocument(n));
         return { items: trail };
       }
 
       case 'navigation.get': {
-        const links = await this.allMenuLinks();
-        const top = links
-          .filter(
-            (l) =>
-              !l.relationships.parent?.id &&
-              // A disabled link is Drupal's "keep this out of the menu". The
-              // document is untouched and still readable by anyone with its
-              // address — it is simply not listed, which is a different claim
-              // from being unpublished.
-              l.attributes?.enabled !== false,
-          )
-          // BY WEIGHT, which is the whole point of ordering. tree.list sorted
-          // here and this did not, so reordering a page moved it in the contents
-          // view and left the menu — the thing being arranged — untouched. Title
-          // breaks a tie, as Drupal's own menu tree does, so equal weights are
-          // at least stable rather than however JSON:API happened to answer.
-          .sort(
-            (a, b) =>
-              (a.attributes.weight ?? 0) - (b.attributes.weight ?? 0) ||
-              String(a.attributes.title ?? '').localeCompare(
-                String(b.attributes.title ?? ''),
-              ),
-          );
-        const items = [];
-        for (const l of top) {
-          const nodeId = l.relationships.node?.id;
-          if (!nodeId) continue;
-          const doc = this.toDocument(await this.nodeByUuid(nodeId));
-          // The LINK's title wins where it has one. Drupal stores it
-          // separately precisely so a menu can say "About" while the page says
-          // "About our organisation" — Plone has no equivalent at all.
-          items.push(
-            l.attributes?.title ? { ...doc, title: l.attributes.title } : doc,
-          );
-        }
+        // A disabled link is Drupal's "keep this out of the menu". The document
+        // is untouched and still readable by anyone with its address: it is
+        // simply not listed, which is a different claim from being unpublished.
+        const top = (await this.menuLinks()).filter(
+          (l) => !l.parent && l.enabled && l.node,
+        );
+        const nodes = await this.nodesByUuid(top.map((l) => l.node.id));
+        const byId = new Map(nodes.map((n) => [n.id, this.toDocument(n)]));
+        // The LINK's title, which Drupal keeps apart from the page's so that a
+        // menu can say "About" where the page says "About our organisation".
+        const items = top
+          .filter((l) => byId.has(l.node.id))
+          .map((l) => ({ ...byId.get(l.node.id), title: l.title }));
         return { items };
       }
 
@@ -1267,7 +1255,9 @@ export class DrupalAdapter extends BaseAdapter {
           username: flat.attributes.name,
           fullname: flat.attributes.display_name,
           email: flat.attributes.mail,
-          roles: flat.attributes.roles ?? [],
+          roles: flat.relationships.roles.map(
+            (role) => role.meta.drupal_internal__target_id,
+          ),
         };
       }
 
@@ -1453,8 +1443,9 @@ export class DrupalAdapter extends BaseAdapter {
             credentials: 'omit',
             headers: {
               ...this.authHeaders(),
-              ...(this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {}),
-              'Content-Type': args.contentType,
+              // What Drupal takes a file as, whatever it is. The file's own type
+              // it works out from its name.
+              'Content-Type': 'application/octet-stream',
               'Content-Disposition': `file; filename="${args.filename}"`,
             },
             body: binary,
@@ -1473,7 +1464,6 @@ export class DrupalAdapter extends BaseAdapter {
           credentials: 'omit',
           headers: {
             ...this.authHeaders(),
-            ...(this.csrfToken ? { 'X-CSRF-Token': this.csrfToken } : {}),
             'Content-Type': 'application/vnd.api+json',
           },
           body: JSON.stringify({
@@ -1609,9 +1599,8 @@ export class DrupalAdapter extends BaseAdapter {
         // query builder describes THIS Drupal rather than Drupal in general.
         const [types, fields] = await Promise.all([
           this.dispatchOnce('types.list', {}),
-          this.fetchJson('/jsonapi/field_config/field_config'),
+          this.fieldConfig(this.bundle),
         ]);
-        const flatFields = flattenPayload(fields) ?? [];
 
         const indexes = {
           node_type: {
@@ -1621,8 +1610,6 @@ export class DrupalAdapter extends BaseAdapter {
             group: 'Metadata',
             enabled: true,
             sortable: false,
-            // filter[node_type] is one equality; JSON:API can negate it with
-            // NOT IN, so both are real here.
             operations: ['selection.any', 'selection.none'],
             operators: operatorsFor(['selection.any', 'selection.none']),
             values: Object.fromEntries(
@@ -1681,9 +1668,9 @@ export class DrupalAdapter extends BaseAdapter {
           },
         };
 
-        for (const f of flatFields) {
+        for (const f of fields) {
           const name = f.attributes.field_name;
-          if (!name?.startsWith('field_') || name === 'field_hydra_blocks') continue;
+          if (!isSiteField(name)) continue;
           // What a field can be queried WITH follows from its type, and so
           // does the input that collects the value. Declared uniformly as a
           // selection, every field drew a multi-select: an integer field asked
@@ -1725,7 +1712,7 @@ export class DrupalAdapter extends BaseAdapter {
               operations: ['boolean.isTrue', 'boolean.isFalse'],
               operators: operatorsFor(['boolean.isTrue', 'boolean.isFalse']),
             };
-          } else {
+          } else if (TEXT_FIELDS.has(kind)) {
             indexes[name] = {
               ...common,
               type: 'string',
@@ -1778,13 +1765,14 @@ export class DrupalAdapter extends BaseAdapter {
           switch (criterion.i) {
             case 'node_type':
               if (op !== 'selection.any' && !negated) refuse();
-              if (negated) {
-                params.set('filter[node_type][operator]', 'NOT IN');
-                for (const v of value) {
-                  params.append('filter[node_type][value][]', String(v));
-                }
-              } else {
-                params.set('filter[node_type]', String(value[0]));
+              // A type is a reference, filtered by its machine name.
+              params.set('filter[type][condition][path]', NODE_TYPE_NAME);
+              params.set(
+                'filter[type][condition][operator]',
+                negated ? 'NOT IN' : 'IN',
+              );
+              for (const v of value) {
+                params.append('filter[type][condition][value][]', String(v));
               }
               break;
             case 'menu_parent':
@@ -1926,57 +1914,24 @@ export class DrupalAdapter extends BaseAdapter {
   /** Find the menu link id that represents a path, for use as a parent. */
   async linkIdForPath(pathValue) {
     const node = await this.nodeByAlias(pathValue);
-    const link = (await this.allMenuLinks()).find(
-      (l) => l.relationships.node?.id === node.id,
-    );
+    const link = (await this.menuLinks()).find((l) => l.node?.id === node.id);
     return link ? link.id : null;
   }
 
   /** Put a node under a parent path in the menu tree, creating or re-parenting. */
-  async linkNode(nodeId, parentPath) {
-    const parentLinkId =
+  async linkNode(node, parentPath) {
+    const parent =
       parentPath === '/' || !parentPath ? null : await this.linkIdForPath(parentPath);
-    const existing = (await this.allMenuLinks()).find(
-      (l) => l.relationships.node?.id === nodeId,
-    );
-    const parentRel = parentLinkId
-      ? { type: 'menu_link_content--menu_link_content', id: parentLinkId }
-      : null;
-
+    const existing = (await this.menuLinks()).find((l) => l.node?.id === node.id);
     if (existing) {
-      await this.fetchJson(
-        `/jsonapi/menu_link_content/menu_link_content/${existing.id}`,
-        {
-          method: 'PATCH',
-          body: {
-            data: {
-              type: 'menu_link_content--menu_link_content',
-              id: existing.id,
-              relationships: { parent: { data: parentRel } },
-            },
-          },
-        },
-      );
+      await this.writeLink(existing.id, { parent: parentPlugin(parent) });
       return existing.id;
     }
-
-    const created = await this.fetchJson(
-      '/jsonapi/menu_link_content/menu_link_content',
-      {
-        method: 'POST',
-        body: {
-          data: {
-            type: 'menu_link_content--menu_link_content',
-            attributes: { weight: 0 },
-            relationships: {
-              node: { data: { type: `node--${this.bundle}`, id: nodeId } },
-              parent: { data: parentRel },
-            },
-          },
-        },
-      },
-    );
-    return created?.data?.id ?? null;
+    return this.createLink(MAIN_MENU, {
+      title: node.attributes.title,
+      uri: nodeUri(node),
+      parent,
+    });
   }
 }
 
