@@ -31,18 +31,26 @@ final class Routes implements ContainerInjectionInterface {
 
   public function routes(): RouteCollection {
     $routes = new RouteCollection();
-    $routes->add('hydra_companion.index', new Route('/hydra', [
-      '_controller' => CompanionController::class . '::index',
-    ]));
-    $routes->add('hydra_companion.node', new Route('/hydra/node', [
-      '_controller' => CompanionController::class . '::node',
-    ]));
-    $routes->add('hydra_companion.menu', new Route('/hydra/menu/{menu}', [
-      '_controller' => CompanionController::class . '::menu',
-    ], [], ['parameters' => ['menu' => ['type' => 'entity:menu']]]));
-    $routes->addRequirements(['_custom_access' => CompanionController::class . '::access']);
+    foreach ([
+      // Name, method, path, options.
+      ['index', 'GET', '/hydra', []],
+      ['find', 'GET', '/hydra/node', []],
+      ['add', 'POST', '/hydra/node', []],
+      ['save', 'PATCH', '/hydra/node/{uuid}', []],
+      ['describe', 'GET', '/hydra/node/{uuid}/state', []],
+      ['types', 'GET', '/hydra/type', []],
+      ['fields', 'GET', '/hydra/type/{type}/fields', []],
+      ['menu', 'GET', '/hydra/menu/{menu}', ['parameters' => ['menu' => ['type' => 'entity:menu']]]],
+    ] as [$name, $method, $path, $options]) {
+      $route = new Route($path, ['_controller' => CompanionController::class . "::$name"], [], $options);
+      $routes->add("hydra_companion.$name", $route->setMethods([$method]));
+    }
+    $routes->addRequirements([
+      '_hydra_companion_sign_in' => 'TRUE',
+      // Only for a sign-in kept in a cookie, as everywhere else in Drupal.
+      '_csrf_request_header_token' => 'TRUE',
+    ]);
     $routes->addOptions(['_auth' => array_keys($this->authenticationProviders)]);
-    $routes->setMethods(['GET']);
     return $routes;
   }
 

@@ -75,19 +75,6 @@ const NODE_TYPE_NAME = 'node_type.meta.drupal_internal__target_id';
 /** The most JSON:API gives in one page, whatever is asked for. */
 const PAGE_MAX = 50;
 
-/**
- * The vocabulary a field holds terms of, or null for any other field.
- *
- * Drupal keeps the vocabularies a field may use as a map, `{ tags: 'tags' }`. A
- * field over several has no one vocabulary to look its terms up in.
- */
-function vocabularyOf({ attributes: { field_type: type, settings } }) {
-  if (type !== 'entity_reference') return null;
-  if (settings.handler !== 'default:taxonomy_term') return null;
-  const names = Object.keys(settings.handler_settings.target_bundles ?? {});
-  return names.length === 1 ? names[0] : null;
-}
-
 /** The menu a site's hierarchy is read from. */
 const MAIN_MENU = 'main';
 
@@ -98,6 +85,19 @@ const LINK_TYPE = 'menu_link_content--menu_link_content';
 const parentPlugin = (id) => (id ? `menu_link_content:${id}` : '');
 
 const nodeUri = (node) => `entity:node/${node.attributes.drupal_internal__nid}`;
+
+/** What Drupal says no with, and is worth an editor reading in its own words. */
+const REFUSALS = {
+  403: { code: 'FORBIDDEN' },
+  422: { code: 'BAD_REQUEST' },
+};
+
+/** Why Drupal refused: as JSON:API says it, or as the companion module does. */
+function refusal(res, text) {
+  if (!/json/.test(res.headers.get('content-type') ?? '')) return null;
+  const { message, errors } = JSON.parse(text);
+  return errors ? errors.map(({ detail }) => detail).join(' ') : message;
+}
 
 const isSiteField = (name) => name.startsWith('field_') && name !== BLOCKS_FIELD;
 
@@ -256,21 +256,20 @@ export class DrupalAdapter extends BaseAdapter {
   async init(ctx) {
     await super.init(ctx);
     this.cmsBaseUrl = ctx.cmsBaseUrl ?? this.cmsBaseUrl;
-    await this.assertCompanionInstalled();
-    await this.assertMediaAvailable();
+    await this.assertSiteReady();
   }
 
   /**
-   * Say which module is missing, rather than call every page not found.
+   * What the companion module says of the site: its languages, its media types.
    *
-   * Without it a site answers its own 404 for the module's addresses, which
-   * would read as a site with no pages.
+   * Says which module is missing, rather than call every page not found, which
+   * is what a site without it would answer.
    */
-  async assertCompanionInstalled() {
-    const res = await fetch(`${this.cmsBaseUrl}/hydra`, { credentials: 'omit' });
-    // Read, so that the connection can be closed.
-    await res.text();
-    if (res.status === 404) {
+  async siteFacts() {
+    try {
+      return await this.fetchJson('/hydra');
+    } catch (error) {
+      if (error.code !== 'NOT_FOUND') throw error;
       throw new AdapterError(
         'This Drupal does not have the Hydra Companion module, which the ' +
           'adapter finds pages and menus through. Install hydra_companion.',
@@ -287,31 +286,19 @@ export class DrupalAdapter extends BaseAdapter {
    * relocate. Failing here names the missing setup; failing later looks like a
    * broken object browser.
    */
-  async assertMediaAvailable() {
-    const res = await fetch(
-      `${this.cmsBaseUrl}/jsonapi/media_type/media_type`,
-      // See requestJson: never cookies, cross-origin by construction.
-      { credentials: 'omit', headers: this.authHeaders() },
-    );
-    // An auth failure is NOT a missing module. Conflating them would send an
-    // integrator to install Media on a site that already has it, so leave 401
-    // and 403 to the normal auth path.
-    const text = await res.text();
-    if (res.status === 401 || res.status === 403) return;
-    if (!res.ok) {
-      throw new AdapterError(
-        'Drupal Media is required but /jsonapi/media_type is unavailable. ' +
-          'Enable the Media and JSON:API modules.',
-        { code: 'SETUP_REQUIRED', status: res.status },
-      );
+  async assertSiteReady() {
+    let site;
+    try {
+      site = await this.siteFacts();
+    } catch (error) {
+      // A sign-in that has run out is for the first request to ask about.
+      if (error.code === 'UNAUTHORIZED') return;
+      throw error;
     }
-    const bundles = (flattenPayload(JSON.parse(text)) ?? []).map(
-      (t) => t.attributes?.drupal_internal__id,
-    );
-    if (!bundles.includes(MEDIA_BUNDLE)) {
+    if (!site.mediaTypes.includes(MEDIA_BUNDLE)) {
       throw new AdapterError(
-        `Drupal Media bundle '${MEDIA_BUNDLE}' not found (have: ${bundles.join(', ') || 'none'}). ` +
-          'Hydra stores assets as media entities so editors can browse and rename them.',
+        `Drupal has no media type '${MEDIA_BUNDLE}' (it has: ${site.mediaTypes.join(', ') || 'none'}). ` +
+          'Hydra stores assets as media so that editors can browse and rename them.',
         { code: 'SETUP_REQUIRED' },
       );
     }
@@ -368,23 +355,21 @@ export class DrupalAdapter extends BaseAdapter {
 
     // Before anything is made of it: an answer left unread holds its connection.
     const text = await res.text();
-    if (res.status === 401 || res.status === 403) {
+    // A visitor told no is asked to sign in. Somebody signed in is told why.
+    if (res.status === 401 || (res.status === 403 && !this.credentials)) {
       throw new AdapterError('Unauthorized', { code: 'UNAUTHORIZED', status: 401 });
     }
     if (res.status === 404) {
       throw new AdapterError(`Not found: ${route}`, { code: 'NOT_FOUND', status: 404 });
     }
     if (!res.ok) {
-      // Drupal says what was wrong, where it is JSON:API that refused.
-      const detail = /json/.test(res.headers.get('content-type') ?? '')
-        ? JSON.parse(text).errors?.map((e) => e.detail).join(' ')
-        : null;
+      const said = refusal(res, text);
+      const { code } = REFUSALS[res.status] ?? { code: 'SERVER_ERROR' };
       throw new AdapterError(
-        `Drupal returned ${res.status} for ${route}${detail ? `: ${detail}` : ''}`,
-        {
-          code: 'SERVER_ERROR',
-          status: res.status,
-        },
+        code !== 'SERVER_ERROR' && said
+          ? said
+          : `Drupal returned ${res.status} for ${route}${said ? `: ${said}` : ''}`,
+        { code, status: res.status },
       );
     }
     return text.length === 0 ? null : JSON.parse(text);
@@ -394,10 +379,29 @@ export class DrupalAdapter extends BaseAdapter {
 
   async nodeByAlias(alias) {
     // The companion module's: JSON:API cannot find a node by its address.
-    const { id } = await this.fetchJson('/hydra/node', {
+    const { id, draft } = await this.fetchJson('/hydra/node', {
       params: new URLSearchParams({ path: alias }).toString(),
     });
-    return this.nodeByUuid(id);
+    return this.nodeByUuid(id, draft);
+  }
+
+  /** `draft`: the version newer than the one visitors see. */
+  async nodeByUuid(id, draft = false) {
+    return flattenPayload(
+      await this.fetchJson(`/jsonapi/node/${this.bundle}/${id}`, {
+        params: draft ? 'resourceVersion=rel:working-copy' : undefined,
+      }),
+    );
+  }
+
+  /**
+   * Save a new version of a page, through the companion module.
+   *
+   * JSON:API takes no change to a page that has a draft newer than its live
+   * version, and lets whoever may only write drafts change the live one.
+   */
+  async saveNode(id, fields) {
+    await this.fetchJson(`/hydra/node/${id}`, { method: 'PATCH', body: { fields } });
   }
 
   /** These nodes, in this order, in as few requests as JSON:API allows. */
@@ -421,11 +425,6 @@ export class DrupalAdapter extends BaseAdapter {
     return ids.filter((id) => found.has(id)).map((id) => found.get(id));
   }
 
-  async nodeByUuid(id) {
-    const payload = await this.fetchJson(`/jsonapi/node/${this.bundle}/${id}`);
-    return flattenPayload(payload);
-  }
-
   /**
    * The menu's links, in the order the menu shows them, each with the page it
    * points at.
@@ -434,8 +433,11 @@ export class DrupalAdapter extends BaseAdapter {
    * administers menus, and names a link's page and parent as strings.
    */
   async menuLinks(menu = MAIN_MENU) {
-    const { links } = await this.fetchJson(`/hydra/menu/${menu}`);
-    return links;
+    return (await this.readMenu(menu)).links;
+  }
+
+  readMenu(menu) {
+    return this.fetchJson(`/hydra/menu/${menu}`);
   }
 
   async writeLink(id, attributes) {
@@ -643,22 +645,37 @@ export class DrupalAdapter extends BaseAdapter {
     return items;
   }
 
-  /** The fields a site has added to a content type, as Drupal configures them. */
-  async fieldConfig(bundle) {
-    return this.fetchAll('/jsonapi/field_config/field_config', {
-      'filter[entity_type]': 'node',
-      'filter[bundle]': bundle,
-    });
+  /**
+   * The fields a site has added to a content type. From the companion module:
+   * JSON:API shows them only to whoever may change them.
+   */
+  async typeFields(type) {
+    return (await this.fetchJson(`/hydra/type/${encodeURIComponent(type)}/fields`))
+      .fields;
   }
 
   /** What a form sent for the site's own fields: those `types.getSchema` offers. */
   async siteFields(data) {
     if (!Object.keys(data).some(isSiteField)) return {};
-    const offered = (await this.fieldConfig(this.bundle))
-      .filter((f) => DRUPAL_FIELD_TYPES[f.attributes.field_type])
-      .map((f) => f.attributes.field_name)
+    const offered = (await this.typeFields(this.bundle))
+      .filter(({ type }) => DRUPAL_FIELD_TYPES[type])
+      .map(({ name }) => name)
       .filter((name) => isSiteField(name) && data[name] !== undefined);
     return Object.fromEntries(offered.map((name) => [name, data[name]]));
+  }
+
+  /** A document's edits, as the fields of its node. */
+  async nodeFields(data) {
+    const fields = await this.siteFields(data);
+    if (data.title !== undefined) fields.title = data.title;
+    if (data.blocks !== undefined) {
+      fields[BLOCKS_FIELD] = JSON.stringify({
+        v: 1,
+        blocks: data.blocks,
+        blocksLayout: data.blocksLayout ?? { items: [] },
+      });
+    }
+    return fields;
   }
 
   toDocument(flat) {
@@ -677,7 +694,8 @@ export class DrupalAdapter extends BaseAdapter {
           Object.entries(flat.attributes).filter(([name]) => isSiteField(name)),
         ),
       },
-      state: STATE_MAP[String(flat.attributes.status)] ?? 'draft',
+      // Under a workflow it is one of the site's own states.
+      state: flat.attributes.moderation_state ?? STATE_MAP[flat.attributes.status],
       columns: {
         status: flat.attributes.status ? 'published' : 'draft',
         changed: flat.attributes.changed,
@@ -690,12 +708,6 @@ export class DrupalAdapter extends BaseAdapter {
     return this.dispatch('auth.whoami', {});
   }
 
-  /**
-   * Core Drupal, no Content Moderation: publishing is a status flip, so the
-   * only thing worth asking for is the revision log message every node carries
-   * anyway. With Content Moderation enabled this is where the workflow's own
-   * transitions and their permissions would appear.
-   */
   /**
    * Drupal's alias is what Plone calls the short name — except it is the WHOLE
    * address, not a segment, because nothing here comes from a hierarchy. Same
@@ -723,115 +735,129 @@ export class DrupalAdapter extends BaseAdapter {
     };
   }
 
-  /** The names of these terms, for a form that already holds them. */
-  async termNames(vocabulary, ids) {
-    if (!ids.length) return [];
-    const params = new URLSearchParams({
-      'filter[id][operator]': 'IN',
-      'page[limit]': String(PAGE_MAX),
-    });
-    for (const id of ids) params.append('filter[id][value][]', id);
-    const terms = flattenPayload(
-      await this.fetchJson(`/jsonapi/taxonomy_term/${vocabulary}`, {
-        params: params.toString(),
-      }),
-    );
-    return terms.map((term) => [term.id, term.attributes.name]);
+  /** What the companion module says this person may do with a page. */
+  describe(id) {
+    return this.fetchJson(`/hydra/node/${id}/state`);
   }
 
   /**
-   * A field per taxonomy field this content type has: its tags, and whatever
-   * else the site files its pages under.
+   * The changes of state there are, the same whether they are a workflow's or
+   * the switch a page has without one. `set` is what makes each.
    */
-  async termFields(node) {
-    const properties = {};
-    const data = {};
-    for (const field of await this.fieldConfig(this.bundle)) {
-      const { field_name: name, label } = field.attributes;
-      const vocabulary = vocabularyOf(field);
-      // Drupal leaves out of the node a field this person may not see.
-      if (!vocabulary || !(name in node.relationships)) continue;
-      const held = node.relationships[name];
-      // A field that takes several is a list in JSON:API even when empty.
-      const many = Array.isArray(held);
-      const ids = (many ? held : [held]).filter(Boolean).map(({ id }) => id);
-      properties[name] = {
-        title: label,
-        type: many ? 'array' : 'string',
-        vocabulary,
-        choices: await this.termNames(vocabulary, ids),
-      };
-      data[name] = many ? ids : (ids[0] ?? null);
+  changesOfState({ state, transitions, live, mayPublish }) {
+    if (state) {
+      return transitions.map(({ id, label, to }) => ({
+        id,
+        label,
+        to,
+        set: { moderation_state: to.id },
+      }));
     }
-    return { properties, data };
+    if (!mayPublish) return [];
+    return [
+      live
+        ? {
+            id: 'unpublish',
+            label: 'Unpublish',
+            to: { id: 'draft', published: false, replacesLive: true },
+            set: { status: false },
+          }
+        : {
+            id: 'publish',
+            label: 'Publish',
+            to: { id: 'published', published: true, replacesLive: true },
+            set: { status: true },
+          },
+    ];
   }
 
-  /** What a form holds for its term fields, as JSON:API takes them. */
-  termRelationships(schema, data) {
-    const relationships = {};
-    for (const [name, value] of Object.entries(data)) {
-      const { vocabulary } = schema.properties[name];
-      if (!vocabulary) continue;
-      const term = (id) => ({ type: `taxonomy_term--${vocabulary}`, id });
-      relationships[name] = {
-        data: Array.isArray(value) ? value.map(term) : value && term(value),
-      };
-    }
-    return relationships;
-  }
-
-  async transitionForms(path) {
-    const node = await this.nodeByAlias(path);
-    const terms = await this.termFields(node);
-    const published = node.attributes.status === true;
-    const id = published ? 'unpublish' : 'publish';
-
-    const withAddress = {
+  async transitionForms(path, page) {
+    const { terms, mayMove, keeps, live } = page;
+    const form = (properties, data) => ({
       schema: {
         fieldsets: [
           {
             id: 'default',
             title: 'Default',
-            fields: [
-              'path_alias',
-              ...Object.keys(terms.properties),
-              'revision_log',
-            ],
+            fields: [...Object.keys(properties), 'revision_log'],
           },
         ],
-        properties: {
-          path_alias: this.aliasField(),
-          ...terms.properties,
-          revision_log: this.revisionLogField(),
-        },
+        properties: { ...properties, revision_log: this.revisionLogField() },
         required: [],
       },
-      data: { path_alias: path, ...terms.data, revision_log: '' },
-    };
+      data: { ...data, revision_log: '' },
+    });
 
-    const forms = {
-      // Unpublishing takes an audience away; there is nothing to configure
-      // about that beyond saying why.
-      [id]: published
-        ? {
-            schema: {
-              fieldsets: [
-                { id: 'default', title: 'Default', fields: ['revision_log'] },
-              ],
-              properties: { revision_log: this.revisionLogField() },
-              required: [],
-            },
-            data: { revision_log: '' },
-          }
-        : withAddress,
+    // A field per taxonomy field: its tags, and whatever else the site files its
+    // pages under.
+    const termFields = Object.fromEntries(
+      terms.map(({ name, label, vocabulary, many, holds }) => [
+        name,
+        {
+          title: label,
+          type: many ? 'array' : 'string',
+          vocabulary,
+          choices: holds.map(({ id, name: title }) => [id, title]),
+        },
+      ]),
+    );
+    const held = Object.fromEntries(
+      terms.map(({ name, many, holds }) => {
+        const ids = holds.map(({ id }) => id);
+        return [name, many ? ids : (ids[0] ?? null)];
+      }),
+    );
+    const full = (movable) =>
+      form(
+        { ...(movable ? { path_alias: this.aliasField() } : {}), ...termFields },
+        { ...(movable ? { path_alias: path } : {}), ...held },
+      );
 
-      // Staying where it is, and changing what matters here. Drupal needs this
-      // as much as Plone does and has nothing to do with permissions: the
-      // address is editable whatever state the document is in, and an already
-      // published document has no publish transition to reach it through.
-      update: withAddress,
-    };
+    const forms = {};
+    for (const { id, to } of this.changesOfState(page)) {
+      // Taking a page off the site leaves nothing to set but why. A draft of a
+      // live page keeps the live page's address.
+      forms[id] =
+        to.replacesLive && !to.published
+          ? form({}, {})
+          : full(mayMove && (to.replacesLive || !live));
+    }
+    // Staying where it is, and changing what matters here: an already published
+    // document has no publish transition to reach its address through. A workflow
+    // may not let this person save in the state it is in.
+    if (keeps) forms.update = full(mayMove);
     return forms;
+  }
+
+  /** What a state form sent, as the fields of a node. */
+  transitionFields(page, forms, { id, data = {} }, path) {
+    const { schema } = this.offeredTransition(forms, id);
+    this.assertDeclared(data, schema, id);
+    const { path_alias: alias, revision_log: log, ...terms } = data;
+    return {
+      ...(alias !== undefined && alias !== path ? { path: { alias } } : {}),
+      ...(log ? { revision_log: log } : {}),
+      ...Object.fromEntries(
+        Object.entries(terms).map(([name, value]) => [name, value ? [].concat(value) : []]),
+      ),
+      ...this.changesOfState(page).find((change) => change.id === id)?.set,
+    };
+  }
+
+  /**
+   * The edits and the state in one write: saved apart, edits meant for a draft
+   * would reach the live page first.
+   */
+  async saveWithTransition({ path, data = {}, transition }) {
+    const node = await this.nodeByAlias(path);
+    const page = await this.describe(node.id);
+    const forms = await this.transitionForms(path, page);
+    const fields = {
+      ...(await this.nodeFields(data)),
+      ...this.transitionFields(page, forms, transition, path),
+    };
+    if (Object.keys(fields).length) await this.saveNode(node.id, fields);
+    return fields.path ? { redirect: fields.path.alias } : null;
   }
 
   async dispatch(intent, args) {
@@ -850,19 +876,7 @@ export class DrupalAdapter extends BaseAdapter {
       case 'content.update': {
         if (args.transition) return this.saveWithTransition(args);
         const node = await this.nodeByAlias(args.path);
-        const attributes = await this.siteFields(args.data);
-        if (args.data.title !== undefined) attributes.title = args.data.title;
-        if (args.data.blocks !== undefined) {
-          attributes.field_hydra_blocks = JSON.stringify({
-            v: 1,
-            blocks: args.data.blocks,
-            blocksLayout: args.data.blocksLayout ?? { items: [] },
-          });
-        }
-        await this.fetchJson(`/jsonapi/node/${this.bundle}/${node.id}`, {
-          method: 'PATCH',
-          body: { data: { type: `node--${this.bundle}`, id: node.id, attributes } },
-        });
+        await this.saveNode(node.id, await this.nodeFields(args.data));
         return null;
       }
 
@@ -887,32 +901,25 @@ export class DrupalAdapter extends BaseAdapter {
         const parent = args.parentPath === '/' ? '' : args.parentPath;
         const alias = `${parent}/${slug}`;
 
-        const created = flattenPayload(
-          await this.fetchJson(`/jsonapi/node/${this.bundle}`, {
-            method: 'POST',
-            body: {
-              data: {
-                type: `node--${this.bundle}`,
-                attributes: {
-                  ...(await this.siteFields(args.data)),
-                  title: args.data.title,
-                  status: false,
-                  path: { alias },
-                  field_hydra_blocks: JSON.stringify({
-                    v: 1,
-                    blocks: args.data.blocks ?? {},
-                    blocksLayout: args.data.blocksLayout ?? { items: [] },
-                  }),
-                },
-              },
+        const { id } = await this.fetchJson('/hydra/node', {
+          method: 'POST',
+          body: {
+            type: this.bundle,
+            fields: {
+              ...(await this.nodeFields({ ...args.data, blocks: args.data.blocks ?? {} })),
+              path: { alias },
             },
-          }),
-        );
+          },
+        });
+        const created = await this.nodeByUuid(id);
 
         // Give it a place in the tree straight away, under the requested
-        // parent — otherwise a newly created document would land in the
-        // virtual folder, which is for content that never got filed.
-        await this.linkNode(created, args.parentPath);
+        // parent. Somebody Drupal does not let arrange the menu adds a page
+        // without one, as in Drupal, and it is in the virtual folder for content
+        // that was never filed.
+        if ((await this.readMenu(MAIN_MENU)).mayAdd) {
+          await this.linkNode(created, args.parentPath);
+        }
         return this.toDocument(created);
       }
 
@@ -956,7 +963,7 @@ export class DrupalAdapter extends BaseAdapter {
         await this.linkNode(node, args.targetParentPath);
         // The alias is deliberately untouched: in Drupal the URL is not the
         // tree position, and re-filing a document must not break its links.
-        return this.toDocument(await this.nodeByUuid(node.id));
+        return this.toDocument(await this.nodeByAlias(args.path));
       }
 
       case 'content.copy': {
@@ -1262,43 +1269,23 @@ export class DrupalAdapter extends BaseAdapter {
       }
 
       case 'types.list': {
-        const flat = flattenPayload(
-          await this.fetchJson('/jsonapi/node_type/node_type'),
-        );
-        return {
-          items: (flat ?? []).map((t) => ({
-            id: t.attributes.drupal_internal__type,
-            title: t.attributes.name,
-            addable: true,
-          })),
-        };
+        const { types } = await this.fetchJson('/hydra/type');
+        return { items: types };
       }
 
       case 'types.getSchema': {
         // JSON:API exposes no canonical schema, so it is assembled from field
         // config — the static-schema fallback the spec anticipated.
-        const fields = await this.fieldConfig(args.type);
-        if (fields.length === 0) {
-          throw new AdapterError(`No such content type: ${args.type}`, {
-            code: 'NOT_FOUND',
-            status: 404,
-          });
-        }
-        const offered = fields.filter(
-          (f) =>
-            isSiteField(f.attributes.field_name) &&
-            DRUPAL_FIELD_TYPES[f.attributes.field_type],
+        const offered = (await this.typeFields(args.type)).filter(
+          ({ name, type }) => isSiteField(name) && DRUPAL_FIELD_TYPES[type],
         );
         const own = {
           // Every node has a title, and field config does not list it.
           title: { title: 'Title', type: 'string' },
           ...Object.fromEntries(
-            offered.map((f) => [
-              f.attributes.field_name,
-              {
-                title: f.attributes.label,
-                ...DRUPAL_FIELD_TYPES[f.attributes.field_type],
-              },
+            offered.map(({ name, label, type }) => [
+              name,
+              { title: label, ...DRUPAL_FIELD_TYPES[type] },
             ]),
           ),
         };
@@ -1320,9 +1307,7 @@ export class DrupalAdapter extends BaseAdapter {
           ],
           required: [
             'title',
-            ...offered
-              .filter((f) => f.attributes.required)
-              .map((f) => f.attributes.field_name),
+            ...offered.filter(({ required }) => required).map(({ name }) => name),
           ],
         };
       }
@@ -1347,20 +1332,34 @@ export class DrupalAdapter extends BaseAdapter {
 
       case 'state.get': {
         const node = await this.nodeByAlias(args.path);
-        const published = node.attributes.status === true;
+        const page = await this.describe(node.id);
+        const { state, draft, live } = page;
         return {
           state: {
-            name: published ? 'published' : 'draft',
-            label: published ? 'Published' : 'Draft',
-            description: published ? 'Visitors can see it.' : 'Visitors cannot see it.',
+            name: state?.id ?? (live ? 'published' : 'draft'),
+            label: state?.label ?? (live ? 'Published' : 'Draft'),
+            description: draft && live
+              ? 'Newer than the version visitors see.'
+              : live
+                ? 'Visitors can see it.'
+                : 'Visitors cannot see it.',
           },
-          transitions: published
-            ? [{ id: 'unpublish', label: 'Unpublish', description: 'Takes it off the site.', targetState: 'draft' }]
-            : [{ id: 'publish', label: 'Publish', description: 'Visitors can see it.', targetState: 'published' }],
+          transitions: this.changesOfState(page).map(({ id, label, to }) => ({
+            id,
+            label,
+            description: to.published
+              ? 'Visitors can see it.'
+              : !live
+                ? 'Visitors cannot see it.'
+                : to.replacesLive
+                  ? 'Takes it off the site.'
+                  : 'Visitors keep seeing the published version.',
+            targetState: to.id,
+          })),
           effective: {
-            canEdit: true,
-            canPublish: true,
-            canDelete: true,
+            canEdit: page.mayUpdate,
+            canPublish: page.mayPublish,
+            canDelete: page.mayDelete,
             canShare: false,
             canComment: false,
           },
@@ -1385,43 +1384,13 @@ export class DrupalAdapter extends BaseAdapter {
         };
       }
 
-      case 'state.getForms':
-        return this.transitionForms(args.path);
-
-      case 'state.transition': {
+      case 'state.getForms': {
         const node = await this.nodeByAlias(args.path);
-        const forms = await this.transitionForms(args.path);
-        const { schema } = this.offeredTransition(forms, args.id);
-        const data = args.data ?? {};
-        this.assertDeclared(data, schema, args.id);
-
-        const { path_alias: alias, revision_log: log } = data;
-        const moved = alias !== undefined && alias !== args.path;
-        // `update` keeps the document where it is. Flipping status here would
-        // make the one entry that promises not to change state the one that
-        // silently does.
-        const attributes = {
-          ...(moved ? { path: { alias } } : {}),
-          ...(log ? { revision_log: log } : {}),
-          ...(args.id === 'update' ? {} : { status: args.id === 'publish' }),
-        };
-        const relationships = this.termRelationships(schema, data);
-        // In one write: each makes a revision, and the message is about it all.
-        if ([attributes, relationships].some((part) => Object.keys(part).length)) {
-          await this.fetchJson(`/jsonapi/node/${this.bundle}/${node.id}`, {
-            method: 'PATCH',
-            body: {
-              data: {
-                type: `node--${this.bundle}`,
-                id: node.id,
-                attributes,
-                relationships,
-              },
-            },
-          });
-        }
-        return moved ? { redirect: alias } : null;
+        return this.transitionForms(args.path, await this.describe(node.id));
       }
+
+      case 'state.transition':
+        return this.saveWithTransition({ path: args.path, transition: args });
 
       case 'asset.upload': {
         // Two steps, because a bare file entity is not something an editor can
@@ -1563,26 +1532,7 @@ export class DrupalAdapter extends BaseAdapter {
             remove: 'unlink',
           },
         ];
-        let languages = [];
-        let defaultLanguage = null;
-        try {
-          const payload = await this.fetchJson(
-            '/jsonapi/configurable_language/configurable_language',
-          );
-          for (const entry of payload?.data ?? []) {
-            const code = entry?.attributes?.drupal_internal__id;
-            // Drupal lists two pseudo-languages of its own that no content is
-            // ever in.
-            if (!code || code === 'und' || code === 'zxx') continue;
-            languages.push(code);
-            if (entry?.attributes?.default) defaultLanguage = code;
-          }
-        } catch {
-          // The Language module is not installed. One language, unnamed here.
-          languages = [];
-        }
-        defaultLanguage = defaultLanguage ?? languages[0] ?? 'en';
-        if (!languages.length) languages = [defaultLanguage];
+        const { languages, defaultLanguage } = await this.siteFacts();
         return {
           views,
           defaultLanguage,
@@ -1599,7 +1549,7 @@ export class DrupalAdapter extends BaseAdapter {
         // query builder describes THIS Drupal rather than Drupal in general.
         const [types, fields] = await Promise.all([
           this.dispatchOnce('types.list', {}),
-          this.fieldConfig(this.bundle),
+          this.typeFields(this.bundle),
         ]);
 
         const indexes = {
@@ -1668,18 +1618,15 @@ export class DrupalAdapter extends BaseAdapter {
           },
         };
 
-        for (const f of fields) {
-          const name = f.attributes.field_name;
+        for (const { name, label, type: kind, vocabulary } of fields) {
           if (!isSiteField(name)) continue;
           // What a field can be queried WITH follows from its type, and so
           // does the input that collects the value. Declared uniformly as a
           // selection, every field drew a multi-select: an integer field asked
           // for a tick-list of nothing, and a reference field offered no way
           // to find a term.
-          const kind = f.attributes.field_type;
-          const vocabulary = vocabularyOf(f);
           const common = {
-            title: f.attributes.label,
+            title: label,
             group: 'Fields',
             enabled: true,
             sortable: false,

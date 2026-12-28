@@ -34,6 +34,7 @@ const FILES = join(APP, 'sites/default/files');
 const LIVE = join(FILES, '.sqlite');
 const INSTALLED = join(FILES, 'installed.sqlite');
 const SEEDED = join(FILES, 'seeded.sqlite');
+const WORKFLOW = join(FILES, 'workflow.sqlite');
 
 const php = (...args) =>
   execFileSync('php', args, { cwd: APP, stdio: 'inherit' });
@@ -97,4 +98,10 @@ drupal('en', '-y', 'hydra_companion');
 php(join(FIXTURES, 'drupal-app/seed.php'), APP, join(FIXTURES, 'seed.json'));
 drupal('cr');
 copyFileSync(LIVE, SEEDED);
+
+// The same site with a workflow, which changes what every save has to pass.
+drupal('recipe:apply', '-n', 'core/recipes/editorial_workflow');
+php(join(FIXTURES, 'drupal-app/workflow.php'), APP);
+drupal('cr');
+copyFileSync(LIVE, WORKFLOW);
 console.log('drupal app: ready');

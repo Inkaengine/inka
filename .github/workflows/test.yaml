@@ -536,7 +536,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [plone, wordpress, drupal, strapi]
+        # `drupal` is our mock, which the browser journey runs on; `drupal-real`
+        # is what keeps that mock, and the adapter, to what a Drupal does.
+        target: [plone, wordpress, drupal, drupal-real, strapi]
     name: test-contract (${{ matrix.target }})
     steps:
       - uses: actions/checkout@v4
@@ -606,6 +608,18 @@ jobs:
       - name: Scaffold the Strapi app
         if: matrix.target == 'strapi'
         run: pnpm strapi:fixture
+      # A stock Drupal from drupal.org on SQLite, served by the runner's own PHP.
+      # The script checks the download, and rebuilds our part of the site on
+      # every run, so a cache hit still tests today's module.
+      - name: Cache the Drupal site
+        if: matrix.target == 'drupal-real'
+        uses: actions/cache@v4
+        with:
+          path: tests-adapters/fixtures/drupal-app/app
+          key: ${{ runner.os }}-drupal-app-${{ hashFiles('scripts/fetch-drupal-fixture.mjs') }}
+      - name: Build the Drupal site
+        if: matrix.target == 'drupal-real'
+        run: php -v && pnpm drupal:fixture
       - name: Run the contract suite
         # `shell: bash` is load-bearing, not tidiness: GitHub's default shell has
         # no pipefail, so `vitest | tee` exited with TEE's status and every

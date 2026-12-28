@@ -1,0 +1,16 @@
+services:
+  hydra_companion.editing:
+    class: Drupal\hydra_companion\Editing
+    arguments:
+      - '@entity_type.manager'
+      - '@entity_field.manager'
+      - '@entity.repository'
+      - '@current_user'
+      - '@datetime.time'
+      # Only where the site has workflows.
+      - '@?content_moderation.moderation_information'
+      - '@?content_moderation.state_transition_validation'
+  hydra_companion.sign_in:
+    class: Drupal\hydra_companion\Access\SignInAccessCheck
+    tags:
+      - { name: access_check, applies_to: _hydra_companion_sign_in, needs_incoming_request: true }

@@ -191,14 +191,6 @@ const MIME_TYPES = {
 // --- helpers -------------------------------------------------------------
 // (lookup helpers are inlined per-request now that state is session-scoped)
 
-/** The fields a site added to its content types, out of what was sent. */
-const siteFields = (attrs) =>
-  Object.fromEntries(
-    Object.entries(attrs).filter(
-      ([name]) => name.startsWith('field_') && name !== 'field_hydra_blocks',
-    ),
-  );
-
 /** Serialise one node in the captured JSON:API shape. */
 function toResource(n) {
   return {
@@ -430,12 +422,27 @@ app.use((req, res, next) => {
 // packages/hydra-adapters-drupal/companion-module, which every site needs.
 app.use('/hydra', (req, res, next) => {
   if (req.headers.authorization && req.anonymous) {
-    return res.status(403).json({ message: 'The sign-in was not accepted.' });
+    return res.status(401).json({ message: 'The sign-in was not accepted.' });
   }
   next();
 });
 
-app.get('/hydra', (req, res) => res.json({ module: 'hydra_companion' }));
+app.get('/hydra', (req, res) =>
+  res.json({
+    languages: ['en'],
+    defaultLanguage: 'en',
+    mediaTypes: ['image', 'document'],
+  }),
+);
+
+app.get('/hydra/type', (req, res) =>
+  res.json({
+    types: [
+      { id: 'article', title: 'Article', addable: !req.anonymous },
+      { id: 'page', title: 'Basic page', addable: !req.anonymous },
+    ],
+  }),
+);
 
 app.get('/hydra/node', (req, res) => {
   const { nodes } = stateFor(req);
@@ -446,7 +453,7 @@ app.get('/hydra/node', (req, res) => {
   if (!node || (req.anonymous && !node.status)) {
     return res.status(404).json({ message: `Nothing at ${at}` });
   }
-  res.json({ id: node.uuid, type: node.type });
+  res.json({ id: node.uuid, type: node.type, draft: false });
 });
 
 app.get('/hydra/menu/:menu', (req, res) => {
@@ -470,7 +477,7 @@ app.get('/hydra/menu/:menu', (req, res) => {
         : null,
       url: node ? null : link.uri,
     }));
-  res.json({ links });
+  res.json({ links, mayAdd: !req.anonymous });
 });
 
 // Hand out a session cookie on first contact, the way Drupal does. Each
@@ -564,18 +571,6 @@ app.get('/jsonapi/user/user/:uuid', (req, res) =>
 // no published state and no listing, so the adapter requires media and this
 // mock has to model it or the contract would pass against something Drupal
 // users would not recognise.
-app.get('/jsonapi/media_type/media_type', (req, res) =>
-  res.json(
-    collection(
-      ['image', 'document'].map((t) => ({
-        type: 'media_type--media_type',
-        id: `mediatype-${t}`,
-        attributes: { drupal_internal__id: t, name: t === 'image' ? 'Image' : 'Document' },
-      })),
-    ),
-  ),
-);
-
 app.post('/jsonapi/media/:bundle/:field', (req, res) => {
   // The only type Drupal takes a file as.
   if (req.headers['content-type'] !== 'application/octet-stream') {
@@ -630,82 +625,38 @@ app.post('/jsonapi/media/:bundle', (req, res) => {
   );
 });
 
-app.get('/jsonapi/node_type/node_type', (req, res) =>
-  res.json(
-    collection(
-      ['page', 'article'].map((t) => ({
-        type: 'node_type--node_type',
-        id: `type-${t}`,
-        attributes: { drupal_internal__type: t, name: t === 'page' ? 'Basic page' : 'Article' },
-      })),
-    ),
-  ),
-);
+// The fields a site added to its content types: what a real one answers for the
+// site tests-adapters/fixtures/drupal-app/seed.php makes, which is this one.
+//
+// The field KINDS matter, not just the names: what an index can be queried with
+// follows from its field type.
+const TYPE_FIELDS = {
+  page: [
+    ['body', 'Body', 'text_with_summary'],
+    ['field_hydra_blocks', 'Hydra blocks', 'string_long'],
+    ['field_rating', 'Rating', 'integer'],
+    ['field_summary', 'Summary', 'string'],
+    ['field_topic', 'Topic', 'entity_reference', 'categories'],
+  ],
+  article: [
+    ['body', 'Body', 'text_with_summary'],
+    ['field_image', 'Image', 'image'],
+  ],
+};
 
-app.get('/jsonapi/field_config/field_config', (req, res) =>
-  res.json(
-    paged(
-      req,
-      // The field KINDS matter, not just the names: what an index can be
-      // queried with follows from its field type, so a fixture with nothing
-      // but strings left the adapter's field loop unexercised — every
-      // field_* index was declared as a multi-select with nothing to select
-      // and no test could tell.
-      //
-      // Every bundle /jsonapi/node_type/node_type advertises needs fields
-      // here. The bundle used to be hardcoded to 'page' while that endpoint
-      // offered 'page' AND 'article', so types.getSchema('article') found no
-      // fields and threw NOT_FOUND — and the admin, which reads the schema of
-      // what it is about to offer, failed six journey specs on it. Real
-      // Drupal's capture (fixtures/drupal/field-config.json) carries both
-      // bundles, which is what this now mirrors.
-      [
-        ['page', 'title', 'Title', 'string', true],
-        ['page', 'field_hydra_blocks', 'Hydra blocks', 'string_long', false],
-        ['page', 'status', 'Published', 'boolean', false],
-        [
-          'page',
-          'field_topic',
-          'Topic',
-          'entity_reference',
-          false,
-          // As `field_tags` is in Drupal's own article_tags recipe: the bundles
-          // are a map, not a list.
-          {
-            handler: 'default:taxonomy_term',
-            handler_settings: { target_bundles: { categories: 'categories' } },
-          },
-        ],
-        ['page', 'field_rating', 'Rating', 'integer', false],
-        ['page', 'field_summary', 'Summary', 'string', false],
-        // Article's own two fields, as the capture has them. `title` is a base
-        // field in real Drupal rather than field config, so the capture has
-        // none for either bundle; this fixture supplies one per bundle anyway,
-        // as it already did for `page`, because a schema with no title is not
-        // something the admin can render an add form from.
-        ['article', 'title', 'Title', 'string', true],
-        ['article', 'body', 'Body', 'text_with_summary', false],
-        ['article', 'field_image', 'Image', 'image', false],
-      ].map(([bundle, name, label, type, required, settings]) => ({
-        type: 'field_config--field_config',
-        id: `field-${bundle}-${name}`,
-        attributes: {
-          field_name: name,
-          label,
-          field_type: type,
-          required,
-          bundle,
-          entity_type: 'node',
-          ...(settings ? { settings } : {}),
-        },
-      })).filter(({ attributes }) =>
-        ['bundle', 'entity_type'].every((name) =>
-          [undefined, attributes[name]].includes(filterValue(req, name)),
-        ),
-      ),
-    ),
-  ),
-);
+app.get('/hydra/type/:type/fields', (req, res) => {
+  const fields = TYPE_FIELDS[req.params.type];
+  if (!fields) return notFound(res, req.params.type);
+  res.json({
+    fields: fields.map(([name, label, type, vocabulary = null]) => ({
+      name,
+      label,
+      type,
+      required: false,
+      vocabulary,
+    })),
+  });
+});
 
 // --- taxonomy ------------------------------------------------------------
 app.get('/jsonapi/taxonomy_term/:vocab', (req, res) => {
@@ -911,54 +862,91 @@ app.get('/jsonapi/node/:bundle', (req, res) => {
   res.json(paged(req, list, toResource));
 });
 
-app.post('/jsonapi/node/:bundle', (req, res) => {
+/** Fields as the companion module takes them, or what it refuses them with. */
+function writeFields(res, node, fields) {
+  const { title, status, path: address, revision_log: log, ...rest } = fields;
+  const known = new Set(TYPE_FIELDS[node.type].map(([name]) => name));
+  const unknown = Object.keys(rest).find((name) => !known.has(name));
+  if (unknown) {
+    res.status(422).json({ message: `This page has no field '${unknown}'.` });
+    return false;
+  }
+  if (title !== undefined) node.title = title;
+  if (status !== undefined) node.status = status;
+  if (address !== undefined) node.alias = address.alias;
+  node.revisionLog = log ?? null;
+  const { field_hydra_blocks: blocks, field_topic: topics, ...others } = rest;
+  if (blocks !== undefined) node.blocks = blocks;
+  if (topics !== undefined) {
+    const ids = terms.get('categories').map((t) => t.uuid);
+    const missing = topics.find((id) => !ids.includes(id));
+    if (missing) {
+      res
+        .status(422)
+        .json({ message: `'field_topic' has no taxonomy_term '${missing}'.` });
+      return false;
+    }
+    node.topics = topics.map((id) => ({ type: 'taxonomy_term--categories', id }));
+  }
+  node.fields = { ...node.fields, ...others };
+  return true;
+}
+
+app.post('/hydra/node', (req, res) => {
+  if (req.anonymous) return res.status(403).json({ message: 'You may not add a page.' });
   const state = stateFor(req);
-  const attrs = req.body?.data?.attributes ?? {};
-  const id = uuid();
-  const n = {
-    uuid: id,
-    nid: state.nextNid++,
-    type: req.params.bundle,
-    title: attrs.title ?? 'Untitled',
-    alias: attrs.path?.alias || '',
-    blocks: attrs.field_hydra_blocks ?? '{"v":1,"blocks":{},"blocksLayout":{"items":[]}}',
-    status: attrs.status ?? false,
-    fields: siteFields(attrs),
+  const node = {
+    uuid: uuid(),
+    nid: state.nextNid,
+    type: req.body.type,
+    alias: '',
+    blocks: null,
+    status: false,
+    fields: {},
   };
-  state.nodes.set(id, n);
-  res.status(201).json(single(toResource(n)));
+  if (!writeFields(res, node, req.body.fields)) return;
+  state.nextNid += 1;
+  state.nodes.set(node.uuid, node);
+  res.status(201).json({ id: node.uuid, nid: node.nid });
 });
 
-app.patch('/jsonapi/node/:bundle/:uuid', (req, res) => {
-  const { nodes } = stateFor(req);
-  const n = nodes.get(req.params.uuid);
-  if (!n) return notFound(res, req.params.uuid);
-  const attrs = req.body?.data?.attributes ?? {};
-  if (attrs.title !== undefined) n.title = attrs.title;
-  if (attrs.status !== undefined) n.status = attrs.status;
-  if (attrs.field_hydra_blocks !== undefined) n.blocks = attrs.field_hydra_blocks;
-  if (attrs.path?.alias !== undefined) n.alias = attrs.path.alias;
-  if (attrs.field_topic !== undefined) {
-    return res.status(422).json({
-      errors: [{ status: '422', detail: 'field_topic is a relationship, not an attribute.' }],
-    });
-  }
-  const topics = req.body?.data?.relationships?.field_topic?.data;
-  if (topics !== undefined) {
-    const known = terms.get('categories').map((t) => t.uuid);
-    if (
-      !Array.isArray(topics) ||
-      topics.some((t) => t.type !== 'taxonomy_term--categories' || !known.includes(t.id))
-    ) {
-      return res
-        .status(422)
-        .json({ errors: [{ status: '422', detail: 'field_topic: not terms of categories.' }] });
-    }
-    n.topics = topics.map(({ type, id }) => ({ type, id }));
-  }
-  if (attrs.revision_log !== undefined) n.revisionLog = attrs.revision_log;
-  n.fields = { ...n.fields, ...siteFields(attrs) };
-  res.json(single(toResource(n)));
+app.patch('/hydra/node/:uuid', (req, res) => {
+  const node = stateFor(req).nodes.get(req.params.uuid);
+  if (!node) return notFound(res, req.params.uuid);
+  if (req.anonymous) return res.status(403).json({ message: 'You may not change this page.' });
+  if (!writeFields(res, node, req.body.fields)) return;
+  res.json({ id: node.uuid, nid: node.nid });
+});
+
+// A site with no workflow. One with one is the real Drupal's to test: see
+// tests-adapters/contract/drupal-workflow.spec.ts.
+app.get('/hydra/node/:uuid/state', (req, res) => {
+  const node = stateFor(req).nodes.get(req.params.uuid);
+  if (!node || (req.anonymous && !node.status)) return notFound(res, req.params.uuid);
+  const may = !req.anonymous;
+  const names = new Map(terms.get('categories').map((t) => [t.uuid, t.name]));
+  res.json({
+    draft: false,
+    live: node.status,
+    mayDelete: may,
+    mayUpdate: may,
+    mayMove: may,
+    mayPublish: may,
+    keeps: may,
+    state: null,
+    transitions: [],
+    terms: may
+      ? [
+          {
+            name: 'field_topic',
+            label: 'Topic',
+            vocabulary: 'categories',
+            many: true,
+            holds: (node.topics ?? []).map(({ id }) => ({ id, name: names.get(id) })),
+          },
+        ]
+      : [],
+  });
 });
 
 app.delete('/jsonapi/node/:bundle/:uuid', (req, res) => {

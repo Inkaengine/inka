@@ -80,6 +80,7 @@ async function warm(): Promise<void> {
     '/jsonapi/node/page',
     '/jsonapi/media/image',
     '/jsonapi/taxonomy_term/categories',
+    '/hydra/type/page/fields',
     '/hydra/menu/main',
     '/hydra/node?path=/about',
   ]) {
@@ -164,5 +165,25 @@ const target: Target = {
     return publicReader.navigation();
   },
 };
+
+/**
+ * The same site with Drupal's editorial workflow on its pages, for the one spec
+ * that is about that: fixtures/drupal-app/workflow.php.
+ */
+export function restoreWorkflowSite(): void {
+  restoreDatabase('workflow.sqlite');
+}
+
+/** The adapter as one of that site's people, whose password is their name. */
+export async function signedInAs(username: string): Promise<DrupalAdapter> {
+  const person = new DrupalAdapter({
+    cmsBaseUrl: BASE,
+    credentials: { username, password: username },
+  });
+  await person.init({ cmsBaseUrl: BASE, emit: () => {} });
+  return person;
+}
+
+export { publicReader };
 
 export default target;
