@@ -270,7 +270,8 @@ export function listContainerChildren(parentBlock, containerConfig) {
     }));
   }
 
-  const blocksData = parentBlock?.blocks || {};
+  const blocksData =
+    getRegionContainer(parentBlock, containerConfig.regionPath)?.blocks || {};
   return items.map((id) => ({
     id,
     type: blocksData[id]?.['@type'] || 'unknown',
@@ -1134,7 +1135,8 @@ export function wrapBlocksInContainer(
     if (
       !cc ||
       cc.parentId !== firstCC.parentId ||
-      (cc.region || 'items') !== (firstCC.region || 'items')
+      (cc.region || 'items') !== (firstCC.region || 'items') ||
+      (cc.regionPath || []).join('/') !== (firstCC.regionPath || []).join('/')
     ) {
       throw new Error(
         `[HYDRA] wrapBlocksInContainer: all selected blocks must share a parent field and region (offender: ${id})`,
@@ -1171,10 +1173,14 @@ export function wrapBlocksInContainer(
     );
   }
 
-  // Collect block data for the children (shared blocks dict on parent).
+  // Collect block data for the children (the region's shared blocks dict).
+  const parentBlocks = getRegionContainer(
+    parentBlock,
+    firstCC.regionPath,
+  ).blocks;
   const nestedBlocks = {};
   for (const id of sortedIds) {
-    const data = parentBlock.blocks?.[id];
+    const data = parentBlocks?.[id];
     if (data === undefined) {
       throw new Error(
         `[HYDRA] wrapBlocksInContainer: parent.blocks missing ${id}`,
@@ -1223,7 +1229,7 @@ export function wrapBlocksInContainer(
 
   // Remove selectedIds from parent's blocks dict and splice in the new container
   // at the first selected id's position.
-  const remainingBlocks = { ...parentBlock.blocks };
+  const remainingBlocks = { ...parentBlocks };
   for (const id of sortedIds) delete remainingBlocks[id];
   remainingBlocks[newContainerId] = newContainer;
 
@@ -1356,7 +1362,9 @@ export function unwrapContainer(
   ];
 
   // Merge the container's children into the parent's blocks dict.
-  const newParentBlocks = { ...parentBlock.blocks };
+  const newParentBlocks = {
+    ...getRegionContainer(parentBlock, containerCC.regionPath).blocks,
+  };
   delete newParentBlocks[containerId];
   // A container in a layout's slot hands the slot to its children.
   const slotMarks = slotMarksOf(containerBlock);
@@ -1377,6 +1385,27 @@ export function unwrapContainer(
   );
   const newFormData = setBlockByPath(formData, parentPath, updatedParent);
   return { formData: newFormData, promotedIds: [...childIds] };
+}
+
+/**
+ * Remove a region's child storage from `block`, which is changed in place (its
+ * nested objects are cloned first). A region inside a widget:'object' field
+ * leaves the object's other fields where they are; an object with nothing else
+ * in it goes too.
+ */
+function stripRegionStorage(block, { isObjectList, region, regionPath = [] }) {
+  const container = ensureMutablePath(block, regionPath);
+  if (isObjectList) {
+    delete container[region];
+  } else {
+    delete container.blocks;
+    delete container.blocks_layout;
+  }
+  for (let depth = regionPath.length; depth > 0; depth--) {
+    const holder = getAtPath(block, regionPath.slice(0, depth - 1));
+    if (Object.keys(holder[regionPath[depth - 1]]).length > 0) break;
+    delete holder[regionPath[depth - 1]];
+  }
 }
 
 /**
@@ -1437,13 +1466,7 @@ export function convertContainerBlock(
   const cleaned = { ...sourceBlock };
   delete cleaned.blocks;
   delete cleaned.blocks_layout;
-  for (const r of sourceRegions) {
-    if (r.isObjectList) delete cleaned[r.region];
-    // A region nested under an object wrapper (e.g. accordion `data/items`)
-    // stores its blocks/blocks_layout inside that wrapper — drop the wrapper so
-    // the old children don't ride along (the wrapper holds only its region).
-    if (r.regionPath?.length) delete cleaned[r.regionPath[0]];
-  }
+  for (const r of sourceRegions) stripRegionStorage(cleaned, r);
 
   const newBlock = { ...cleaned, '@type': targetType };
   const perTargetRegion = new Map();
@@ -1930,7 +1953,7 @@ export function removeTemplateInstance(
     );
   }
 
-  const { parentId, region = 'items' } = instanceInfo;
+  const { parentId, region = 'items', regionPath } = instanceInfo;
 
   // Get the parent container
   const parentPath =
@@ -1942,13 +1965,14 @@ export function removeTemplateInstance(
     );
   }
 
-  // Get current layout for the instance's region. Blocks are in shared
-  // parent.blocks; the layout list lives at blocks_layout[region]. (Template
+  // Get current layout for the instance's region. Blocks are in the region's
+  // shared blocks dict; the layout list lives at blocks_layout[region]. (Template
   // instances are always blocks-layout containers.) Dep-free direct access — no
   // lodash `get`: the offline evaluator bundles this module, so it must not pull
   // heavy deps (see the DI-refactor).
-  const layout = parentBlock.blocks_layout?.[region] ?? [];
-  const blocks = parentBlock.blocks ?? {};
+  const regionContainer = getRegionContainer(parentBlock, regionPath);
+  const layout = regionContainer.blocks_layout?.[region] ?? [];
+  const blocks = regionContainer.blocks ?? {};
 
   // Separate blocks into: fixed (to delete), slot (to keep but strip), and unrelated
   const newLayout = [];
@@ -1977,13 +2001,12 @@ export function removeTemplateInstance(
     }
   }
 
-  // Build updated parent block — shared parent.blocks + the region's list in
-  // the shared blocks_layout dict (siblings preserved).
-  const updatedParentBlock = {
-    ...parentBlock,
-    blocks: newBlocks,
-    blocks_layout: { ...parentBlock.blocks_layout, [region]: newLayout },
-  };
+  const updatedParentBlock = setContainerItems(
+    parentBlock,
+    { region, regionPath },
+    newLayout,
+    newBlocks,
+  );
 
   return setBlockByPath(formData, parentPath, updatedParentBlock);
 }
@@ -2240,7 +2263,10 @@ export function mutateBlockInContainer(
     );
   } else {
     // Standard container: update block in shared blocks dict
-    const blocksObj = { ...parentBlock.blocks, [blockId]: newBlockData };
+    const blocksObj = {
+      ...getRegionContainer(parentBlock, containerConfig.regionPath).blocks,
+      [blockId]: newBlockData,
+    };
     updatedParentBlock = setContainerItems(
       parentBlock,
       containerConfig,
@@ -2538,6 +2564,9 @@ export function ensureEmptyBlockIfEmpty(
   }
 
   const items = getContainerItems(parentBlock, containerConfig);
+  // The region's blocks dict: the block's own, or its object's (`data.blocks`).
+  const regionBlocks =
+    getRegionContainer(parentBlock, containerConfig.regionPath).blocks || {};
 
   // [slot-aware] A fixed block carrying `nextSlotId` marks a template slot region
   // that follows it. If the block immediately after it does not carry that slotId,
@@ -2547,7 +2576,7 @@ export function ensureEmptyBlockIfEmpty(
   // carrying the slot membership. Idempotent: a slot that already has content
   // (including a previously-seeded empty) is skipped.
   if (!isObjectList && Array.isArray(items) && items.length > 0) {
-    const blocksObj = parentBlock.blocks || {};
+    const blocksObj = regionBlocks;
     let newItems = null;
     let newBlocks = null;
     const seedEmpty = (anchor, slot) => {
@@ -2705,7 +2734,7 @@ export function ensureEmptyBlockIfEmpty(
     if (containerConfig.vacatedSlotId && templateIdOf(emptyBlock)) {
       emptyBlock = withTemplate(emptyBlock, { slot: containerConfig.vacatedSlotId });
     }
-    const blocksObj = { ...parentBlock.blocks, [newBlockId]: emptyBlock };
+    const blocksObj = { ...regionBlocks, [newBlockId]: emptyBlock };
     return setBlockByPath(
       formData,
       parentPath,
@@ -2718,7 +2747,7 @@ export function ensureEmptyBlockIfEmpty(
   // A region with a `default` goes back to it, each child under a fresh id, seeded
   // like the placeholder below (a load-time refill: it does not inherit fixed).
   if (containerConfig.defaultBlocks) {
-    const blocksObj = { ...parentBlock.blocks };
+    const blocksObj = { ...regionBlocks };
     const ids = containerConfig.defaultBlocks.map((entry) => {
       const id = uuidGenerator();
       let child = seedDefaultEntry(entry, entry['@type'], id, parentBlock, blocksConfig, uuidGenerator, {
@@ -2785,7 +2814,7 @@ export function ensureEmptyBlockIfEmpty(
     // template's empty slot.
     blockData = withTemplate(blockData, { slot: 'default' });
   }
-  const blocksObj = { ...parentBlock.blocks, [newBlockId]: blockData };
+  const blocksObj = { ...regionBlocks, [newBlockId]: blockData };
   const updatedParentBlock = setContainerItems(
     parentBlock,
     containerConfig,
