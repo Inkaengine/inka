@@ -779,6 +779,7 @@ export function buildBlockPathMap(formData, blocksConfig, intl = {}) {
               path: null, // Virtual - no actual storage path
               parentId, // Template instance's parent is the original container
               region, // The container field (region) this instance lives in
+              ...(regionPath.length > 0 && { regionPath }),
               blockType: instanceBlockType, // Virtual type for sidebar display
               isTemplateInstance: true,
               ...(isNestedInTemplate && { isNestedTemplateInstance: true }),
