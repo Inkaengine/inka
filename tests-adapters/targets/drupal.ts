@@ -58,27 +58,18 @@ async function assertPortFree(): Promise<void> {
   }
 }
 
-/**
- * A request as a VISITOR: no Authorization header, so the mock permission-checks
- * it as anonymous — but naming the session, so it reads the same content the
- * adapter has been changing.
- */
-const publicFetch: typeof globalThis.fetch = (input, init = {}) =>
-  fetch(input, {
-    ...init,
-    headers: {
-      ...(init.headers ?? {}),
-      // The session the ADAPTER's normal credentials key on, spelled the way the
-      // mock keys it — the Authorization header's own value. Fixed rather than
-      // read from adapter.credentials, which expireSession deliberately poisons.
-      'X-Hydra-Session': `Basic ${btoa('admin:admin')}`,
-    },
-  });
+const publicReader = createPublicReader({ cmsBaseUrl: BASE });
 
-const publicReader = createPublicReader({
-  cmsBaseUrl: BASE,
-  fetch: publicFetch,
-});
+/** The site as seeded, with an editorial workflow on its pages or without. */
+async function reset(workflow = false): Promise<void> {
+  const res = await fetch(`${BASE}/_reset`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workflow }),
+  });
+  if (!res.ok) throw new Error(`/_reset answered ${res.status}`);
+  await res.text();
+}
 
 const target: Target = {
   name: 'drupal',
@@ -167,15 +158,23 @@ const target: Target = {
 
   async seed() {
     adapter.credentials = { username: 'admin', password: 'admin' };
-    // Must carry the SAME credentials the adapter uses: the mock scopes
-    // content per session, so an unauthenticated reset would clear a
-    // different world and leave the adapter's own state untouched.
-    await fetch(`${BASE}/_reset`, {
-      method: 'POST',
-      headers: { Authorization: `Basic ${btoa('admin:admin')}` },
-    });
+    await reset();
     await adapter.init({ cmsBaseUrl: BASE, emit: () => {} });
   },
 };
+
+export const restoreWorkflowSite = () => reset(true);
+
+/** The adapter as one of that site's people, whose password is their name. */
+export async function signedInAs(username: string): Promise<DrupalAdapter> {
+  const person = new DrupalAdapter({
+    cmsBaseUrl: BASE,
+    credentials: { username, password: username },
+  });
+  await person.init({ cmsBaseUrl: BASE, emit: () => {} });
+  return person;
+}
+
+export { publicReader };
 
 export default target;

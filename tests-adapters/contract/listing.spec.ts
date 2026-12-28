@@ -666,3 +666,41 @@ describe('querystringSearch', () => {
     expect(res.total).toBe(0);
   });
 });
+
+/**
+ * "Matches none of" is about the page, not about one of its terms: a page with
+ * that term and another has it, and a page with no terms at all has not.
+ */
+it('leaves out every page with a term, and no page without', async (ctx) => {
+  const field = target.termField;
+  if (!field) ctx.skip();
+  const { indexes }: any = await target.adapter.dispatch(
+    'querystring.getIndexes',
+    {},
+  );
+  if (!indexes[field!]?.operations.includes('reference.none')) ctx.skip();
+  const { items: terms }: any = await target.adapter.dispatch('vocabulary.get', {
+    name: target.vocabularies.categories,
+    limit: 2,
+  });
+  const [one, two] = terms.map((term: any) => term.token);
+  const tag = (path: string, tokens: string[]) =>
+    target.adapter.dispatch('state.transition', {
+      path,
+      id: 'update',
+      data: { [field!]: tokens },
+    });
+  await tag('/about', [one, two]);
+  await tag('/archive', [two]);
+
+  const without = async (tokens: string[]) => {
+    const { items }: any = await target.adapter.dispatch('querystringSearch', {
+      query: [{ i: field, o: 'reference.none', v: tokens }],
+    });
+    return items.map((item: any) => item.path);
+  };
+  const paths = await without([one]);
+  expect(paths).not.toContain('/about');
+  expect(paths).toEqual(expect.arrayContaining(['/archive', '/news']));
+  expect(await without([one, two])).not.toContain('/archive');
+});

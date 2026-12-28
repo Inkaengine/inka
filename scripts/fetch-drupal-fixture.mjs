@@ -14,15 +14,19 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import queryVocabulary from '../tests-adapters/fixtures/query-vocabulary.cjs';
 
 // Both from https://www.drupal.org/project/drupal/releases, and bumped together.
 const VERSION = '11.5.1';
 const MD5 = '309a430c863f27c90e2b1733cc5ac072';
+
+const { VOCABULARIES, projectQueryVocabulary } = queryVocabulary;
 
 const FIXTURES = resolve('tests-adapters/fixtures');
 const APP = resolve(process.env.DRUPAL_APP ?? join(FIXTURES, 'drupal-app/app'));
@@ -95,7 +99,17 @@ chmodSync(site, 0o755);
 copyFileSync(join(FIXTURES, 'drupal-app/services.yml'), join(site, 'services.yml'));
 drupal('cr');
 drupal('en', '-y', 'hydra_companion');
-php(join(FIXTURES, 'drupal-app/seed.php'), APP, join(FIXTURES, 'seed.json'));
+// Stored listings ask in the words of the CMS they are in.
+const seed = JSON.parse(readFileSync(join(FIXTURES, 'seed.json'), 'utf8'));
+const seedFile = join(FILES, 'seed.json');
+writeFileSync(
+  seedFile,
+  JSON.stringify({
+    ...seed,
+    documents: projectQueryVocabulary(seed.documents, VOCABULARIES.drupal),
+  }),
+);
+php(join(FIXTURES, 'drupal-app/seed.php'), APP, seedFile);
 drupal('cr');
 copyFileSync(LIVE, SEEDED);
 

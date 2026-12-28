@@ -126,6 +126,9 @@ final class Editing {
 
   /** A new page, unpublished unless the site's workflow starts them otherwise. */
   public function create(string $bundle, array $values): NodeInterface {
+    if (!$this->entityTypeManager->getStorage('node_type')->load($bundle)) {
+      throw new UnprocessableEntityHttpException("No content type '$bundle'.");
+    }
     $access = $this->entityTypeManager->getAccessControlHandler('node')
       ->createAccess($bundle, $this->account, [], TRUE);
     if (!$access->isAllowed()) {
@@ -270,16 +273,23 @@ final class Editing {
       $node->setChangedTime($this->time->getRequestTime());
     }
     $violations = $node->validate();
-    // Of what was sent, and of the state it would be saved in: something wrong
-    // elsewhere in the page was wrong before.
-    $violations->filterByFields(array_diff(
-      array_keys($node->getFieldDefinitions()),
-      [...array_keys($values), 'moderation_state'],
-    ));
+    if (!$node->isNew()) {
+      // Of what was sent, and of the state it would be saved in: something wrong
+      // elsewhere in the page was wrong before.
+      $violations->filterByFields(array_diff(
+        array_keys($node->getFieldDefinitions()),
+        [...array_keys($values), 'moderation_state'],
+      ));
+    }
     if (count($violations)) {
       $said = [];
       foreach ($violations as $violation) {
-        $said[] = strip_tags((string) $violation->getMessage());
+        $message = strip_tags((string) $violation->getMessage());
+        // Beside a form's field it is clear which value is meant.
+        [$name] = explode('.', $violation->getPropertyPath());
+        $said[] = str_starts_with($message, 'This value') && $node->hasField($name)
+          ? $node->getFieldDefinition($name)->getLabel() . ": $message"
+          : $message;
       }
       throw new UnprocessableEntityHttpException(implode(' ', $said));
     }

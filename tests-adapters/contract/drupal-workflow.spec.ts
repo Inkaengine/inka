@@ -3,26 +3,25 @@ import { UNFILED_PATH } from '@volto-hydra/hydra-adapters-drupal';
 import { resolveTarget } from '../targets';
 
 /**
- * A Drupal whose pages go through its own editorial workflow.
- *
- * Only on the real one. What a workflow allows, and to whom, is Drupal's to
- * decide, and a mock of it would be this repo agreeing with itself.
+ * A Drupal whose pages go through its own editorial workflow: the real one, and
+ * the mock, which drupal-mock-parity.spec.ts holds to it.
  */
-describe.skipIf(process.env.TARGET !== 'drupal-real')('Drupal workflow', () => {
+const TARGET = process.env.TARGET ?? '';
+describe.skipIf(!['drupal', 'drupal-real'].includes(TARGET))('Drupal workflow', () => {
   let target: any;
   let site: any;
   let editor: any;
   let writer: any;
 
   beforeAll(async () => {
-    site = await import('../targets/drupal-real');
+    site = await import(`../targets/${TARGET}.ts`);
     target = await resolveTarget();
     await target.start();
   });
   afterAll(() => target.stop());
 
   beforeEach(async () => {
-    site.restoreWorkflowSite();
+    await site.restoreWorkflowSite();
     editor = await site.signedInAs('editor');
     writer = await site.signedInAs('writer');
   });

@@ -1,12 +1,9 @@
 /**
- * Mock Drupal JSON:API.
+ * Mock Drupal, with the companion module the adapter needs.
  *
- * Response SHAPES come from tests-adapters/fixtures/drupal/, captured from a
- * real drupal:11 by capture/capture-drupal.sh — a static replay cannot serve
- * writes, so behaviour is simulated while the shape stays honest. The
- * normalizer's tests run against the raw capture, so drift between the two
- * shows up there. What it DOES is held to a real one by the `drupal-real`
- * contract target: run that before teaching this anything new.
+ * What it answers is held to a real Drupal, request by request, by
+ * tests-adapters/contract/drupal-mock-parity.spec.ts. Do not teach this anything
+ * from memory: ask it there first, and copy what the real one says.
  *
  * Two Drupal facts drive the design:
  *
@@ -36,393 +33,609 @@ const app = express();
 // to set, so this mock came up there whatever the run had been configured to
 // use — and whatever another checkout was already serving.
 const PORT = requiredPort('PORT');
-const BASE = () => `http://127.0.0.1:${PORT}`;
+const BASE = `http://127.0.0.1:${PORT}`;
 
 const SEED_PATH =
-  process.env.SEED_PATH ||
-  path.join(import.meta.dirname, '..', '..', 'tests-adapters', 'fixtures', 'seed.json');
+  process.env.SEED_PATH || path.join(import.meta.dirname, 'seed.json');
 
-/** The virtual folder holding content that has no menu link yet. */
-const UNFILED_PATH = '/_unfiled';
+/** The most JSON:API gives at once, however many are asked for. */
+const PAGE_MAX = 50;
+const TITLE_MAX = 255;
+/** Wrong passwords in a row after which Drupal stops listening to an account. */
+const LOCKED_AFTER = 5;
+const NODE_LINK = /^entity:node\/(\d+)$/;
+const PARENT_PREFIX = 'menu_link_content:';
+const IMAGE_TYPES = {
+  png: 'image/png',
+  gif: 'image/gif',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+};
+const uuid = () => crypto.randomUUID();
+/** A time as Drupal writes one. */
+const stamp = (at = Date.now()) =>
+  new Date(at).toISOString().replace(/\.\d+Z$/, '+00:00');
 
 app.use(cors());
-app.use(express.json({ type: ['application/json', 'application/vnd.api+json'], limit: '50mb' }));
+app.use(
+  express.json({
+    type: ['application/json', 'application/vnd.api+json'],
+    limit: '50mb',
+  }),
+);
+app.use(express.raw({ type: 'application/octet-stream', limit: '50mb' }));
 
-// --- per-session state ---------------------------------------------------
-//
-// Playwright runs specs in parallel workers, and a single shared store would
-// let one test's move or delete surface in another's listing. The Plone mock
-// solves this by keying state on the caller's token; this does the same,
-// preferring a session cookie because that is what Drupal itself uses and it
-// gives every browser context its own world for free.
-const sessions = new Map(); // sessionId -> {nodes, menuLinks, files, nextNid}
-let terms = new Map(); // vocabularies are read-only, so they stay shared
+// --- the site --------------------------------------------------------------
+// The one tests-adapters/fixtures/drupal-app makes of a real Drupal.
 
-const uuid = () => crypto.randomUUID();
+const NODE_TYPES = {
+  article: {
+    title: 'Article',
+    uuid: uuid(),
+    fields: [
+      ['promote', 'Promoted to front page', 'boolean'],
+      ['body', 'Body', 'text_with_summary'],
+      ['field_image', 'Image', 'image'],
+    ],
+  },
+  page: {
+    title: 'Basic page',
+    uuid: uuid(),
+    fields: [
+      ['body', 'Body', 'text_with_summary'],
+      ['field_hydra_blocks', 'Hydra blocks', 'string_long'],
+      ['field_rating', 'Rating', 'integer'],
+      ['field_summary', 'Summary', 'string'],
+      ['field_topic', 'Topic', 'entity_reference', 'categories'],
+    ],
+  },
+};
+const IMAGE_MEDIA_TYPE = uuid();
+const VOCABULARY = uuid();
+const ADMIN_ROLE = uuid();
 
-const SESSION_COOKIE = 'HYDRASESS';
+/** drupal-app/workflow.php: who there is once pages have a workflow. */
+const WRITES = [
+  'access content',
+  'create page content',
+  'create url aliases',
+  'edit any page content',
+  'view any unpublished content',
+  'view latest version',
+  'view all revisions',
+  'use editorial transition create_new_draft',
+];
+const EDITS = [
+  ...WRITES,
+  'administer menu',
+  'delete any page content',
+  'use editorial transition archive',
+  'use editorial transition archived_draft',
+  'use editorial transition archived_published',
+  'use editorial transition publish',
+];
 
-function sessionIdFor(req) {
-  const cookie = req.headers.cookie || '';
-  const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
-  if (match) return match[1];
-  // An ANONYMOUS request may still name the session it is reading.
-  //
-  // Session isolation and authentication are different questions, and keying both
-  // on the credentials conflated them: a test that changed content and then read
-  // it as a visitor could never see its own change, because dropping the
-  // Authorization header also dropped the session. Drupal does not behave that
-  // way — a PATCH is visible to everyone — so an edit could not be shown reaching
-  // the public site, which is the whole point of those tests.
-  //
-  // This header says WHICH session; Authorization still decides whether the
-  // caller is authenticated, so a request carrying only this one is anonymous and
-  // is permission-checked as such.
-  const named = req.headers['x-hydra-session'];
-  if (typeof named === 'string' && named !== '') return `auth:${named}`;
-  // Node callers (the contract suite) have no cookie jar; the credentials
-  // they present are stable and unique enough to key on.
-  return `auth:${req.headers.authorization || 'anonymous'}`;
-}
+/** Drupal's own editorial workflow, as its recipe makes it. */
+const STATES = {
+  draft: { id: 'draft', label: 'Draft', published: false, replacesLive: false },
+  published: {
+    id: 'published',
+    label: 'Published',
+    published: true,
+    replacesLive: true,
+  },
+  archived: {
+    id: 'archived',
+    label: 'Archived',
+    published: false,
+    replacesLive: true,
+  },
+};
+const TRANSITIONS = [
+  ['create_new_draft', 'Create New Draft', ['draft', 'published'], 'draft'],
+  ['publish', 'Publish', ['draft', 'published'], 'published'],
+  ['archive', 'Archive', ['published'], 'archived'],
+  ['archived_draft', 'Restore to Draft', ['archived'], 'draft'],
+  ['archived_published', 'Restore', ['archived'], 'published'],
+].map(([id, label, from, to]) => ({ id, label, from, to }));
 
-function stateFor(req) {
-  const id = sessionIdFor(req);
-  if (!sessions.has(id)) sessions.set(id, buildState());
-  return sessions.get(id);
-}
+const seedSpec = () => JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
 
-function buildState() {
-  const state = {
+// Read-only, so every site shares them.
+const terms = (() => {
+  const { generate, titlePrefix } = seedSpec().vocabularies.categories;
+  const made = stamp();
+  // TERMS: as many as the Drupal this is being compared with.
+  return Array.from(
+    { length: Number(process.env.TERMS ?? generate) },
+    (_, i) => ({
+      uuid: uuid(),
+      tid: i + 1,
+      name: `${titlePrefix}${i}`,
+      changed: made,
+    }),
+  );
+})();
+const termByUuid = new Map(terms.map((term) => [term.uuid, term]));
+
+function buildSite({ workflow = false } = {}) {
+  const person = (uid, name, permissions, role) => ({
+    uid,
+    uuid: uuid(),
+    name,
+    password: name,
+    role,
+    created: stamp(),
+    can: permissions
+      ? (permission) => permissions.includes(permission)
+      : () => true,
+  });
+  const site = {
+    workflow,
     nodes: new Map(),
-    menuLinks: new Map(),
+    links: new Map(),
     files: new Map(),
-    // The asset RECORD, distinct from the file bytes — what the editor browses.
-    media: new Map(),
-    nextNid: 1,
+    media: 0,
+    // Drupal numbers each kind of thing, and versions and addresses beside them.
+    last: { nid: 0, vid: 0, pid: 0, link: 0, fid: 0 },
+    people: [
+      person(1, 'admin', null, { id: ADMIN_ROLE, name: 'administrator' }),
+      ...(workflow
+        ? [
+            person(2, 'writer', WRITES, { id: uuid(), name: 'writer' }),
+            person(3, 'editor', EDITS, { id: uuid(), name: 'editor' }),
+          ]
+        : []),
+    ],
+    nobody: {
+      uid: 0,
+      uuid: uuid(),
+      name: '',
+      can: (permission) => permission === 'access content',
+    },
+    // name -> wrong passwords since the last right one
+    failures: new Map(),
   };
 
-  const spec = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
   // The fixture, in DRUPAL's query vocabulary — index, operator and sort key
   // together, through the shared projection. A stored listing block holds what
   // its adapter advertised, and Drupal's path index is `menu_parent`, its
-  // hierarchy living in menu links. This file used to substitute the index
-  // NAME alone, which left the rest as Plone's on a CMS that never advertised
-  // them. See query-vocabulary.cjs.
-  spec.documents = projectQueryVocabulary(
-    spec.documents,
+  // hierarchy living in menu links. See query-vocabulary.cjs.
+  const documents = projectQueryVocabulary(
+    seedSpec().documents,
     VOCABULARIES.drupal,
-  );
-  const byPath = new Map();
-
-  for (const doc of spec.documents) {
-    if (doc.path === '/') continue; // Drupal has no root document
-    const id = uuid();
-    state.nodes.set(id, {
-      uuid: id,
-      nid: state.nextNid++,
-      type: 'page',
-      title: doc.title,
-      alias: doc.path,
-      blocks: JSON.stringify({
-        v: 1,
-        blocks: doc.blocks ?? {},
-        blocksLayout: doc.blocksLayout ?? { items: [] },
-      }),
-      status: doc.state === 'published',
-    });
-    byPath.set(doc.path, id);
-  }
-
-  // Menu links mirror the seed's path nesting — that is what makes the seed's
-  // hierarchy expressible in a CMS that has none of its own.
-  const linkByNode = new Map();
-  const sorted = [...byPath.keys()].sort(
-    (a, b) => a.split('/').length - b.split('/').length,
-  );
-  for (const p of sorted) {
-    const parentPath = '/' + p.split('/').filter(Boolean).slice(0, -1).join('/');
-    const parentNode = parentPath === '/' ? null : byPath.get(parentPath);
-    const id = uuid();
-    const nodeUuid = byPath.get(p);
-    state.menuLinks.set(id, {
-      uuid: id,
-      nodeUuid,
-      parentUuid: parentNode ? linkByNode.get(parentNode) : null,
-      weight: 0,
-      // The link's OWN title, which Drupal defaults to the node's when a node
-      // is added to a menu — and which is REQUIRED on menu_link_content, so a
-      // link without one is not a state Drupal can be in.
-      //
-      // Seeded without it, every link served `title: null`: the admin reads
-      // navigation from the same entity and sorts by that title, and a public
-      // frontend renders it as the link TEXT — so the public site drew four
-      // empty anchors. Nothing noticed, because the contract's navigation
-      // assertions compare PATHS.
-      title: state.nodes.get(nodeUuid)?.title ?? null,
-    });
-    linkByNode.set(byPath.get(p), id);
-  }
-
-  return state;
-}
-
-function seedTerms() {
-  const spec = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
-  const vocab = spec.vocabularies?.categories;
-  terms.set(
-    'categories',
-    Array.from({ length: vocab?.generate ?? 0 }, (_, i) => ({
+  )
+    .filter((doc) => doc.path !== '/') // Drupal has no root document
+    .sort((a, b) => a.path.split('/').length - b.path.split('/').length);
+  const start = Date.UTC(2026, 0, 1);
+  const linkAt = new Map();
+  documents.forEach((doc, i) => {
+    const published = doc.state === 'published';
+    const node = {
       uuid: uuid(),
-      name: `${vocab.titlePrefix}${i}`,
-      slug: `${vocab.tokenPrefix}${i}`,
-    })),
-  );
-}
-
-// What a file is, Drupal works out from its name.
-const MIME_TYPES = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-};
-
-// --- helpers -------------------------------------------------------------
-// (lookup helpers are inlined per-request now that state is session-scoped)
-
-/** Serialise one node in the captured JSON:API shape. */
-function toResource(n) {
-  return {
-    type: `node--${n.type}`,
-    id: n.uuid,
-    links: { self: { href: `${BASE()}/jsonapi/node/${n.type}/${n.uuid}` } },
-    attributes: {
-      drupal_internal__nid: n.nid,
-      title: n.title,
-      status: n.status,
-      // DISTINCT per node, BOTH of them. Every node sharing one timestamp made
-      // any ordering by date vacuously correct — a sort test could not tell a
-      // working sort from an ignored one. `created` kept that flaw after
-      // `changed` was fixed, which made `created` unsortable in practice: the
-      // contents listing is menu-derived and orders client-side on this very
-      // attribute, so identical values left the order untouched even though
-      // the adapter advertises `created` as a sort key.
-      //
-      // Counting DOWN, so created order is the reverse of changed order and a
-      // test cannot pass by sorting on the wrong one of the two.
-      created: new Date(Date.UTC(2026, 0, 1, 0, 59 - (n.nid ?? 0))).toISOString(),
-      changed: new Date(Date.UTC(2026, 0, 1, 0, n.nid ?? 0)).toISOString(),
-      path: { alias: n.alias, pid: n.nid, langcode: 'en' },
-      field_hydra_blocks: n.blocks,
-      revision_log: n.revisionLog ?? null,
-      ...n.fields,
-    },
-    relationships: {
-      node_type: {
-        data: { type: 'node_type--node_type', id: `type-${n.type}` },
+      nid: ++site.last.nid,
+      type: 'page',
+      author: site.people[0],
+      // No two alike, and one counts up as the other counts down, so an order
+      // by date can only be right for the right reason.
+      created: stamp(start - i * 60_000),
+      alias: doc.path,
+      pid: ++site.last.pid,
+      draft: null,
+      live: {
+        vid: ++site.last.vid,
+        by: site.people[0],
+        at: stamp(),
+        changed: stamp(start + i * 60_000),
+        log: null,
+        affected: true,
+        title: doc.title,
+        status: published,
+        state: workflow ? (published ? 'published' : 'draft') : null,
+        fields: {
+          field_hydra_blocks: JSON.stringify({
+            v: 1,
+            blocks: doc.blocks ?? {},
+            blocksLayout: doc.blocksLayout ?? { items: [] },
+          }),
+        },
       },
-      uid: { data: { type: 'user--user', id: 'user-admin' } },
-      // A field that takes several is always a list, empty or not.
-      ...(n.type === 'page' ? { field_topic: { data: n.topics ?? [] } } : {}),
-    },
-  };
+    };
+    site.nodes.set(node.uuid, node);
+    const link = {
+      uuid: uuid(),
+      number: ++site.last.link,
+      title: doc.title,
+      menu: 'main',
+      uri: `entity:node/${node.nid}`,
+      parent: linkAt.get(path.posix.dirname(doc.path)) ?? null,
+      weight: 0,
+      enabled: true,
+    };
+    site.links.set(link.uuid, link);
+    linkAt.set(doc.path, link.uuid);
+  });
+  return site;
 }
 
-const collection = (items) => ({
-  jsonapi: { version: '1.0' },
-  data: items,
-  links: { self: { href: BASE() } },
-  // The companion module's doing: a stock Drupal gives no count.
-  meta: { count: items.length },
+// --- whose site ------------------------------------------------------------
+// A browser with a cookie has a site of its own, so parallel tests keep out of
+// each other's way. Everybody without one is on the same site, signed in or not,
+// as they are in a Drupal.
+const SESSION_COOKIE = 'HYDRASESS';
+const sites = new Map();
+
+app.use((req, res, next) => {
+  const named = new RegExp(`${SESSION_COOKIE}=([^;]+)`).exec(
+    req.headers.cookie ?? '',
+  )?.[1];
+  req.siteId = named ?? 'shared';
+  if (!sites.has(req.siteId)) sites.set(req.siteId, buildSite());
+  req.site = sites.get(req.siteId);
+  if (!named) res.cookie(SESSION_COOKIE, uuid(), { path: '/', httpOnly: true });
+  next();
 });
 
-/** One page of a listing. Fifty at most, however many are asked for. */
-function paged(req, all, toItem = (item) => item) {
-  const { limit = 50, offset = 0 } = req.query.page ?? {};
-  const end = Number(offset) + Math.min(Number(limit), 50);
-  return {
-    ...collection(all.slice(Number(offset), end).map(toItem)),
-    links: {
-      self: { href: BASE() },
-      ...(end < all.length ? { next: { href: `${BASE()}/next` } } : {}),
-    },
-    meta: { count: all.length },
-  };
-}
-
-const refused = (res, status, detail) =>
-  res.status(status).json({ errors: [{ status: String(status), detail }] });
-
-const single = (item) => ({ jsonapi: { version: '1.0' }, data: item });
-
-/**
- * Express parses `filter[title][value]=x` into a NESTED object, so looking up
- * the literal bracketed string never matches. Read the parsed shape and
- * accept the shorthand `filter[title]=x` too, which is what JSON:API allows.
- */
-function filterValue(req, field) {
-  const filter = req.query.filter;
-  if (!filter) return undefined;
-  const entry = filter[field];
-  if (entry === undefined) return undefined;
-  return typeof entry === 'object' ? entry.value : entry;
-}
-
-/**
- * Evaluate JSON:API filter groups the way Drupal does.
- *
- * Shorthand `filter[title]=x` is an EQUALS match — not a substring one. Any
- * other operator needs the extended form, and combining conditions needs an
- * explicit group:
- *
- *   filter[t][condition][path]=title
- *   filter[t][condition][operator]=CONTAINS
- *   filter[t][condition][value]=First
- *   filter[t][condition][memberOf]=any
- *   filter[any][group][conjunction]=OR
- *
- * The mock previously treated the shorthand as a substring match, which no
- * real Drupal does; an adapter written against that would have searched
- * correctly here and returned nothing in production.
- */
-function valueAtPath(node, path) {
-  switch (path) {
-    case 'title':
-      return node.title;
-    case 'status':
-      return node.status;
-    case 'id':
-      return node.uuid;
-    case 'node_type.meta.drupal_internal__target_id':
-      return node.type;
-    case 'field_hydra_blocks':
-      return node.blocks;
-    case 'field_topic.id':
-      return (node.topics ?? []).map((term) => term.id);
-    default:
-      return undefined;
-  }
-}
-
-function matchesCondition(node, { path, operator = '=', value }) {
-  const actual = valueAtPath(node, path);
-  const wanted = value;
-  if (Array.isArray(actual)) {
-    const has = [].concat(wanted ?? []).some((each) => actual.includes(each));
-    return String(operator).toUpperCase() === 'NOT IN' ? !has : has;
-  }
-  switch (String(operator).toUpperCase()) {
-    case 'CONTAINS':
-      return String(actual ?? '')
-        .toLowerCase()
-        .includes(String(wanted ?? '').toLowerCase());
-    case 'STARTS_WITH':
-      return String(actual ?? '').startsWith(String(wanted ?? ''));
-    case 'ENDS_WITH':
-      return String(actual ?? '').endsWith(String(wanted ?? ''));
-    case '<>':
-      return String(actual) !== String(wanted);
-    case 'IN':
-      return [].concat(wanted ?? []).some((w) => String(actual) === String(w));
-    case 'NOT IN':
-      return ![].concat(wanted ?? []).some((w) => String(actual) === String(w));
-    case '=':
-    default:
-      if (typeof actual === 'boolean') {
-        return actual === (wanted === '1' || wanted === 'true' || wanted === true);
-      }
-      return String(actual) === String(wanted);
-  }
-}
-
-function applyFilters(list, req) {
-  const filter = req.query.filter;
-  if (!filter || typeof filter !== 'object') return list;
-
-  const groups = {}; // name -> conjunction
-  const conditions = []; // {path, operator, value, memberOf}
-
-  for (const [key, entry] of Object.entries(filter)) {
-    if (entry && typeof entry === 'object' && entry.group) {
-      groups[key] = String(entry.group.conjunction ?? 'AND').toUpperCase();
-      continue;
-    }
-    if (entry && typeof entry === 'object' && entry.condition) {
-      conditions.push({ ...entry.condition });
-      continue;
-    }
-    // Shorthand: filter[field]=value, or the keyed form
-    // filter[field][value]=x&filter[field][operator]=CONTAINS, where the key
-    // doubles as the path. Ignoring the operator here would silently downgrade
-    // every such filter to an equality match.
-    if (entry && typeof entry === 'object') {
-      conditions.push({
-        path: entry.path ?? key,
-        operator: entry.operator ?? '=',
-        value: entry.value,
-      });
-    } else {
-      conditions.push({ path: key, operator: '=', value: entry });
-    }
-  }
-
-  return list.filter((node) => {
-    const grouped = {};
-    let ok = true;
-    for (const cond of conditions) {
-      const result = matchesCondition(node, cond);
-      if (cond.memberOf) {
-        (grouped[cond.memberOf] ??= []).push(result);
-      } else if (!result) {
-        ok = false;
-      }
-    }
-    if (!ok) return false;
-    for (const [name, results] of Object.entries(grouped)) {
-      const conjunction = groups[name] ?? 'AND';
-      const satisfied =
-        conjunction === 'OR' ? results.some(Boolean) : results.every(Boolean);
-      if (!satisfied) return false;
-    }
-    return true;
-  });
-}
-
-const notFound = (res, what) =>
-  res.status(404).json({ errors: [{ status: '404', detail: `Not found: ${what}` }] });
-
-// --- auth ----------------------------------------------------------------
-
-function authed(req) {
-  const auth = req.headers.authorization || '';
-  if (!auth.startsWith('Basic ')) return false;
-  const [user, pass] = Buffer.from(auth.slice(6), 'base64').toString().split(':');
-  // Bad credentials fail everything, reads included — that is what an expired
-  // session actually looks like.
-  // No CSRF token asked for: Drupal wants one only from a session cookie.
-  return user === 'admin' && pass === 'admin';
-}
-
-/**
- * WRONG credentials are the same as none, as they are in a real Drupal: basic
- * auth that does not check out leaves the caller a visitor. A visitor reads what
- * is published, and writes nothing.
- */
+/** Who is asking. A sign-in that does not check out leaves them a visitor. */
 app.use((req, res, next) => {
-  req.anonymous = !authed(req);
-  if (!req.path.startsWith('/jsonapi')) return next();
-  if (req.anonymous && req.method !== 'GET') {
-    return refused(res, 401, 'No authentication credentials provided.');
+  const { site } = req;
+  const sent = /^Basic (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+  req.who = site.nobody;
+  if (sent) {
+    const [name, password] = Buffer.from(sent, 'base64').toString().split(':');
+    const person = site.people.find((each) => each.name === name);
+    const failed = site.failures.get(name) ?? 0;
+    // Locked is locked, to the right password too.
+    if (person && failed < LOCKED_AFTER) {
+      if (person.password === password) {
+        site.failures.delete(name);
+        req.who = person;
+      } else {
+        site.failures.set(name, failed + 1);
+      }
+    }
   }
   next();
 });
 
+const visiting = (req) => req.who === req.site.nobody;
+
+// --- answers ---------------------------------------------------------------
+
+const TITLES = {
+  400: 'Bad Request',
+  401: 'Unauthorized',
+  403: 'Forbidden',
+  404: 'Not Found',
+  415: 'Unsupported Media Type',
+  422: 'Unprocessable Content',
+  500: 'Internal Server Error',
+};
+
+/** JSON:API's way of saying no. */
+class Refusal extends Error {
+  constructor(status, ...details) {
+    super(details.join(' '));
+    this.status = status;
+    this.details = details;
+  }
+}
+/** The companion module's. */
+class ModuleRefusal extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+/** Drupal's own, where there is no such address: a page for people. */
+class NoSuchPage extends Error {}
+
+const jsonapi = (res, data, { status = 200, links = {}, meta } = {}) =>
+  res
+    .status(status)
+    .type('application/vnd.api+json')
+    .send(
+      JSON.stringify({
+        jsonapi: { version: '1.1' },
+        data,
+        links: { self: { href: `${BASE}${res.req.originalUrl}` }, ...links },
+        ...(meta ? { meta } : {}),
+      }),
+    );
+
+const reference = (type, id, number) => ({
+  data: { type, id, meta: { drupal_internal__target_id: number } },
+});
+
+/** Drupal asks who has not signed in to, and tells who has why not. */
+function forbid(req, reason) {
+  return req.headers.authorization && req.method !== 'GET'
+    ? new Refusal(403, reason)
+    : new Refusal(401, 'No authentication credentials provided.');
+}
+function need(req, permission) {
+  if (req.who.can(permission)) return;
+  const reason = `The '${permission}' permission is required.`;
+  throw visiting(req) ? forbid(req, reason) : new Refusal(403, reason);
+}
+
+const notConverted = (entityType, route = '') =>
+  new Refusal(
+    404,
+    `The "entity" parameter was not converted for the path "/jsonapi/${entityType}/{entity}" ` +
+      `(route name: "jsonapi.${entityType.replace('/', '--')}.individual${route}")`,
+  );
+
+// --- pages -----------------------------------------------------------------
+
+const mayView = (who, node) =>
+  node.live.status || who.can('view any unpublished content');
+
+/** The version there is to edit: a draft newer than the live one, for who may see it. */
+const seesDraft = (who) =>
+  [
+    'view all revisions',
+    'view latest version',
+    'view any unpublished content',
+  ].every(who.can);
+const latest = (who, node) =>
+  node.draft && seesDraft(who) ? node.draft : node.live;
+
+const moderated = (site, node) => site.workflow && node.type === 'page';
+const transitionsFrom = (who, state) =>
+  TRANSITIONS.filter(
+    ({ id, from }) =>
+      from.includes(state) && who.can(`use editorial transition ${id}`),
+  );
+
+/** Nobody may change a page they could not save in any state. */
+const mayUpdate = (req, node, version) =>
+  req.who.can(`edit any ${node.type} content`) &&
+  (!moderated(req.site, node) ||
+    transitionsFrom(req.who, version.state).length > 0);
+
+const addressOf = (node) => node.alias ?? `/node/${node.nid}`;
+
+/** The page at an address. Of two with the same one, Drupal takes the later. */
+function nodeAt(site, at) {
+  const nodes = [...site.nodes.values()];
+  const [found] = nodes
+    .filter((node) => node.alias === at)
+    .sort((a, b) => b.pid - a.pid);
+  return found ?? nodes.find((node) => `/node/${node.nid}` === at);
+}
+
+function nodeResource(req, node, version = node.live) {
+  const { fields } = version;
+  return {
+    type: `node--${node.type}`,
+    id: node.uuid,
+    links: { self: { href: `${BASE}/jsonapi/node/${node.type}/${node.uuid}` } },
+    attributes: {
+      drupal_internal__nid: node.nid,
+      drupal_internal__vid: version.vid,
+      langcode: 'en',
+      revision_timestamp: version.at,
+      // For whoever may write one.
+      ...(mayUpdate(req, node, version) ? { revision_log: version.log } : {}),
+      status: version.status,
+      title: version.title,
+      created: node.created,
+      changed: version.changed,
+      promote: fields.promote ?? node.type === 'article',
+      sticky: false,
+      default_langcode: true,
+      revision_translation_affected: version.affected,
+      ...(moderated(req.site, node) ? { moderation_state: version.state } : {}),
+      path: { alias: node.alias, pid: node.pid, langcode: 'en' },
+      body: fields.body ?? null,
+      ...(node.type === 'page'
+        ? {
+            field_hydra_blocks: fields.field_hydra_blocks ?? null,
+            field_rating: fields.field_rating ?? null,
+            field_summary: fields.field_summary ?? null,
+          }
+        : {}),
+    },
+    relationships: {
+      node_type: reference(
+        'node_type--node_type',
+        NODE_TYPES[node.type].uuid,
+        node.type,
+      ),
+      revision_uid: reference('user--user', version.by.uuid, version.by.uid),
+      uid: reference('user--user', node.author.uuid, node.author.uid),
+      ...(node.type === 'page'
+        ? {
+            // A field that takes several is always a list, empty or not.
+            field_topic: {
+              data: (fields.field_topic ?? []).map(
+                (id) =>
+                  reference(
+                    'taxonomy_term--categories',
+                    id,
+                    termByUuid.get(id).tid,
+                  ).data,
+              ),
+            },
+          }
+        : { field_image: { data: null } }),
+    },
+  };
+}
+
+// --- listings --------------------------------------------------------------
+
+/** What a listing of pages can be filtered and sorted by, as the database holds it. */
+const seconds = (time) => Date.parse(time) / 1000;
+const NODE_COLUMNS = {
+  id: (node) => node.uuid,
+  drupal_internal__nid: (node) => node.nid,
+  title: (node) => node.live.title,
+  status: (node) => Number(node.live.status),
+  created: (node) => seconds(node.created),
+  changed: (node) => seconds(node.live.changed),
+  field_hydra_blocks: (node) => node.live.fields.field_hydra_blocks,
+  field_rating: (node) => node.live.fields.field_rating,
+  field_summary: (node) => node.live.fields.field_summary,
+  'field_topic.id': (node) => node.live.fields.field_topic ?? [],
+  'node_type.meta.drupal_internal__target_id': (node) => node.type,
+};
+const TERM_COLUMNS = { id: (term) => term.uuid, name: (term) => term.name };
+
+function column(columns, name) {
+  if (columns[name]) return columns[name];
+  // A reference is filtered on by something OF what it points at.
+  if (Object.keys(columns).some((each) => each.startsWith(`${name}.`))) {
+    throw new Refusal(
+      400,
+      `Invalid nested filtering. The field \`${name}\`, given in the path \`${name}\` ` +
+        'is incomplete, it must end with one of the following specifiers: ' +
+        '`id`, `meta.drupal_internal__target_id`.',
+    );
+  }
+  throw new Refusal(
+    400,
+    `Invalid nested filtering. The field \`${name}\`, given in the path \`${name}\`, does not exist.`,
+  );
+}
+
+// The database compares text without regard to case.
+const folded = (value) =>
+  typeof value === 'string' ? value.toLowerCase() : value;
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+const alike =
+  (test) =>
+  (held, [wanted]) =>
+    test(String(held), String(wanted));
+const ordered =
+  (test) =>
+  (held, [wanted]) =>
+    test(
+      typeof held === 'number' ? held - Number(wanted) : compare(held, wanted),
+    );
+const one = (held, wanted) =>
+  wanted.some((each) => String(held) === String(each));
+const OPERATORS = {
+  '=': one,
+  '<>': (held, wanted) => !one(held, wanted),
+  IN: one,
+  'NOT IN': (held, wanted) => !one(held, wanted),
+  '>': ordered((by) => by > 0),
+  '>=': ordered((by) => by >= 0),
+  '<': ordered((by) => by < 0),
+  '<=': ordered((by) => by <= 0),
+  CONTAINS: alike((held, wanted) => held.includes(wanted)),
+  STARTS_WITH: alike((held, wanted) => held.startsWith(wanted)),
+  ENDS_WITH: alike((held, wanted) => held.endsWith(wanted)),
+};
+
+/**
+ * JSON:API's filters: `filter[title]=x`, `filter[title][operator]=…`, or a
+ * condition with a name of its own, which can be in a group.
+ */
+function filtered(req, columns, all) {
+  const groups = {};
+  const conditions = [];
+  for (const [key, entry] of Object.entries(req.query.filter ?? {})) {
+    if (entry.group) {
+      groups[key] = entry.group.conjunction;
+      continue;
+    }
+    const given =
+      typeof entry === 'string' ? { value: entry } : entry.condition ?? entry;
+    const { path: name = key, operator = '=', value, memberOf } = given;
+    const test = OPERATORS[operator];
+    if (!test) {
+      throw new Refusal(
+        400,
+        `The '${operator}' operator is not allowed in a filter parameter.`,
+      );
+    }
+    // An address is computed, never stored, and Drupal falls over looking for it.
+    if (name === 'path.alias') {
+      throw new Refusal(500, 'Call to a member function isMultiple() on null');
+    }
+    const read = column(columns, name);
+    const wanted = [value].flat().map(folded);
+    conditions.push({
+      memberOf,
+      // Of a field that holds several, any one will do — for NOT IN as well. One
+      // that holds nothing matches nothing.
+      holds: (item) =>
+        [read(item) ?? []].flat().some((held) => test(folded(held), wanted)),
+    });
+  }
+  return all.filter((item) => {
+    const loose = conditions.filter(({ memberOf }) => !memberOf);
+    return (
+      loose.every(({ holds }) => holds(item)) &&
+      Object.entries(groups).every(([name, conjunction]) => {
+        const members = conditions.filter(({ memberOf }) => memberOf === name);
+        return conjunction === 'OR'
+          ? members.some(({ holds }) => holds(item))
+          : members.every(({ holds }) => holds(item));
+      })
+    );
+  });
+}
+
+function sorted(req, columns, all) {
+  const { sort } = req.query;
+  if (!sort) return all;
+  const down = sort.startsWith('-');
+  const name = down ? sort.slice(1) : sort;
+  if (name === 'path.alias') throw new Refusal(500, "'path' not found");
+  const read = column(columns, name);
+  const by = (a, b) => compare(folded(read(a)), folded(read(b)));
+  return [...all].sort(down ? (a, b) => by(b, a) : by);
+}
+
+/** One page of a listing. */
+function answerListing(req, res, all, toResource, visible = () => true) {
+  const { limit = PAGE_MAX, offset = 0 } = req.query.page ?? {};
+  const from = Number(offset);
+  const size = Math.min(Number(limit), PAGE_MAX);
+  const to = (start) => {
+    const url = new URL(req.originalUrl, BASE);
+    url.searchParams.set('page[offset]', String(start));
+    url.searchParams.set('page[limit]', String(size));
+    return { href: url.href };
+  };
+  jsonapi(
+    res,
+    all
+      .slice(from, from + size)
+      // What a person may not see goes AFTER the page is cut, and leaves it short.
+      .filter(visible)
+      .map(toResource),
+    {
+      links: {
+        ...(from > 0
+          ? { first: to(0), prev: to(Math.max(0, from - size)) }
+          : {}),
+        ...(from + size < all.length
+          ? {
+              next: to(from + size),
+              last: to(Math.floor((all.length - 1) / size) * size),
+            }
+          : {}),
+      },
+      // The companion module's doing: a stock Drupal gives no count.
+      meta: { count: all.length },
+    },
+  );
+}
+
 // --- the companion module --------------------------------------------------
 // packages/hydra-adapters-drupal/companion-module, which every site needs.
+
 app.use('/hydra', (req, res, next) => {
-  if (req.headers.authorization && req.anonymous) {
-    return res.status(401).json({ message: 'The sign-in was not accepted.' });
+  // Drupal draws this one itself.
+  if (req.headers.authorization && visiting(req)) {
+    return res.status(401).type('html').send('<h1>Unauthorized</h1>');
   }
   next();
 });
@@ -431,546 +644,760 @@ app.get('/hydra', (req, res) =>
   res.json({
     languages: ['en'],
     defaultLanguage: 'en',
-    mediaTypes: ['image', 'document'],
+    mediaTypes: ['audio', 'document', 'image', 'remote_video', 'video'],
   }),
 );
 
 app.get('/hydra/type', (req, res) =>
   res.json({
-    types: [
-      { id: 'article', title: 'Article', addable: !req.anonymous },
-      { id: 'page', title: 'Basic page', addable: !req.anonymous },
-    ],
+    types: Object.entries(NODE_TYPES).map(([id, { title }]) => ({
+      id,
+      title,
+      addable: req.who.can(`create ${id} content`),
+    })),
   }),
 );
 
-app.get('/hydra/node', (req, res) => {
-  const { nodes } = stateFor(req);
-  const { path: at } = req.query;
-  const node = [...nodes.values()].find(
-    (n) => n.alias === at || `/node/${n.nid}` === at,
-  );
-  if (!node || (req.anonymous && !node.status)) {
-    return res.status(404).json({ message: `Nothing at ${at}` });
-  }
-  res.json({ id: node.uuid, type: node.type, draft: false });
-});
-
-app.get('/hydra/menu/:menu', (req, res) => {
-  const { menuLinks, nodes } = stateFor(req);
-  if (req.params.menu !== 'main') return notFound(res, req.params.menu);
-  const links = [...menuLinks.values()]
-    .sort((a, b) => a.weight - b.weight || a.title.localeCompare(b.title))
-    .map((link) => ({ link, node: nodes.get(link.nodeUuid) }))
-    .filter(
-      ({ link, node }) =>
-        !req.anonymous || (link.enabled !== false && (!node || node.status)),
-    )
-    .map(({ link, node }) => ({
-      id: link.uuid,
-      title: link.title,
-      weight: link.weight,
-      enabled: link.enabled !== false,
-      parent: link.parentUuid ?? null,
-      node: node
-        ? { id: node.uuid, type: node.type, path: node.alias || `/node/${node.nid}` }
-        : null,
-      url: node ? null : link.uri,
-    }));
-  res.json({ links, mayAdd: !req.anonymous });
-});
-
-// Hand out a session cookie on first contact, the way Drupal does. Each
-// Playwright browser context then gets its own isolated content automatically.
-app.use((req, res, next) => {
-  if (!(req.headers.cookie || '').includes(`${SESSION_COOKIE}=`)) {
-    res.cookie?.(SESSION_COOKIE, uuid(), { path: '/', httpOnly: true });
-  }
-  next();
-});
-
-app.get('/health', (req, res) => res.json({ status: 'ok' }));
-
-// --- root ----------------------------------------------------------------
-app.get('/jsonapi', (req, res) => {
-  // Drupal names the current user here and nowhere else: `meta.links.me` is
-  // present when authenticated and ABSENT when anonymous. Verified against a
-  // real Drupal 11; it is what makes logout observable without pretending the
-  // user collection is private.
-  const meta = req.anonymous
-    ? {}
-    : {
-        links: {
-          me: {
-            meta: { id: ADMIN_UUID },
-            href: `${BASE()}/jsonapi/user/user/${ADMIN_UUID}`,
-          },
-        },
-      };
-  res.json({
-    jsonapi: { version: '1.0' },
-    data: [],
-    links: { self: { href: `${BASE()}/jsonapi` } },
-    meta,
-  });
-});
-
-// --- users ---------------------------------------------------------------
-const ADMIN_UUID = 'user-admin';
-
-const adminUser = () => ({
-  type: 'user--user',
-  id: ADMIN_UUID,
-  attributes: {
-    display_name: 'admin',
-    name: 'admin',
-    mail: 'admin@example.com',
-  },
-  relationships: {
-    roles: {
-      data: [
-        {
-          type: 'user_role--user_role',
-          id: 'role-administrator',
-          meta: { drupal_internal__target_id: 'administrator' },
-        },
-      ],
-    },
-  },
-});
-
-// Every user, Anonymous FIRST — which is what a real Drupal 11 returns, and
-// why taking row [0] here reported "Anonymous" while signed in as admin. The
-// mock used to return the admin alone, so the adapter's bug was invisible.
-app.get('/jsonapi/user/user', (req, res) =>
-  res.json(
-    collection([
-      {
-        type: 'user--user',
-        id: 'user-anonymous',
-        attributes: {
-          display_name: 'Anonymous',
-          name: '',
-          mail: null,
-        },
-        relationships: { roles: { data: [] } },
-      },
-      adminUser(),
-    ]),
-  ),
-);
-
-app.get('/jsonapi/user/user/:uuid', (req, res) =>
-  req.params.uuid === ADMIN_UUID
-    ? res.json(single(adminUser()))
-    : notFound(res, req.params.uuid),
-);
-
-// --- types & schema ------------------------------------------------------
-// Media: the asset record an editor browses. Bare file entities have no name,
-// no published state and no listing, so the adapter requires media and this
-// mock has to model it or the contract would pass against something Drupal
-// users would not recognise.
-app.post('/jsonapi/media/:bundle/:field', (req, res) => {
-  // The only type Drupal takes a file as.
-  if (req.headers['content-type'] !== 'application/octet-stream') {
-    return refused(res, 415, 'No route found that matches "Content-Type".');
-  }
-  const { files } = stateFor(req);
-  const disposition = req.headers['content-disposition'] || '';
-  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'upload.bin';
-  const id = `file-${files.size + 1}`;
-  const file = {
-    id,
-    filename,
-    url: `/sites/default/files/${filename}`,
-    mime: MIME_TYPES[path.extname(filename).toLowerCase()],
-  };
-  files.set(id, file);
-  res.status(201).json(
-    single({
-      type: 'file--file',
-      id,
-      attributes: {
-        filename,
-        uri: { value: `public://${filename}`, url: file.url },
-        filemime: file.mime,
-      },
-    }),
-  );
-});
-
-app.post('/jsonapi/media/:bundle', (req, res) => {
-  const { media } = stateFor(req);
-  const attrs = req.body?.data?.attributes ?? {};
-  const fileRel = Object.values(req.body?.data?.relationships ?? {})[0]?.data;
-  const id = `media-${media.size + 1}`;
-  const entity = {
-    id,
-    bundle: req.params.bundle,
-    name: attrs.name ?? 'Untitled',
-    status: attrs.status !== false,
-    fileId: fileRel?.id ?? null,
-  };
-  media.set(id, entity);
-  res.status(201).json(
-    single({
-      type: `media--${entity.bundle}`,
-      id,
-      attributes: { name: entity.name, status: entity.status },
-      relationships: {
-        field_media_image: { data: fileRel ?? null },
-      },
-    }),
-  );
-});
-
-// The fields a site added to its content types: what a real one answers for the
-// site tests-adapters/fixtures/drupal-app/seed.php makes, which is this one.
-//
-// The field KINDS matter, not just the names: what an index can be queried with
-// follows from its field type.
-const TYPE_FIELDS = {
-  page: [
-    ['body', 'Body', 'text_with_summary'],
-    ['field_hydra_blocks', 'Hydra blocks', 'string_long'],
-    ['field_rating', 'Rating', 'integer'],
-    ['field_summary', 'Summary', 'string'],
-    ['field_topic', 'Topic', 'entity_reference', 'categories'],
-  ],
-  article: [
-    ['body', 'Body', 'text_with_summary'],
-    ['field_image', 'Image', 'image'],
-  ],
-};
-
 app.get('/hydra/type/:type/fields', (req, res) => {
-  const fields = TYPE_FIELDS[req.params.type];
-  if (!fields) return notFound(res, req.params.type);
+  const type = NODE_TYPES[req.params.type];
+  if (!type) {
+    throw new ModuleRefusal(404, `No content type '${req.params.type}'.`);
+  }
   res.json({
-    fields: fields.map(([name, label, type, vocabulary = null]) => ({
+    fields: type.fields.map(([name, label, kind, vocabulary = null]) => ({
       name,
       label,
-      type,
+      type: kind,
       required: false,
       vocabulary,
     })),
   });
 });
 
-// --- taxonomy ------------------------------------------------------------
-app.get('/jsonapi/taxonomy_term/:vocab', (req, res) => {
-  const all = terms.get(req.params.vocab);
-  if (!all) return notFound(res, req.params.vocab);
-  const nameFilter = filterValue(req, 'name');
-  const ids = filterValue(req, 'id');
-  const matched = all.filter(
-    (t) =>
-      (nameFilter === undefined || t.name.includes(String(nameFilter))) &&
-      (ids === undefined || [].concat(ids).includes(t.uuid)),
-  );
-  res.json(
-    paged(req, matched, (t) => ({
-      type: `taxonomy_term--${req.params.vocab}`,
-      id: t.uuid,
-      attributes: { name: t.name, drupal_internal__tid: 1 },
-    })),
-  );
-});
-
-// --- menu links (the hierarchy) -----------------------------------------
-// Read through the companion module, not here: JSON:API answers whoever does not
-// administer menus with an empty list. A link names its page by `link.uri` and
-// its parent by a plugin id, both plain strings.
-const PARENT_PREFIX = 'menu_link_content:';
-
-function linkAttributes(state, attrs) {
-  const changes = {};
-  for (const name of ['title', 'weight', 'enabled']) {
-    if (attrs[name] !== undefined) changes[name] = attrs[name];
+app.get('/hydra/node', (req, res) => {
+  const { path: at } = req.query;
+  const node = nodeAt(req.site, at);
+  if (!node || !mayView(req.who, node)) {
+    throw new ModuleRefusal(404, `Nothing at ${at}`);
   }
-  if (attrs.parent !== undefined) {
-    changes.parentUuid = attrs.parent
-      ? attrs.parent.slice(PARENT_PREFIX.length)
-      : null;
-  }
-  if (attrs.link !== undefined) {
-    const nid = /^entity:node\/(\d+)$/.exec(attrs.link.uri)?.[1];
-    const node = [...state.nodes.values()].find((n) => String(n.nid) === nid);
-    changes.nodeUuid = node?.uuid ?? null;
-    changes.uri = node ? null : attrs.link.uri;
-  }
-  return changes;
-}
-
-const linkResource = (link) =>
-  single({
-    type: 'menu_link_content--menu_link_content',
-    id: link.uuid,
-    attributes: { title: link.title, weight: link.weight, enabled: link.enabled },
+  res.json({
+    id: node.uuid,
+    type: node.type,
+    draft: latest(req.who, node) !== node.live,
   });
-
-app.patch('/jsonapi/menu_link_content/menu_link_content/:uuid', (req, res) => {
-  const state = stateFor(req);
-  const link = state.menuLinks.get(req.params.uuid);
-  if (!link) return notFound(res, req.params.uuid);
-  // PATCH is a PARTIAL update: a field that is absent means "leave it alone".
-  Object.assign(link, linkAttributes(state, req.body.data.attributes));
-  res.json(linkResource(link));
 });
 
-app.post('/jsonapi/menu_link_content/menu_link_content', (req, res) => {
-  const state = stateFor(req);
-  if (Object.keys(req.body.data.relationships ?? {}).length) {
-    return refused(res, 422, 'A menu link has no such relationship.');
+const visibleNode = (req) => {
+  const node = req.site.nodes.get(req.params.uuid);
+  if (!node || !mayView(req.who, node)) {
+    throw new ModuleRefusal(404, `No page '${req.params.uuid}'.`);
   }
-  const attrs = req.body.data.attributes;
-  if (!attrs.title || !attrs.link?.uri) {
-    return refused(res, 422, 'title, link: This value should not be null.');
-  }
-  const link = {
-    uuid: uuid(),
-    weight: 0,
-    enabled: true,
-    parentUuid: null,
-    ...linkAttributes(state, attrs),
+  return node;
+};
+
+app.get('/hydra/node/:uuid/state', (req, res) => {
+  const { who, site } = req;
+  const node = visibleNode(req);
+  const version = latest(who, node);
+  const isLive = version === node.live;
+  const may = mayUpdate(req, node, version) && !(node.draft && isLive);
+  const answer = {
+    draft: !isLive,
+    live: node.live.status,
+    mayDelete: who.can(`delete any ${node.type} content`),
+    mayUpdate: may,
+    mayMove: may && isLive && who.can('create url aliases'),
+    terms:
+      may && node.type === 'page'
+        ? [
+            {
+              name: 'field_topic',
+              label: 'Topic',
+              vocabulary: 'categories',
+              many: true,
+              holds: (version.fields.field_topic ?? []).map((id) => ({
+                id,
+                name: termByUuid.get(id).name,
+              })),
+            },
+          ]
+        : [],
   };
-  state.menuLinks.set(link.uuid, link);
-  res.status(201).json(linkResource(link));
-});
-
-// --- files ---------------------------------------------------------------
-app.post('/jsonapi/:entity/:bundle/field_media_image', (req, res) => {
-  const { files } = stateFor(req);
-  const id = uuid();
-  const filename = String(req.headers['content-disposition'] || 'file="upload.png"')
-    .split('filename=')
-    .pop()
-    .replace(/["']/g, '')
-    .trim();
-  files.set(id, {
-    uuid: id,
-    filename,
-    mime: MIME_TYPES[path.extname(filename).toLowerCase()],
-    bytes: Buffer.isBuffer(req.body) ? req.body : Buffer.from(''),
-  });
-  res.status(201).json(
-    single({
-      type: 'file--file',
-      id,
-      attributes: {
-        filename,
-        uri: { url: `/sites/default/files/${filename}` },
-        filemime: files.get(id).mime,
-      },
-    }),
-  );
-});
-
-app.get('/sites/default/files/:name', (req, res) => {
-  const { files } = stateFor(req);
-  const file = [...files.values()].find((f) => f.filename === req.params.name);
-  if (!file) return notFound(res, req.params.name);
-  res.set('Content-Type', file.mime).send(file.bytes);
-});
-
-// --- nodes ---------------------------------------------------------------
-app.get('/jsonapi/node/:bundle/:uuid', (req, res) => {
-  const { nodes } = stateFor(req);
-  const n = nodes.get(req.params.uuid);
-  if (!n) return notFound(res, req.params.uuid);
-  // Drupal answers 403 for an unpublished node the caller may not see, rather
-  // than 404 — it exists, you simply may not have it.
-  if (req.anonymous && !n.status) {
-    return refused(res, 403, 'Forbidden: unpublished');
-  }
-  res.json(single(toResource(n)));
-});
-
-app.get('/jsonapi/node/:bundle', (req, res) => {
-  const { nodes } = stateFor(req);
-  let list = [...nodes.values()].filter((n) => n.type === req.params.bundle);
-  // Unpublished nodes are not merely hidden from an anonymous caller — they are
-  // absent from the collection, which is how Drupal's node access works.
-  if (req.anonymous) list = list.filter((n) => n.status);
-
-  const paths = Object.entries(req.query.filter ?? {})
-    .filter(([, entry]) => !entry.group)
-    .map(([key, entry]) => entry.condition?.path ?? entry.path ?? key);
-  // An address is computed, never stored, and Drupal falls over looking for it.
-  if (paths.includes('path.alias')) {
-    return refused(res, 500, 'Call to a member function isMultiple() on null');
-  }
-  // A reference is filtered on by something OF what it points at. Drupal
-  // refuses the bare field.
-  const bare = paths.find((name) => ['field_topic', 'node_type'].includes(name));
-  if (bare) {
-    return refused(
-      res,
-      400,
-      `Invalid nested filtering. The field \`${bare}\`, given in the path \`${bare}\` is incomplete.`,
-    );
-  }
-  list = applyFilters(list, req);
-
-  // JSON:API sorting: `sort=field` ascending, `sort=-field` descending. The
-  // mock ignored it entirely, so an adapter that dropped the sort parameter
-  // would still have looked correct here.
-  const sort = req.query.sort;
-  if (typeof sort === 'string' && sort) {
-    const descending = sort.startsWith('-');
-    const field = descending ? sort.slice(1) : sort;
-    // A field this Drupal cannot sort on is a 400, as it is in the real thing
-    // ("Invalid sort"). It used to fall through to `?? ''`, which gave every
-    // node the same key — so an unsortable field sorted vacuously, the order
-    // came back untouched, and a caller sending an index name Drupal has never
-    // heard of looked indistinguishable from one sending a real field. That is
-    // the failure this mock exists to make visible.
-    // Judged against the RESOURCE, which is what a client can see and sort by.
-    // Probing the mock's internal node instead rejected
-    // `drupal_internal__nid` — a real, sortable JSON:API attribute that the
-    // internal object spells `nid` — so a legitimate sort came back 400.
-    const attributesOf = (n) => toResource(n).attributes;
-    if (list.length && list.every((n) => attributesOf(n)[field] === undefined)) {
-      return res.status(400).json({
-        errors: [
-          {
-            status: '400',
-            detail:
-              `Invalid sort: '${field}' is not a field on this resource. ` +
-              `Sortable: ${Object.keys(attributesOf(list[0])).join(', ')}.`,
-          },
-        ],
-      });
-    }
-    // Read what the resource ACTUALLY reports. Synthesising the date here
-    // instead meant the collection could sort by a value the attribute did not
-    // carry: `created` sorted fine over the API while every node reported the
-    // same created date, so a client-side sort on the attribute did nothing
-    // and the API said the key worked.
-    const keyOf = (n) => {
-      if (field === 'title') return n.title ?? '';
-      return String(attributesOf(n)[field]);
-    };
-    list = [...list].sort((a, b) => {
-      const x = keyOf(a);
-      const y = keyOf(b);
-      return descending ? (x < y ? 1 : x > y ? -1 : 0) : x < y ? -1 : x > y ? 1 : 0;
+  if (!moderated(site, node)) {
+    return res.json({
+      ...answer,
+      state: null,
+      keeps: may,
+      transitions: [],
+      mayPublish: may && who.can('administer nodes'),
     });
   }
-
-  res.json(paged(req, list, toResource));
+  const open = may ? transitionsFrom(who, version.state) : [];
+  const away = open.filter(({ to }) => to !== version.state);
+  res.json({
+    ...answer,
+    state: STATES[version.state],
+    keeps: away.length < open.length,
+    transitions: away.map(({ id, label, to }) => ({
+      id,
+      label,
+      to: STATES[to],
+    })),
+    mayPublish: open.some(({ to }) => STATES[to].published),
+  });
 });
 
-/** Fields as the companion module takes them, or what it refuses them with. */
-function writeFields(res, node, fields) {
-  const { title, status, path: address, revision_log: log, ...rest } = fields;
-  const known = new Set(TYPE_FIELDS[node.type].map(([name]) => name));
-  const unknown = Object.keys(rest).find((name) => !known.has(name));
-  if (unknown) {
-    res.status(422).json({ message: `This page has no field '${unknown}'.` });
-    return false;
-  }
-  if (title !== undefined) node.title = title;
-  if (status !== undefined) node.status = status;
-  if (address !== undefined) node.alias = address.alias;
-  node.revisionLog = log ?? null;
-  const { field_hydra_blocks: blocks, field_topic: topics, ...others } = rest;
-  if (blocks !== undefined) node.blocks = blocks;
-  if (topics !== undefined) {
-    const ids = terms.get('categories').map((t) => t.uuid);
-    const missing = topics.find((id) => !ids.includes(id));
-    if (missing) {
-      res
-        .status(422)
-        .json({ message: `'field_topic' has no taxonomy_term '${missing}'.` });
-      return false;
+/** The version a save makes of the one before, or why there is none. */
+function changed(req, node, before, sent, isNew) {
+  const { who, site } = req;
+  const { fields: known } = NODE_TYPES[node.type];
+  const next = { ...before, fields: { ...before.fields } };
+  const wrong = [];
+  let alias;
+  for (const [name, value] of Object.entries(sent)) {
+    if (name === 'title') {
+      next.title = value;
+    } else if (name === 'status') {
+      if (value !== before.status && !who.can('administer nodes')) {
+        throw new ModuleRefusal(403, "You may not change 'Published'.");
+      }
+      next.status = value;
+    } else if (name === 'path') {
+      if (value.alias === node.alias) continue;
+      if (!who.can('create url aliases')) {
+        throw new ModuleRefusal(403, "You may not change 'URL alias'.");
+      }
+      alias = value.alias;
+    } else if (name === 'moderation_state' && moderated(site, node)) {
+      next.state = value;
+    } else if (name === 'field_topic' && node.type === 'page') {
+      const missing = value.find((id) => !termByUuid.has(id));
+      if (missing) {
+        throw new ModuleRefusal(
+          422,
+          `'${name}' has no taxonomy_term '${missing}'.`,
+        );
+      }
+      next.fields[name] = value;
+    } else if (known.some(([each]) => each === name)) {
+      next.fields[name] = value;
+      const [, label, kind] = known.find(([each]) => each === name);
+      if (
+        kind === 'integer' &&
+        value !== null &&
+        !/^-?\d+$/.test(String(value))
+      ) {
+        wrong.push(
+          `${label}: This value should be of the correct primitive type.`,
+        );
+      }
+    } else if (name !== 'revision_log') {
+      throw new ModuleRefusal(422, `This page has no field '${name}'.`);
     }
-    node.topics = topics.map((id) => ({ type: 'taxonomy_term--categories', id }));
   }
-  node.fields = { ...node.fields, ...others };
-  return true;
+  if (!next.title) wrong.unshift('Title: This value should not be null.');
+  if (String(next.title).length > TITLE_MAX) {
+    wrong.unshift(`Title: may not be longer than ${TITLE_MAX} characters.`);
+  }
+  if (moderated(site, node)) {
+    const step = TRANSITIONS.find(
+      ({ from, to }) => from.includes(before.state) && to === next.state,
+    );
+    const [from, to] = [before.state, next.state].map(
+      (id) => STATES[id]?.label ?? id,
+    );
+    if (!step) wrong.push(`Invalid state transition from ${from} to ${to}`);
+    else if (!who.can(`use editorial transition ${step.id}`)) {
+      wrong.push(`You do not have access to transition from ${from} to ${to}`);
+    }
+    next.status = STATES[next.state]?.published;
+    // Drupal keeps one address for a page, and it is the live version's.
+    if (alias !== undefined && !isNew && before === node.draft) {
+      wrong.push(
+        'You can only change the URL alias for the published version of this content.',
+      );
+    }
+  }
+  if (wrong.length) throw new ModuleRefusal(422, wrong.join(' '));
+
+  const shows = ({ title, status, fields }) =>
+    JSON.stringify([title, status, fields]);
+  Object.assign(next, {
+    vid: ++site.last.vid,
+    by: who,
+    at: stamp(),
+    changed: stamp(),
+    log: sent.revision_log ?? null,
+    // Whether there is anything in it for a reader. Drupal has no word for no.
+    affected: isNew || shows(next) !== shows(before) ? true : null,
+  });
+  if (alias !== undefined) {
+    node.alias = alias;
+    node.pid ??= ++site.last.pid;
+  }
+  // A draft takes the place of a page nobody can see yet, and waits beside one
+  // they can.
+  const waits =
+    moderated(site, node) &&
+    !isNew &&
+    !STATES[next.state].replacesLive &&
+    node.live.status;
+  if (waits) node.draft = next;
+  else Object.assign(node, { live: next, draft: null });
 }
 
 app.post('/hydra/node', (req, res) => {
-  if (req.anonymous) return res.status(403).json({ message: 'You may not add a page.' });
-  const state = stateFor(req);
+  const { who, site } = req;
+  const { type, fields } = req.body;
+  if (!NODE_TYPES[type])
+    throw new ModuleRefusal(422, `No content type '${type}'.`);
+  if (!who.can(`create ${type} content`)) {
+    throw new ModuleRefusal(403, `You may not add a page of type '${type}'.`);
+  }
   const node = {
     uuid: uuid(),
-    nid: state.nextNid,
-    type: req.body.type,
-    alias: '',
-    blocks: null,
+    nid: site.last.nid + 1,
+    type,
+    author: who,
+    created: stamp(),
+    alias: null,
+    pid: null,
+    draft: null,
+    live: null,
+  };
+  const blank = {
     status: false,
+    state: moderated(site, node) ? 'draft' : null,
     fields: {},
   };
-  if (!writeFields(res, node, req.body.fields)) return;
-  state.nextNid += 1;
-  state.nodes.set(node.uuid, node);
+  changed(req, node, blank, fields, true);
+  site.last.nid = node.nid;
+  site.nodes.set(node.uuid, node);
   res.status(201).json({ id: node.uuid, nid: node.nid });
 });
 
 app.patch('/hydra/node/:uuid', (req, res) => {
-  const node = stateFor(req).nodes.get(req.params.uuid);
-  if (!node) return notFound(res, req.params.uuid);
-  if (req.anonymous) return res.status(403).json({ message: 'You may not change this page.' });
-  if (!writeFields(res, node, req.body.fields)) return;
+  const { who, site } = req;
+  const node = visibleNode(req);
+  const before = latest(who, node);
+  if (node.draft && before === node.live) {
+    throw new ModuleRefusal(
+      403,
+      'This page has a newer draft, which you may not see. Saving would lose it.',
+    );
+  }
+  if (!mayUpdate(req, node, before)) {
+    throw new ModuleRefusal(403, 'You may not change this page.');
+  }
+  if (moderated(site, node)) {
+    const to = req.body.fields.moderation_state ?? before.state;
+    if (!transitionsFrom(who, before.state).some((each) => each.to === to)) {
+      const { label } = STATES[before.state];
+      throw new ModuleRefusal(
+        403,
+        to === before.state
+          ? `This page is '${label}', and you may not save changes to it as that. Save it with another state.`
+          : `You may not take this page from '${label}' to '${to}'.`,
+      );
+    }
+  }
+  changed(req, node, before, req.body.fields, false);
   res.json({ id: node.uuid, nid: node.nid });
 });
 
-// A site with no workflow. One with one is the real Drupal's to test: see
-// tests-adapters/contract/drupal-workflow.spec.ts.
-app.get('/hydra/node/:uuid/state', (req, res) => {
-  const node = stateFor(req).nodes.get(req.params.uuid);
-  if (!node || (req.anonymous && !node.status)) return notFound(res, req.params.uuid);
-  const may = !req.anonymous;
-  const names = new Map(terms.get('categories').map((t) => [t.uuid, t.name]));
-  res.json({
-    draft: false,
-    live: node.status,
-    mayDelete: may,
-    mayUpdate: may,
-    mayMove: may,
-    mayPublish: may,
-    keeps: may,
-    state: null,
-    transitions: [],
-    terms: may
-      ? [
-          {
-            name: 'field_topic',
-            label: 'Topic',
-            vocabulary: 'categories',
-            many: true,
-            holds: (node.topics ?? []).map(({ id }) => ({ id, name: names.get(id) })),
-          },
-        ]
-      : [],
-  });
+app.get('/hydra/menu/:menu', (req, res) => {
+  const { who, site } = req;
+  const { menu } = req.params;
+  if (!['main', 'footer'].includes(menu)) throw new NoSuchPage();
+  const links = [...site.links.values()]
+    .filter((link) => link.menu === menu)
+    .filter((link) => link.enabled || who.can('administer menu'))
+    .map((link) => ({ link, node: nodeOf(site, link) }))
+    .filter(({ node }) => !node || mayView(who, node))
+    .sort(
+      (a, b) =>
+        a.link.weight - b.link.weight ||
+        compare(folded(a.link.title), folded(b.link.title)),
+    )
+    .map(({ link, node }) => ({
+      id: link.uuid,
+      title: link.title,
+      weight: link.weight,
+      enabled: link.enabled,
+      parent: link.parent,
+      node: node
+        ? { id: node.uuid, type: node.type, path: addressOf(node) }
+        : null,
+      url: node ? null : link.uri,
+    }));
+  res.json({ links, mayAdd: who.can('administer menu') });
 });
 
-app.delete('/jsonapi/node/:bundle/:uuid', (req, res) => {
-  const { nodes, menuLinks } = stateFor(req);
-  if (!nodes.has(req.params.uuid)) return notFound(res, req.params.uuid);
-  nodes.delete(req.params.uuid);
-  for (const [id, l] of menuLinks) {
-    if (l.nodeUuid === req.params.uuid) menuLinks.delete(id);
+// --- JSON:API: who is signed in --------------------------------------------
+
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+app.get('/jsonapi', (req, res) =>
+  // Drupal names the current user here and nowhere else, and only to
+  // themselves.
+  jsonapi(res, [], {
+    meta: visiting(req)
+      ? undefined
+      : {
+          links: {
+            me: {
+              meta: { id: req.who.uuid },
+              href: `${BASE}/jsonapi/user/user/${req.who.uuid}`,
+            },
+          },
+        },
+  }),
+);
+
+function userResource(req, person) {
+  const runs = req.who.can('administer users');
+  const base = { type: 'user--user', id: person.uuid };
+  if (!person.uid || !(runs || person === req.who)) {
+    return {
+      ...base,
+      attributes: { display_name: person.name || 'Anonymous' },
+    };
+  }
+  return {
+    ...base,
+    attributes: {
+      display_name: person.name,
+      drupal_internal__uid: person.uid,
+      langcode: 'en',
+      preferred_langcode: 'en',
+      preferred_admin_langcode: null,
+      name: person.name,
+      mail: `${person.name}@example.com`,
+      timezone: 'UTC',
+      created: person.created,
+      changed: person.created,
+      default_langcode: true,
+      // Nobody is told this of themselves, their own roles included.
+      ...(runs
+        ? {
+            status: true,
+            access: person.created,
+            login: stamp(0),
+            init: `${person.name}@example.com`,
+          }
+        : {}),
+    },
+    relationships: {
+      ...(runs
+        ? {
+            roles: {
+              data: [
+                reference(
+                  'user_role--user_role',
+                  person.role.id,
+                  person.role.name,
+                ).data,
+              ],
+            },
+          }
+        : {}),
+      user_picture: { data: null },
+    },
+  };
+}
+
+app.get('/jsonapi/user/user', (req, res) =>
+  // Anonymous is first, so the first row is nobody.
+  answerListing(req, res, [req.site.nobody, ...req.site.people], (each) =>
+    userResource(req, each),
+  ),
+);
+
+app.get('/jsonapi/user/user/:uuid', (req, res) => {
+  const person = req.site.people.find((each) => each.uuid === req.params.uuid);
+  if (!person) throw notConverted('user/user');
+  jsonapi(res, userResource(req, person));
+});
+
+// --- JSON:API: pages -------------------------------------------------------
+
+app.get('/jsonapi/node/:type', (req, res) => {
+  const { who, site } = req;
+  const { type } = req.params;
+  if (!NODE_TYPES[type]) throw new NoSuchPage();
+  let list = [...site.nodes.values()].filter((node) => node.type === type);
+  const visible = (node) => mayView(who, node);
+  // A plain listing counts what a person may not see. One that looks at the
+  // pages' fields leaves it out first.
+  const plain =
+    !req.query.filter &&
+    /^-?drupal_internal__nid$|^$/.test(req.query.sort ?? '');
+  if (!plain) list = list.filter(visible);
+  list = sorted(req, NODE_COLUMNS, filtered(req, NODE_COLUMNS, list));
+  answerListing(req, res, list, (node) => nodeResource(req, node), visible);
+});
+
+app.get('/jsonapi/node/:type/:uuid', (req, res) => {
+  const { who, site } = req;
+  const node = site.nodes.get(req.params.uuid);
+  if (!node) throw notConverted(`node/${req.params.type}`);
+  const working = req.query.resourceVersion === 'rel:working-copy';
+  if (!mayView(who, node) || (working && node.draft && !seesDraft(who))) {
+    throw new Refusal(401, 'No authentication credentials provided.');
+  }
+  jsonapi(
+    res,
+    nodeResource(req, node, working ? latest(who, node) : node.live),
+  );
+});
+
+app.delete('/jsonapi/node/:type/:uuid', (req, res) => {
+  const { site } = req;
+  const node = site.nodes.get(req.params.uuid);
+  if (!node) throw notConverted(`node/${req.params.type}`, '.delete');
+  need(req, `delete any ${node.type} content`);
+  site.nodes.delete(node.uuid);
+  for (const link of site.links.values()) {
+    if (link.uri !== `entity:node/${node.nid}`) continue;
+    site.links.delete(link.uuid);
+    // What was under it moves up.
+    for (const each of site.links.values()) {
+      if (each.parent === link.uuid) each.parent = link.parent;
+    }
   }
   res.status(204).send();
 });
 
-// --- test control --------------------------------------------------------
+// --- JSON:API: tags --------------------------------------------------------
+
+app.get('/jsonapi/taxonomy_term/:vocabulary', (req, res) => {
+  if (req.params.vocabulary !== 'categories') throw new NoSuchPage();
+  const type = 'taxonomy_term--categories';
+  const editing = !visiting(req);
+  const list = sorted(req, TERM_COLUMNS, filtered(req, TERM_COLUMNS, terms));
+  answerListing(req, res, list, (term) => ({
+    type,
+    id: term.uuid,
+    attributes: {
+      drupal_internal__tid: term.tid,
+      drupal_internal__revision_id: term.tid,
+      langcode: 'en',
+      revision_created: term.changed,
+      ...(editing ? { revision_log_message: null } : {}),
+      status: true,
+      name: term.name,
+      description: null,
+      weight: 0,
+      changed: term.changed,
+      default_langcode: true,
+      revision_translation_affected: true,
+      path: { alias: null, pid: null, langcode: 'en' },
+    },
+    relationships: {
+      vid: reference(
+        'taxonomy_vocabulary--taxonomy_vocabulary',
+        VOCABULARY,
+        'categories',
+      ),
+      revision_user: { data: null },
+      parent: {
+        data: [{ type, id: 'virtual', meta: { links: { help: {} } } }],
+      },
+    },
+  }));
+});
+
+// --- JSON:API: the menu ----------------------------------------------------
+// Read through the companion module: JSON:API gives links only to whoever
+// administers menus. One names its page by `link.uri`, and its parent by a
+// plugin id, both plain strings.
+
+function nodeOf(site, link) {
+  const nid = Number(NODE_LINK.exec(link.uri)?.[1]);
+  return [...site.nodes.values()].find((node) => node.nid === nid);
+}
+
+function linkResource(site, link) {
+  const node = nodeOf(site, link);
+  return {
+    type: 'menu_link_content--menu_link_content',
+    id: link.uuid,
+    attributes: {
+      drupal_internal__id: link.number,
+      drupal_internal__revision_id: link.number,
+      langcode: 'en',
+      bundle: 'menu_link_content',
+      revision_created: link.created,
+      revision_log_message: null,
+      enabled: link.enabled,
+      title: link.title,
+      description: null,
+      menu_name: link.menu,
+      link: {
+        uri: link.uri,
+        title: null,
+        options: [],
+        resolvable_uri: node ? addressOf(node) : link.uri,
+      },
+      external: false,
+      rediscover: false,
+      weight: link.weight,
+      expanded: false,
+      parent: link.parent ? `${PARENT_PREFIX}${link.parent}` : null,
+      changed: link.created,
+      default_langcode: true,
+      revision_translation_affected: true,
+    },
+    relationships: { revision_user: { data: null } },
+  };
+}
+
+/** What is sent changes, and what is not stays as it is. */
+function writeLink(link, { menu_name: menu, link: to, parent, ...sent }) {
+  if (menu !== undefined) link.menu = menu;
+  if (to !== undefined) link.uri = to.uri;
+  if (parent !== undefined) {
+    link.parent = parent ? parent.slice(PARENT_PREFIX.length) : null;
+  }
+  for (const name of ['title', 'weight', 'enabled']) {
+    if (sent[name] !== undefined) link[name] = sent[name];
+  }
+  link.created = stamp();
+}
+
+const LINKS = '/jsonapi/menu_link_content/menu_link_content';
+app.post(LINKS, (req, res) => {
+  const { site } = req;
+  need(req, 'administer menu');
+  const { attributes, relationships = {} } = req.body.data;
+  for (const name of Object.keys(relationships)) {
+    if (name !== 'revision_user') {
+      throw new Refusal(
+        422,
+        `The attribute ${name} does not exist on the menu_link_content--menu_link_content resource type.`,
+      );
+    }
+  }
+  const missing = ['title', 'link'].filter((name) => !attributes[name]);
+  if (missing.length) {
+    throw new Refusal(
+      422,
+      ...missing.map((name) => `${name}: This value should not be null.`),
+    );
+  }
+  const link = {
+    uuid: uuid(),
+    number: ++site.last.link,
+    parent: null,
+    weight: 0,
+    enabled: true,
+  };
+  writeLink(link, attributes);
+  site.links.set(link.uuid, link);
+  jsonapi(res, linkResource(site, link), { status: 201 });
+});
+
+app.patch(`${LINKS}/:uuid`, (req, res) => {
+  const { site } = req;
+  const link = site.links.get(req.params.uuid);
+  if (!link)
+    throw notConverted('menu_link_content/menu_link_content', '.patch');
+  need(req, 'administer menu');
+  writeLink(link, req.body.data.attributes);
+  jsonapi(res, linkResource(site, link));
+});
+
+// --- JSON:API: images ------------------------------------------------------
+// An upload makes a FILE. The media item made of it is what has a name, a state
+// and a place among the site's images.
+
+const UPLOADERS = ['administer media', 'create media', 'create image media'];
+
+app.post('/jsonapi/media/image/field_media_image', (req, res) => {
+  const { who, site } = req;
+  const type = req.headers['content-type'];
+  if (type !== 'application/octet-stream') {
+    throw new Refusal(
+      415,
+      `No route found that matches "Content-Type: ${type}"`,
+    );
+  }
+  if (!UPLOADERS.some(who.can)) {
+    const reason =
+      'The current user is not permitted to upload a file for this field. ' +
+      `The following permissions are required: ${UPLOADERS.map((each) => `'${each}'`).join(' OR ')}.`;
+    throw visiting(req) ? forbid(req, reason) : new Refusal(403, reason);
+  }
+  const name = /filename="([^"]+)"/.exec(
+    req.headers['content-disposition'] ?? '',
+  )?.[1];
+  if (!name) {
+    throw new Refusal(
+      400,
+      '"Content-Disposition" header is required. A file name in the format "filename=FILENAME" must be provided.',
+    );
+  }
+  const { name: stem, ext } = path.parse(name);
+  const mime = IMAGE_TYPES[ext.slice(1).toLowerCase()];
+  if (!mime) {
+    throw new Refusal(
+      422,
+      'Unprocessable Entity: file validation failed.\n' +
+        'Only files with the following extensions are allowed: png gif jpg jpeg webp.',
+    );
+  }
+  const folder = stamp().slice(0, 7);
+  const taken = new Set([...site.files.values()].map((file) => file.url));
+  const urlOf = (as) => `/sites/default/files/${folder}/${as}`;
+  // A name already in use gets a number.
+  let filename = name;
+  for (let i = 0; taken.has(urlOf(filename)); i++)
+    filename = `${stem}_${i}${ext}`;
+  const file = {
+    uuid: uuid(),
+    fid: ++site.last.fid,
+    url: urlOf(filename),
+    mime,
+    bytes: req.body,
+  };
+  site.files.set(file.uuid, file);
+  jsonapi(
+    res,
+    {
+      type: 'file--file',
+      id: file.uuid,
+      attributes: {
+        drupal_internal__fid: file.fid,
+        langcode: 'en',
+        filename,
+        uri: { value: `public://${folder}/${filename}`, url: file.url },
+        filemime: mime,
+        filesize: file.bytes.length,
+        // Drupal's until something uses it.
+        status: false,
+        created: stamp(),
+        changed: stamp(),
+      },
+      relationships: { uid: reference('user--user', who.uuid, who.uid) },
+    },
+    { status: 201 },
+  );
+});
+
+/** A PNG says how big it is near its start. Of any other kind this does not know. */
+const sizeOf = ({ mime, bytes }) =>
+  mime === 'image/png'
+    ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+    : { width: null, height: null };
+
+app.post('/jsonapi/media/image', (req, res) => {
+  const { who, site } = req;
+  if (!UPLOADERS.some(who.can)) {
+    const reason = `The following permissions are required: ${UPLOADERS.map((each) => `'${each}'`).join(' OR ')}.`;
+    throw visiting(req) ? forbid(req, reason) : new Refusal(403, reason);
+  }
+  const { attributes, relationships = {} } = req.body.data;
+  const file = site.files.get(relationships.field_media_image?.data.id);
+  if (!file) {
+    throw new Refusal(422, 'field_media_image: This value should not be null.');
+  }
+  const number = ++site.media;
+  const image = {
+    data: {
+      type: 'file--file',
+      id: file.uuid,
+      meta: {
+        alt: null,
+        title: null,
+        ...sizeOf(file),
+        drupal_internal__target_id: file.fid,
+      },
+    },
+  };
+  jsonapi(
+    res,
+    {
+      type: 'media--image',
+      id: uuid(),
+      attributes: {
+        drupal_internal__mid: number,
+        drupal_internal__vid: number,
+        langcode: 'en',
+        revision_created: stamp(),
+        revision_log_message: null,
+        status: attributes.status,
+        name: attributes.name,
+        created: stamp(),
+        changed: stamp(),
+        default_langcode: true,
+        revision_translation_affected: true,
+        path: { alias: null, pid: null, langcode: 'en' },
+      },
+      relationships: {
+        bundle: reference('media_type--media_type', IMAGE_MEDIA_TYPE, 'image'),
+        revision_user: { data: null },
+        thumbnail: image,
+        uid: reference('user--user', who.uuid, who.uid),
+        field_media_image: image,
+      },
+    },
+    { status: 201 },
+  );
+});
+
+app.get('/sites/default/files/*', (req, res) => {
+  const file = [...req.site.files.values()].find(
+    (each) => each.url === req.path,
+  );
+  if (!file) throw new NoSuchPage();
+  res.type(file.mime).send(file.bytes);
+});
+
+// --- test control ----------------------------------------------------------
+
+/** The caller's site as it was seeded, with an editorial workflow if asked. */
 app.post('/_reset', (req, res) => {
-  // Resets only the caller's world, so a parallel worker's reset cannot pull
-  // content out from under another test mid-run.
-  sessions.set(sessionIdFor(req), buildState());
-  const { nodes, menuLinks } = stateFor(req);
-  res.json({ status: 'reseeded', nodes: nodes.size, links: menuLinks.size });
+  const site = buildSite({ workflow: req.body?.workflow });
+  sites.set(req.siteId, site);
+  res.json({
+    status: 'reseeded',
+    nodes: site.nodes.size,
+    links: site.links.size,
+  });
 });
 
-seedTerms();
+app.use(() => {
+  throw new NoSuchPage();
+});
+
+app.use((err, req, res, next) => {
+  if (err instanceof ModuleRefusal) {
+    return res.status(err.status).json({ message: err.message });
+  }
+  if (err instanceof Refusal) {
+    const { status, details } = err;
+    return res
+      .status(status)
+      .type('application/vnd.api+json')
+      .send(
+        JSON.stringify({
+          jsonapi: { version: '1.1' },
+          errors: details.map((detail) => ({
+            title: TITLES[status],
+            status: String(status),
+            detail,
+          })),
+        }),
+      );
+  }
+  if (err instanceof NoSuchPage) {
+    return res.status(404).type('html').send('<h1>Page not found</h1>');
+  }
+  // Not something a Drupal says: this mock is wrong, or was asked for something
+  // it has not been taught.
+  next(err);
+});
+
 app.listen(PORT, () => {
-  console.log(`Mock Drupal JSON:API on ${BASE()} (per-session content)`);
+  console.log(`Mock Drupal on ${BASE}`);
 });
-
-export { app, UNFILED_PATH };

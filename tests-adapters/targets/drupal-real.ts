@@ -5,7 +5,8 @@
  * were written by the same hands. They agreed on a JSON:API filter by address
  * and on a `node` relationship on menu links, and a real Drupal has neither: on
  * one, the adapter could not open a page. Same argument as plone-real.ts, and
- * the same split. The mock stays for the browser journey; this is the proof.
+ * the same split. The mock stays for the browser journey; this is the proof, and
+ * drupal-mock-parity.spec.ts holds the mock to it.
  *
  * `pnpm drupal:fixture` builds the site: a stock Drupal on SQLite, with the
  * companion module the adapter ships. PHP serves it; there is no Docker.
@@ -15,9 +16,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DrupalAdapter } from '@volto-hydra/hydra-adapters-drupal';
-import { createPublicReader } from '@volto-hydra/hydra-adapters-drupal/public';
 import type { Target } from './index';
-import mock from './drupal';
+import mock, { publicReader, signedInAs } from './drupal';
 import { PORTS } from '../../tests-playwright/ports';
 
 const REPO_ROOT = path.resolve(
@@ -38,7 +38,6 @@ const ADMIN = { username: 'admin', password: 'admin' };
 let proc: ChildProcess | null = null;
 
 const adapter = new DrupalAdapter({ cmsBaseUrl: BASE, credentials: ADMIN });
-const publicReader = createPublicReader({ cmsBaseUrl: BASE });
 
 async function answers(): Promise<boolean> {
   try {
@@ -170,20 +169,11 @@ const target: Target = {
  * The same site with Drupal's editorial workflow on its pages, for the one spec
  * that is about that: fixtures/drupal-app/workflow.php.
  */
-export function restoreWorkflowSite(): void {
+export async function restoreWorkflowSite(): Promise<void> {
   restoreDatabase('workflow.sqlite');
 }
 
-/** The adapter as one of that site's people, whose password is their name. */
-export async function signedInAs(username: string): Promise<DrupalAdapter> {
-  const person = new DrupalAdapter({
-    cmsBaseUrl: BASE,
-    credentials: { username, password: username },
-  });
-  await person.init({ cmsBaseUrl: BASE, emit: () => {} });
-  return person;
-}
-
-export { publicReader };
+// The same port, so the same address.
+export { publicReader, signedInAs };
 
 export default target;

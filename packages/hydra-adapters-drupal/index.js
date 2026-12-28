@@ -630,17 +630,15 @@ export class DrupalAdapter extends BaseAdapter {
   async fetchAll(route, filters = {}) {
     const items = [];
     let more = true;
-    while (more) {
-      const payload = await this.fetchJson(route, {
-        params: new URLSearchParams({
-          ...filters,
-          'page[limit]': String(PAGE_MAX),
-          'page[offset]': String(items.length),
-        }).toString(),
-      });
-      const page = flattenPayload(payload);
-      items.push(...page);
-      more = page.length > 0 && Boolean(payload.links.next);
+    // By what was asked for, not what came: Drupal cuts a page and then takes
+    // out of it what this person may not see.
+    for (let offset = 0; more; offset += PAGE_MAX) {
+      const params = new URLSearchParams(filters);
+      params.set('page[limit]', String(PAGE_MAX));
+      params.set('page[offset]', String(offset));
+      const payload = await this.fetchJson(route, { params: params.toString() });
+      items.push(...flattenPayload(payload));
+      more = Boolean(payload.links.next);
     }
     return items;
   }
@@ -1698,6 +1696,8 @@ export class DrupalAdapter extends BaseAdapter {
         await this.assertSortable(args.sortOn);
         const params = new URLSearchParams();
         let menuParent = null;
+        // Pages to leave out, by number.
+        const without = new Set();
 
         for (const criterion of [
           ...(args.query ?? []),
@@ -1791,12 +1791,24 @@ export class DrupalAdapter extends BaseAdapter {
               // reference by something OF what it points at, never bare.
               // It has no comma syntax either: `filter[x]=a,b` is one equality
               // against the literal "a,b" and matches nothing.
-              params.set(
-                `filter[${criterion.i}.id][operator]`,
-                negated || op === 'reference.none' ? 'NOT IN' : 'IN',
-              );
+              const having = new URLSearchParams({
+                [`filter[${criterion.i}.id][operator]`]: 'IN',
+              });
               for (const v of value) {
-                params.append(`filter[${criterion.i}.id][value][]`, String(v));
+                having.append(`filter[${criterion.i}.id][value][]`, String(v));
+              }
+              if (!negated && op !== 'reference.none') {
+                for (const [name, v] of having) params.append(name, v);
+                break;
+              }
+              // Drupal's own NOT IN is of the terms and not of the page: it
+              // keeps a page that has another term too, and drops one that has
+              // none. So: every page but those that have one of these.
+              for (const node of await this.fetchAll(
+                `/jsonapi/node/${this.bundle}`,
+                having,
+              )) {
+                without.add(node.attributes.drupal_internal__nid);
               }
           }
         }
@@ -1822,6 +1834,13 @@ export class DrupalAdapter extends BaseAdapter {
           const items = orderDocuments(subtree.items, args.sortOn, args.sortOrder);
           const limited = args.limit ? items.slice(0, args.limit) : items;
           return { items: limited, total: subtree.total };
+        }
+
+        if (without.size) {
+          params.set('filter[drupal_internal__nid][operator]', 'NOT IN');
+          for (const nid of without) {
+            params.append('filter[drupal_internal__nid][value][]', String(nid));
+          }
         }
 
         // Sorting was not implemented at all: JSON:API takes `sort`, with a
