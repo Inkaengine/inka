@@ -20,6 +20,13 @@ export interface Target {
   types: Record<string, string>;
   /** Canonical seed vocabulary name -> this CMS's vocabulary identifier. */
   vocabularies: Record<string, string>;
+  /** The fixture's workflow, not the adapter, starts a new page as published. */
+  startsPublished?: true;
+  /**
+   * The field of a page that holds terms of `vocabularies.categories`, where
+   * the fixture gives its pages one the state dialog searches.
+   */
+  termField?: string;
   /**
    * How many terms this target actually seeded. The contract cares that the
    * adapter reports the FULL size rather than the page size, and that

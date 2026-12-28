@@ -501,27 +501,85 @@ export class StrapiAdapter extends BaseAdapter {
   }
 
   /**
-   * What each transition asks for before it fires: nothing.
+   * A field per relation to a list of terms: its tags, categories, whatever
+   * this site files its pages under.
    *
-   * Publishing in Strapi takes no arguments — no effective date, no
-   * notification, no per-document grants — so the forms are empty rather than
-   * absent. Absent would make the menu show an entry it could not open.
-   *
-   * No `update` form either: that is the "stay here and change something"
-   * entry, and Strapi has nothing changeable in place.
+   * Strapi has no taxonomy, only collections a page points at. One counts when
+   * its entries have a `title`, which is what `vocabulary.get` finds them by. A
+   * relation the other side owns one-to-one or one-to-many is left alone, as
+   * setting it takes the entry from another page.
    */
-  transitionForms(entry) {
-    const empty = {
+  async termFields(entry) {
+    const { attributes } = await this.contentType(this.collection);
+    const properties = {};
+    for (const [name, { type, relation, target, mappedBy, inversedBy }] of Object.entries(attributes)) {
+      if (type !== 'relation' || this.isStructuralField(name)) continue;
+      // `api::<name>.<name>` is a collection of the site's; the rest are
+      // Strapi's own, its admin users among them.
+      const [, collection] = /^api::([^.]+)\.\1$/.exec(target ?? '') ?? [];
+      if (!collection || collection === this.collection) continue;
+      if (relation.startsWith('oneTo') && (mappedBy || inversedBy)) continue;
+      const terms = await this.contentType(collection);
+      if (!terms.attributes.title) continue;
+      properties[name] = {
+        title: name,
+        type: relation.endsWith('ToMany') ? 'array' : 'string',
+        vocabulary: terms.info.pluralName,
+      };
+    }
+    const names = Object.keys(properties);
+    if (!names.length) return { properties, data: {} };
+
+    // Strapi leaves relations out unless asked for each.
+    const { data: held } = await this.fetchJson(
+      `/api/${this.collectionPlural}/${entry.documentId}`,
+      {
+        params: {
+          status: this.readStatus,
+          ...Object.fromEntries(
+            names.map((name) => [`populate[${name}][fields][0]`, 'title']),
+          ),
+        },
+      },
+    );
+    const data = {};
+    for (const name of names) {
+      const many = properties[name].type === 'array';
+      const terms = (many ? held[name] : [held[name]]).filter(Boolean);
+      const ids = terms.map(({ documentId }) => documentId);
+      properties[name].choices = terms.map((term) => [term.documentId, term.title]);
+      data[name] = many ? ids : (ids[0] ?? null);
+    }
+    return { properties, data };
+  }
+
+  /**
+   * What each transition asks for before it fires.
+   *
+   * Publishing in Strapi takes no arguments of its own — no date, no grants —
+   * so it asks only for the page's terms, as staying as it is does. Taking a
+   * page off the site asks nothing.
+   */
+  async transitionForms(entry) {
+    const { properties, data } = await this.termFields(entry);
+    const form = (fields, values) => ({
       schema: {
-        fieldsets: [{ id: 'default', title: 'Default', fields: [] }],
-        properties: {},
+        fieldsets: [
+          { id: 'default', title: 'Default', fields: Object.keys(fields) },
+        ],
+        properties: fields,
         required: [],
       },
-      data: {},
-    };
-    return Object.fromEntries(
-      this.permissionsAndState(entry).transitions.map((t) => [t.id, empty]),
+      data: values,
+    });
+    const terms = form(properties, data);
+    const forms = Object.fromEntries(
+      this.permissionsAndState(entry).transitions.map(({ id }) => [
+        id,
+        id === 'publish' ? terms : form({}, {}),
+      ]),
     );
+    return Object.keys(properties).length ? { ...forms, update: terms } : forms;
   }
 
   /**
@@ -814,14 +872,9 @@ export class StrapiAdapter extends BaseAdapter {
         { code: 'INVALID_MOVE', status: 400 },
       );
     }
-    const entry = await this.entryForPath(`/${fromView.rest}`);
-    await this.fetchJson(
-      `/api/${this.collectionPlural}/${entry.documentId}`,
-      {
-        method: 'PUT',
-        body: { data: { [this.navExcludeField]: Boolean(toView.excluded) } },
-      },
-    );
+    await this.write(await this.entryWithState(`/${fromView.rest}`), {
+      [this.navExcludeField]: Boolean(toView.excluded),
+    });
     const base = toView.excluded
       ? `/${VIEW_PREFIX}/${toView.menu}/${EXCLUDED_NODE}`
       : `/${VIEW_PREFIX}/${toView.menu}`;
@@ -848,13 +901,39 @@ export class StrapiAdapter extends BaseAdapter {
     return payload?.data ?? [];
   }
 
+  /**
+   * Write to a document, leaving its state as it is.
+   *
+   * Strapi publishes on ANY write that does not say otherwise: `status`
+   * defaults to `published`, and an update with that is an update and then a
+   * publish. So saving, moving or reordering a draft put it on the site.
+   *
+   * @param {object} entry - as `withPublishedState` gave it
+   */
+  async write(entry, data) {
+    return this.fetchJson(
+      `/api/${this.collectionPlural}/${entry.documentId}`,
+      {
+        method: 'PUT',
+        params: { status: entry.publishedAt ? 'published' : 'draft' },
+        body: { data },
+      },
+    );
+  }
+
+  /** The document at a path, and whether it is published. */
+  async entryWithState(path) {
+    const [entry] = await this.withPublishedState([
+      await this.entryForPath(path),
+    ]);
+    return entry;
+  }
+
   /** Give a run of documents distinct, ascending positions. */
   async renumber(entries) {
-    for (const [index, entry] of entries.entries()) {
-      await this.fetchJson(
-        `/api/${this.collectionPlural}/${entry.documentId}`,
-        { method: 'PUT', body: { data: { [this.orderField]: index + 1 } } },
-      );
+    const known = await this.withPublishedState(entries);
+    for (const [index, entry] of known.entries()) {
+      await this.write(entry, { [this.orderField]: index + 1 });
     }
   }
 
@@ -984,6 +1063,8 @@ export class StrapiAdapter extends BaseAdapter {
         const slug = await this.slugFor(args.data, args.parentPath);
         const payload = await this.fetchJson(`/api/${this.collectionPlural}`, {
           method: 'POST',
+          // A new page is a draft until someone publishes it. See `write`.
+          params: { status: 'draft' },
           body: {
             data: {
               ...(await this.plainFields(args.data)),
@@ -1002,7 +1083,7 @@ export class StrapiAdapter extends BaseAdapter {
 
       case 'content.update': {
         if (args.transition) return this.saveWithTransition(args);
-        const entry = await this.entryForPath(args.path);
+        const entry = await this.entryWithState(args.path);
         const data = await this.plainFields(args.data);
         if (args.data?.blocks !== undefined) {
           data[this.blocksField] = this.encodeBlocks(
@@ -1010,10 +1091,7 @@ export class StrapiAdapter extends BaseAdapter {
             args.data.blocksLayout,
           );
         }
-        const payload = await this.fetchJson(
-          `/api/${this.collectionPlural}/${entry.documentId}`,
-          { method: 'PUT', body: { data } },
-        );
+        const payload = await this.write(entry, data);
         return this.toDocument(payload.data, args.path);
       }
 
@@ -1151,7 +1229,7 @@ export class StrapiAdapter extends BaseAdapter {
           return this.movePlacement(fromView, toView, args);
         }
 
-        const entry = await this.entryForPath(args.path);
+        const entry = await this.entryWithState(args.path);
         const target =
           args.targetParentPath && args.targetParentPath !== '/'
             ? (await this.entryForPath(args.targetParentPath)).documentId
@@ -1162,10 +1240,7 @@ export class StrapiAdapter extends BaseAdapter {
             status: 400,
           });
         }
-        const payload = await this.fetchJson(
-          `/api/${this.collectionPlural}/${entry.documentId}`,
-          { method: 'PUT', body: { data: { parent: target } } },
-        );
+        const payload = await this.write(entry, { parent: target });
         const base =
           args.targetParentPath === '/' ? '' : (args.targetParentPath ?? '');
         return this.toDocument(
@@ -1211,6 +1286,7 @@ export class StrapiAdapter extends BaseAdapter {
           : entry[this.slugField];
         const payload = await this.fetchJson(`/api/${this.collectionPlural}`, {
           method: 'POST',
+          params: { status: 'draft' },
           body: {
             data: {
               title: entry.title,
@@ -1657,25 +1733,15 @@ export class StrapiAdapter extends BaseAdapter {
         };
       }
 
-      case 'state.get': {
-        const [entry] = await this.withPublishedState([
-          await this.entryForPath(args.path),
-        ]);
-        return this.permissionsAndState(entry);
-      }
+      case 'state.get':
+        return this.permissionsAndState(await this.entryWithState(args.path));
 
-      case 'state.getForms': {
-        const [entry] = await this.withPublishedState([
-          await this.entryForPath(args.path),
-        ]);
-        return this.transitionForms(entry);
-      }
+      case 'state.getForms':
+        return this.transitionForms(await this.entryWithState(args.path));
 
       case 'state.transition': {
-        const [entry] = await this.withPublishedState([
-          await this.entryForPath(args.path),
-        ]);
-        const forms = this.transitionForms(entry);
+        const entry = await this.entryWithState(args.path);
+        const forms = await this.transitionForms(entry);
         // Both from the base class, and both about the same failure: a
         // transition that writes nothing and reports success. WordPress sent
         // `status: undefined`, got a 200, and left a whole import unpublished.
@@ -1685,8 +1751,18 @@ export class StrapiAdapter extends BaseAdapter {
         if (args.id === 'publish') {
           await this.fetchJson(
             `/api/${this.collectionPlural}/${entry.documentId}`,
-            { method: 'PUT', params: { status: 'published' }, body: { data: {} } },
+            {
+              method: 'PUT',
+              params: { status: 'published' },
+              body: { data: args.data ?? {} },
+            },
           );
+          return null;
+        }
+        if (args.id === 'update') {
+          if (Object.keys(args.data ?? {}).length) {
+            await this.write(entry, args.data);
+          }
           return null;
         }
         // Unpublishing needs the companion route: Strapi's content API has no

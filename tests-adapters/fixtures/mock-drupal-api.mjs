@@ -213,6 +213,7 @@ function toResource(n) {
       changed: new Date(Date.UTC(2026, 0, 1, 0, n.nid ?? 0)).toISOString(),
       path: { alias: n.alias, pid: n.nid, langcode: 'en' },
       field_hydra_blocks: n.blocks,
+      revision_log: n.revisionLog ?? null,
       ...n.fields,
     },
     relationships: {
@@ -220,6 +221,8 @@ function toResource(n) {
         data: { type: 'node_type--node_type', id: `type-${n.type}` },
       },
       uid: { data: { type: 'user--user', id: 'user-admin' } },
+      // A field that takes several is always a list, empty or not.
+      ...(n.type === 'page' ? { field_topic: { data: n.topics ?? [] } } : {}),
     },
   };
 }
@@ -277,6 +280,8 @@ function valueAtPath(node, path) {
       return node.type;
     case 'field_hydra_blocks':
       return node.blocks;
+    case 'field_topic.id':
+      return (node.topics ?? []).map((term) => term.id);
     default:
       return undefined;
   }
@@ -285,6 +290,10 @@ function valueAtPath(node, path) {
 function matchesCondition(node, { path, operator = '=', value }) {
   const actual = valueAtPath(node, path);
   const wanted = value;
+  if (Array.isArray(actual)) {
+    const has = [].concat(wanted ?? []).some((each) => actual.includes(each));
+    return String(operator).toUpperCase() === 'NOT IN' ? !has : has;
+  }
   switch (String(operator).toUpperCase()) {
     case 'CONTAINS':
       return String(actual ?? '')
@@ -623,7 +632,12 @@ app.get('/jsonapi/field_config/field_config', (req, res) =>
           'Topic',
           'entity_reference',
           false,
-          { handler_settings: { target_bundles: ['categories'] } },
+          // As `field_tags` is in Drupal's own article_tags recipe: the bundles
+          // are a map, not a list.
+          {
+            handler: 'default:taxonomy_term',
+            handler_settings: { target_bundles: { categories: 'categories' } },
+          },
         ],
         ['page', 'field_rating', 'Rating', 'integer', false],
         ['page', 'field_summary', 'Summary', 'string', false],
@@ -657,10 +671,14 @@ app.get('/jsonapi/taxonomy_term/:vocab', (req, res) => {
   const all = terms.get(req.params.vocab);
   if (!all) return notFound(res, req.params.vocab);
   const nameFilter = filterValue(req, 'name');
-  const limit = pageLimit(req) ?? 25;
-  const matched = nameFilter
-    ? all.filter((t) => t.name.includes(String(nameFilter)))
-    : all;
+  const ids = filterValue(req, 'id');
+  // Drupal's OffsetPage gives fifty at most, however many are asked for.
+  const limit = Math.min(pageLimit(req) ?? 50, 50);
+  const matched = all.filter(
+    (t) =>
+      (nameFilter === undefined || t.name.includes(String(nameFilter))) &&
+      (ids === undefined || [].concat(ids).includes(t.uuid)),
+  );
   res.json({
     jsonapi: { version: '1.0' },
     data: matched.slice(0, limit).map((t) => ({
@@ -813,6 +831,19 @@ app.get('/jsonapi/node/:bundle', (req, res) => {
   // absent from the collection, which is how Drupal's node access works.
   if (req.anonymous) list = list.filter((n) => n.status);
 
+  // A reference is filtered on by something OF what it points at. Drupal
+  // refuses the bare field.
+  if (req.query.filter?.field_topic !== undefined) {
+    return res.status(400).json({
+      errors: [
+        {
+          status: '400',
+          detail:
+            'Invalid nested filtering. The field `field_topic`, given in the path `field_topic` is incomplete.',
+        },
+      ],
+    });
+  }
   list = applyFilters(list, req);
 
   // JSON:API sorting: `sort=field` ascending, `sort=-field` descending. The
@@ -895,6 +926,25 @@ app.patch('/jsonapi/node/:bundle/:uuid', (req, res) => {
   if (attrs.status !== undefined) n.status = attrs.status;
   if (attrs.field_hydra_blocks !== undefined) n.blocks = attrs.field_hydra_blocks;
   if (attrs.path?.alias !== undefined) n.alias = attrs.path.alias;
+  if (attrs.field_topic !== undefined) {
+    return res.status(422).json({
+      errors: [{ status: '422', detail: 'field_topic is a relationship, not an attribute.' }],
+    });
+  }
+  const topics = req.body?.data?.relationships?.field_topic?.data;
+  if (topics !== undefined) {
+    const known = terms.get('categories').map((t) => t.uuid);
+    if (
+      !Array.isArray(topics) ||
+      topics.some((t) => t.type !== 'taxonomy_term--categories' || !known.includes(t.id))
+    ) {
+      return res
+        .status(422)
+        .json({ errors: [{ status: '422', detail: 'field_topic: not terms of categories.' }] });
+    }
+    n.topics = topics.map(({ type, id }) => ({ type, id }));
+  }
+  if (attrs.revision_log !== undefined) n.revisionLog = attrs.revision_log;
   n.fields = { ...n.fields, ...siteFields(attrs) };
   res.json(single(toResource(n)));
 });

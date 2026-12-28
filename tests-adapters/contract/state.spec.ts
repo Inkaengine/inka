@@ -353,6 +353,74 @@ describe('state.transition with data', () => {
 });
 
 /**
+ * A page's terms, asked with its state: a field over a vocabulary, which the
+ * admin searches as the editor types. `choices` names only those it has.
+ */
+describe('terms in the state forms', () => {
+  const field = () => target.termField as string;
+  const update = async (): Promise<any> =>
+    ((await target.adapter.dispatch('state.getForms', { path: PATH })) as any)
+      .update;
+  const give = (tokens: string[], id = 'update') =>
+    target.adapter.dispatch('state.transition', {
+      path: PATH,
+      id,
+      data: { [field()]: tokens },
+    });
+  const find = async (title: string) =>
+    (
+      (await target.adapter.dispatch('vocabulary.get', {
+        name: target.vocabularies.categories,
+        title,
+      })) as any
+    ).items[0];
+
+  it('adds and takes away terms, naming those the page has', async (ctx) => {
+    if (!target.termField) ctx.skip();
+    const before: any = await target.adapter.dispatch('state.get', { path: PATH });
+    const form = await update();
+    expect(form.schema.properties[field()]).toMatchObject({
+      type: 'array',
+      vocabulary: target.vocabularies.categories,
+      choices: [],
+    });
+    expect(form.data[field()]).toEqual([]);
+
+    const [one, two] = [await find('Category 7'), await find('Category 8')];
+    await give([one.token, two.token]);
+    const both = await update();
+    expect([...both.data[field()]].sort()).toEqual([one.token, two.token].sort());
+    expect(Object.fromEntries(both.schema.properties[field()].choices)).toEqual({
+      [one.token]: one.title,
+      [two.token]: two.title,
+    });
+
+    await give([two.token]);
+    expect((await update()).data[field()]).toEqual([two.token]);
+    await give([]);
+    expect((await update()).data[field()]).toEqual([]);
+
+    const after: any = await target.adapter.dispatch('state.get', { path: PATH });
+    expect(after.state.name).toBe(before.state.name);
+  });
+
+  it('sets them with a change of state', async (ctx) => {
+    if (!target.termField) ctx.skip();
+    const path = '/news/draft-post';
+    const term = await find('Category 7');
+    await target.adapter.dispatch('state.transition', {
+      path,
+      id: 'publish',
+      data: { [field()]: [term.token] },
+    });
+    const state: any = await target.adapter.dispatch('state.get', { path });
+    expect(state.state.name).toBe('published');
+    const forms: any = await target.adapter.dispatch('state.getForms', { path });
+    expect(forms.update.data[field()]).toEqual([term.token]);
+  });
+});
+
+/**
  * A save that changes the state too.
  *
  * Publishing while the form holds unsaved edits must publish THOSE edits, so

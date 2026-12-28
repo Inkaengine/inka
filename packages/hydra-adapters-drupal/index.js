@@ -57,6 +57,22 @@ const DRUPAL_FIELD_TYPES = {
   boolean: { type: 'boolean' },
 };
 
+/** The most JSON:API gives in one page, whatever is asked for. */
+const PAGE_MAX = 50;
+
+/**
+ * The vocabulary a field holds terms of, or null for any other field.
+ *
+ * Drupal keeps the vocabularies a field may use as a map, `{ tags: 'tags' }`. A
+ * field over several has no one vocabulary to look its terms up in.
+ */
+function vocabularyOf({ attributes: { field_type: type, settings } }) {
+  if (type !== 'entity_reference') return null;
+  if (settings.handler !== 'default:taxonomy_term') return null;
+  const names = Object.keys(settings.handler_settings.target_bundles ?? {});
+  return names.length === 1 ? names[0] : null;
+}
+
 const isSiteField = (name) => name.startsWith('field_') && name !== BLOCKS_FIELD;
 
 /**
@@ -668,8 +684,66 @@ export class DrupalAdapter extends BaseAdapter {
     };
   }
 
+  /** The names of these terms, for a form that already holds them. */
+  async termNames(vocabulary, ids) {
+    if (!ids.length) return [];
+    const params = new URLSearchParams({
+      'filter[id][operator]': 'IN',
+      'page[limit]': String(PAGE_MAX),
+    });
+    for (const id of ids) params.append('filter[id][value][]', id);
+    const terms = flattenPayload(
+      await this.fetchJson(`/jsonapi/taxonomy_term/${vocabulary}`, {
+        params: params.toString(),
+      }),
+    );
+    return terms.map((term) => [term.id, term.attributes.name]);
+  }
+
+  /**
+   * A field per taxonomy field this content type has: its tags, and whatever
+   * else the site files its pages under.
+   */
+  async termFields(node) {
+    const properties = {};
+    const data = {};
+    for (const field of await this.fieldConfig(this.bundle)) {
+      const { field_name: name, label } = field.attributes;
+      const vocabulary = vocabularyOf(field);
+      // Drupal leaves out of the node a field this person may not see.
+      if (!vocabulary || !(name in node.relationships)) continue;
+      const held = node.relationships[name];
+      // A field that takes several is a list in JSON:API even when empty.
+      const many = Array.isArray(held);
+      const ids = (many ? held : [held]).filter(Boolean).map(({ id }) => id);
+      properties[name] = {
+        title: label,
+        type: many ? 'array' : 'string',
+        vocabulary,
+        choices: await this.termNames(vocabulary, ids),
+      };
+      data[name] = many ? ids : (ids[0] ?? null);
+    }
+    return { properties, data };
+  }
+
+  /** What a form holds for its term fields, as JSON:API takes them. */
+  termRelationships(schema, data) {
+    const relationships = {};
+    for (const [name, value] of Object.entries(data)) {
+      const { vocabulary } = schema.properties[name];
+      if (!vocabulary) continue;
+      const term = (id) => ({ type: `taxonomy_term--${vocabulary}`, id });
+      relationships[name] = {
+        data: Array.isArray(value) ? value.map(term) : value && term(value),
+      };
+    }
+    return relationships;
+  }
+
   async transitionForms(path) {
     const node = await this.nodeByAlias(path);
+    const terms = await this.termFields(node);
     const published = node.attributes.status === true;
     const id = published ? 'unpublish' : 'publish';
 
@@ -679,16 +753,21 @@ export class DrupalAdapter extends BaseAdapter {
           {
             id: 'default',
             title: 'Default',
-            fields: ['path_alias', 'revision_log'],
+            fields: [
+              'path_alias',
+              ...Object.keys(terms.properties),
+              'revision_log',
+            ],
           },
         ],
         properties: {
           path_alias: this.aliasField(),
+          ...terms.properties,
           revision_log: this.revisionLogField(),
         },
         required: [],
       },
-      data: { path_alias: path, revision_log: '' },
+      data: { path_alias: path, ...terms.data, revision_log: '' },
     };
 
     const forms = {
@@ -1259,7 +1338,7 @@ export class DrupalAdapter extends BaseAdapter {
       }
 
       case 'vocabulary.get': {
-        const params = new URLSearchParams();
+        const params = new URLSearchParams({ sort: 'name' });
         if (args.title) {
           params.set('filter[name][operator]', 'CONTAINS');
           params.set('filter[name][value]', args.title);
@@ -1322,52 +1401,36 @@ export class DrupalAdapter extends BaseAdapter {
       case 'state.transition': {
         const node = await this.nodeByAlias(args.path);
         const forms = await this.transitionForms(args.path);
-        this.assertDeclared(args.data, this.offeredTransition(forms, args.id).schema, args.id);
+        const { schema } = this.offeredTransition(forms, args.id);
+        const data = args.data ?? {};
+        this.assertDeclared(data, schema, args.id);
 
-        const nextAlias = args.data?.path_alias;
-        const moved = nextAlias !== undefined && nextAlias !== args.path;
-        if (moved) {
-          await this.fetchJson(`/jsonapi/node/${this.bundle}/${node.id}`, {
-            method: 'PATCH',
-            body: {
-              data: {
-                type: `node--${this.bundle}`,
-                id: node.id,
-                attributes: { path: { alias: nextAlias } },
-              },
-            },
-          });
-        }
-
+        const { path_alias: alias, revision_log: log } = data;
+        const moved = alias !== undefined && alias !== args.path;
         // `update` keeps the document where it is. Flipping status here would
         // make the one entry that promises not to change state the one that
         // silently does.
-        if (args.id === 'update') {
-          return moved ? { redirect: nextAlias } : null;
-        }
-        if (args.data?.revision_log) {
+        const attributes = {
+          ...(moved ? { path: { alias } } : {}),
+          ...(log ? { revision_log: log } : {}),
+          ...(args.id === 'update' ? {} : { status: args.id === 'publish' }),
+        };
+        const relationships = this.termRelationships(schema, data);
+        // In one write: each makes a revision, and the message is about it all.
+        if ([attributes, relationships].some((part) => Object.keys(part).length)) {
           await this.fetchJson(`/jsonapi/node/${this.bundle}/${node.id}`, {
             method: 'PATCH',
             body: {
               data: {
                 type: `node--${this.bundle}`,
                 id: node.id,
-                attributes: { revision_log: args.data.revision_log },
+                attributes,
+                relationships,
               },
             },
           });
         }
-        await this.fetchJson(`/jsonapi/node/${this.bundle}/${node.id}`, {
-          method: 'PATCH',
-          body: {
-            data: {
-              type: `node--${this.bundle}`,
-              id: node.id,
-              attributes: { status: args.id === 'publish' },
-            },
-          },
-        });
-        return null;
+        return moved ? { redirect: alias } : null;
       }
 
       case 'asset.upload': {
@@ -1627,15 +1690,14 @@ export class DrupalAdapter extends BaseAdapter {
           // for a tick-list of nothing, and a reference field offered no way
           // to find a term.
           const kind = f.attributes.field_type;
-          const target =
-            f.attributes.settings?.handler_settings?.target_bundles?.[0];
+          const vocabulary = vocabularyOf(f);
           const common = {
             title: f.attributes.label,
             group: 'Fields',
             enabled: true,
             sortable: false,
           };
-          if (kind === 'entity_reference' && target) {
+          if (vocabulary) {
             indexes[name] = {
               ...common,
               type: 'array',
@@ -1643,7 +1705,7 @@ export class DrupalAdapter extends BaseAdapter {
               operators: operatorsFor(['reference.any', 'reference.none']),
               // Looked up, not listed: a vocabulary can run to thousands of
               // terms, and `vocabulary.get` reads this bundle.
-              vocabulary: target,
+              vocabulary,
             };
           } else if (['integer', 'decimal', 'float'].includes(kind)) {
             indexes[name] = {
@@ -1780,26 +1842,18 @@ export class DrupalAdapter extends BaseAdapter {
                 );
                 break;
               }
-              if (!['selection.any', 'reference.any'].includes(op) && !negated
-                  && op !== 'reference.none') refuse();
-              if (negated || op === 'reference.none') {
-                params.set(`filter[${criterion.i}][operator]`, 'NOT IN');
-                for (const v of value) {
-                  params.append(`filter[${criterion.i}][value][]`, String(v));
-                }
-                break;
-              }
-              // selection.any is multi-value, and Drupal has no comma syntax:
-              // filter[x]=a,b is one equality against the literal "a,b" and
-              // matches nothing. Every field_config-derived index advertises
-              // selection.any, so this branch carries most of them.
-              if (value.length > 1) {
-                params.set(`filter[${criterion.i}][operator]`, 'IN');
-                for (const v of value) {
-                  params.append(`filter[${criterion.i}][value][]`, String(v));
-                }
-              } else {
-                params.set(`filter[${criterion.i}]`, String(value[0]));
+              if (!['selection.any', 'reference.any', 'reference.none'].includes(op)
+                  && !negated) refuse();
+              // The one kind of field left holds terms, and JSON:API filters a
+              // reference by something OF what it points at, never bare.
+              // It has no comma syntax either: `filter[x]=a,b` is one equality
+              // against the literal "a,b" and matches nothing.
+              params.set(
+                `filter[${criterion.i}.id][operator]`,
+                negated || op === 'reference.none' ? 'NOT IN' : 'IN',
+              );
+              for (const v of value) {
+                params.append(`filter[${criterion.i}.id][value][]`, String(v));
               }
           }
         }

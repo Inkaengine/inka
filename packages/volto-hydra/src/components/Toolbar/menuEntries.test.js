@@ -192,6 +192,19 @@ describe('drawable', () => {
     expect(changed('id', 'latest')).toEqual({ id: 'latest' });
   });
 
+  it('searches a vocabulary the adapter names, and leaves Plone its own', () => {
+    const properties = {
+      topics: { title: 'Topics', type: 'array', vocabulary: 'tags', choices: [['3', 'Roads']] },
+      subjects: { type: 'array', vocabulary: { '@id': 'plone.app.vocabularies.Keywords' } },
+    };
+    const form = { schema: { fieldsets: [], properties, required: [] }, data: { topics: ['3'] } };
+    const { schema, data, changed } = drawable(form, '/news');
+    expect(schema.properties.topics).toEqual({ ...properties.topics, widget: 'terms' });
+    expect(schema.properties.subjects).toBe(properties.subjects);
+    expect(data).toEqual({ topics: ['3'] });
+    expect(changed('topics', [])).toEqual({ topics: [] });
+  });
+
   it('leaves a form with no people in it as the adapter wrote it', () => {
     const { schema, data, changed } = drawable(forms.publish, '/news');
     expect(schema).toBe(forms.publish.schema);

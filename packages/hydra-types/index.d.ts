@@ -369,6 +369,11 @@ export interface Schema {
  * the `title` typed and the `path` of the page. A CMS with nothing to ask returns an empty schema
  * and the dialog is a sentence and a confirm.
  *
+ * The page's terms, its tags and categories, are asked the same way: a field per
+ * list, `vocabulary` naming it for `vocabulary.get`, with those the page has as
+ * `choices`. `type: 'array'` takes several, `'string'` one. The value is the
+ * terms' tokens, as `vocabulary.get` gives them.
+ *
  * A field with `onePage: true` holds what no two pages can share, such as an
  * address. The adapter is only ever asked about one page: for several, the admin
  * asks about each, shows what their forms have in common without those fields,

@@ -105,6 +105,7 @@ const publicReader = createPublicReader({
 
 const target: Target = {
   name: 'plone',
+  startsPublished: true,
   capabilities: [
     'content',
     'search-fulltext',

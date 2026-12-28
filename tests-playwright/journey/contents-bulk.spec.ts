@@ -127,6 +127,54 @@ test('rename a selection, changing every one of them', async ({
   }
 });
 
+test('give a selection a tag, and leave its state alone', async ({
+  page,
+}, testInfo) => {
+  // Where the fixture's pages have a list of terms the dialog searches.
+  const field = {
+    'journey-drupal': 'Topic',
+    'journey-strapi': 'categories',
+  }[testInfo.project.name];
+  test.skip(!field, 'pages in this fixture have no such list');
+  test.setTimeout(400_000);
+  const slow = { timeout: 60_000 };
+  const { root: ROOT } = fixtureFor(testInfo.project.name);
+
+  const helper = new AdminUIHelper(page);
+  await helper.login();
+  const stamp = Date.now();
+  const titles = [`Tag one ${stamp}`, `Tag two ${stamp}`];
+  const paths: string[] = [];
+  for (const title of titles) {
+    await page.goto(`${helper.adminUrl}${ROOT}`);
+    paths.push(await createPage(page, helper, ROOT, title));
+  }
+  await page.goto(`${helper.adminUrl}${ROOT}/contents`);
+  for (const title of titles) await selectRow(page, new RegExp(title, 'i'));
+  await page.getByLabel('State and settings', { exact: true }).click();
+
+  const dialog = page.locator('.state-dialog');
+  const state = await dialog.locator('.state-current').textContent(slow);
+  await dialog.getByRole('textbox', { name: field }).fill('Category 7', slow);
+  await dialog
+    .locator('.react-select__option')
+    .getByText('Category 7', { exact: true })
+    .click(slow);
+  await dialog.getByRole('button', { name: 'Save changes' }).click(slow);
+  await expect(dialog).toBeHidden(slow);
+
+  for (const path of paths) {
+    await page.goto(`${helper.adminUrl}${path}`);
+    await page.locator('#toolbar-more').click(slow);
+    await expect(page.locator('.state-current')).toHaveText(state!, slow);
+    await page.getByRole('radio', { name: /^Keep it / }).click(slow);
+    // By name, not by the id the CMS keeps.
+    await expect(
+      page.locator('.state-menu').getByText('Category 7', { exact: true }),
+    ).toBeVisible(slow);
+  }
+});
+
 test('change the state of a selection, in the dialog a page has', async ({
   page,
 }, testInfo) => {

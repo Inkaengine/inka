@@ -1,0 +1,1 @@
+On Drupal, a listing can be filtered by a taxonomy field, which it did not recognise as one, and a revision log message is kept when the page's state stays as it is.

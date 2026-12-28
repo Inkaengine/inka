@@ -381,6 +381,7 @@ Advertise an operation and it will be used. An index that offers "matches none o
 Three more of the same rule, each of which the contract suite checks:
 
 - **Offer something to choose.** An operation whose widget is a selection draws a picker, so the index has to say what goes in it: `values` when the list is short enough to send, a `vocabulary` to look up when it is not. Neither, and the editor opens the facet to find nothing to tick, unable to tell whether the site has no categories or the adapter forgot to say.
+- **Terms belong in the state form too.** A field with `vocabulary: 'tags'` in what `state.getForms` answers is drawn as a box that searches `vocabulary.get` as the editor types, for one page or for all those selected in Contents. Drupal offers each of the page type's fields over one taxonomy, and Strapi each relation to a collection whose entries have a `title`.
 - **Only where it applies.** A WordPress taxonomy is registered for particular post types; `?categories=` on `/wp/v2/pages` is a 400, so the adapter declares a taxonomy index only for the type it reads. A facet that cannot be applied is worse than a missing one.
 - **Take the value the widget produces.** A `DateWidget` yields `2026-01-01`. WordPress's `?after=` wants ISO 8601 and refuses anything else, so the adapter converts it. The sidebar writes what its widget writes; making it fit is the adapter's job.
 

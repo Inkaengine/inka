@@ -94,6 +94,51 @@ describe('content.update', () => {
   });
 });
 
+/**
+ * Only the state dialog changes a state. Strapi publishes on any write that
+ * does not say otherwise, so there every one of these put a draft on the site.
+ */
+describe('a draft stays a draft', () => {
+  const DRAFT = '/news/draft-post';
+  const stateAt = async (path: string) =>
+    ((await target.adapter.dispatch('content.get', { path })) as any).state;
+
+  it('when it is saved', async () => {
+    await target.adapter.dispatch('content.update', {
+      path: DRAFT,
+      data: { title: 'Still a draft' },
+    });
+    expect(await stateAt(DRAFT)).toBe('draft');
+  });
+
+  it('when its folder is put in order', async () => {
+    await target.adapter.dispatch('content.order', { path: DRAFT, targetIndex: 0 });
+    expect(await stateAt(DRAFT)).toBe('draft');
+  });
+
+  it('when it is moved', async () => {
+    const moved: any = await target.adapter.dispatch('content.move', {
+      path: DRAFT,
+      targetParentPath: '/about',
+    });
+    expect(await stateAt(moved.path)).toBe('draft');
+  });
+
+  it('and a new page, or a copy, starts as one', async (ctx) => {
+    if (target.startsPublished) ctx.skip();
+    const created: any = await target.adapter.dispatch('content.create', {
+      parentPath: '/news',
+      data: { type: target.types.page, title: 'Just made' },
+    });
+    expect(await stateAt(created.path)).not.toBe('published');
+    const copy: any = await target.adapter.dispatch('content.copy', {
+      path: '/news/first-post',
+      targetParentPath: '/about',
+    });
+    expect(await stateAt(copy.path)).not.toBe('published');
+  });
+});
+
 describe('content.create / content.delete', () => {
   it('creates a document under the requested parent and then removes it', async () => {
     const created: any = await target.adapter.dispatch('content.create', {

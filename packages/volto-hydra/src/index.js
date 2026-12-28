@@ -40,6 +40,7 @@ import SchemaFieldSelectWidget from './components/Widgets/SchemaFieldSelectWidge
 import VocabularySelectWidget from './components/Widgets/VocabularySelectWidget';
 import BlockPickerWidget from './components/Widgets/BlockPickerWidget';
 import PrincipalsWidget from './components/Widgets/PrincipalsWidget';
+import TermsWidget from './components/Widgets/TermsWidget';
 import QuerystringSelectWidget from './components/Widgets/QuerystringSelectWidget';
 import TableSchema from '@plone/volto-slate/blocks/Table/schema';
 // Volto-slate ships TWO schemas for the slate block:
@@ -313,6 +314,8 @@ config.settings.additionalToolbarComponents = {
 
   // People and groups, for the state menu's fields per role, drawn as one field about people.
   config.widgets.widget.principals = PrincipalsWidget;
+  // A page's tags and categories there, searched in the CMS as the editor types.
+  config.widgets.widget.terms = TermsWidget;
 
   // Copy-from-target: mapped fields (via fieldMappings['@target']) are swapped
   // to this wrapper by installCopyFromTargetEnhancers, which renders the field's

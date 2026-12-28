@@ -97,6 +97,7 @@ const target: Target = {
   // no listing, so it is not something an editor can browse or relocate.
   types: { folder: 'page', page: 'page', image: 'image' },
   vocabularies: { categories: 'categories' },
+  termField: 'field_topic',
   vocabularySize: seed.vocabularies.categories.generate,
   imageScale: 'large',
   queryIndexes: {

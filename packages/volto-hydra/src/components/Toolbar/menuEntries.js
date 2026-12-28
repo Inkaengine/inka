@@ -31,17 +31,36 @@ export const UPDATE_ID = 'update';
 const PRINCIPALS = 'principals';
 
 /**
+ * Whether the adapter named one of its own vocabularies for a field. Plone's
+ * are `{ '@id' }`, which Volto has widgets for.
+ */
+const isOverTerms = ({ vocabulary }) =>
+  typeof vocabulary === 'string' && vocabulary !== PRINCIPALS;
+
+/**
  * The adapter's form as Volto's form draws it, and back.
  *
  * The contract has a field per role, each over the `principals` vocabulary: who
  * holds it. An editor thinks the other way round — this person, those roles —
  * and would otherwise search for the same name once per role. So those fields
- * are drawn as one (PrincipalsWidget), and written as the adapter had them.
+ * are drawn as one (PrincipalsWidget), and written as the adapter had them. A
+ * field over any other vocabulary of the adapter's is searched (TermsWidget).
  *
  * @param {object} form - `{ schema, data }`, as the adapter gave it
  * @param {string} path - the page it is about
  */
-export function drawable({ schema, data }, path) {
+export function drawable({ schema: asked, data }, path) {
+  const schema = Object.values(asked.properties).some(isOverTerms)
+    ? {
+        ...asked,
+        properties: Object.fromEntries(
+          Object.entries(asked.properties).map(([id, field]) => [
+            id,
+            isOverTerms(field) ? { ...field, widget: 'terms' } : field,
+          ]),
+        ),
+      }
+    : asked;
   const roles = Object.entries(schema.properties)
     .filter(([, field]) => field.vocabulary === PRINCIPALS)
     .map(([id, { title, choices }]) => ({ id, title, choices }));

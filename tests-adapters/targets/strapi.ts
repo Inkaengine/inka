@@ -55,6 +55,7 @@ const target: Target = {
   // A plain collection, which is Strapi's taxonomy: the name is its route
   // segment, and the fixture's bootstrap seeds it.
   vocabularies: { categories: 'categories' },
+  termField: 'categories',
   vocabularySize: 10_000,
   imageScale: 'thumbnail',
   queryIndexes: {
