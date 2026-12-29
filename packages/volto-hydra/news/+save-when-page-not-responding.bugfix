@@ -1,0 +1,1 @@
+A save stops with an error when the page being edited does not respond. It waited forever, with no message, and autosaving stopped.
