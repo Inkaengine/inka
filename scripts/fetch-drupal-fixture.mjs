@@ -40,8 +40,15 @@ const INSTALLED = join(FILES, 'installed.sqlite');
 const SEEDED = join(FILES, 'seeded.sqlite');
 const WORKFLOW = join(FILES, 'workflow.sqlite');
 
+// Without Xdebug, which GitHub's runners have on. Drupal commits a transaction
+// when its object is destroyed, and Xdebug keeps objects until after the
+// connection has closed.
 const php = (...args) =>
-  execFileSync('php', args, { cwd: APP, stdio: 'inherit' });
+  execFileSync('php', args, {
+    cwd: APP,
+    stdio: 'inherit',
+    env: { ...process.env, XDEBUG_MODE: 'off' },
+  });
 const drupal = (...args) => php('core/scripts/dr', ...args);
 
 async function download() {
@@ -88,7 +95,8 @@ if (!existsSync(INSTALLED)) {
 // From here on, every run: what is ours may have changed since the last one.
 // Without what SQLite keeps beside it: a journal left by a run that was stopped
 // would be applied to the copy.
-for (const kept of ['-journal', '-wal', '-shm']) rmSync(LIVE + kept, { force: true });
+for (const kept of ['-journal', '-wal', '-shm'])
+  rmSync(LIVE + kept, { force: true });
 copyFileSync(INSTALLED, LIVE);
 mkdirSync(join(APP, 'modules/custom'), { recursive: true });
 const link = join(APP, 'modules/custom/hydra_companion');
@@ -96,7 +104,10 @@ if (!existsSync(link)) symlinkSync(MODULE, link);
 const site = join(APP, 'sites/default');
 // Drupal makes this read-only once it is installed.
 chmodSync(site, 0o755);
-copyFileSync(join(FIXTURES, 'drupal-app/services.yml'), join(site, 'services.yml'));
+copyFileSync(
+  join(FIXTURES, 'drupal-app/services.yml'),
+  join(site, 'services.yml'),
+);
 drupal('cr');
 drupal('en', '-y', 'hydra_companion');
 // Stored listings ask in the words of the CMS they are in.

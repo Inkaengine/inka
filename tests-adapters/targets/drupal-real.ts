@@ -63,7 +63,8 @@ function restoreDatabase(from = 'warm.sqlite'): void {
   const live = path.join(FILES, '.sqlite');
   // A journal left by a request that was cut short belongs to the database it
   // was cut short in, and SQLite would apply it to this one.
-  for (const kept of ['-journal', '-wal', '-shm']) fs.rmSync(live + kept, { force: true });
+  for (const kept of ['-journal', '-wal', '-shm'])
+    fs.rmSync(live + kept, { force: true });
   fs.renameSync(next, live);
 }
 
@@ -74,7 +75,9 @@ function restoreDatabase(from = 'warm.sqlite'): void {
  * seconds Drupal takes to work out its routes and field definitions again.
  */
 async function warm(): Promise<void> {
-  const signedIn = { headers: { Authorization: `Basic ${btoa('admin:admin')}` } };
+  const signedIn = {
+    headers: { Authorization: `Basic ${btoa('admin:admin')}` },
+  };
   for (const at of [
     '/jsonapi/node/page',
     '/jsonapi/media/image',
@@ -109,8 +112,19 @@ const target: Target = {
     restoreDatabase('seeded.sqlite');
     proc = spawn(
       'php',
-      ['-d', 'opcache.enable_cli=1', '-S', `127.0.0.1:${PORT}`, '.ht.router.php'],
-      { cwd: APP, stdio: ['ignore', 'ignore', 'pipe'] },
+      [
+        '-d',
+        'opcache.enable_cli=1',
+        '-S',
+        `127.0.0.1:${PORT}`,
+        '.ht.router.php',
+      ],
+      {
+        cwd: APP,
+        stdio: ['ignore', 'ignore', 'pipe'],
+        // See scripts/fetch-drupal-fixture.mjs.
+        env: { ...process.env, XDEBUG_MODE: 'off' },
+      },
     );
     proc.stderr?.on('data', (data) => {
       // PHP's server logs every connection to stderr too.
@@ -120,7 +134,8 @@ const target: Target = {
     });
     const deadline = Date.now() + 30_000;
     while (!(await answers())) {
-      if (Date.now() > deadline) throw new Error(`Drupal never came up on ${BASE}`);
+      if (Date.now() > deadline)
+        throw new Error(`Drupal never came up on ${BASE}`);
       await new Promise((r) => setTimeout(r, 200));
     }
     await warm();
