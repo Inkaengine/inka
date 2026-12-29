@@ -11,6 +11,7 @@ use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\Url;
 use Drupal\hydra_companion\Editing;
 use Drupal\menu_link_content\MenuLinkContentInterface;
+use Drupal\node\Entity\NodeType;
 use Drupal\node\NodeInterface;
 use Drupal\path_alias\AliasManagerInterface;
 use Drupal\system\MenuInterface;
@@ -64,6 +65,8 @@ final class CompanionController extends ControllerBase {
   /** The content types, and which of them this person may add. */
   public function types(): JsonResponse {
     $types = $this->entityTypeManager()->getStorage('node_type')->loadMultiple();
+    // They load in whatever order Drupal's caches happened to hold them.
+    uasort($types, [NodeType::class, 'sort']);
     $access = $this->entityTypeManager()->getAccessControlHandler('node');
     return new JsonResponse(['types' => array_values(array_map(fn ($type) => [
       'id' => $type->id(),

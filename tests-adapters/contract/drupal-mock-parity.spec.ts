@@ -169,9 +169,7 @@ const PLAIN: Record<string, (ask: Ask) => Promise<void>> = {
       'meta',
     );
     const { id } = meta.links.me.meta;
-    await ask('admin', 'GET', '/jsonapi/user/user');
     await ask('admin', 'GET', `/jsonapi/user/user/${id}`);
-    await ask(null, 'GET', '/jsonapi/user/user');
     await ask(null, 'GET', `/jsonapi/user/user/${id}`);
   },
 

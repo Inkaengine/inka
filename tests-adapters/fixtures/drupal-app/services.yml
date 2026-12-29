@@ -14,3 +14,13 @@ parameters:
     exposedHeaders: false
     maxAge: false
     supportsCredentials: false
+
+services:
+  # Everything Drupal caches is kept in the database, because the tests swap one
+  # database for another. Where PHP has APCu, as on GitHub's runners, Drupal
+  # also keeps some in memory, and would go on answering from the last one.
+  cache.backend.chainedfast:
+    class: Drupal\Core\Cache\ChainedFastBackendFactory
+    arguments: ['@settings', 'cache.backend.database', 'cache.backend.database']
+    calls:
+      - [setContainer, ['@service_container']]
