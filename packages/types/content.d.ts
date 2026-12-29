@@ -142,7 +142,23 @@ export interface ImageRef {
 }
 
 /**
- * What an image field holds: one reference, a list (`return: 'multiple'`), or
+ * A content item's own image field (an Image's `image`, a page's
+ * `preview_image`), as plone.restapi serializes it. Not what a block's image
+ * field holds: that's a reference ({@link ImageValue}).
+ */
+export interface ImageField {
+  download: string;
+  'content-type'?: string;
+  filename?: string;
+  width?: number;
+  height?: number;
+  size?: number;
+  scales?: Record<string, { download: string; width?: number; height?: number }>;
+  [key: string]: unknown;
+}
+
+/**
+ * What a block's image field holds: one reference, a list (`return: 'multiple'`), or
  * a bare address (`return: 'string'`, with the scales beside it on the block).
  * While editing with `deferImageUploads`, a `blob:` URL. Read it with `getImageUrl`.
  */
@@ -190,8 +206,11 @@ export interface PageData extends Container {
   created?: string;
   modified?: string;
   effective?: string | null;
-  preview_image?: ImageValue;
-  image?: ImageValue;
+  preview_image?: ImageField | null;
+  /** On an Image. */
+  image?: ImageField | null;
+  /** A page's preview image when it names an Image rather than holding one. */
+  preview_image_link?: LinkRef | null;
   '@components'?: Record<string, unknown>;
   [field: string]: unknown;
 }

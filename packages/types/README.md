@@ -76,9 +76,34 @@ their JavaScript.
 pnpm --filter @inka/types test
 ```
 
-`tsc` over `test/`: the guide's examples have to type-check, and the mistakes
-it warns about (a block with no `title`, `type: 'textarea'`, a conversion Inka
-doesn't have) have to fail, each marked `@ts-expect-error`.
+CI runs it with every package's tests (`pnpm test`). It checks the types three
+ways, and the first two are against Inka itself, so the types can't drift from
+it unnoticed:
+
+1. **Against the JavaScript** (`test/drift/surface.mjs`). Every value
+   `modules.d.ts` declares has to be exported by the module it declares, a
+   function has to take the same parameters by name and in order, an options
+   object has to name exactly the options the JavaScript reads (following
+   them into the functions it passes them on to), and a constant typed as a
+   literal has to have that value. Options the JavaScript reads only to
+   refuse them, or that are the admin's own, are listed in the script with
+   their reasons. Options it can't follow (a spread) are printed on every run.
+2. **Against real data** (`test/drift/generate.mjs`). It writes
+   `test/generated/real-data.ts`, each value followed by `satisfies` its type:
+   the block config Inka's tests run on, every page of Inka's test content as
+   the mock API serves it (and the rich text in it), `/@querystring`, and what
+   the helpers return for that content (`loadTemplates`, `expandTemplatesSync`,
+   `expandListingBlocks` with `ploneFetchItems` against the mock's catalog,
+   `staticBlocks`, `calculatePaging`, `buildQuerystringSearchBody`). A type
+   that doesn't fit fails `tsc` at the value, under a comment naming where it
+   came from. Shapes in the test content that no Plone serves are taken out
+   first, each listed in the script with its reason and counted in the output.
+3. **Against the guide** (`test/*.test-d.ts`). Its examples have to
+   type-check, and the mistakes it warns about (a block with no `title`,
+   `type: 'textarea'`, a conversion Inka doesn't have) have to fail, each
+   marked `@ts-expect-error`.
+
+When one fails, change the types (or the JavaScript) so they agree.
 
 ## Known gaps
 
@@ -86,4 +111,5 @@ doesn't have) have to fail, each marked `@ts-expect-error`.
 - `blocks` can't tell Inka's `slate` from your blocks, so a rules-only entry (`BlockRules`) is accepted under any key.
 - `restricted` is typed as a boolean. The guide allows a function, which `initBridge` can't send.
 - The `Bridge` instance is typed only as far as a frontend uses it.
-- The helpers' JSDoc and these types are kept in step by hand.
+- The drift checks compare parameter names and options, not parameter types: a function that starts taking a number where it took a string passes, unless the real data shows it.
+- A type is checked against real data only where Inka's test content and the helpers' outputs have that data. A field no test page holds isn't checked.

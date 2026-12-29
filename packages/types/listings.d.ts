@@ -13,9 +13,10 @@ export interface CatalogItem {
   review_state?: string | null;
   image?: ImageRef;
   Subject?: string[];
-  created?: string;
-  modified?: string;
-  effective?: string;
+  /** A date the item never had is null. */
+  created?: string | null;
+  modified?: string | null;
+  effective?: string | null;
   [column: string]: unknown;
 }
 
@@ -137,6 +138,7 @@ export interface QuerystringSearchBody {
 
 /** The subset of `/@querystring` a search block reads: facet values and sort labels. */
 export interface QuerystringMetadata {
+  '@id'?: string;
   indexes?: Record<
     string,
     {

@@ -95,6 +95,12 @@ export interface BlockConfig {
   disableCustomSidebarEditForm?: boolean;
   /** Required. A block with no fields sends `{ properties: {} }`. */
   blockSchema: BlockSchema;
+  /** The types its regions take, where a region's own field doesn't say. */
+  allowedBlocks?: string[];
+  /** Types that may not be anywhere inside it, at any depth (add, drop and the type picker all refuse them). */
+  disallowDescendantBlocks?: string[];
+  /** `'table'`: its first object_list's items are rows of cells, so columns can be added like rows. */
+  addMode?: 'table';
   schemaEnhancer?: SchemaEnhancerRecipe;
   fieldMappings?: FieldMappings;
   /** The fields its search text is read from, in order. Default: the text fields, in schema order. */
@@ -120,8 +126,11 @@ export interface PageRegion extends SlateStyleRules {
   widget?: 'blocks_layout';
   allowedBlocks?: string[];
   allowedTemplates?: string[];
-  /** Offered in the Layout picker; the first is forced on a page that chose none. */
-  allowedLayouts?: string[];
+  /**
+   * Offered in the Layout picker; the first is forced on a page that chose
+   * none. `null` offers "no layout" (first, nothing is forced).
+   */
+  allowedLayouts?: Array<string | null>;
   maxLength?: number;
   defaultBlockType?: string;
   default?: FieldDef['default'];

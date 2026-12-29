@@ -10,5 +10,5 @@
     "types": [],
     "noUnusedLocals": true
   },
-  "include": ["*.d.ts", "test/*.ts"]
+  "include": ["*.d.ts", "test/**/*.ts"]
 }

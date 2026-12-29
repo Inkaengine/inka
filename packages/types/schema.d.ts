@@ -119,8 +119,8 @@ export interface FieldDef extends SlateStyleRules {
   maxLength?: number;
   /** Templates offered in the BlockChooser's Templates group. */
   allowedTemplates?: string[];
-  /** Layouts offered (and the first forced on a region that chose none). */
-  allowedLayouts?: string[];
+  /** Layouts offered (and the first forced on a region that chose none). `null` offers "no layout". */
+  allowedLayouts?: Array<string | null>;
   /** Names a sibling field whose value is every child's type. */
   itemTypeField?: string;
 

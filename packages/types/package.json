@@ -24,6 +24,12 @@
     "README.md"
   ],
   "scripts": {
-    "test": "tsc -p tsconfig.json"
+    "test": "node test/drift/surface.mjs && node test/drift/generate.mjs && tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@inka/mock-api": "workspace:*",
+    "@volto-hydra/helpers": "workspace:*",
+    "@volto-hydra/hydra-js": "workspace:*",
+    "typescript": "^5.7.3"
   }
 }

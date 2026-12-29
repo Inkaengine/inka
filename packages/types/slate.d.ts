@@ -61,13 +61,17 @@ export interface SlateLinkData {
 /**
  * A run of text. A line break is a `\n` inside it.
  *
- * Neither node type has an index signature, so `'text' in node` (or
- * `'children' in node`) tells them apart.
+ * `'text' in node` tells a run from an element (an element has no `text`).
  */
 export interface SlateText {
   text: string;
   /** Set while editing, on a run that carries marks. */
   nodeId?: string;
+  /**
+   * Leaf marks: a site's text styles (`style-dropcap: true`) and plugins'
+   * marks. Bold, italic and links are elements, not marks.
+   */
+  [mark: string]: unknown;
 }
 
 export interface SlateElement {
