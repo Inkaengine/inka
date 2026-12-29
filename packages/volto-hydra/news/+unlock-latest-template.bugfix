@@ -1,0 +1,1 @@
+Unlocking a template inside a container locks it on the site and loads its latest version, as one at the top level does. A template whose latest version can't be loaded stays locked and says why. Both could save an old copy over someone else's change.

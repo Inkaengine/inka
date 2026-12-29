@@ -1,0 +1,1 @@
+When "Change on all pages" fails, the template stays unlocked so it can be tried again or reset. It locked with the edits left out of the template, and unlocking it again didn't bring them back.

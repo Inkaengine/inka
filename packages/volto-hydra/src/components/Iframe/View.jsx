@@ -2048,6 +2048,9 @@ const Iframe = (props) => {
           templateCommitOutcomeRef.current[prevInstanceId] = { templateId: savedId, error: null };
         })
         .catch((e) => {
+          // Not in the template: left unlocked, with where the edit began, so
+          // the author can try again or reset.
+          keepUnlocked = true;
           templateCommitOutcomeRef.current[prevInstanceId] = {
             templateId, error: e?.message || 'The template could not be saved.',
           };
@@ -5719,13 +5722,8 @@ const Iframe = (props) => {
   // fresh, add the instance to the unlocked set, and tell the iframe. Does NOT
   // lock the rest of the page.
   const enterTemplateEdit = async (instanceId) => {
-    let editTemplateId = null;
-    for (const block of Object.values(iframeSyncState.formData?.blocks || {})) {
-      if (instanceOf(block) === instanceId && templateIdOf(block)) {
-        editTemplateId = templateIdOf(block);
-        break;
-      }
-    }
+    // Wherever the instance sits: top level, a footer region, a container.
+    const editTemplateId = templateIdOfInstance(iframeSyncState.formData, instanceId);
 
     // Lock the template on the site, as opening a page to edit locks the page.
     // Someone else has it unlocked: it stays locked here, and the author is told
@@ -5734,7 +5732,27 @@ const Iframe = (props) => {
     // yet) keeps both its lock and its copy here: that copy has the edits.
     const stillHeld = !!heldTemplateLocksRef.current[instanceId];
     if (editTemplateId && !stillHeld && !templateCacheRef.current[editTemplateId]?._isNew) {
-      const lock = await new Api().post(`${editTemplateId}/@lock`, { data: {} });
+      const api = new Api();
+      // It can't be unlocked without the site's lock and its latest copy: the
+      // copy here can be old (templateCacheRef persists across page
+      // navigations), and saving it would go over what others changed since.
+      const refuse = (what, error) => {
+        releaseTemplateLock(instanceId);
+        toast.error(
+          <Toast
+            error
+            title="This template can't be unlocked"
+            content={`${what}: ${error.response?.body?.message || error.message}`}
+          />,
+        );
+      };
+      let lock;
+      try {
+        lock = await api.post(`${editTemplateId}/@lock`, { data: {} });
+      } catch (error) {
+        refuse('It could not be locked on the site', error);
+        return;
+      }
       const holder = lockedBy(lock, sessionToken);
       if (holder) {
         toast.error(
@@ -5747,26 +5765,21 @@ const Iframe = (props) => {
         return;
       }
       heldTemplateLocksRef.current[instanceId] = editTemplateId;
+
+      let latest;
+      try {
+        latest = await api.get(editTemplateId);
+      } catch (error) {
+        refuse('Its latest version could not be loaded', error);
+        return;
+      }
+      templateCacheRef.current[editTemplateId] = adoptTemplate(latest, editTemplateId);
+      rememberStored(editTemplateId, templateCacheRef.current[editTemplateId]);
     }
 
     // Snapshot the current page so "Reset changes" can revert only this template's
     // blocks later, leaving page edits intact.
     templateSnapshotsRef.current[instanceId] = properties;
-
-    // Re-fetch the template fresh into the cache — templateCacheRef persists across
-    // page navigations, so without this we'd commit a stale copy. Skip for a
-    // not-yet-saved template (_isNew): a GET would 404 / return a stub and clobber it.
-    if (editTemplateId && !stillHeld && !templateCacheRef.current[editTemplateId]?._isNew) {
-      try {
-        templateCacheRef.current[editTemplateId] = adoptTemplate(
-          await new Api().get(editTemplateId),
-          editTemplateId,
-        );
-        rememberStored(editTemplateId, templateCacheRef.current[editTemplateId]);
-      } catch {
-        // Offline / 404 — keep whatever's cached rather than dropping it.
-      }
-    }
 
     const next = [...new Set([...(iframeSyncState.templateEditMode || []), instanceId])];
     setIframeSyncState((prev) => ({
