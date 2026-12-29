@@ -70,30 +70,6 @@ function emit(type, value, source) {
   sections.push(`// ${source}\nexport const ${name} = ${JSON.stringify(value, null, 2)} satisfies ${type};\n`);
 }
 
-/**
- * Shapes in the mock's test content that no Plone serves, taken out before
- * the check, each with its reason. Each one used is counted in the summary,
- * so the list can't quietly hide a real difference: fix the content, then
- * drop the entry.
- */
-const FIXTURE_QUIRKS = [
-  {
-    why: '`preview_image: true/false` is the fixtures\' shorthand for "has a preview image"; Plone serves the image field or null',
-    fix(page) {
-      if (typeof page.preview_image !== 'boolean') return false;
-      delete page.preview_image;
-      return true;
-    },
-  },
-];
-const quirksUsed = new Map();
-function withoutQuirks(page) {
-  for (const quirk of FIXTURE_QUIRKS) {
-    if (quirk.fix(page)) quirksUsed.set(quirk.why, (quirksUsed.get(quirk.why) ?? 0) + 1);
-  }
-  return page;
-}
-
 /** As initBridge sends a config: functions don't survive postMessage. */
 const asSent = (config) => JSON.parse(JSON.stringify(config, (_key, value) => (typeof value === 'function' ? undefined : value)));
 
@@ -122,7 +98,7 @@ try {
   walk(contentDir, '/_test_data');
   const pages = {};
   for (const pagePath of pagePaths) {
-    const page = withoutQuirks(await get(pagePath));
+    const page = await get(pagePath);
     pages[pagePath] = page;
     emit('PageData', page, `GET ${pagePath}`);
     const slate = blocksIn(page.blocks ?? {}).filter((b) => b['@type'] === 'slate' && Array.isArray(b.value));
@@ -132,7 +108,7 @@ try {
   emit('QuerystringMetadata', await get('/@querystring'), 'GET /@querystring');
 
   // Templates, merged as a frontend merges them.
-  const loadTemplate = async (id) => withoutQuirks(await get(id));
+  const loadTemplate = (id) => get(id);
   for (const [pagePath, page] of Object.entries(pages)) {
     if (!blocksIn(page.blocks ?? {}).some((b) => b['@template'])) continue;
     // A template that doesn't exist, for an error to check: loadTemplates says so on the console.
@@ -197,6 +173,5 @@ fs.writeFileSync(
     sections.join('\n'),
 );
 log(`Wrote ${count} real values to check against the types: test/generated/real-data.ts`);
-for (const [why, times] of quirksUsed) log(`  Left out of ${times} value(s): ${why}`);
 // The mock API watches its content, which would keep this process alive.
 process.exit(0);

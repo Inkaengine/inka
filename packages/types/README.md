@@ -96,8 +96,8 @@ it unnoticed:
    `expandListingBlocks` with `ploneFetchItems` against the mock's catalog,
    `staticBlocks`, `calculatePaging`, `buildQuerystringSearchBody`). A type
    that doesn't fit fails `tsc` at the value, under a comment naming where it
-   came from. Shapes in the test content that no Plone serves are taken out
-   first, each listed in the script with its reason and counted in the output.
+   came from. When the test content holds something no Plone serves, fix
+   the content: the check takes it as it is.
 3. **Against the guide** (`test/*.test-d.ts`). Its examples have to
    type-check, and the mistakes it warns about (a block with no `title`,
    `type: 'textarea'`, a conversion Inka doesn't have) have to fail, each
