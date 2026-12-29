@@ -1775,6 +1775,18 @@ export function deleteBlockFromContainer(
 }
 
 /**
+ * Order two block paths as the page holds them: list items by their index, and
+ * a block before what is inside it.
+ */
+function comparePaths(a, b) {
+  const at = a.findIndex((step, i) => step !== b[i]);
+  if (at === -1) return a.length - b.length;
+  if (at >= b.length) return 1;
+  if (typeof a[at] === 'number') return a[at] - b[at];
+  return a[at] < b[at] ? -1 : 1;
+}
+
+/**
  * Strip all @type:'empty' slot blocks from formData before saving.
  * Uses blockPathMap to locate empty blocks at any nesting level.
  *
@@ -1796,6 +1808,10 @@ export function stripEmptyBlocks(formData, blocksConfig, intl) {
   }
 
   if (emptyIds.length === 0) return formData;
+
+  // The last first: taking an item out of an object_list moves the ones after
+  // it, so this way every path in the map still holds when it is used.
+  emptyIds.sort((a, b) => comparePaths(pathMap[b].path, pathMap[a].path));
 
   let result = formData;
   for (const blockId of emptyIds) {
