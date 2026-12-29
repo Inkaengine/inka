@@ -1,0 +1,1 @@
+A page is saved when an unfilled block in a list (a slide or panel not chosen yet) comes before an item with an unfilled block of its own. The save failed without a message.
