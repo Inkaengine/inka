@@ -2009,8 +2009,10 @@ function hierarchicalSortByPosition(items) {
   const roots = [];
 
   for (const item of items) {
-    const parent = parentOf(pathOf(item));
-    if (itemPaths.has(parent)) {
+    const path = pathOf(item);
+    const parent = parentOf(path);
+    // The home page's parent works out as itself: it has none, so it is a root.
+    if (parent !== path && itemPaths.has(parent)) {
       const bucket = childrenByParent.get(parent) || [];
       bucket.push(item);
       childrenByParent.set(parent, bucket);

@@ -114,6 +114,30 @@ describe('ploneFetchItems', () => {
     );
   });
 
+  // The parent of `/` works out as `/`: the home page counted as its own
+  // parent, so nothing was a starting point and the listing came back empty.
+  test.each([
+    ['the home page', true],
+    ['no home page', false],
+  ])('a whole site in folder order, with %s among the results', async (_, home) => {
+    mockFetch([
+      item('/news/first', 'First', 0),
+      item('/about', 'About', 1),
+      ...(home ? [item('/', 'Home', 0)] : []),
+      item('/news', 'News', 0),
+    ]);
+
+    const result = await run([{ i: 'path', o: RELATIVE, v: '.' }]);
+    const paths = result.items.map((i) => new URL(i['@id']).pathname);
+
+    expect(paths).toEqual([
+      ...(home ? ['/'] : []),
+      '/news',
+      '/news/first',
+      '/about',
+    ]);
+  });
+
   test('an error response fails loudly, not as zero results', async () => {
     // A stock Plone 6.2 answers an operation it lacks (string.search) with
     // 400 {"message": "Invalid query."}. That body has no `items`, so it was
