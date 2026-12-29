@@ -1,0 +1,1 @@
+The autosaved draft is kept until the server accepts the save. It was deleted as the save was sent, so work the server refused (an expired session, a server error, a dropped connection) was lost with the tab.

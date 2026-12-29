@@ -33,7 +33,7 @@ import PropTypes from 'prop-types';
 import React, { Component } from 'react';
 import { injectIntl } from 'react-intl';
 import { createPortal } from 'react-dom';
-import { connect } from 'react-redux';
+import { connect, ReactReduxContext } from 'react-redux';
 import {
   Accordion,
   Button,
@@ -98,6 +98,7 @@ import { validateBlocksAgainstSchemas } from '../../../../../utils/validateBlock
 import { withoutUndeclaredFields } from '../../../../../utils/withoutUndeclaredFields';
 import { loadContentTypeSchemas } from '../../../../../utils/contentTypeSchemas';
 import { reportBlockErrors } from '../../../../../utils/reportBlockErrors';
+import { contentSaved } from '../../../../../utils/contentSaved';
 import './styles.css';
 
 /**
@@ -139,6 +140,9 @@ const firstFieldset = (schema) =>
   schema?.fieldsets?.length ? [schema.fieldsets[0].id] : [];
 
 class Form extends Component {
+  // The redux store, for the answer to a save (contentSaved).
+  static contextType = ReactReduxContext;
+
   /**
    * Property types.
    * @property {Object} propTypes Property types.
@@ -730,6 +734,9 @@ class Form extends Component {
     // write going (Volto's, 300ms on) that lands after the save, newer than
     // the page, and is offered back as unsaved work.
     this.saving = true;
+    // Read now: a new page's draft is named by the address it is added at,
+    // which a save that succeeds leaves.
+    const draftKey = this.draftKey();
     let saved = false;
     try {
       saved = await this.save();
@@ -737,12 +744,17 @@ class Form extends Component {
       this.saving = false;
     }
     if (saved) {
-      // Saved, so the draft goes now. onCancelDraft clears it 500ms later,
-      // which a tab closed straight after the save never sees.
+      // Saved, so the draft goes now: it was this work, and must not be
+      // offered back on the next edit (or to the next page added here) as if
+      // it were unsaved. onCancelDraft clears it again 500ms later, after any
+      // draft write already under way when the save began; alone, it is too
+      // late for a tab closed straight after the save.
       this.draftBaseline = this.state.formData;
-      localStorage.removeItem(this.draftKey());
+      localStorage.removeItem(draftKey);
+      this.props.onCancelDraft();
     } else {
-      // Not saved (refused, or an upload failed): still the author's work.
+      // Not saved (refused here or by the server, or an upload failed): still
+      // the author's work.
       this.saveDraft(this.state.formData);
     }
   }
@@ -763,7 +775,7 @@ class Form extends Component {
   }
 
   /**
-   * Validate and save. Resolves true once the save has been sent.
+   * Validate and save. Resolves true once the server has accepted the save.
    */
   async save() {
     // Flush the iframe's pending inline edits FIRST: text typed on the canvas
@@ -923,10 +935,10 @@ class Form extends Component {
       } else {
         this.props.onSubmit(pageFormData);
       }
-      // Saved: the draft was this work, and must not be offered back on the
-      // next edit (or to the next page added here) as if it were unsaved.
-      // Volto's own onSubmit does the same.
-      this.props.onCancelDraft();
+      const saved = contentSaved(
+        this.context.store,
+        this.props.isEditForm ? 'update' : 'create',
+      );
       if (this.props.resetAfterSubmit) {
         this.setState({
           formData: this.props.formData,
@@ -935,7 +947,7 @@ class Form extends Component {
           this.props.setFormData(this.props.formData);
         }
       }
-      return true;
+      return saved;
     }
     return false;
   }
