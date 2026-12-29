@@ -1,0 +1,1 @@
+With a block selected, the sidebar reads outward from it: its settings are at the top, every parent's settings are open just above them and the whole page's above those, so scrolling up reaches the parents and then the page without clicking anything open. A parent's chevron closes it.

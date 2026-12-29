@@ -11,8 +11,11 @@ import FrontendSwitcherPlug from './components/Toolbar/FrontendSwitcherPlug';
 import ClearFormattingButton from './components/Toolbar/ClearFormattingButton';
 import formatClearIcon from '@plone/volto/icons/format-clear.svg';
 import SidebarToggleToolbarPlug from './components/Toolbar/SidebarToggleToolbarPlug';
+import AuthFrame from './components/Auth/AuthFrame';
+import ViewStatusStrip from './components/Toolbar/ViewStatusStrip';
 import FrontendSwitcherPanel from './components/Toolbar/FrontendSwitcherPanel';
 import MobileSubmenuClose from './components/Toolbar/MobileSubmenuClose';
+import RailMenuPlace from './components/Toolbar/RailMenuPlace';
 import AgentSite from './components/AgentSite/AgentSite';
 import ConnectAgent from './components/ConnectAgent/ConnectAgent';
 import supportedLanguages from './supportedLanguages';
@@ -50,6 +53,15 @@ import rowDeleteSVG from '@plone/volto/icons/row-delete.svg';
 import columnBeforeSVG from '@plone/volto/icons/column-before.svg';
 import './components/mobile-tablet.css';
 import './components/admin-chrome.css';
+// Mineral, the look of the editing screen: tokens first, everything else reads them.
+import './theme/mineral/tokens.css';
+import './theme/mineral/base.css';
+import './theme/mineral/components.css';
+import './theme/mineral/shell.css';
+import './theme/mineral/sidebar.css';
+import './theme/mineral/canvas.css';
+import './theme/mineral/login.css';
+import './theme/mineral/pages.css';
 import columnAfterSVG from '@plone/volto/icons/column-after.svg';
 import columnDeleteSVG from '@plone/volto/icons/column-delete.svg';
 import { applyBlockDefaults } from '@plone/volto/helpers';
@@ -73,7 +85,9 @@ const applyConfig = (config) => {
       // First: it sets what the API proxy (Volto's devproxy) asks the API
       // for, so it must run before it (express-middleware/apiAcceptEncoding.js).
       apiAcceptEncoding,
-      ...(idleMinutes ? [idleExit({ minutes: idleMinutes, stopParent: __DEVELOPMENT__ })] : []),
+      ...(idleMinutes
+        ? [idleExit({ minutes: idleMinutes, stopParent: __DEVELOPMENT__ })]
+        : []),
       // The page's scripts carry the nonce of the policy the proxy in front
       // sends (express-middleware/cspNonce.js). Required here, as it uses
       // Node's async_hooks, which the client bundle doesn't have.
@@ -158,7 +172,9 @@ const applyConfig = (config) => {
             if (
               e &&
               e.message &&
-              e.message.includes("Cannot read properties of null (reading 'focus')")
+              e.message.includes(
+                "Cannot read properties of null (reading 'focus')",
+              )
             ) {
               // Silently ignore - component unmounted before setTimeout fired
               return;
@@ -200,8 +216,7 @@ const applyConfig = (config) => {
     // set by View.jsx), or the first env-default frontend on a fresh
     // session. Without this, settings.publicURL stays at Volto's stock
     // default until the first switch.
-    const currentEditUrl =
-      rememberedFrontendUrl() || getURlsFromEnv()[0]?.url;
+    const currentEditUrl = rememberedFrontendUrl() || getURlsFromEnv()[0]?.url;
     const initial = getCurrentFrontendPublicUrl(getSavedURLs(), currentEditUrl);
     if (initial) config.settings.publicURL = initial;
   }
@@ -216,13 +231,15 @@ const applyConfig = (config) => {
   // freely. Admin-rendered views (/edit, /add, /contents, /controlpanel,
   // /login, /logout, /sharing, …) stay reserved.
   const hydraFrontendOnlyRoutes = ['/search', '/sitemap', '/contact-form'];
-  config.settings.nonContentRoutes = (config.settings.nonContentRoutes || []).filter(
+  config.settings.nonContentRoutes = (
+    config.settings.nonContentRoutes || []
+  ).filter(
     (route) =>
       !(typeof route === 'string' && hydraFrontendOnlyRoutes.includes(route)),
   );
 
   // Frontend Switcher toolbar menu (viewport + frontend URL switching)
-config.settings.additionalToolbarComponents = {
+  config.settings.additionalToolbarComponents = {
     ...config.settings.additionalToolbarComponents,
     frontendSwitcher: {
       component: FrontendSwitcherPanel,
@@ -235,7 +252,13 @@ config.settings.additionalToolbarComponents = {
     ...(config.settings.appExtras || []),
     { match: '/', component: FrontendSwitcherPlug },
     { match: '/', component: SidebarToggleToolbarPlug },
+    // Mineral 1.3: the sign-in screen's left half beside Volto's reset pages.
+    { match: '/passwordreset', component: AuthFrame },
+    // Mineral 2.1: the page's state, last change and address, in view mode.
+    { match: '/', component: ViewStatusStrip },
     { match: '/', component: MobileSubmenuClose },
+    // Mineral 2.2, 2.4: Add and More open beside their own button.
+    { match: '/', component: RailMenuPlace },
     // window.__inkaSite, the site-wide agent API (an MCP server drives it).
     { match: '/', component: AgentSite },
   ];
@@ -323,9 +346,10 @@ config.settings.additionalToolbarComponents = {
       //     that the previous Volto Hydra slate sidebar didn't expose.
       //   - These fields are still honored at runtime (block.fixed,
       //     block.readOnly, etc. read straight from data).
-      const blockTab = typeof _slateBlockTabSchema === 'function'
-        ? _slateBlockTabSchema(props?.formData || props?.data || {})
-        : _slateBlockTabSchema;
+      const blockTab =
+        typeof _slateBlockTabSchema === 'function'
+          ? _slateBlockTabSchema(props?.formData || props?.data || {})
+          : _slateBlockTabSchema;
       const blockTabFields = blockTab?.fieldsets?.[0]?.fields || [];
       // Placeholder text for the slate body. props.intl may not be passed
       // (e.g. when called by buildBlockPathMap via getBlockTypeSchema with
@@ -374,8 +398,6 @@ config.settings.additionalToolbarComponents = {
     };
   }
 
-
-
   // A frontend declares its own blocks: Inka's admin keeps only slate (the
   // rich text every region's text is written in) and drops the rest Volto
   // registers, listing included. A block the admin also had
@@ -383,7 +405,8 @@ config.settings.additionalToolbarComponents = {
   // for the admin's schema, onto fields the frontend's didn't have, and blocks
   // the frontend never sent (a teaser converting from an image by its link).
   for (const blockType of Object.keys(config.blocks.blocksConfig)) {
-    if (!INKA_BLOCK_TYPES.includes(blockType)) delete config.blocks.blocksConfig[blockType];
+    if (!INKA_BLOCK_TYPES.includes(blockType))
+      delete config.blocks.blocksConfig[blockType];
   }
 
   const updateAllowedBlocks = () => {

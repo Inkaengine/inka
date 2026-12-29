@@ -4,8 +4,10 @@
  * layout choice. Page settings are in the sidebar whatever is selected, so a
  * layout can be switched from anywhere; the page's Regions list (its blocks)
  * no longer carries the choice. A locked layout's own section offers it too.
- * Like the page's other sections after its first, it starts closed, and
- * closes again whenever another block (or the page) is selected.
+ * Like the page's other sections after its first, it starts closed with the
+ * page selected; with a block selected it is open, as all the page's
+ * settings are above the block's (Mineral: scroll up to the page). A click
+ * flips it for the selection it was made under.
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -27,10 +29,13 @@ const PageLayoutsSection = ({
   onChangeFormData,
 }) => {
   const intl = useIntl();
-  // Open only for the selection it was opened under.
-  const [openFor, setOpenFor] = React.useState(undefined);
-  const open = openFor !== undefined && openFor === selectedBlock;
-  const toggle = () => setOpenFor(open ? undefined : selectedBlock);
+  // Open with a block selected, closed with the page; a click flips it for
+  // the selection it was made under.
+  const [flippedFor, setFlippedFor] = React.useState(undefined);
+  const flipped = flippedFor !== undefined && flippedFor === selectedBlock;
+  const onBlock = !!selectedBlock && selectedBlock !== PAGE_BLOCK_UID;
+  const open = onBlock !== flipped;
+  const toggle = () => setFlippedFor(flipped ? undefined : selectedBlock);
   const [isClient, setIsClient] = React.useState(false);
   React.useEffect(() => setIsClient(true), []);
   if (!isClient || !blockPathMap) return null;

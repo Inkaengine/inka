@@ -532,7 +532,7 @@ test.describe('Editor Guide screenshots: translations', () => {
       .locator('a[href$="/create-translation"]')
       .click();
     await page.locator('#page-add #field-title').fill('Dienstleistungen');
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).toHaveURL(/\/de\/dienstleistungen\/edit/, { timeout: 20000 });
 
     // Open the English original beside it and select a copied teaser.

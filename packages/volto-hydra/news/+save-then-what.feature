@@ -1,0 +1,1 @@
+Save asks what happens after saving: keep the page's state, or take one of its workflow transitions (Submit for publication, Publish, Retract…), with a publishing date for a publishing transition. Ctrl+S still saves at once and leaves the state as it is.

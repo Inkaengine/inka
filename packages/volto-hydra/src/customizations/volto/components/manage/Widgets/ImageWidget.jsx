@@ -604,27 +604,18 @@ export const UnconnectedImageInput = (props) => {
                   </Loader>
                 </Dimmer>
               )}
-              {/* Circular icon matching inline overlay */}
-              <div
-                style={{
-                  width: '80px',
-                  height: '80px',
-                  borderRadius: '50%',
-                  background: 'rgba(0, 123, 255, 0.15)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 12px',
-                }}
-              >
-                <Icon name={imageSVG} size="40px" color="#007bff" />
+              {/* Mineral (Paper 3.5): a sunken square with the image icon,
+                  the prompt beside it, the picker under them. */}
+              <div className="image-upload-widget-empty">
+                <div className="image-upload-widget-empty-icon">
+                  <Icon name={imageSVG} size="20px" />
+                </div>
+                <p className="image-upload-widget-empty-text">
+                  {placeholder || description || intl.formatMessage(messages.addImage)}
+                </p>
               </div>
-              {/* "Add your Image" text */}
-              <p style={{ color: '#333', fontSize: '14px', fontWeight: 500, marginBottom: '16px', textAlign: 'center' }}>
-                {placeholder || description || intl.formatMessage(messages.addImage)}
-              </p>
               {/* Action row with AddLinkForm */}
-              <div className="toolbar-wrapper" style={{ display: 'flex', justifyContent: 'center' }}>
+              <div className="toolbar-wrapper" style={{ display: 'flex' }}>
                 <div className="toolbar-inner">
                   {pickerContent}
                 </div>

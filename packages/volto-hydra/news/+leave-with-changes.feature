@@ -1,0 +1,1 @@
+Leaving an edit with changes asks first: Cancel, the browser's Back and the editor's own links open a dialog that lists what is not saved (Text “…” edited, Title changed, a block moved up), with Leave anyway, Keep editing and Save and leave. The dock's count is now the number of changed things, not undo steps.

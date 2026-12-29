@@ -104,7 +104,7 @@ const StyleDropdown = ({ onMouseDownCapture, onClickCapture, slateRules: passedR
             fontSize: '11px',
             textTransform: 'uppercase',
             letterSpacing: '0.04em',
-            color: '#888',
+            color: 'var(--color-ink-faint)',
           }}
         >
           {label}
@@ -123,13 +123,13 @@ const StyleDropdown = ({ onMouseDownCapture, onClickCapture, slateRules: passedR
                 alignItems: 'center',
                 gap: '8px',
                 padding: '8px 12px',
-                background: active ? '#e3f2fd' : 'transparent',
+                background: active ? 'var(--color-accent-wash)' : 'transparent',
                 cursor: 'pointer',
                 border: 'none',
                 width: '100%',
                 textAlign: 'left',
                 fontSize: '14px',
-                color: '#333',
+                color: 'var(--color-ink)',
               }}
               onMouseDown={(e) => {
                 // Apply on mousedown, before the editor loses its selection to
@@ -160,7 +160,7 @@ const StyleDropdown = ({ onMouseDownCapture, onClickCapture, slateRules: passedR
           alignItems: 'center',
           gap: '2px',
           padding: '4px 6px',
-          background: anyActive ? '#e3f2fd' : 'transparent',
+          background: anyActive ? 'var(--color-accent-wash)' : 'transparent',
           border: 'none',
           cursor: 'pointer',
         }}
@@ -170,7 +170,7 @@ const StyleDropdown = ({ onMouseDownCapture, onClickCapture, slateRules: passedR
         }}
       >
         <Icon name={paintSVG} size="20px" />
-        <span style={{ fontSize: '10px', color: '#666' }}>▾</span>
+        <span style={{ fontSize: '10px', color: 'var(--color-ink-muted)' }}>▾</span>
       </button>
 
       {isOpen &&
@@ -183,15 +183,15 @@ const StyleDropdown = ({ onMouseDownCapture, onClickCapture, slateRules: passedR
               position: 'fixed',
               left: `${triggerRect.left}px`,
               top: `${triggerRect.bottom + 4}px`,
-              background: 'white',
-              border: '1px solid #ccc',
-              borderRadius: '4px',
-              boxShadow: '0 2px 10px rgba(0, 0, 0, 0.15)',
+              background: 'var(--color-surface-raised)',
+              border: 'none',
+              borderRadius: 'var(--radius-md)',
+              boxShadow: 'var(--shadow-popover)',
               zIndex: 10001,
               minWidth: '180px',
               maxHeight: '320px',
               overflowY: 'auto',
-              padding: '4px 0',
+              padding: '6px',
             }}
             onMouseDownCapture={onMouseDownCapture}
             onClickCapture={onClickCapture}

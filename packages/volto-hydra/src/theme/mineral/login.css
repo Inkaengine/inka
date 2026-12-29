@@ -1,0 +1,447 @@
+/* Mineral — screens 1.1 to 1.3: log in, wrong password, password reset.
+ * The ground with the editor's name on the left; the form on a raised sheet
+ * (520 wide, radius 20) on the right, 14px from the window's edges. */
+
+body #page-login.mineral-login,
+body .mineral-auth-frame {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  overflow: auto;
+  padding: var(--gap-float);
+  background: var(--color-ground);
+  gap: var(--gap-float);
+  inset: 0;
+}
+
+body .mineral-login-aside {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 42px 50px;
+}
+
+body .mineral-login-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  gap: var(--spacing-3);
+  line-height: var(--leading-sm);
+}
+
+body .mineral-login-brand a {
+  color: inherit;
+}
+
+body .mineral-login-mark {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+
+body .mineral-login-for {
+  color: var(--color-ink-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+body .mineral-login-for a {
+  color: var(--color-ink-muted);
+}
+
+body .mineral-login-lede {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
+}
+
+body .mineral-login-headline {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 112px;
+  letter-spacing: -0.03em;
+  line-height: 104px;
+}
+
+body .mineral-login-sub {
+  max-width: 520px;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-lg);
+  line-height: 30px;
+}
+
+body .mineral-login-meta,
+body .mineral-login-opening {
+  display: flex;
+  margin: 0;
+  color: var(--color-ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  gap: var(--spacing-5);
+  line-height: var(--leading-xs);
+}
+
+body .mineral-login-sheet {
+  display: flex;
+  width: var(--container-dialog);
+  flex-direction: column;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0 64px;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+
+body .ui.form.mineral-login-form {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--spacing-6);
+}
+
+body .ui.form.mineral-login-form .field {
+  margin: 0;
+}
+
+body .mineral-login-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+body .mineral-login-title h1 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-3xl);
+}
+
+body .mineral-login-title p {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+body .mineral-login-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+body .ui.form .mineral-login-label-row label {
+  margin: 0 0 var(--spacing-1-5);
+}
+
+body .mineral-login-forgot {
+  color: var(--color-accent-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The login form's fields are the large size of the field (48 high, 16px). */
+body .ui.form.mineral-login-form .ui.input > input:is(:not([type]), [type]) {
+  height: 48px;
+  font-size: var(--text-md);
+}
+
+body .mineral-login-error {
+  margin: var(--spacing-1-5) 0 0;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+body .mineral-login-foot {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  gap: var(--spacing-4);
+  line-height: var(--leading-sm);
+}
+
+body .mineral-login-foot a {
+  color: var(--color-ink-muted);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media only screen and (max-width: 1023px) {
+  body .mineral-login-headline {
+    font-size: var(--text-3xl);
+    line-height: var(--leading-3xl);
+  }
+}
+
+@media only screen and (max-width: 767px) {
+  body #page-login.mineral-login {
+    flex-direction: column;
+  }
+
+  body .mineral-login-aside {
+    padding: var(--spacing-6);
+    gap: var(--spacing-6);
+  }
+
+  body .mineral-login-sheet {
+    width: auto;
+    padding: var(--spacing-8) var(--spacing-6);
+  }
+}
+
+/* Screen 1.2: the failure, said above the fields in the soft danger. */
+body .mineral-login-banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 12px 40px;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  gap: 2px;
+  line-height: var(--leading-sm);
+}
+
+body .mineral-login-banner::before {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-danger);
+  border-radius: 50%;
+  color: var(--color-danger);
+  content: '!';
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+body .mineral-login-banner b {
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Screen 1.3: Volto's reset pages (/passwordreset, /passwordreset/<token>).
+ * AuthFrame lays the ground and the left half over the whole window; the
+ * page's own content area becomes the sheet on the right, and Volto's form
+ * inside it loses its boxes: a serif title, the words under it, one field
+ * per row, the action as a full-width pill and "Cancel" as the way back. */
+
+body .mineral-auth-frame {
+  padding-right: calc(var(--container-dialog) + 2 * var(--gap-float));
+}
+
+/* Something ships `.ui.segment { position: static !important }`. */
+body.section-passwordreset .ui.basic.segment.content-area {
+  position: fixed !important;
+  z-index: 11;
+  top: var(--gap-float);
+  right: var(--gap-float);
+  bottom: var(--gap-float);
+  display: flex;
+  width: var(--container-dialog);
+  flex-direction: column;
+  justify-content: center;
+  padding: 48px 64px !important;
+  border-radius: var(--radius-xl);
+  margin: 0 !important;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+  overflow-y: auto;
+}
+
+body.section-passwordreset .content-area .ui.container {
+  width: auto !important;
+  padding: 0;
+  margin: 0 !important;
+}
+
+body.section-passwordreset .content-area form.ui.form {
+  position: relative !important;
+  padding-top: 40px;
+}
+
+body.section-passwordreset .content-area .ui.raised.segments,
+body.section-passwordreset .content-area .ui.segment {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.section-passwordreset .content-area .ui.segment.primary h1,
+body.section-passwordreset .content-area h1.documentFirstHeading {
+  margin: 0 0 var(--spacing-2);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl) !important;
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-3xl);
+}
+
+body.section-passwordreset .content-area .ui.secondary.segment,
+body.section-passwordreset .content-area p.description {
+  margin: 0 0 var(--spacing-6);
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+body.section-passwordreset .content-area .field .ui.grid,
+body.section-passwordreset .content-area .field .ui.grid > .row,
+body.section-passwordreset .content-area .field .ui.grid > .row > .column {
+  display: block;
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0;
+}
+
+body.section-passwordreset .content-area .ui.form .field {
+  padding: 0;
+  margin: 0 0 var(--spacing-5);
+}
+
+body.section-passwordreset .content-area .ui.form .field .wrapper {
+  height: auto;
+  min-height: 0;
+}
+
+body.section-passwordreset .content-area .ui.form .field label {
+  margin: 0 0 var(--spacing-1-5);
+}
+
+body.section-passwordreset .content-area .ui.form .field p.help {
+  padding: 0;
+  border: 0;
+  margin: var(--spacing-1-5) 0 0;
+  color: var(--color-ink-faint);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+body.section-passwordreset
+  .content-area
+  .ui.form
+  .ui.input
+  > input:is(:not([type]), [type]) {
+  height: 48px;
+  font-size: var(--text-md);
+}
+
+body.section-passwordreset .content-area .segment.actions {
+  display: flex;
+  flex-direction: column;
+}
+
+body.section-passwordreset .content-area .segment.actions .ui.button {
+  margin: 0;
+  float: none;
+}
+
+body.section-passwordreset .content-area .segment.actions .ui.button svg {
+  display: none;
+}
+
+body.section-passwordreset .content-area .segment.actions .ui.button::after {
+  content: attr(aria-label);
+}
+
+body.section-passwordreset
+  .content-area
+  .segment.actions
+  .ui.basic.primary.button {
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent) !important;
+  box-shadow: none !important;
+  color: var(--color-on-accent) !important;
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+body.section-passwordreset
+  .content-area
+  .segment.actions
+  .ui.basic.primary.button:hover {
+  background: var(--color-accent-strong) !important;
+}
+
+/* Cancel goes back where the person came from (the log in): drawn as the
+ * small "back" link above the title. */
+body.section-passwordreset
+  .content-area
+  .segment.actions
+  .ui.basic.secondary.button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 24px;
+  padding: 0 4px 0 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+body.section-passwordreset
+  .content-area
+  .segment.actions
+  .ui.basic.secondary.button::before {
+  margin-right: var(--spacing-1-5);
+  content: '‹';
+}
+
+body.section-passwordreset
+  .content-area
+  .segment.actions
+  .ui.basic.secondary.button:hover {
+  color: var(--color-ink) !important;
+}
+
+@media only screen and (max-width: 1023px) {
+  body .mineral-auth-frame {
+    padding-right: calc(50vw + var(--gap-float));
+  }
+
+  body.section-passwordreset .ui.basic.segment.content-area {
+    width: calc(50vw - 2 * var(--gap-float));
+    padding: 40px 32px !important;
+  }
+}
+
+@media only screen and (max-width: 767px) {
+  body .mineral-auth-frame {
+    display: none;
+  }
+
+  body.section-passwordreset .ui.basic.segment.content-area {
+    width: auto;
+    border-radius: 0;
+    inset: 0;
+  }
+}

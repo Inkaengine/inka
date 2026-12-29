@@ -109,12 +109,14 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
           display: 'flex',
           alignItems: 'center',
           gap: '2px',
-          padding: '4px 6px',
-          background: isOpen ? '#e8e8e8' : '#fff',
+          // Mineral: the block's type, a 28px chip in the soft accent.
+          height: '28px',
+          padding: '0 10px',
+          background: isOpen ? 'var(--color-accent-wash)' : 'var(--color-accent-soft)',
           border: 'none',
-          borderRadius: '2px',
+          borderRadius: '14px',
           cursor: 'pointer',
-          color: '#333',
+          color: 'var(--color-accent-strong)',
         }}
         onMouseDown={(e) => {
           e.preventDefault();
@@ -125,7 +127,7 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
         {currentIcon && (
           <Icon name={currentIcon} size="20px" />
         )}
-        <span style={{ fontSize: '10px', color: '#666' }}>▾</span>
+        <span style={{ fontSize: '10px', color: 'var(--color-accent-strong)' }}>▾</span>
       </button>
 
       {isOpen && triggerRect && createPortal(
@@ -136,13 +138,13 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
             position: 'fixed',
             left: `${triggerRect.left}px`,
             top: `${triggerRect.bottom + 4}px`,
-            background: 'white',
-            border: '1px solid #ccc',
-            borderRadius: '4px',
-            boxShadow: '0 2px 10px rgba(0, 0, 0, 0.15)',
+            background: 'var(--color-surface-raised)',
+            border: 'none',
+            borderRadius: 'var(--radius-md)',
+            boxShadow: 'var(--shadow-popover)',
             zIndex: 10001,
             minWidth: '160px',
-            padding: '4px 0',
+            padding: '6px',
           }}
           // Attach the same capture handlers used by the main toolbar
           // This ensures format buttons go through the same flush mechanism
@@ -160,17 +162,17 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
               alignItems: 'center',
               gap: '8px',
               padding: '8px 12px',
-              background: plainParagraph ? '#e3f2fd' : 'transparent',
+              background: plainParagraph ? 'var(--color-accent-wash)' : 'transparent',
               cursor: 'pointer',
               border: 'none',
               width: '100%',
               textAlign: 'left',
             }}
             onMouseEnter={(e) => {
-              if (!plainParagraph) e.currentTarget.style.background = '#f5f5f5';
+              if (!plainParagraph) e.currentTarget.style.background = 'var(--color-surface-sunken)';
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = plainParagraph ? '#e3f2fd' : 'transparent';
+              e.currentTarget.style.background = plainParagraph ? 'var(--color-accent-wash)' : 'transparent';
             }}
             onMouseDown={(e) => {
               if (e.currentTarget.dataset.bypassCapture === 'true') {
@@ -187,7 +189,7 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
             }}
           >
             <Icon name={paragraphIcon} size="20px" />
-            <span style={{ fontSize: '14px', color: '#333' }}>Paragraph</span>
+            <span style={{ fontSize: '14px', color: 'var(--color-ink)' }}>Paragraph</span>
           </button>
           {formatButtons.map(({ name, element }) => {
             const innerProps = getInnerProps(element);
@@ -211,17 +213,17 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
                   alignItems: 'center',
                   gap: '8px',
                   padding: '8px 12px',
-                  background: isActive ? '#e3f2fd' : 'transparent',
+                  background: isActive ? 'var(--color-accent-wash)' : 'transparent',
                   cursor: 'pointer',
                   border: 'none',
                   width: '100%',
                   textAlign: 'left',
                 }}
                 onMouseEnter={(e) => {
-                  if (!isActive) e.currentTarget.style.background = '#f5f5f5';
+                  if (!isActive) e.currentTarget.style.background = 'var(--color-surface-sunken)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = isActive ? '#e3f2fd' : 'transparent';
+                  e.currentTarget.style.background = isActive ? 'var(--color-accent-wash)' : 'transparent';
                 }}
                 onMouseDown={(e) => {
                   // Don't prevent default - let capture handler intercept first
@@ -237,7 +239,7 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
                 }}
               >
                 {icon && <Icon name={icon} size="20px" />}
-                <span style={{ fontSize: '14px', color: '#333' }}>
+                <span style={{ fontSize: '14px', color: 'var(--color-ink)' }}>
                   {typeof title === 'string' ? title : name}
                 </span>
               </button>
@@ -257,17 +259,17 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
                   alignItems: 'center',
                   gap: '8px',
                   padding: '8px 12px',
-                  background: isActive ? '#e3f2fd' : 'transparent',
+                  background: isActive ? 'var(--color-accent-wash)' : 'transparent',
                   cursor: 'pointer',
                   border: 'none',
                   width: '100%',
                   textAlign: 'left',
                 }}
                 onMouseEnter={(e) => {
-                  if (!isActive) e.currentTarget.style.background = '#f5f5f5';
+                  if (!isActive) e.currentTarget.style.background = 'var(--color-surface-sunken)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = isActive ? '#e3f2fd' : 'transparent';
+                  e.currentTarget.style.background = isActive ? 'var(--color-accent-wash)' : 'transparent';
                 }}
                 onMouseDown={(e) => {
                   // Same flush-then-reapply path as the formats above.
@@ -279,7 +281,7 @@ const FormatDropdown = ({ blockButtons, onMouseDownCapture, onClickCapture }) =>
                 }}
               >
                 {item.icon && <Icon name={item.icon} size="20px" />}
-                <span style={{ fontSize: '14px', color: '#333' }}>{item.title}</span>
+                <span style={{ fontSize: '14px', color: 'var(--color-ink)' }}>{item.title}</span>
               </button>
             );
           })}

@@ -220,8 +220,15 @@ class View extends Component {
       if (!FoundView) {
         FoundView = views.errorViews['404']; // default to 404
       }
+      // Mineral (Paper 9.1, 9.2): the page that says why there is nothing to
+      // show sits in the sheet beside the rail, as every admin page does, so
+      // the toolbar stays; data-status lets the theme write its number.
       return (
-        <div id="view">
+        <div
+          id="view"
+          className="mineral-nothing-here"
+          data-status={this.props.error.status || undefined}
+        >
           <BodyClass
             className={
               FoundView.displayName
@@ -230,6 +237,12 @@ class View extends Component {
             }
           />
           <FoundView {...this.props} />
+          {this.state.isClient &&
+            this.props.token &&
+            createPortal(
+              <Toolbar pathname={this.props.pathname} inner={<span />} />,
+              document.getElementById('toolbar'),
+            )}
         </div>
       );
     }

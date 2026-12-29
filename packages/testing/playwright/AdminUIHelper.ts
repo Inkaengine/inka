@@ -366,9 +366,14 @@ export class AdminUIHelper {
     );
   }
 
-  /** Cancel the edit, as the toolbar's Cancel does, and wait for the view. */
+  /**
+   * Cancel the edit, as the toolbar's Cancel does, and wait for the view.
+   * With changes not saved, Cancel asks first (Paper 3.7): the author leaves
+   * anyway, as Cancel means.
+   */
   async cancelEdit(): Promise<void> {
     await this.page.locator('#toolbar button.cancel').click();
+    await this.leaveAnywayIfAsked();
     await this.page.waitForURL(
       (url) => !/\/(edit|add)\/?$/.test(url.pathname),
       { timeout: 15000 },
@@ -2856,9 +2861,35 @@ export class AdminUIHelper {
     await toggle.click();
   }
 
+  /**
+   * The leave dialog (Paper 3.7) answered "Leave anyway", if leaving asked:
+   * it does when there are changes not saved.
+   */
+  async leaveAnywayIfAsked(): Promise<void> {
+    const dialog = this.page.locator('.mineral-leave-dialog');
+    if (await dialog.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) {
+      await dialog.getByRole('button', { name: 'Leave anyway' }).click();
+    }
+  }
+
+  /**
+   * Press Save, as an author does, and keep the page's state. A page with a
+   * workflow asks what happens after saving (Paper 3.9); the first choice,
+   * keeping the state it has, is what Save did before it asked. Pass the
+   * transition's title (e.g. 'Publish') to choose that instead. A new page
+   * (Add) and a page with no workflow save at once.
+   */
+  async clickSave(then?: string): Promise<void> {
+    await this.page.locator('#toolbar-save').click();
+    if (!/\/edit\/?$/.test(new URL(this.page.url()).pathname)) return;
+    const panel = this.page.locator('.mineral-save-panel');
+    if (!(await panel.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false))) return;
+    if (then) await panel.getByRole('radio', { name: then, exact: true }).click();
+    await panel.locator('.mineral-save-commit').click();
+  }
+
   async saveContent(): Promise<void> {
-    const saveButton = this.page.locator('#toolbar-save, button:has-text("Save")');
-    await saveButton.click();
+    await this.clickSave();
     // Wait for URL to navigate away from /edit (save triggers redirect to view mode)
     await this.page.waitForURL((url) => !url.pathname.endsWith('/edit'), { timeout: 15000 });
     // Wait for iframe to load view-mode content

@@ -251,7 +251,7 @@ test.describe('Template Creation', () => {
       .filter({ hasText: /make.*template/i }).click();
     await helper.waitForSidebarOpen();
 
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page.locator('.template-save-gate-modal')).toBeVisible();
     await expect(page).toHaveURL(/\/edit$/);
   });
@@ -2088,7 +2088,7 @@ test.describe('Template Edit Mode - Permissions', () => {
       (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/templates'),
       { timeout: 15000 },
     );
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
     await folderCheck;
 
     // Create is blocked: the page stays in edit mode (a successful save redirects away),

@@ -1,0 +1,276 @@
+/* Mineral — the design tokens of Inka's editing screen.
+ *
+ * The source of truth is the Paper file "Base CMS", page "01 · Tokens": every
+ * value in the first block below is a Paper token, under the same name. The
+ * second block holds values the design uses that are not tokens of their own
+ * (shadows, motion, the dark dock's greys); each says where it comes from.
+ *
+ * Everything the redesign draws reads these variables. No colour, size or
+ * radius is written anywhere else: change it here and it changes everywhere.
+ *
+ * The site inside the frame never sees these: it is another document.
+ */
+
+/* Instrument Sans, Instrument Serif and Geist Mono are kept in this folder
+ * (SIL Open Font License, see fonts/OFL-*.txt), so the editor asks no other
+ * server for its type. Latin and Latin Extended only. */
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  src: url(./fonts/instrument-sans-latin-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  src: url(./fonts/instrument-sans-latin-ext-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Sans';
+  font-style: italic;
+  font-weight: 400 700;
+  src: url(./fonts/instrument-sans-latin-wght-italic.woff2)
+    format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Sans';
+  font-style: italic;
+  font-weight: 400 700;
+  src: url(./fonts/instrument-sans-latin-ext-wght-italic.woff2)
+    format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  src: url(./fonts/instrument-serif-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  src: url(./fonts/instrument-serif-latin-ext-400-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-weight: 400;
+  src: url(./fonts/instrument-serif-latin-400-italic.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-weight: 400;
+  src: url(./fonts/instrument-serif-latin-ext-400-italic.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url(./fonts/geist-mono-latin-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-display: swap;
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url(./fonts/geist-mono-latin-ext-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  /* ── Paper tokens (01 · Tokens), names as in Paper ───────────────────── */
+  --color-ground: #ece9e2;
+  --color-surface: #fbfaf7;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f1efe9;
+  --color-line: #ddd9d0;
+  --color-line-soft: #e9e6df;
+  --color-ink: #23282b;
+  --color-ink-muted: #6b7275;
+  --color-ink-faint: #9aa0a1;
+  --color-inverse: #23282b;
+  --color-on-inverse: #fbfaf7;
+  --color-accent: #2f7f73;
+  --color-accent-strong: #1f5c53;
+  --color-accent-soft: #dcebe6;
+  --color-accent-wash: #f1f7f5;
+  /* What Inka draws over the site (selected ring, add button, resize
+   * handles). The selected ring is two lines close together, as the site's
+   * own colours are not known: the accent, which shows on a light page, and
+   * just outside it the halo, a pale teal that shows on a dark one. */
+  --inka-selection: var(--color-accent);
+  --inka-selection-halo: #cdeee6;
+  --inka-selection-ink: var(--color-on-accent);
+  --color-on-accent: #ffffff;
+  --color-danger: #b4432f;
+  --color-danger-soft: #f6e3dd;
+  --color-warning: #9a6a12;
+  --color-warning-soft: #f5ead3;
+  --color-info: #3f5f8a;
+  --color-info-soft: #e1e8f1;
+
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-ui: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+  --text-3xl: 56px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --tracking-tight: -0.01em;
+  --tracking-normal: 0em;
+  --tracking-wide: 0.04em;
+
+  --leading-xs: 16px;
+  --leading-sm: 18px;
+  --leading-base: 21px;
+  --leading-md: 24px;
+  --leading-lg: 26px;
+  --leading-xl: 32px;
+  --leading-2xl: 42px;
+  --leading-3xl: 58px;
+
+  --opacity-scrim: 32%;
+  --opacity-disabled: 40%;
+
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1440px;
+
+  --container-rail: 56px;
+  --container-popover: 280px;
+  --container-sidebar: 356px;
+  --container-dialog: 520px;
+  --container-page: 960px;
+
+  --spacing-0-5: 2px;
+  --spacing-1: 4px;
+  --spacing-1-5: 6px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+  --spacing-10: 40px;
+  --spacing-12: 48px;
+  --spacing-16: 64px;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  /* ── Values the design uses that are not Paper tokens ─────────────────── */
+
+  /* Depth (01 · Tokens › Depth): three levels, slate-tinted, never black. */
+  --shadow-panel: 0 1px 2px #23282b0f, 0 8px 24px #23282b0f;
+  --shadow-popover: 0 1px 2px #23282b1a, 0 10px 28px #23282b24;
+  --shadow-dock: 0 12px 32px #23282b47;
+  /* The white thumb of a segmented control (Sidebar head, Component "Segmented"). */
+  --shadow-thumb: 0 1px 3px #23282b1f;
+
+  /* Motion (01 · Tokens › Motion): ease-out, short, no bounce. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-press: 120ms;
+  --motion-menu: 180ms;
+  --motion-menu-rise: 4px;
+  --motion-sidebar: 240ms;
+  --motion-outline: 160ms;
+
+  /* Layout (01 · Tokens › Layout): three floating pieces, 14px apart. */
+  --gap-float: 14px;
+
+  /* Text on the dark surface (Action dock, toasts, tooltips). */
+  --color-on-inverse-muted: #a9b0b2;
+  --color-on-inverse-soft: #d5d9da;
+  --color-inverse-line: #3e4548;
+  --color-inverse-raised: #353b3e;
+  --color-on-inverse-accent: #7fd1c2;
+  --color-on-inverse-danger: #f0a593;
+  --color-on-inverse-warning: #e9c77b;
+  --color-on-inverse-link: #a9dcd2;
+
+  /* The scrim behind dialogs: ink at the scrim opacity. */
+  --color-scrim: color-mix(
+    in srgb,
+    var(--color-ink) var(--opacity-scrim),
+    transparent
+  );
+
+  /* Focus: a 2px accent ring with a 2px gap in the surface colour. */
+  --focus-ring: 0 0 0 2px var(--color-surface-raised),
+    0 0 0 4px var(--color-accent);
+
+  /* Heights of controls (02 · Components › Button, Text field). */
+  --control-sm: 28px;
+  --control-md: 36px;
+  --control-lg: 44px;
+  --field-height: 42px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press: 0ms;
+    --motion-menu: 0ms;
+    --motion-menu-rise: 0px;
+    --motion-sidebar: 0ms;
+    --motion-outline: 0ms;
+  }
+}

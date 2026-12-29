@@ -1,0 +1,1920 @@
+/* Mineral — the shell: three floating pieces on the ground, 14px apart.
+ *
+ *   rail (56)   the site, in a rounded sheet   sidebar (356)
+ *
+ * The rail is Volto's own toolbar (#toolbar, Toolbar.jsx), drawn as a pill
+ * that floats 14px from the edge. It is the only toolbar: while a page is
+ * edited its .toolbar-actions hold Save, Cancel, Undo, Redo and the state.
+ * The sidebar is Inka's (Sidebar.jsx). Nothing here changes what any of them
+ * holds or does: the same buttons, menus and ids the tests and add-ons use.
+ *
+ * Desktop only (≥1024px). Tablets and phones keep their own layout
+ * (mobile-tablet.css), which has a toolbar strip and a sheet of its own.
+ */
+
+@media only screen and (min-width: 1024px) {
+  /* cms-ui while editing; a signed-in view page is public-ui, with the
+   * toolbar (has-toolbar). */
+  body:is(.cms-ui, .has-toolbar) {
+    /* What stands left and right of the site's sheet. */
+    --shell-left: calc(2 * var(--gap-float) + var(--container-rail));
+    --shell-right: var(--gap-float);
+  }
+
+  body:is(.cms-ui, .has-toolbar).has-sidebar {
+    --shell-right: calc(2 * var(--gap-float) + var(--container-sidebar));
+  }
+
+  body:is(.cms-ui, .has-toolbar).has-sidebar-collapsed {
+    --shell-right: calc(2 * var(--gap-float));
+  }
+
+  /* ── Rail ─────────────────────────────────────────────────────────────── */
+
+  #toolbar #toolbar-body,
+  #toolbar #toolbar-body.expanded {
+    top: var(--gap-float);
+    bottom: var(--gap-float);
+    left: var(--gap-float);
+    width: var(--container-rail);
+    height: auto;
+    border-radius: calc(var(--container-rail) / 2);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+    transition: none;
+  }
+
+  #toolbar #toolbar-body .toolbar-body,
+  #toolbar #toolbar-body.expanded .toolbar-body {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    padding: 10px 0;
+  }
+
+  /* The editor's mark at the top of the rail: Inka's mark (four blocks in a
+   * grid, components/InkaMark.jsx), in the accent. Drawn as a mask so the
+   * colour stays a token. */
+  #toolbar #toolbar-body .toolbar-body::before {
+    --inka-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='black' stroke-linejoin='round'%3E%3Crect x='2.6' y='2.6' width='26.8' height='26.8' stroke-width='1.6'/%3E%3Cpath d='M16 2.6 V29.4 M2.6 16 H29.4' stroke-width='1.6'/%3E%3Cg stroke-width='1.3'%3E%3Cpath d='M7.1 5.9 H11.6 L13 7.3 V11.7 L11.6 13.1 H7.1 L5.7 11.7 V7.3 Z'/%3E%3Cpath d='M20.4 5.9 H24.9 L26.3 7.3 V11.7 L24.9 13.1 H20.4 L19 11.7 V7.3 Z'/%3E%3Cpath d='M7.1 18.9 H11.6 L13 20.3 V24.7 L11.6 26.1 H7.1 L5.7 24.7 V20.3 Z'/%3E%3Cpath d='M20.4 18.9 H24.9 L26.3 20.3 V24.7 L24.9 26.1 H20.4 L19 24.7 V20.3 Z'/%3E%3C/g%3E%3C/svg%3E");
+    display: block;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    align-self: center;
+    background: var(--color-accent);
+    content: '';
+    -webkit-mask: var(--inka-mark) center / 24px 24px no-repeat;
+    mask: var(--inka-mark) center / 24px 24px no-repeat;
+  }
+
+  #toolbar #toolbar-body .toolbar-body::after {
+    position: absolute;
+    top: 60px;
+    left: 18px;
+    width: 20px;
+    height: 1px;
+    background: var(--color-line);
+    content: '';
+  }
+
+  #toolbar #toolbar-body .toolbar-actions,
+  #toolbar #toolbar-body.expanded .toolbar-actions {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 17px 0 0;
+    gap: 6px;
+    opacity: 1;
+  }
+
+  #toolbar #toolbar-body .toolbar-bottom,
+  #toolbar #toolbar-body.expanded .toolbar-bottom {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: auto;
+    gap: 6px;
+    opacity: 1;
+  }
+
+  /* Every button of the rail: a 40px circle holding an 18px icon. */
+  #toolbar #toolbar-body .toolbar-body a,
+  #toolbar #toolbar-body .toolbar-body button,
+  #toolbar #toolbar-body .toolbar-body .ui.button {
+    display: flex;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    margin: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+    transition:
+      background-color var(--motion-press) var(--ease-out),
+      color var(--motion-press) var(--ease-out);
+  }
+
+  #toolbar #toolbar-body .toolbar-body a svg.icon,
+  #toolbar #toolbar-body .toolbar-body button svg.icon {
+    width: 18px !important;
+    height: 18px !important;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    background: none;
+    color: inherit;
+    fill: currentColor;
+  }
+
+  #toolbar #toolbar-body .toolbar-body a:hover,
+  #toolbar #toolbar-body .toolbar-body button:hover:not(:disabled) {
+    background: var(--color-surface-sunken);
+    color: var(--color-ink);
+  }
+
+  /* The current mode is the accent circle (Edit while editing); the button
+   * whose menu is open is the dark one. */
+  #toolbar #toolbar-body .toolbar-body a.edit.active {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  #toolbar #toolbar-body .toolbar-body button[aria-expanded='true'] {
+    background: var(--color-inverse);
+    color: var(--color-on-inverse);
+  }
+
+  #toolbar #toolbar-body .toolbar-body button:disabled {
+    cursor: default;
+    opacity: var(--opacity-disabled);
+  }
+
+  #toolbar #toolbar-body .toolbar-actions > .more {
+    order: 5;
+  }
+
+  #toolbar #toolbar-body .toolbar-button-spacer {
+    display: none;
+  }
+
+  /* The account: initials on the soft accent. */
+  #toolbar #toolbar-body .toolbar-bottom button.user {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    margin-top: 4px;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+    opacity: 1;
+  }
+
+  #toolbar #toolbar-body .toolbar-bottom button.user .ui.image,
+  #toolbar #toolbar-body .toolbar-bottom button.user img,
+  #toolbar #toolbar-body .toolbar-bottom button.user > div {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-bold);
+    line-height: 36px;
+  }
+
+  #toolbar #toolbar-body .toolbar-bottom .divider {
+    display: none;
+  }
+
+  /* Volto's shrink handle and its workflow-state stripe: the rail does not
+   * shrink, and the state is said in words (status strip) and, while
+   * editing, by the state circle at the foot of the rail's tools. */
+  #toolbar #toolbar-body .toolbar-handler {
+    display: none;
+  }
+
+  /* ── The site, in its sheet ─────────────────────────────────────────── */
+
+  /* Room for the rail (Volto's toolbar pusher) and for the sidebar. */
+  #toolbar #toolbar-body + .pusher,
+  #toolbar #toolbar-body.expanded + .pusher {
+    margin-right: var(--shell-left);
+    transition: none;
+  }
+
+  html body #sidebar .pusher,
+  html body #sidebar .pusher.expanded {
+    margin-left: var(--shell-right);
+    transition: margin-left var(--motion-sidebar) var(--ease-out);
+  }
+
+  body #iframeContainer {
+    height: calc(100vh - 2 * var(--gap-float));
+    border-radius: var(--radius-xl);
+    margin: var(--gap-float) 0;
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-panel);
+  }
+
+  #iframeContainer .preview-panes,
+  #iframeContainer #previewIframe {
+    height: 100%;
+  }
+
+  /* Volto puts the page's tags (subjects) under the content. Here the
+   * content is the site in the frame, which shows its own tags; Volto's
+   * row sat under the sheet, past the window's bottom, so the admin page
+   * scrolled (by 24px) when a block near the end was scrolled into view,
+   * and the chrome drawn over the frame went off its blocks. */
+  body:has(#iframeContainer) #main .ui.container.tags {
+    display: none;
+  }
+
+  /* ── Sidebar ────────────────────────────────────────────────────────── */
+
+  #sidebar .sidebar-container.hydra-sidebar {
+    top: var(--gap-float);
+    right: var(--gap-float);
+    bottom: var(--gap-float);
+    width: var(--container-sidebar);
+    height: auto;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+    transition: right var(--motion-sidebar) var(--ease-out);
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar .sidebar-content-wrapper {
+    height: 100%;
+    border-radius: inherit;
+    background: transparent;
+    overflow-y: auto;
+  }
+
+  /* Closed, the sidebar leaves the window; its handle stays in the gap. */
+  #sidebar .sidebar-container.hydra-sidebar.collapsed {
+    right: calc(-1 * var(--container-sidebar));
+    box-shadow: none;
+  }
+
+  /* The handle (Volto's .trigger): a short line in the gap left of the
+   * sidebar, to drag the eye to it; pressing it opens or closes it. */
+  #sidebar .sidebar-container.hydra-sidebar .ui.button.trigger {
+    position: absolute;
+    top: 50%;
+    left: calc(-1 * var(--gap-float));
+    width: var(--gap-float);
+    height: 64px;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    background: transparent;
+    box-shadow: none;
+    opacity: 1;
+    transform: translateY(-50%);
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar .ui.button.trigger::before {
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 5px;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--color-line);
+    content: '';
+    transition: background-color var(--motion-press) var(--ease-out);
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar .ui.button.trigger:hover::before,
+  #sidebar
+    .sidebar-container.hydra-sidebar
+    .ui.button.trigger:focus-visible::before {
+    background: var(--color-accent);
+  }
+
+  /* Closed (Paper 4.4): the handle becomes a tab at the bottom right, 40
+   * high, the panel icon and Volto's own label for it, 30px up. */
+  #sidebar .sidebar-container.hydra-sidebar.collapsed .ui.button.trigger {
+    position: fixed;
+    top: auto;
+    right: var(--gap-float);
+    bottom: 30px;
+    left: auto;
+    display: flex;
+    width: auto;
+    height: 40px;
+    align-items: center;
+    padding: 0 14px 0 12px;
+    border-radius: 20px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-popover);
+    color: var(--color-ink);
+    gap: 8px;
+    transform: none;
+  }
+
+  #sidebar
+    .sidebar-container.hydra-sidebar.collapsed
+    .ui.button.trigger::before {
+    position: static;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    border-radius: 0;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='3' fill='none' stroke='black' stroke-width='1.7'/%3E%3Cpath d='M14.5 4.5v15' stroke='black' stroke-width='1.7'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  #sidebar
+    .sidebar-container.hydra-sidebar.collapsed
+    .ui.button.trigger::after {
+    color: var(--color-ink);
+    content: attr(aria-label);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar.collapsed .ui.button.trigger:hover {
+    background: var(--color-surface-raised);
+  }
+
+  #sidebar
+    .sidebar-container.hydra-sidebar.collapsed
+    .ui.button.trigger:hover::before {
+    background: var(--color-accent);
+  }
+
+  /* Full width: a 30px circle in the head, beside Close. */
+  #sidebar .sidebar-container.hydra-sidebar .ui.button.full-size-sidenav-btn {
+    z-index: 3;
+    top: 18px;
+    right: 58px;
+    display: flex;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-ink-muted);
+  }
+
+  #sidebar
+    .sidebar-container.hydra-sidebar
+    .ui.button.full-size-sidenav-btn:hover {
+    background: var(--color-surface-sunken);
+    color: var(--color-ink);
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar .full-size-sidenav-btn svg.icon {
+    width: 16px !important;
+    height: 16px !important;
+    fill: currentColor;
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar.collapsed .full-size-sidenav-btn {
+    display: none;
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar.full-size {
+    left: var(--shell-left);
+    width: auto !important;
+  }
+
+  #sidebar .sidebar-container.hydra-sidebar.full-size.no-toolbar {
+    left: var(--gap-float);
+  }
+
+  /* ── Edit tools of the rail (Paper 3.8, one toolbar) ──────────────── */
+  /* While a page is edited or added, .toolbar-actions holds Save and
+   * Cancel (and, plugged in by ActionDock.jsx, undo/redo and the page's
+   * state). They stay in the rail, one column, as Volto's own vertical
+   * toolbar had them: Save (the accent circle, with the number of unsaved
+   * changes on its corner), Cancel, Undo, Redo, a line, then the state.
+   * Nothing floats over the site. */
+
+  #toolbar #toolbar-body .toolbar-actions:has(> #toolbar-save) {
+    position: relative;
+  }
+
+  #toolbar .toolbar-actions:has(> #toolbar-save) > #toolbar-save {
+    order: 1;
+  }
+
+  #toolbar .toolbar-actions:has(> #toolbar-save) > :is(.cancel, #toolbar-add) {
+    order: 2;
+  }
+
+  #toolbar .toolbar-actions:has(> #toolbar-save) > button.undo {
+    order: 3;
+  }
+
+  #toolbar .toolbar-actions:has(> #toolbar-save) > button.redo {
+    order: 4;
+  }
+
+  #toolbar .toolbar-actions:has(> #toolbar-save) > .mineral-dock-status {
+    order: 6;
+  }
+
+  /* Save: a check on the accent, ringed in its soft tint. */
+  #toolbar #toolbar-body .toolbar-actions:has(> #toolbar-save) > #toolbar-save {
+    margin-bottom: 4px;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 4px var(--color-accent-soft);
+    color: var(--color-on-accent);
+  }
+
+  #toolbar
+    #toolbar-body
+    .toolbar-actions:has(> #toolbar-save)
+    > #toolbar-save:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+    color: var(--color-on-accent);
+  }
+
+  #toolbar
+    #toolbar-body
+    .toolbar-actions:has(> #toolbar-save)
+    > #toolbar-save:focus-visible {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 4px var(--color-accent);
+  }
+
+  /* The state: a 40px circle under a line, coloured by the workflow
+   * state; its words stay for screen readers and its title. */
+  #toolbar .toolbar-actions:has(> #toolbar-save) > .mineral-dock-status {
+    display: flex;
+    width: 40px;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #toolbar
+    .toolbar-actions:has(> #toolbar-save)
+    > .mineral-dock-status::before {
+    width: 20px;
+    height: 1px;
+    margin-top: 2px;
+    background: var(--color-line);
+    content: '';
+  }
+
+  .mineral-dock-dot {
+    position: relative;
+    display: block;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border: 1.5px solid var(--color-line);
+    border-radius: 50%;
+    background: var(--color-surface-sunken);
+  }
+
+  .mineral-dock-dot::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--color-ink-muted);
+    content: '';
+    transform: translate(-50%, -50%);
+  }
+
+  .mineral-dock-dot[data-state='published'] {
+    border-color: var(--color-accent-soft);
+    background: var(--color-accent-wash);
+  }
+
+  .mineral-dock-dot[data-state='published']::after {
+    background: var(--color-accent);
+  }
+
+  .mineral-dock-dot:is(
+      [data-state='private'],
+      [data-state='draft'],
+      [data-state='visible']
+    ) {
+    border: 1.5px dashed var(--color-warning);
+    background: var(--color-warning-soft);
+  }
+
+  .mineral-dock-dot:is([data-state='pending'], [data-state='pending_review']) {
+    border-color: var(--color-warning);
+    background: var(--color-warning-soft);
+  }
+
+  .mineral-dock-dot:is(
+      [data-state='private'],
+      [data-state='draft'],
+      [data-state='visible'],
+      [data-state='pending'],
+      [data-state='pending_review']
+    )::after {
+    background: var(--color-warning);
+  }
+
+  .mineral-dock-state,
+  .mineral-dock-changes {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* The number of unsaved changes, on Save's top right corner (Save is
+   * the first of the column: 17px down, centred in the rail). */
+  .mineral-dock-count {
+    position: absolute;
+    z-index: 1;
+    top: 11px;
+    left: calc(50% + 8px);
+    min-width: 18px;
+    height: 18px;
+    box-sizing: content-box;
+    padding: 0 5px;
+    border: 2px solid var(--color-surface);
+    border-radius: 11px;
+    background: var(--color-inverse);
+    color: var(--color-on-inverse);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+    line-height: 18px;
+    pointer-events: none;
+    text-align: center;
+  }
+
+  /* Site Setup's panels put a way back (a link, a cross) and sometimes an
+   * Add button here too: rail icons like the rest. */
+  #toolbar
+    #toolbar-body
+    .toolbar-actions:has(> #toolbar-save)
+    > a.cancel
+    svg.icon {
+    fill: currentColor !important;
+  }
+
+  /* ── Menus of the rail (More, Add, personal tools, viewport) ──────────── */
+  /* Volto slides a 320px panel out beside the toolbar. Here it is a popover:
+   * a raised white sheet, radius 12, 8px to the right of the rail. */
+
+  #toolbar .toolbar-content {
+    top: var(--gap-float) !important;
+    left: calc(
+      var(--gap-float) + var(--container-rail) + var(--spacing-2)
+    ) !important;
+    width: var(--container-popover);
+    max-height: calc(100vh - 2 * var(--gap-float));
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-popover);
+    transform: translateY(var(--motion-menu-rise));
+    transition:
+      opacity var(--motion-menu) var(--ease-out),
+      transform var(--motion-menu) var(--ease-out);
+  }
+
+  #toolbar .toolbar-content.show {
+    transform: none;
+  }
+
+  #toolbar .pusher-puller > * {
+    width: var(--container-popover);
+  }
+}
+
+/* ── Rail menus (Paper 2.2 More, 2.4 Add, 2.6 Personal tools) ─────────────
+ * Volto's menus, opened from the rail, in .toolbar-content. Each menu is a
+ * 320px panel in a strip (.pusher-puller) that slides to a sub-panel
+ * (Profile, Preferences, the state menu); the popover shows one panel and
+ * clips the rest. Rows are 36 high, radius 8, sentence case; the personal
+ * menu opens at the bottom, by the avatar. */
+@media only screen and (min-width: 1024px) {
+  #toolbar .toolbar-content {
+    overflow: hidden;
+    width: 320px;
+  }
+
+  #toolbar .toolbar-content:has(.personal-tools, .frontend-switcher-panel) {
+    top: auto !important;
+    bottom: var(--gap-float) !important;
+  }
+
+  #toolbar .pusher-puller > * {
+    width: 320px;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu {
+    padding: 6px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu header {
+    display: flex;
+    min-height: 0;
+    align-items: center;
+    padding: 8px 10px 6px !important;
+    border: 0 !important;
+    background: transparent;
+    /* The menu's name (Add's "Add Content…" is the header's own text). */
+    color: var(--color-ink-faint);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    gap: var(--spacing-2);
+    letter-spacing: var(--tracking-wide);
+    line-height: var(--leading-xs);
+    text-transform: uppercase;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu header h2 {
+    overflow: hidden;
+    flex: 1;
+    margin: 0;
+    color: var(--color-ink-faint);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    line-height: var(--leading-xs);
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu header .vertical.divider {
+    display: none;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu header button,
+  #toolbar .toolbar-content .pastanaga-menu header > a {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-ink-muted);
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu header button:hover,
+  #toolbar .toolbar-content .pastanaga-menu header > a:hover {
+    background: var(--color-surface-sunken);
+    color: var(--color-ink);
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu header svg.icon {
+    width: 18px !important;
+    height: 18px !important;
+    fill: currentColor !important;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list {
+    padding: 0;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list ul {
+    padding: 0;
+    margin: 0;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li {
+    padding: 0;
+    border: 0 !important;
+    margin: 0;
+  }
+
+  /* The state row (Volto's workflow select) and the layout row: a label and
+   * its control on one 36px line. */
+  #toolbar .toolbar-content .pastanaga-menu li .inline.field {
+    padding: 0 0 0 10px;
+    margin: 0 0 4px;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu li .inline.field .ui.grid,
+  #toolbar .toolbar-content .pastanaga-menu li .inline.field .row {
+    display: flex;
+    align-items: center;
+    padding: 0;
+    margin: 0;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu li .inline.field .column {
+    padding: 0 !important;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu li .inline.field .four.wide.column {
+    width: 96px !important;
+  }
+
+  #toolbar
+    .toolbar-content
+    .pastanaga-menu
+    li
+    .inline.field
+    .eight.wide.column {
+    width: auto !important;
+    flex: 1;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu li .inline.field label {
+    color: var(--color-ink);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-regular);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li:empty {
+    display: none;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li > a,
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li > button {
+    display: flex;
+    width: 100%;
+    min-height: 36px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-ink);
+    cursor: pointer;
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-regular);
+    gap: var(--spacing-2);
+    letter-spacing: 0;
+    text-align: left;
+    text-transform: none;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li > a:hover,
+  #toolbar
+    .toolbar-content
+    .pastanaga-menu
+    .pastanaga-menu-list
+    li
+    > button:hover {
+    background: var(--color-surface-sunken);
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li > a > div {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-list li svg.icon {
+    width: 16px !important;
+    height: 16px !important;
+    fill: var(--color-ink-faint) !important;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-label {
+    color: var(--color-ink);
+    text-transform: none;
+  }
+
+  #toolbar .toolbar-content .pastanaga-menu .pastanaga-menu-value {
+    color: var(--color-ink-faint);
+    font-size: var(--text-sm);
+    text-transform: none;
+  }
+
+  /* The state (Paper 2.3): Volto's workflow select. Its value is a soft
+   * pill; the list of moves opens under it as rows, the current one ticked. */
+  #toolbar .toolbar-content .state-select .react-select__control {
+    min-height: 30px !important;
+    padding: 0 6px 0 12px;
+    border: 0 !important;
+    border-radius: var(--radius-full) !important;
+    background: var(--color-surface-sunken) !important;
+    box-shadow: none !important;
+    cursor: pointer;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__single-value {
+    color: var(--color-ink) !important;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__single-value > span {
+    width: 8px !important;
+    height: 8px !important;
+    margin-right: 8px !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__indicator svg {
+    width: 18px !important;
+    height: 18px !important;
+    fill: var(--color-ink-muted) !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__menu {
+    overflow: hidden;
+    padding: 6px;
+    border: 0 !important;
+    border-radius: var(--radius-md);
+    margin-top: 6px !important;
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-popover) !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option {
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    border-radius: var(--radius-sm);
+    color: var(--color-ink) !important;
+    font-size: var(--text-base);
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option--is-focused {
+    background: var(--color-surface-sunken) !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option svg {
+    fill: var(--color-accent) !important;
+  }
+
+  /* Personal tools: the avatar beside the name, not a picture above.
+   * Volto's back button (shown when the menu was opened from More) moves to
+   * the end of the row. */
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu {
+    position: relative;
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu header {
+    min-height: 52px;
+    padding-left: 60px !important;
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu header h2 {
+    color: var(--color-ink);
+    font-size: var(--text-base);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu #toolbar-logout {
+    color: var(--color-ink-muted);
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu header .back {
+    order: 3;
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu .avatar {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    display: flex;
+    overflow: hidden;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 50%;
+    margin: 0;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu .avatar svg.icon {
+    width: 20px !important;
+    height: 20px !important;
+    fill: currentColor !important;
+  }
+
+  #toolbar .toolbar-content .personal-tools.pastanaga-menu .avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  #toolbar
+    .toolbar-content
+    .personal-tools.pastanaga-menu
+    .pastanaga-menu-list {
+    padding-top: 6px;
+    border-top: 1px solid var(--color-line-soft);
+    margin-top: 6px;
+  }
+}
+
+/* Below 1024 the toolbar is mobile-tablet.css's bar, measured to fit: the
+ * rail's state circle and change count stay out of it. */
+@media only screen and (max-width: 1023px) {
+  #toolbar .mineral-dock-status,
+  #toolbar .mineral-dock-count {
+    display: none !important;
+  }
+}
+
+/* ── View mode status (Paper 2.1) ─────────────────────────────────────── */
+.mineral-view-status {
+  display: none;
+}
+
+@media only screen and (min-width: 1024px) {
+  body .mineral-view-status {
+    position: fixed;
+    z-index: 5;
+    bottom: calc(var(--gap-float) + 18px);
+    left: calc(var(--shell-left) + 18px);
+    display: flex;
+    max-width: calc(100vw - var(--shell-left) - var(--shell-right) - 36px);
+    height: 40px;
+    align-items: center;
+    padding: 0 14px;
+    border-radius: 20px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-popover);
+    color: var(--color-ink-muted);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    gap: 10px;
+    line-height: 16px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .mineral-view-status-dot {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--color-ink-faint);
+  }
+
+  .mineral-view-status-dot[data-state='published'] {
+    background: var(--color-accent);
+  }
+
+  .mineral-view-status-dot[data-state='pending'] {
+    background: var(--color-warning);
+  }
+
+  .mineral-view-status-state {
+    color: var(--color-ink);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .mineral-view-status-rule {
+    width: 1px;
+    height: 16px;
+    flex-shrink: 0;
+    background: var(--color-line);
+  }
+
+  .mineral-view-status-path {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+  }
+}
+
+/* ── Tablet (Paper 9.5), 768 to 1023px ──────────────────────────────────
+ * Inka's tablet layout stays as it is (mobile-tablet.css: the toolbar a
+ * strip on the right edge, the sidebar beside it, the site filling the
+ * rest), because its tests and Volto's own breakpoints fix it. What
+ * changes is the look: the strip is the rail's surface with the rail's
+ * 40px circles, Save is the accent, Cancel the quiet cross, and the site
+ * sits on the ground. Paper 9.5 also moves the toolbar to a bottom dock
+ * and the sidebar to a bottom sheet; that is a layout change, left for
+ * its own decision. */
+@media only screen and (min-width: 768px) and (max-width: 1023px) {
+  body:is(.cms-ui, .has-toolbar) {
+    background: var(--color-ground);
+  }
+
+  #toolbar #toolbar-body,
+  #toolbar #toolbar-body.expanded {
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+  }
+
+  #toolbar #toolbar-body .toolbar-body a,
+  #toolbar #toolbar-body .toolbar-body button {
+    display: flex;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    margin-right: auto;
+    margin-left: auto;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+  }
+
+  #toolbar #toolbar-body .toolbar-body a svg.icon,
+  #toolbar #toolbar-body .toolbar-body button svg.icon {
+    width: 20px !important;
+    height: 20px !important;
+    color: inherit;
+    fill: currentColor !important;
+  }
+
+  #toolbar #toolbar-body .toolbar-body a:hover,
+  #toolbar #toolbar-body .toolbar-body button:hover:not(:disabled) {
+    background: var(--color-surface-sunken);
+  }
+
+  #toolbar #toolbar-body .toolbar-body a.edit.active {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  #toolbar #toolbar-body .toolbar-body #toolbar-save,
+  #toolbar #toolbar-body .toolbar-body button.save {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  #toolbar #toolbar-body .toolbar-body #toolbar-save:hover:not(:disabled),
+  #toolbar #toolbar-body .toolbar-body button.save:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+  }
+
+  #toolbar #toolbar-body .toolbar-body a.cancel,
+  #toolbar #toolbar-body .toolbar-body button.cancel {
+    color: var(--color-ink-muted);
+  }
+
+  #toolbar #toolbar-body .toolbar-body button:disabled {
+    opacity: var(--opacity-disabled);
+  }
+
+  #toolbar #toolbar-body .toolbar-bottom button.user {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+  }
+
+  body #iframeContainer {
+    background: var(--color-surface-raised);
+  }
+
+  /* A page without the canvas (Site Setup, a form, a folder's contents):
+   * the rail is on the right here, so the page leaves its width there, not
+   * the desktop rail's 80px on the left, and keeps a margin at the top. A
+   * wide table scrolls inside the page. */
+  body.has-toolbar:not(:has(#iframeContainer)) {
+    padding-right: 80px !important;
+  }
+
+  body.has-toolbar:not(:has(#iframeContainer)) > #toolbar {
+    width: 0 !important;
+    min-width: 0 !important;
+    flex: 0 0 0 !important;
+  }
+
+  body.has-toolbar:not(:has(#iframeContainer)) #main {
+    width: auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.has-toolbar:not(:has(#iframeContainer)) .content-area {
+    padding: 32px 24px 48px !important;
+    margin: 0 !important;
+    overflow-x: auto;
+  }
+}
+
+/* While a menu of the rail is open (personal tools, preferences, add,
+ * more), the status strip steps aside: it sat over the menu's foot, where
+ * the preferences keep their Save. */
+body:has(#toolbar .toolbar-content.show) .mineral-view-status {
+  display: none !important;
+}
+
+/* ── The More menu and its state menu, as drawn (Paper 2.2, 2.3) ─────────
+ * Add and More open beside their own button, not at the top of the window
+ * (RailMenuPlace writes the button's top to --mineral-menu-top). Volto
+ * gives both menus the class menu-more; the More menu is the one whose
+ * header holds the page's name (h2). The More rows
+ * lead with an icon and carry no chevron; the state row is a label, its
+ * value and a chevron to the right, and its list of moves opens to the
+ * right of the menu, the current one ticked on the accent wash. */
+@media only screen and (min-width: 1024px) {
+  #toolbar .toolbar-content.show:has(.menu-more) {
+    top: var(--mineral-menu-top, var(--gap-float)) !important;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    .pastanaga-menu-list
+    li
+    > a
+    svg.icon {
+    display: none;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    .pastanaga-menu-list
+    li
+    > a {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    .pastanaga-menu-list
+    li
+    > a::before,
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .wrapper::before {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    background: var(--color-ink);
+    content: '';
+    mask: var(--mineral-row-icon) center / 16px no-repeat;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    a[href$='/historyview'] {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  #toolbar .toolbar-content .menu-more:has(> header > h2) a[href$='/sharing'] {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  #toolbar .toolbar-content .menu-more:has(> header > h2) a[href$='/aliases'] {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    a[href$='/links-to-item'] {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 7h10v10M7 17 17 7' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    a:not(
+      [href$='/historyview'],
+      [href$='/sharing'],
+      [href$='/aliases'],
+      [href$='/links-to-item']
+    )::before {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6l6 6-6 6' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .wrapper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='black' stroke-width='1.7'/%3E%3Ccircle cx='12' cy='12' r='3' fill='none' stroke='black' stroke-width='1.7'/%3E%3C/svg%3E");
+  }
+
+  /* The state row: one 36px line that answers to hover as the rows do. */
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .inline.field {
+    min-height: 36px;
+    padding: 0 0 0 10px;
+    border-radius: var(--radius-sm);
+    margin: 0;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .inline.field:hover,
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .inline.field:has(.react-select__control--is-focused) {
+    background: var(--color-surface-sunken);
+  }
+
+  /* The row is the control: it shows focus (and the open list) by its
+   * sunken fill, so the select draws no ring or rule of its own. */
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .wrapper {
+    border: 0 !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__control {
+    outline: none !important;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .inline.field
+    > .ui.grid,
+  #toolbar
+    .toolbar-content
+    .menu-more:has(> header > h2)
+    li.state-select
+    .inline.field
+    .row {
+    min-height: 36px;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__control {
+    min-height: 36px !important;
+    padding: 0 10px 0 0;
+    border-radius: var(--radius-sm) !important;
+    background: transparent !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__value-container {
+    justify-content: flex-end;
+    padding: 0 6px 0 0;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__single-value {
+    position: static;
+    max-width: none;
+    margin: 0;
+    color: var(--color-ink-muted) !important;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-regular);
+    transform: none;
+  }
+
+  #toolbar
+    .toolbar-content
+    .state-select
+    .react-select-container:has(input[value='published'])
+    .react-select__single-value {
+    color: var(--color-accent-strong) !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__single-value > span {
+    display: none !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__indicator {
+    padding: 0;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__indicator svg {
+    width: 14px !important;
+    height: 14px !important;
+    fill: var(--color-ink-faint) !important;
+    transform: rotate(-90deg);
+  }
+
+  /* Volto swaps in an up chevron while the list is open: still point right. */
+  #toolbar
+    .toolbar-content
+    .state-select
+    .react-select__control--menu-is-open
+    .react-select__indicator
+    svg {
+    transform: rotate(90deg);
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__indicator-separator {
+    display: none;
+  }
+
+  /* The list of moves: a popover to the right of the menu. */
+  #toolbar .toolbar-content.show:has(.state-select .react-select__menu) {
+    overflow: visible;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__menu {
+    position: absolute;
+    top: -6px;
+    left: calc(100% + 20px);
+    width: 300px;
+    margin: 0 !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__menu-list {
+    padding: 0;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option {
+    display: flex !important;
+    min-height: 40px !important;
+    align-items: center;
+    margin: 0 0 2px;
+    background: transparent !important;
+    cursor: pointer;
+    gap: 10px;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option > span {
+    width: 8px !important;
+    height: 8px !important;
+    flex-shrink: 0;
+    margin: 0 !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option--is-focused {
+    background: var(--color-surface-sunken) !important;
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option--is-selected {
+    background: var(--color-accent-wash) !important;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  #toolbar .toolbar-content .state-select .react-select__option svg {
+    width: 16px !important;
+    height: 16px !important;
+    fill: var(--color-accent-strong) !important;
+  }
+}
+
+/* ── The Add menu (Paper 2.4) ───────────────────────────────────────────
+ * Volto's list of types this folder allows: each a row led by the page
+ * mark on the accent, its name in the strong weight. */
+@media only screen and (min-width: 1024px) {
+  #toolbar
+    .toolbar-content
+    .menu-more:not(:has(> header > h2))
+    .pastanaga-menu-list
+    li
+    > a {
+    min-height: 48px;
+    justify-content: flex-start;
+    font-weight: var(--font-weight-semibold);
+    gap: 12px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:not(:has(> header > h2))
+    .pastanaga-menu-list
+    li
+    > a::before {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4' fill='none' stroke='%231f5c53' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 18px no-repeat var(--color-accent-soft);
+    content: '';
+  }
+
+  #toolbar
+    .toolbar-content
+    .menu-more:not(:has(> header > h2))
+    li
+    > a
+    svg.icon {
+    display: none;
+  }
+}
+
+/* ── Personal tools rows (Paper 2.6) ───────────────────────────────────
+ * As in the More menu: each row led by its icon, no chevron. */
+@media only screen and (min-width: 1024px) {
+  #toolbar
+    .toolbar-content
+    .personal-tools
+    .pastanaga-menu-list
+    li
+    > :is(a, button) {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .personal-tools
+    .pastanaga-menu-list
+    li
+    > :is(a, button)
+    svg.icon {
+    display: none;
+  }
+
+  #toolbar
+    .toolbar-content
+    .personal-tools
+    .pastanaga-menu-list
+    li
+    > :is(a, button)::before {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    background: var(--color-ink);
+    content: '';
+    mask: var(
+        --mineral-row-icon,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6l6 6-6 6' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      )
+      center / 16px no-repeat;
+  }
+
+  #toolbar .toolbar-content .personal-tools a#Profile {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  /* Preferences, the one button among the rows (its label is translated). */
+  #toolbar .toolbar-content .personal-tools .pastanaga-menu-list li > button {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+
+  #toolbar .toolbar-content .personal-tools a[href$='/controlpanel'] {
+    --mineral-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 4h18v16H3zM3 9h18M9 9v11' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+
+/* ── The button whose menu is open is the dark one (Paper 2.2–2.6) ──────
+ * Volto marks no rail button as open, so each is known by the menu shown
+ * (Add's by its links to new content: :has() cannot hold another :has()). */
+@media only screen and (min-width: 1024px) {
+  #toolbar:has(.toolbar-content.show .menu-more > header > h2) #toolbar-more,
+  #toolbar:has(.toolbar-content.show a[href*='/add?type=']) #toolbar-add,
+  #toolbar:has(.toolbar-content.show .personal-tools) #toolbar-personal,
+  #toolbar:has(.toolbar-content.show .frontend-switcher-panel)
+    #toolbar-frontend-switcher {
+    background: var(--color-inverse) !important;
+    color: var(--color-on-inverse) !important;
+  }
+}
+
+/* ── Preview width and frontend (Paper 2.5) ────────────────────────────
+ * Inka's panel: the three widths as one segmented control, the active one
+ * raised; the frontends as cards, the one in use ringed in the accent with
+ * its address under its name; Settings (where addresses are added) muted
+ * at the foot. */
+@media only screen and (min-width: 1024px) {
+  #toolbar .toolbar-content .frontend-switcher-panel {
+    min-width: 0;
+    padding: 10px;
+  }
+
+  #toolbar .toolbar-content .frontend-switcher-panel header {
+    padding: 4px 4px 8px !important;
+  }
+
+  #toolbar .toolbar-content .frontend-switcher-panel header h2 {
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #toolbar .toolbar-content .frontend-switcher-panel header ~ header {
+    padding-top: 14px !important;
+    border-top: 1px solid var(--color-line-soft) !important;
+    margin-top: 12px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list:has(.frontend-switcher-viewport-btn)
+    ul {
+    display: flex;
+    flex-direction: row;
+    padding: 3px;
+    border-radius: var(--radius-full);
+    background: var(--color-surface-sunken);
+    gap: 2px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list:has(.frontend-switcher-viewport-btn)
+    li {
+    flex: 1;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list
+    li
+    > button.frontend-switcher-viewport-btn {
+    width: 100%;
+    min-height: 30px;
+    justify-content: center;
+    border-radius: var(--radius-full);
+    color: var(--color-ink-muted);
+    font-size: var(--text-sm);
+    gap: 6px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list
+    li
+    > button.frontend-switcher-viewport-btn:hover {
+    background: transparent;
+    color: var(--color-ink);
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list
+    li
+    > button.frontend-switcher-viewport-btn.active {
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-thumb);
+    color: var(--color-ink);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .frontend-switcher-viewport-btn
+    svg {
+    width: 14px !important;
+    height: 14px !important;
+    fill: currentColor !important;
+  }
+
+  /* A frontend: its name, and under it its address. */
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list
+    li
+    > button.frontend-switcher-url-item {
+    display: grid;
+    min-height: 48px;
+    align-content: center;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    margin: 0 0 4px;
+    gap: 0;
+    grid-template-columns: 1fr auto;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .frontend-switcher-url-item
+    .frontend-switcher-url-icon {
+    display: none;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .frontend-switcher-url-item
+    .pastanaga-menu-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    grid-column: 1;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .frontend-switcher-url-item::after {
+    overflow: hidden;
+    color: var(--color-ink-muted);
+    content: attr(title);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    grid-column: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list
+    li
+    > button.frontend-switcher-url-item.active {
+    border-color: var(--color-accent);
+    background: var(--color-accent-wash);
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .frontend-switcher-url-item.active::before {
+    width: 16px;
+    height: 16px;
+    background: var(--color-accent-strong);
+    content: '';
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 5 5 9-10' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 16px no-repeat;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .pastanaga-menu-list
+    li
+    > button.frontend-switcher-settings-btn {
+    justify-content: flex-start;
+    color: var(--color-ink-muted);
+    font-size: var(--text-sm);
+    gap: 8px;
+  }
+
+  #toolbar
+    .toolbar-content
+    .frontend-switcher-panel
+    .frontend-switcher-settings-btn
+    svg {
+    fill: var(--color-ink-muted) !important;
+  }
+}
+
+/* ── Display settings (Inka's frontend settings dialog) ─────────────────────
+ * A Mineral dialog: the raised surface on the scrim, its title in the
+ * display face, each frontend a sunken card (name, address in mono, the
+ * address it publishes to as a field), the new one's three fields on two
+ * lines beside the accent Add, the widths as small fields. */
+
+/* The dialog is drawn inside the rail's panel (z-index 3), so the canvas's
+ * own "+" (z-index 10) would sit over it and take its clicks: while the
+ * dialog is open the panel rises above the canvas and the dock. */
+body #toolbar .toolbar-content:has(> .frontend-settings-overlay) {
+  z-index: 10000;
+}
+
+body .frontend-settings-overlay {
+  background: var(--color-scrim);
+}
+
+body .frontend-settings-overlay .frontend-settings-modal {
+  width: min(var(--container-dialog), calc(100vw - 32px));
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-dock);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+}
+
+body .frontend-settings-overlay .frontend-settings-header {
+  padding: 24px 28px 8px;
+  border-bottom: 0;
+}
+
+body .frontend-settings-overlay .frontend-settings-header h3 {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+body .frontend-settings-overlay .frontend-settings-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--color-ink-muted);
+}
+
+body .frontend-settings-overlay .frontend-settings-close:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+body .frontend-settings-overlay .frontend-settings-close svg {
+  fill: currentColor !important;
+}
+
+body .frontend-settings-overlay .frontend-settings-body {
+  padding: 12px 28px 28px;
+}
+
+body .frontend-settings-overlay .frontend-settings-section-label {
+  margin: 0 0 8px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+}
+
+body .frontend-settings-overlay .frontend-settings-list {
+  margin-bottom: 10px;
+  gap: 6px;
+}
+
+body .frontend-settings-overlay .frontend-settings-item {
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  gap: 10px;
+}
+
+body
+  .frontend-settings-overlay
+  .frontend-settings-item
+  .frontend-switcher-url-icon {
+  display: none;
+}
+
+body .frontend-settings-overlay .frontend-settings-item-text {
+  gap: 4px;
+}
+
+body .frontend-settings-overlay .frontend-settings-item-url {
+  padding: 0 6px;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+body .frontend-settings-overlay input:is(input) {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  box-shadow: none;
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+body
+  .frontend-settings-overlay
+  .frontend-settings-item
+  .frontend-settings-name-input {
+  height: 28px;
+  padding: 0 6px;
+  background: transparent;
+  font-weight: var(--font-weight-semibold);
+}
+
+body .frontend-settings-overlay input:is(input):hover {
+  border-color: var(--color-line);
+}
+
+body .frontend-settings-overlay input:is(input):focus {
+  border-color: var(--color-accent);
+  background: var(--color-surface-raised);
+}
+
+body .frontend-settings-overlay .frontend-settings-add input:is(input) {
+  height: var(--field-height);
+  background: var(--color-surface-sunken);
+}
+
+body .frontend-settings-overlay .frontend-settings-env-badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  margin-top: 5px;
+  background: var(--color-surface-raised);
+  color: var(--color-ink-muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+body .frontend-settings-overlay .frontend-settings-remove {
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--color-ink-muted);
+}
+
+body .frontend-settings-overlay .frontend-settings-remove:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+body .frontend-settings-overlay .frontend-settings-add {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1fr auto;
+}
+
+body
+  .frontend-settings-overlay
+  .frontend-settings-add
+  .frontend-settings-publish-input {
+  grid-column: 1 / 3;
+  grid-row: 2;
+}
+
+body .frontend-settings-overlay .frontend-settings-add-btn {
+  width: var(--field-height);
+  height: var(--field-height);
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent) !important;
+  grid-column: 3;
+  grid-row: 1;
+}
+
+body .frontend-settings-overlay .frontend-settings-add-btn svg {
+  fill: var(--color-on-accent) !important;
+}
+
+body .frontend-settings-overlay .frontend-settings-add-btn:disabled {
+  background: var(--color-surface-sunken) !important;
+  opacity: 1;
+}
+
+body .frontend-settings-overlay .frontend-settings-add-btn:disabled svg {
+  fill: var(--color-ink-faint) !important;
+}
+
+body .frontend-settings-overlay .frontend-settings-error {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+body .frontend-settings-overlay .frontend-settings-width-row label {
+  width: 72px;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+body .frontend-settings-overlay .frontend-settings-width-row input:is(input) {
+  width: 96px;
+  background: var(--color-surface-sunken);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+body .frontend-settings-overlay .frontend-settings-width-unit {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}

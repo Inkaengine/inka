@@ -15,12 +15,12 @@
     "@plone/volto-slate/blocks/Text/MarkdownIntroduction.jsx": {
       "upstream": "core/packages/volto-slate/src/blocks/Text/MarkdownIntroduction.jsx",
       "hash": "7ee1b34bda1aa2f6640b9f3ea815a02585782f860cd6271275c28fecdca01dd3",
-      "why": "Makes the sidebar markdown help collapsible (collapsed by default) to cut sidebar clutter. Content is otherwise upstream's."
+      "why": "Makes the sidebar markdown help collapsible (collapsed by default) to cut sidebar clutter. Content is otherwise upstream's. Its heading opens by keyboard too, and says whether it is open."
     },
     "@plone/volto-slate/blocks/Text/ShortcutListing.jsx": {
       "upstream": "core/packages/volto-slate/src/blocks/Text/ShortcutListing.jsx",
       "hash": "d0f6104afb52c223c1392fdc76e1b81ec7e0a0f65f1f6f947a2f6023f1737167",
-      "why": "Makes the sidebar's editor-shortcut listing collapsible, collapsed by default, to cut sidebar clutter. Content is otherwise upstream's. Same treatment as MarkdownIntroduction."
+      "why": "Makes the sidebar's editor-shortcut listing collapsible, collapsed by default, to cut sidebar clutter. Content is otherwise upstream's. Same treatment as MarkdownIntroduction. Its heading opens by keyboard too, and says whether it is open."
     },
     "@plone/volto-slate/editor/extensions/normalizeNode.js": {
       "upstream": "core/packages/volto-slate/src/editor/extensions/normalizeNode.js",
@@ -55,7 +55,7 @@
     "volto/components/manage/Add/Add.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Add/Add.jsx",
       "hash": "1b98007d15bc13c37c9f6168d4fb0cb837489b1ee4b106b5308d992fbb62637c",
-      "why": "After creating content, drops the author straight into edit mode — but only for types that have block editing, detected by `blocks_layout` on the created object (Plone populates it iff the type has the volto.blocks behavior). For non-block types (Image, File, Link, Folder) /edit is Volto's flat metadata form, which the bridge cannot drive, so those go to the canonical view instead. Also carries cloneBlocksForTranslation, withFieldsReadOnly and sourceFingerprint for the translation flow."
+      "why": "After creating content, drops the author straight into edit mode — but only for types that have block editing, detected by `blocks_layout` on the created object (Plone populates it iff the type has the volto.blocks behavior). For non-block types (Image, File, Link, Folder) /edit is Volto's flat metadata form, which the bridge cannot drive, so those go to the canonical view instead. Also carries cloneBlocksForTranslation, withFieldsReadOnly and sourceFingerprint for the translation flow. Its Cancel has an aria-label, as Save has."
     },
     "volto/components/manage/AnchorPlugin/components/LinkButton/AddLinkForm.jsx": {
       "upstream": "core/packages/volto/src/components/manage/AnchorPlugin/components/LinkButton/AddLinkForm.jsx",
@@ -65,12 +65,22 @@
     "volto/components/manage/BlockChooser/BlockChooser.jsx": {
       "upstream": "core/packages/volto/src/components/manage/BlockChooser/BlockChooser.jsx",
       "hash": "2a4038b8654217a1d4de7946810d50b45ddb5d3df93f0e107b317a181cc28017",
-      "why": "Two fixes. `if (mostUsedBlocks)` was always true — filter() returns [] which is truthy — so an empty 'Most used' group got registered and rendered as an empty, first, default-open section; now registered only when non-empty, which also makes activeIndex=0 land on the first section that has a block. And the block's description is passed through unlinkedText(), because a description carrying markup is shown as a plain title attribute where the author picks between blocks."
+      "why": "Two fixes. `if (mostUsedBlocks)` was always true — filter() returns [] which is truthy — so an empty 'Most used' group got registered and rendered as an empty, first, default-open section; now registered only when non-empty, which also makes activeIndex=0 land on the first section that has a block. And the block's description is passed through unlinkedText(), because a description carrying markup is shown as a plain title attribute where the author picks between blocks. Mineral (Paper 3.2) also draws the groups as chips over one list, every group open at first, with 'Most used' as tiles above them and not listed twice."
     },
     "volto/components/manage/BlockChooser/BlockChooser.test.jsx": {
       "upstream": "core/packages/volto/src/components/manage/BlockChooser/BlockChooser.test.jsx",
       "hash": "b601f049ba0a0b08ce08081dde2fbfa13b55aedf6718b8d874ff5cb9cbc1c70c",
       "why": "Tests the shadow's grouping fixes (no empty 'Most used' section; activeIndex lands on the first non-empty group) against Hydra's own blocksConfig and a token-bearing store, rather than upstream's fixture of restricted/mostUsed blocks."
+    },
+    "volto/components/manage/Contents/ContentsItem.jsx": {
+      "upstream": "core/packages/volto/src/components/manage/Contents/ContentsItem.jsx",
+      "hash": "9119868f96c53f7937f6c8e299a6dac6ff44bfde2ef44bf1945af10501bbe4a1",
+      "why": "Volto's row in a folder's contents, with class names on its cells and on the state (contents-drag-cell, contents-title-cell, contents-cell-<index>, contents-state-<state>, contents-delete-item), which upstream's markup lacks, for the Mineral theme to draw: the columns are the author's choice, so no cell can be found by position. Class names only: what the row does is upstream's. Retire when upstream names them."
+    },
+    "volto/components/manage/Controlpanels/Controlpanels.jsx": {
+      "upstream": "core/packages/volto/src/components/manage/Controlpanels/Controlpanels.jsx",
+      "hash": "9132381b5e28093fec26e18568b2a7d43a5aea412dae5b61e743fb6f4a0ff771",
+      "why": "Site Setup drawn as Mineral's list: each panel's name, a line under it saying what it holds, and its icon, where upstream draws a grid of icons and names. Same panels, groups, links, upgrade notice and version overview, from the same actions. The lines are ours and upstream has no slot for them; an add-on's panel shows its name alone."
     },
     "volto/components/manage/Diff/Diff.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Diff/Diff.jsx",
@@ -91,7 +101,17 @@
     "volto/components/manage/Form/Form.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Form/Form.jsx",
       "hash": "2f6f1bfd75842af8613ae6fd4a2d20e027037db09a128df1d7e97cd757314203",
-      "why": "The admin's form around a preview iframe. Mounts <Iframe> and holds saveTemplatesRef / flushEditsRef, so a save FLUSHES the iframe's pending inline edits first — text typed on the canvas is not in Redux yet — then runs the template-save pre-pass and validateTemplatePlaceholders over the post-flush data. Resets formData when navigating to a different page, which upstream leaves to a remount that Hydra avoids. Adds field-level `readOnly`, answered by rendering the VALUE rather than a disabled control: a disabled form is only as locked as its least careful widget (Volto's object browser renders a typeable input for an empty field whatever isDisabled says), and Volto's own answer for language-independent fields is CSS pointer-events/opacity, which leaves the input keyboard-focusable and posted on save. Decided before the widget lookup deliberately, or widgets.id would claim a field like `subjects` whatever the schema asked for."
+      "why": "The admin's form around a preview iframe. Mounts <Iframe> and holds saveTemplatesRef / flushEditsRef, so a save FLUSHES the iframe's pending inline edits first — text typed on the canvas is not in Redux yet — then runs the template-save pre-pass and validateTemplatePlaceholders over the post-flush data. Resets formData when navigating to a different page, which upstream leaves to a remount that Hydra avoids. Adds field-level `readOnly`, answered by rendering the VALUE rather than a disabled control: a disabled form is only as locked as its least careful widget (Volto's object browser renders a typeable input for an empty field whatever isDisabled says), and Volto's own answer for language-independent fields is CSS pointer-events/opacity, which leaves the input keyboard-focusable and posted on save. Decided before the widget lookup deliberately, or widgets.id would claim a field like `subjects` whatever the schema asked for. Mineral's ActionDock stands in for UndoToolbar (same undo manager, buttons and hotkeys; it adds the count of unsaved changes, the question asked before leaving, and Save's choice of what happens after): the form hands it the page as the editor loaded it, which it counts from, and takes what follows a save with the save itself, so a refused save takes it along."
+    },
+    "volto/components/manage/Preferences/ChangePassword.jsx": {
+      "upstream": "core/packages/volto/src/components/manage/Preferences/ChangePassword.jsx",
+      "hash": "48513f54d8b522dee9ae7eaefe05a76a858bd2949b96f56a68dfec597256d7ce",
+      "why": "Gives upstream's page a title and its Form `textButtons`, so Cancel and Save are words on Mineral's sheet. Loading, validation and saving are upstream's."
+    },
+    "volto/components/manage/Preferences/PersonalInformation.jsx": {
+      "upstream": "core/packages/volto/src/components/manage/Preferences/PersonalInformation.jsx",
+      "hash": "5ee40a91c802ef2fdc5f7f7aff7a1e875fc13000004a76ab8de4127e3c929be2",
+      "why": "Upstream made this a panel of the toolbar's menu, with no toolbar or title when it is opened as a page of its own. Opened as a page (no closeMenu) it is given both, and the Form's `textButtons`; opened from the menu it is upstream's. Loading and saving are upstream's."
     },
     "volto/components/manage/Preferences/PersonalPreferences.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Preferences/PersonalPreferences.jsx",
@@ -124,7 +144,7 @@
     "volto/components/manage/Sidebar/SidebarPortal.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Sidebar/SidebarPortal.tsx",
       "hash": "87436fcacd0c1acc7cbbd03ac5f6a39b2ed79af728d4765b14ec7662f8d23c3e",
-      "why": "Returns null unless SidebarPortalTargetContext is set. Hydra drives all sidebar rendering through ParentBlocksWidget with an explicit target; upstream always portals into `tab` (default sidebar-properties), which would render block sidebars twice. Upstream is SidebarPortal.tsx now; this stays .jsx because the logic differs anyway and shadowing resolves by specifier, not extension.",
+      "why": "Returns null unless SidebarPortalTargetContext is set. Hydra drives all sidebar rendering through ParentBlocksWidget with an explicit target; upstream always portals into `tab` (default sidebar-properties), which would render block sidebars twice. Upstream is SidebarPortal.tsx now; this stays .jsx because the logic differs anyway and shadowing resolves by specifier, not extension. It renders before the browser paints, so a block's settings don't push down what is under them.",
       "declined": {
         "e894c0654": "TypeScript refactor. Not adoptable wholesale: our render is conditional on the context and differs structurally. Nothing functional in it to port."
       }
@@ -132,7 +152,7 @@
     "volto/components/manage/Widgets/ImageWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/ImageWidget.jsx",
       "hash": "f027c50a37ac2ca503ff63aae1e91738e81d239bc7bed3cec9da6b60d44af682",
-      "why": "Exposes the widget for INLINE use from the slate toolbar's image popup, which upstream cannot do: showPreview={false} drops the preview/Message wrapper (SyncedSlateToolbar renders <ImageInput showPreview={false}>), onClose lets the popup dismiss itself, the accepted file types come from the FIELD's schema rather than a hard-coded image/*, and the picker is AddLinkForm so it matches the toolbar's link popup. Upload logic is shared between the sidebar and inline paths. Drag-and-drop is NOT a reason to fork: upstream 19.1.1 has its own <Dropzone>, so those calls are parity. The inline dropzone root carries data-testid=\"image-picker-inline\" — Volto's convention for an element that exists only for tests to find. It was a bare unstyled class, which read as styling and got deleted as dead CSS once already."
+      "why": "Exposes the widget for INLINE use from the slate toolbar's image popup, which upstream cannot do: showPreview={false} drops the preview/Message wrapper (SyncedSlateToolbar renders <ImageInput showPreview={false}>), onClose lets the popup dismiss itself, the accepted file types come from the FIELD's schema rather than a hard-coded image/*, and the picker is AddLinkForm so it matches the toolbar's link popup. Upload logic is shared between the sidebar and inline paths. Drag-and-drop is NOT a reason to fork: upstream 19.1.1 has its own <Dropzone>, so those calls are parity. The inline dropzone root carries data-testid=\"image-picker-inline\" — Volto's convention for an element that exists only for tests to find. It was a bare unstyled class, which read as styling and got deleted as dead CSS once already. Its empty state is drawn by class names (image-upload-widget-empty), not inline styles, for the theme."
     },
     "volto/components/manage/Widgets/QueryWidget.jsx": {
       "upstream": "core/packages/volto/src/components/manage/Widgets/QueryWidget.jsx",
@@ -160,6 +180,11 @@
         "d8cca3b24": "home icon 18px -> 24px for WCAG 2.2. This shadow renders null — the frontend draws breadcrumbs inside the iframe — so there is no icon to size."
       }
     },
+    "volto/components/theme/Error/Error.jsx": {
+      "upstream": "core/packages/volto/src/components/theme/Error/Error.jsx",
+      "hash": "0dbe6d7830428675ab8b2a283d6571c5f067654e79e21bf0b0be95680220ae14",
+      "why": "Keeps the toolbar on the page shown when a route's data can't be loaded (a writer opening Site Setup gets \"Unauthorized\" here), so a signed-in author can go elsewhere, and puts the status on #view (data-status) for the theme's number. Which error view is shown is upstream's choice. The View shadow does the same for a page's own error."
+    },
     "volto/components/theme/Footer/Footer.jsx": {
       "upstream": "core/packages/volto/src/components/theme/Footer/Footer.jsx",
       "hash": "ccb58313ed4acadf4e0b62be03a9ba729b4fcc9ea497c1dbc60ab07774521e46",
@@ -173,12 +198,12 @@
     "volto/components/theme/Login/Login.jsx": {
       "upstream": "core/packages/volto/src/components/theme/Login/Login.jsx",
       "hash": "d83d0701ce41152027927d1f51e19894f44715ad3fde57fc010f5a90f4dd8e46",
-      "why": "Adds demo sign-in: a demo site's 'try editing' link (/login?demo&return_url=…) signs in with the site's demo account from runtimeConfig, so the visitor never sees the form. Also lists the registered iframe frontends (getURlsFromEnv + getDomainInitials) so it is clear which site is being signed into."
+      "why": "Adds demo sign-in: a demo site's 'try editing' link (/login?demo&return_url=…) signs in with the site's demo account from runtimeConfig, so the visitor never sees the form. Also lists the registered iframe frontends (getURlsFromEnv + getDomainInitials) so it is clear which site is being signed into. The page around the form is Mineral's two halves (AuthAside); the sign-in itself is upstream's."
     },
     "volto/components/theme/View/View.jsx": {
       "upstream": "core/packages/volto/src/components/theme/View/View.jsx",
       "hash": "e1d14b40a52ba19e4ad5e136216038b50a5aed45b8f7a2bb30eae163b39ac6ed",
-      "why": "Hydra renders the page in the preview iframe, so the admin must NOT render RenderedView at all; this fork replaces it with <Iframe>, mounted as the FIRST child so it keeps its position in the React tree whether content is null (loading) or loaded, and so is never remounted. A slot can add to the view, not remove its content render, so this cannot become a slot registration. Also redirects to /login without a token, where upstream renders <span/>.",
+      "why": "Hydra renders the page in the preview iframe, so the admin must NOT render RenderedView at all; this fork replaces it with <Iframe>, mounted as the FIRST child so it keeps its position in the React tree whether content is null (loading) or loaded, and so is never remounted. A slot can add to the view, not remove its content render, so this cannot become a slot registration. Also redirects to /login without a token, where upstream renders <span/>. Its error page keeps the toolbar and says its status (data-status), as the Error shadow does.",
       "declined": {
         "29a1bbb6e": "key={flattenToAppURL(content['@id'])} on RenderedView — we never render RenderedView, so there is nothing to key.",
         "6a8f3bdec": "AlternateHrefLangs — public-site SEO markup. The admin is not the public site; www is served by Nuxt/SSG, which emits its own hreflang."
@@ -206,6 +231,196 @@
       "declined": {
         "2371d419c": "the two apiSuffix cases. Not copied here: upstream's own Url.test.js is in vitest's `include` and now resolves `./Url` to our shadow, so those cases already run against our fork. This file holds only the hydra-specific cases."
       }
+    },
+    "volto/icons/add.svg": {
+      "upstream": "core/packages/volto/src/icons/add.svg",
+      "hash": "56db9b13d41267c9e77745b3427905d379bfaecae57d9d1d19f0c2bb5162ef5e",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/ahead.svg": {
+      "upstream": "core/packages/volto/src/icons/ahead.svg",
+      "hash": "ce8c7733baf1ed834d6d6f1f666f8dd2e56eb1c072c6ca1ef090dcb0f5605553",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/back.svg": {
+      "upstream": "core/packages/volto/src/icons/back.svg",
+      "hash": "8128c073b4bc2218b7193165788075c6df3d7aca4c3124eba7783161ec13e2a6",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/calendar.svg": {
+      "upstream": "core/packages/volto/src/icons/calendar.svg",
+      "hash": "d5853f594f70b4f9cce6f492bc19765fd86fdfe3665ec562aa4c0060fb5c0ee5",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/clear.svg": {
+      "upstream": "core/packages/volto/src/icons/clear.svg",
+      "hash": "fd9c209cd4a82bb828e806ddb76d9b1fb58f05db92e320742ee68e936f7df864",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/copy.svg": {
+      "upstream": "core/packages/volto/src/icons/copy.svg",
+      "hash": "d6241e85af88136d36138530ce729d301810060ac9161dc2ab47f306df11601f",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/cut.svg": {
+      "upstream": "core/packages/volto/src/icons/cut.svg",
+      "hash": "26b8aa44caa743da300c1b34173e6c3a67a3aae0a5e8b2ad8f71181152d8f6c9",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/delete.svg": {
+      "upstream": "core/packages/volto/src/icons/delete.svg",
+      "hash": "1de2c4dcccdb4422d12940634a737f710fa6cc473e859d7acee503369c64fce7",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/down-key.svg": {
+      "upstream": "core/packages/volto/src/icons/down-key.svg",
+      "hash": "690899e1235945b1953eeda9a9c96ccaf035102cb1c0133a3cc76a51bdd51a2d",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/download.svg": {
+      "upstream": "core/packages/volto/src/icons/download.svg",
+      "hash": "47f89fc6ee67f0cefa3bdef0c85ddc42249a0ae1c4e341c20df229b0dc1dfea3",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/drag.svg": {
+      "upstream": "core/packages/volto/src/icons/drag.svg",
+      "hash": "d045a4c6199a182bc45e40fe253d88666f487567f32744f0083a241508fadd87",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/file.svg": {
+      "upstream": "core/packages/volto/src/icons/file.svg",
+      "hash": "df7767353d54976a565241ecc7cc65f1c8b701554280461d403e4bb2c267f758",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/folder.svg": {
+      "upstream": "core/packages/volto/src/icons/folder.svg",
+      "hash": "1722693b1f943c9b78ba08585f43280b26b6b95b42382c714366d558e9696e81",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/home.svg": {
+      "upstream": "core/packages/volto/src/icons/home.svg",
+      "hash": "6185685e3b293168a1a50e1621befe81b141d055112d0c0037ccdfc5424b83f0",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/image.svg": {
+      "upstream": "core/packages/volto/src/icons/image.svg",
+      "hash": "5ba4de7984381ff5945d04987a491096bdc2f5cbbc731ba4105da61a97acafb1",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/info.svg": {
+      "upstream": "core/packages/volto/src/icons/info.svg",
+      "hash": "d06d398ffaff650534c822ee56973490f0fe4b9ee1fba189d6e07f2dc5f0cde8",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/left-key.svg": {
+      "upstream": "core/packages/volto/src/icons/left-key.svg",
+      "hash": "4632e1822049d0af55114b077d80b1dc67934896b569be3fdb1052e716b47442",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/link.svg": {
+      "upstream": "core/packages/volto/src/icons/link.svg",
+      "hash": "9b69065d98bdaa5ae7b7cb23cbe18255bf2375929af68f36f1725d2140c144fc",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/lock.svg": {
+      "upstream": "core/packages/volto/src/icons/lock.svg",
+      "hash": "6e64fa273851e02ea4f9b75e400bc02dff3af430cdd242065bd2fe7af6851d1a",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/log-out.svg": {
+      "upstream": "core/packages/volto/src/icons/log-out.svg",
+      "hash": "411f11ebf74a96edd805464b992b78c6ed1c73916361facf379bba1829cf2898",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/mobile.svg": {
+      "upstream": "core/packages/volto/src/icons/mobile.svg",
+      "hash": "5d18fd281bd4e0e0ea0a0fe8909af812bf34715e5ba9678bd38d2e44aa907ab0",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/more.svg": {
+      "upstream": "core/packages/volto/src/icons/more.svg",
+      "hash": "7971f8570a10dc20a5f0475794d12e833ed0cdd7fd273dfa2f495a0605fc4a63",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/pen.svg": {
+      "upstream": "core/packages/volto/src/icons/pen.svg",
+      "hash": "048b6ccd07da2d1f5108bfbe1d7292321e94cc127fe52a5fc173324fbbe7bc99",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/redo.svg": {
+      "upstream": "core/packages/volto/src/icons/redo.svg",
+      "hash": "37ec5b679c6c9ae3aeb0a354b7f1b7dc55fcd30231d8f19ea6506bbc793f1ffa",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/right-key.svg": {
+      "upstream": "core/packages/volto/src/icons/right-key.svg",
+      "hash": "0ca3d3c3b921c47d49b416319cd436b1d11e48c11eb4cbaa5cd24e5fa16088c7",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/save.svg": {
+      "upstream": "core/packages/volto/src/icons/save.svg",
+      "hash": "bdfe71b0f0e4420231d2b0dcf751f5b86c6a30414b74be8d6847ea052eac25d4",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/screen.svg": {
+      "upstream": "core/packages/volto/src/icons/screen.svg",
+      "hash": "2bec78c3cff87d360f09bb71a4cb45bf6bae986030ea8c6c739d6edbabfb61c6",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/settings.svg": {
+      "upstream": "core/packages/volto/src/icons/settings.svg",
+      "hash": "12ebc73d011962ae3800851ee1c0791fd53d704a2e7f6a1bdd62df7f684ec92a",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/share.svg": {
+      "upstream": "core/packages/volto/src/icons/share.svg",
+      "hash": "d9a87fcb349a7a5cbb275a18725a8afb22de1c72a265674755dabc8ff314e22b",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/show.svg": {
+      "upstream": "core/packages/volto/src/icons/show.svg",
+      "hash": "f4ad58ddb65bf0e0f666096bb8e620c993724ff889be435114b908c1791be1f0",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/tablet.svg": {
+      "upstream": "core/packages/volto/src/icons/tablet.svg",
+      "hash": "b708c54ade0350f309ef3344a950af3f4803df8f94446decb797d007109c7541",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/undo.svg": {
+      "upstream": "core/packages/volto/src/icons/undo.svg",
+      "hash": "e04bd5a076f7e37284cabe05bb3e813cbc5f4e121abb5a2b485808c2ab4e350a",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/unlock.svg": {
+      "upstream": "core/packages/volto/src/icons/unlock.svg",
+      "hash": "d5191e2ec68890db01ac5971612902f17d413368dad8858c5c94c71776790a2d",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/up-key.svg": {
+      "upstream": "core/packages/volto/src/icons/up-key.svg",
+      "hash": "c16e3c507f77b814ad228339edddcc3a2eec208f253a4b476f33414116ec2d88",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/upload.svg": {
+      "upstream": "core/packages/volto/src/icons/upload.svg",
+      "hash": "af6f048a917067a4d60537109dc8cd5373f4f5e60ade5cbcd8002926aaa5e837",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/user.svg": {
+      "upstream": "core/packages/volto/src/icons/user.svg",
+      "hash": "a4ec83e61a3d1455c08cc810d222fa9152f2e1e42e65821aa5ffb59112b7bb7d",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/warning.svg": {
+      "upstream": "core/packages/volto/src/icons/warning.svg",
+      "hash": "ca534b9cfa85f68b3d30992d92cb2a7350b84f5102ebdd42cfca0ca34e19e207",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
+    },
+    "volto/icons/zoom.svg": {
+      "upstream": "core/packages/volto/src/icons/zoom.svg",
+      "hash": "d4d9556b21939e5c476248dd4d35d321694856a73c5b670edacea53c3d0d64a8",
+      "why": "Mineral's drawing of this icon: a 24px line icon stroked in currentColor, so it takes the ink of where it sits. A picture only; Volto has no icon theme, and each component imports its icon by path."
     },
     "volto/routes.js": {
       "upstream": "core/packages/volto/src/routes.js",

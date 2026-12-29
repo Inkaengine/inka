@@ -54,10 +54,7 @@ test.describe('saving an edit', () => {
     await page.keyboard.type(TYPED);
     await expect(editor).toHaveText(TYPED);
 
-    await page
-      .locator('#toolbar-save, button:has-text("Save")')
-      .first()
-      .click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page).not.toHaveURL(/\/edit(\?|$)/, { timeout: 15000 });
 
     const after = await readPage();

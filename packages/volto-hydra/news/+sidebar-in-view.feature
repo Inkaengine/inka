@@ -1,0 +1,1 @@
+Mineral: scrolling up in the sidebar from a selected block's settings into a parent's marks that parent, in its row and with a light dashed line round it in the page. The selection stays on the block. @MAX-786

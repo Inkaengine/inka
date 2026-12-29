@@ -1,33 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector, shallowEqual } from 'react-redux';
 import { Link, useHistory, useLocation } from 'react-router-dom';
-import {
-  Container,
-  Button,
-  Form,
-  Input,
-  Segment,
-  Grid,
-  Header,
-  List,
-} from 'semantic-ui-react';
+import { Button, Form, Input } from 'semantic-ui-react';
 import { FormattedMessage, defineMessages, useIntl } from 'react-intl';
 import qs from 'query-string';
 
 import Helmet from '@plone/volto/helpers/Helmet/Helmet';
 import { useClient } from '@plone/volto/hooks/client/useClient';
 import config from '@plone/volto/registry';
-import Icon from '@plone/volto/components/theme/Icon/Icon';
 import {
   login,
   resetLoginRequest,
 } from '@plone/volto/actions/userSession/userSession';
 import { toast } from 'react-toastify';
-import Toast from '@plone/volto/components/manage/Toast/Toast';
-import aheadSVG from '@plone/volto/icons/ahead.svg';
-import clearSVG from '@plone/volto/icons/clear.svg';
-import { getURlsFromEnv } from '../../../../../utils/getSavedURLs';
-import getDomainInitials from '../../../../../utils/getDomainInitials';
+import AuthAside from '../../../../../components/Auth/AuthAside';
 import { LOGIN } from '@plone/volto/constants/ActionTypes';
 
 const messages = defineMessages({
@@ -95,12 +81,19 @@ const Login = (props) => {
   const [signInOptions, setSignInOptions] = useState(null);
   const [optionsError, setOptionsError] = useState(null);
   useEffect(() => {
-    dispatch({ type: 'GET_SIGN_IN_OPTIONS', request: { op: 'get', path: '@login' } })
+    dispatch({
+      type: 'GET_SIGN_IN_OPTIONS',
+      request: { op: 'get', path: '@login' },
+    })
       .then((result) => setSignInOptions(result.options))
-      .catch((failure) => setOptionsError(failure?.message || String(failure?.status)));
+      .catch((failure) =>
+        setOptionsError(failure?.message || String(failure?.status)),
+      );
   }, [dispatch]);
-  const demo = signInOptions?.find((option) => option.plugin === 'demo') ?? null;
-  const signInAsDemo = () => dispatch({ type: LOGIN, request: { op: 'post', path: '@login-demo' } });
+  const demo =
+    signInOptions?.find((option) => option.plugin === 'demo') ?? null;
+  const signInAsDemo = () =>
+    dispatch({ type: LOGIN, request: { op: 'post', path: '@login-demo' } });
   const returnUrl =
     query.return_url ||
     location.pathname.replace(/\/login\/?$/, '').replace(/\/logout\/?$/, '') ||
@@ -116,24 +109,15 @@ const Login = (props) => {
         toast.dismiss('loginFailed');
       }
     }
+    // Mineral (screen 1.2): a failed login is said in the form, in a banner
+    // above the fields, not in a toast; leaving the page forgets it.
     if (error) {
       if (toast.isActive('loggedOut')) {
         toast.dismiss('loggedOut');
       }
-      if (!toast.isActive('loginFailed')) {
-        toast.error(
-          <Toast
-            error
-            title={intl.formatMessage(messages.loginFailed)}
-            content={intl.formatMessage(messages.loginFailedContent)}
-          />,
-          { autoClose: false, toastId: 'loginFailed' },
-        );
-      }
     }
     return () => {
-      if (toast.isActive('loginFailed')) {
-        toast.dismiss('loginFailed');
+      if (error) {
         dispatch(resetLoginRequest());
       }
     };
@@ -164,224 +148,141 @@ const Login = (props) => {
     );
     event.preventDefault();
   };
+
   // Signing in with the demo account (or finding out whether the site has
   // one): say so instead of showing the form.
-  if (demoRequested && !error && !optionsError && (signInOptions === null || demo)) {
+  if (
+    demoRequested &&
+    !error &&
+    !optionsError &&
+    (signInOptions === null || demo)
+  ) {
     return (
-      <div id="page-login">
-        <Container>
-          <p style={{ margin: '3em 0', textAlign: 'center' }}>
-            Opening the editor…
-          </p>
-        </Container>
+      <div id="page-login" className="mineral-login">
+        <div className="mineral-login-aside">
+          <p className="mineral-login-opening">Opening the editor…</p>
+        </div>
       </div>
     );
   }
   /**
-   * Updated the Login Component to say the editor is Inka, and which sites it
-   * edits
+   * Mineral (screen 1.1): the editor's name and what it is for on the left,
+   * the form on a raised sheet on the right. Says the editor is Inka, which
+   * sites it edits, and keeps every way in the CMS offers (password, demo
+   * sign-in, register, forgotten password).
    */
   return (
-    <div id="page-login">
+    <div id="page-login" className="mineral-login">
       <Helmet title={intl.formatMessage(messages.Login)} />
-      <Container>
-        <Grid centered style={{ marginTop: '10px' }}>
-          <Grid.Column>
-            <Segment raised>
-              <Header as="h2">
-                <a href="https://inka.sh" style={{ color: 'inherit' }}>
-                  Inka
-                </a>
-                <Header.Subheader>Headless Visual Editor</Header.Subheader>
-              </Header>
-              {demoRequested && signInOptions && !demo ? (
-                <p role="alert" style={{ margin: '1em 0', color: '#a00' }}>
-                  This site offers no demo sign-in (no demo editor, such as
-                  plone.demoeditor, on the CMS).
-                </p>
-              ) : null}
-              {optionsError ? (
-                <p role="alert" style={{ margin: '1em 0', color: '#a00' }}>
-                  Could not read the site's sign-in options: {optionsError}
-                </p>
-              ) : null}
-              <p style={{ margin: '1em 0 0.5em' }}>Editor for</p>
-              <div style={{ display: 'flex', gap: '0.75em', flexWrap: 'wrap' }}>
-                {getURlsFromEnv().map(({ url, name }) => {
-                  const displayUrl = url.replace(/#.*$/, '');
-                  return (
-                    <a
-                      key={url}
-                      href={displayUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={displayUrl}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4em',
-                        padding: '0.3em 0.7em',
-                        borderRadius: '4px',
-                        background: '#f0f0f0',
-                        color: '#333',
-                        textDecoration: 'none',
-                        fontSize: '0.9em',
-                      }}
-                    >
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          width: '1.8em',
-                          height: '1.8em',
-                          borderRadius: '3px',
-                          background: '#007bb5',
-                          color: '#fff',
-                          fontWeight: 'bold',
-                          fontSize: '0.75em',
-                        }}
-                      >
-                        {getDomainInitials(url)}
-                      </span>
-                      {name || new URL(displayUrl).hostname}
-                    </a>
-                  );
-                })}
-              </div>
-            </Segment>
-          </Grid.Column>
-        </Grid>
-        <Grid centered>
-          <Grid.Column largeScreen={4} computer={4} tablet={6} mobile={16}>
-            <Form method="post" onSubmit={onLogin}>
-              <Segment.Group raised>
-                <Segment className="primary">
-                  <FormattedMessage id="Log In" defaultMessage="Login" />
-                </Segment>
-                <Segment secondary>
-                  <FormattedMessage
-                    id="Sign in to start session"
-                    defaultMessage="Sign in to start session"
-                  />
-                </Segment>
-                <Segment className="form">
-                  <Form.Field inline className="help">
-                    <Grid>
-                      <Grid.Row stretched>
-                        <Grid.Column width="4">
-                          <div className="wrapper">
-                            <label htmlFor="login">
-                              <FormattedMessage
-                                id="Login Name"
-                                defaultMessage="Login Name"
-                              />
-                            </label>
-                          </div>
-                        </Grid.Column>
-                        <Grid.Column width="8">
-                          {/* eslint-disable jsx-a11y/no-autofocus */}
-                          <Input
-                            id="login"
-                            name="login"
-                            placeholder={intl.formatMessage(messages.loginName)}
-                            autoFocus
-                          />
-                        </Grid.Column>
-                      </Grid.Row>
-                    </Grid>
-                  </Form.Field>
-                  <Form.Field inline className="help">
-                    <Grid>
-                      <Grid.Row stretched>
-                        <Grid.Column stretched width="4">
-                          <div className="wrapper">
-                            <label htmlFor="password">
-                              <FormattedMessage
-                                id="Password"
-                                defaultMessage="Password"
-                              />
-                            </label>
-                          </div>
-                        </Grid.Column>
-                        <Grid.Column stretched width="8">
-                          <Input
-                            type="password"
-                            id="password"
-                            autoComplete="current-password"
-                            name="password"
-                            placeholder={intl.formatMessage(messages.password)}
-                            tabIndex={0}
-                          />
-                        </Grid.Column>
-                      </Grid.Row>
-                    </Grid>
-                  </Form.Field>
-                  <Form.Field inline className="help">
-                    <Grid>
-                      <Grid.Row stretched>
-                        {config.settings.showSelfRegistration && (
-                          <Grid.Column stretched width="12">
-                            <p className="help">
-                              <Link to="/register">
-                                {intl.formatMessage(messages.register)}
-                              </Link>
-                            </p>
-                          </Grid.Column>
-                        )}
-                        <Grid.Column stretched width="12">
-                          <p className="help">
-                            <Link to="/passwordreset">
-                              {intl.formatMessage(messages.forgotPassword)}
-                            </Link>
-                          </p>
-                        </Grid.Column>
-                      </Grid.Row>
-                    </Grid>
-                  </Form.Field>
-                </Segment>
-                <Segment className="actions" clearing>
-                  <Button
-                    basic
-                    primary
-                    icon
-                    floated="right"
-                    type="submit"
-                    id="login-form-submit"
-                    aria-label={intl.formatMessage(messages.login)}
-                    title={intl.formatMessage(messages.login)}
-                    loading={loading}
-                    disabled={!isClient}
-                  >
-                    <Icon className="circled" name={aheadSVG} size="30px" />
-                  </Button>
-
-                  <Button
-                    basic
-                    secondary
-                    icon
-                    floated="right"
-                    id="login-form-cancel"
-                    as={Link}
-                    to="/"
-                    aria-label={intl.formatMessage(messages.cancel)}
-                    title={intl.formatMessage(messages.cancel)}
-                  >
-                    <Icon className="circled" name={clearSVG} size="30px" />
-                  </Button>
-                </Segment>
-              </Segment.Group>
-            </Form>
-            {demo ? (
-              <Segment basic textAlign="center">
-                <Button type="button" onClick={signInAsDemo} disabled={!isClient || loading}>
-                  {demo.title}
-                </Button>
-              </Segment>
-            ) : null}
-          </Grid.Column>
-        </Grid>
-      </Container>
+      <AuthAside />
+      <div className="mineral-login-sheet">
+        <Form
+          method="post"
+          onSubmit={onLogin}
+          className="mineral-login-form"
+          error={!!error}
+        >
+          <div className="mineral-login-title">
+            <h1>
+              <FormattedMessage id="Log in" defaultMessage="Log in" />
+            </h1>
+            <p>
+              <FormattedMessage
+                id="Sign in to start session"
+                defaultMessage="Sign in to start session"
+              />
+            </p>
+          </div>
+          {demoRequested && signInOptions && !demo ? (
+            <p role="alert" className="mineral-login-error">
+              This site offers no demo sign-in (no demo editor, such as
+              plone.demoeditor, on the CMS).
+            </p>
+          ) : null}
+          {optionsError ? (
+            <p role="alert" className="mineral-login-error">
+              Could not read the site's sign-in options: {optionsError}
+            </p>
+          ) : null}
+          {error ? (
+            <div role="alert" className="mineral-login-banner">
+              <b>{intl.formatMessage(messages.loginFailed)}</b>
+              <span>{intl.formatMessage(messages.loginFailedContent)}</span>
+            </div>
+          ) : null}
+          <Form.Field>
+            <label htmlFor="login">
+              <FormattedMessage id="Login Name" defaultMessage="Login Name" />
+            </label>
+            {/* eslint-disable jsx-a11y/no-autofocus */}
+            <Input
+              id="login"
+              name="login"
+              autoComplete="username"
+              placeholder={intl.formatMessage(messages.loginName)}
+              autoFocus
+            />
+          </Form.Field>
+          <Form.Field error={!!error}>
+            <div className="mineral-login-label-row">
+              <label htmlFor="password">
+                <FormattedMessage id="Password" defaultMessage="Password" />
+              </label>
+              <Link to="/passwordreset" className="mineral-login-forgot">
+                {intl.formatMessage(messages.forgotPassword)}
+              </Link>
+            </div>
+            <Input
+              type="password"
+              id="password"
+              autoComplete="current-password"
+              name="password"
+              placeholder={intl.formatMessage(messages.password)}
+              tabIndex={0}
+            />
+          </Form.Field>
+          <Button
+            primary
+            fluid
+            size="large"
+            type="submit"
+            id="login-form-submit"
+            aria-label={intl.formatMessage(messages.login)}
+            title={intl.formatMessage(messages.login)}
+            loading={loading}
+            disabled={!isClient}
+          >
+            {intl.formatMessage(messages.login)}
+          </Button>
+          {demo ? (
+            <Button
+              type="button"
+              basic
+              fluid
+              size="large"
+              onClick={signInAsDemo}
+              disabled={!isClient || loading}
+            >
+              {demo.title}
+            </Button>
+          ) : null}
+          <div className="mineral-login-foot">
+            {config.settings.showSelfRegistration && (
+              <Link to="/register">
+                {intl.formatMessage(messages.register)}
+              </Link>
+            )}
+            <Link
+              to="/"
+              id="login-form-cancel"
+              aria-label={intl.formatMessage(messages.cancel)}
+              title={intl.formatMessage(messages.cancel)}
+            >
+              {intl.formatMessage(messages.cancel)}
+            </Link>
+          </div>
+        </Form>
+      </div>
     </div>
   );
 };

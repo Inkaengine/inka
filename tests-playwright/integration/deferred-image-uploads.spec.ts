@@ -172,7 +172,7 @@ test.describe('Images held until save', () => {
     const image = await dropImage(helper, page, 'trigger-error.png');
     // Held once the folder is known to take images: then the page can be saved.
     await expect(image).toHaveAttribute('src', /^blob:/);
-    await page.locator('#toolbar-save').click();
+    await new AdminUIHelper(page).clickSave();
     await expect(page.locator('.Toastify__toast--error')).toContainText('trigger-error.png could not be uploaded, so the page was not saved');
     await expect(page).toHaveURL(/\/edit$/);
     expect(saves).toHaveLength(0);
@@ -187,6 +187,7 @@ test.describe('Images held until save', () => {
     const image = await dropImage(helper, page, 'held.png');
     await expect(image).toHaveAttribute('src', /^blob:/);
     await page.locator('#toolbar button.cancel').click();
+    await helper.leaveAnywayIfAsked();
     await page.waitForURL((url) => !url.pathname.endsWith('/edit'));
     expect(uploads).toHaveLength(0);
   });

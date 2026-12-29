@@ -1,0 +1,2058 @@
+/**
+ * Mineral: the admin's own pages (Paper rows 6-8), which show no site.
+ *
+ * Where the editor shows the site in a sheet, these show their own work in
+ * the same sheet: 14px from the window's edges, radius 20, on the ground,
+ * its content at the sheet's full width. Volto's markup stays as it is;
+ * only its look changes.
+ */
+
+/* ── The sheet ─────────────────────────────────────────────────────────── */
+@media only screen and (min-width: 1024px) {
+  body.view-contentsview .ui.basic.segment.content-area,
+  body.section-controlpanel .ui.basic.segment.content-area,
+  body
+    .ui.basic.segment.content-area:has(
+      > main
+        > :is(
+          #page-history,
+          #page-sharing,
+          #aliases,
+          #page-diff,
+          #linkstoitem,
+          #rules
+        )
+    ) {
+    min-height: calc(100vh - 2 * var(--gap-float));
+    box-sizing: border-box;
+    padding: 34px 36px 28px;
+    border-radius: var(--radius-xl);
+    margin: var(--gap-float) var(--gap-float) var(--gap-float) 0;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+  }
+
+  body.view-contentsview #main .content-area .ui.container.folder-contents,
+  body.section-controlpanel #main .content-area .ui.container,
+  body
+    #main
+    .content-area
+    > main
+    > :is(
+      #page-history,
+      #page-sharing,
+      #aliases,
+      #linkstoitem,
+      #rules
+    ).ui.container {
+    width: auto !important;
+    margin: 0 !important;
+  }
+}
+
+/* ── Folder contents (Paper 6.1, 6.2) ──────────────────────────────────
+ * Volto's top menu, trail, table and pagination, laid out as one grid:
+ * the trail with the folder's name under it as the page's title, the
+ * filter and Upload beside it, the column chooser over the table. The
+ * actions on chosen rows (rename to delete) leave the top menu and float
+ * as a dark bar at the bottom of the window while any of them can be used.
+ * Their names, Volto's own labels, are written on them. */
+
+.folder-contents #content-core > .ui.raised.segments {
+  display: grid;
+  align-items: end;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+  column-gap: 10px;
+  grid-template-areas:
+    'trail search upload'
+    'columns columns columns'
+    'table table table'
+    'pages pages pages';
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.folder-contents #content-core .ui.secondary.attached.top-menu.menu,
+.folder-contents #content-core .contents-breadcrumbs {
+  display: contents;
+}
+
+/* The trail, and the folder's name as the title. */
+.folder-contents #content-core .contents-breadcrumbs .ui.breadcrumb {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  grid-area: trail;
+}
+
+.folder-contents #content-core .contents-breadcrumbs .ui.breadcrumb .section,
+.folder-contents #content-core .contents-breadcrumbs .ui.breadcrumb .divider {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+.folder-contents
+  #content-core
+  .contents-breadcrumbs
+  .ui.breadcrumb
+  a.section:hover {
+  color: var(--color-accent-strong);
+}
+
+.folder-contents
+  #content-core
+  .contents-breadcrumbs
+  .ui.breadcrumb
+  .divider:has(+ .active.section) {
+  display: none;
+}
+
+.folder-contents
+  #content-core
+  .contents-breadcrumbs
+  .ui.breadcrumb
+  .active.section {
+  overflow: hidden;
+  flex-basis: 100%;
+  margin-top: 8px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-2xl);
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* The filter: a sunken pill, its search button at the end. */
+.folder-contents #content-core .top-menu-searchbox {
+  width: 260px;
+  border: 0 !important;
+  margin: 0 !important;
+  grid-area: search;
+}
+
+.folder-contents #content-core .top-menu-searchbox .search.item {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  padding: 0 4px 0 16px !important;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+}
+
+.folder-contents #content-core .top-menu-searchbox .ui.input {
+  min-width: 0;
+  flex: 1;
+}
+
+.folder-contents #content-core .top-menu-searchbox .search.item:focus-within {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.folder-contents #content-core .top-menu-searchbox .ui.input input {
+  height: 34px;
+  min-height: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: var(--text-base);
+  outline: none;
+}
+
+.folder-contents #content-core .top-menu-searchbox .ui.button,
+.folder-contents #content-core .top-menu-searchbox .zoom {
+  display: inline-flex;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+
+.folder-contents #content-core .top-menu-searchbox svg.icon {
+  width: 18px !important;
+  height: 18px !important;
+  fill: currentColor !important;
+}
+
+/* Upload: a round outlined button beside the filter. */
+.folder-contents #content-core .top-menu-menu:first-child {
+  display: flex;
+  border: 0;
+  margin: 0;
+  grid-area: upload;
+}
+
+.folder-contents #content-core .top-menu-menu:first-child .item.upload {
+  display: inline-flex;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  margin: 0;
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+}
+
+.folder-contents #content-core .top-menu-menu:first-child .item.upload:hover {
+  border-color: var(--color-ink-faint);
+  background: var(--color-surface-sunken);
+}
+
+.folder-contents #content-core .top-menu-menu:first-child .item.upload svg {
+  width: 18px !important;
+  height: 18px !important;
+  fill: currentColor !important;
+}
+
+/* The column chooser: a small round button over the table's right end. */
+.folder-contents #content-core .contents-breadcrumbs .selectIndex {
+  margin: 18px 0 8px !important;
+  grid-area: columns;
+  justify-self: end;
+}
+
+.folder-contents #content-core .contents-breadcrumbs .selectIndex > svg.icon,
+.folder-contents #content-core .contents-breadcrumbs .selectIndex > .icon {
+  width: 34px !important;
+  height: 34px !important;
+  box-sizing: border-box;
+  padding: 7px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  fill: var(--color-ink-muted) !important;
+}
+
+/* Semantic UI gives a dimmable's children "filter: blur(0)" even when not
+ * dimmed, which pins "position: fixed" to the page instead of the window. */
+.folder-contents .blurring.dimmable:not(.dimmed) > :not(.dimmer) {
+  filter: none;
+}
+
+/* The bar of actions on chosen rows: two of Volto's menus side by side,
+ * centred on the window, dark. Hidden while none of them can be used. */
+.folder-contents
+  #content-core
+  .top-menu-menu:not(:first-child, .top-menu-searchbox) {
+  position: fixed;
+  z-index: 20;
+  bottom: 24px;
+  display: none;
+  height: 44px;
+  align-items: center;
+  padding: 0 6px;
+  border: 0;
+  margin: 0;
+  background: var(--color-inverse);
+  box-shadow: var(--shadow-popover);
+  gap: 2px;
+}
+
+.folder-contents
+  #content-core:has(
+    .top-menu-menu:not(:first-child, .top-menu-searchbox) .item:not(.disabled)
+  )
+  .top-menu-menu:not(:first-child, .top-menu-searchbox) {
+  display: flex;
+}
+
+.folder-contents #content-core .top-menu-menu:nth-child(2) {
+  left: calc(50% + var(--shell-left, 0px) / 2);
+  padding-left: 10px;
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+  transform: translateX(-100%);
+}
+
+.folder-contents #content-core .top-menu-menu:nth-child(3) {
+  left: calc(50% + var(--shell-left, 0px) / 2);
+  padding-right: 10px;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+}
+
+.folder-contents #content-core .top-menu-menu:not(:first-child) .item {
+  display: inline-flex;
+  width: auto !important;
+  height: 32px;
+  align-items: center;
+  padding: 0 12px !important;
+  border-radius: var(--radius-full);
+  margin: 0 !important;
+  background: transparent !important;
+  color: var(--color-on-inverse) !important;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.folder-contents #content-core .top-menu-menu:not(:first-child) .item svg {
+  display: none;
+}
+
+.folder-contents #content-core .top-menu-menu:not(:first-child) .item::after {
+  content: attr(aria-label);
+}
+
+.folder-contents #content-core .top-menu-menu:not(:first-child) .item:hover {
+  background: color-mix(
+    in srgb,
+    var(--color-on-inverse) 12%,
+    transparent
+  ) !important;
+}
+
+.folder-contents #content-core .top-menu-menu:not(:first-child) .item.disabled {
+  opacity: 0.4 !important;
+}
+
+/* Delete is the last button of the last menu (Volto gives it no class). */
+.folder-contents
+  #content-core
+  .top-menu-menu:nth-child(3)
+  > .item:last-child:not(.disabled) {
+  border-radius: var(--radius-full) !important;
+  margin-left: 4px !important;
+  background: var(--color-danger) !important;
+}
+
+/* The table: rows 56 high on the sheet, a line between them, the header
+ * an eyebrow. */
+.folder-contents #content-core .contents-table-wrapper {
+  grid-area: table;
+}
+
+.folder-contents #content-core .contents-table-wrapper .ui.table {
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.folder-contents #content-core .contents-table-wrapper .ui.table thead th {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.folder-contents #content-core .contents-table-wrapper .ui.table tbody td {
+  height: 56px;
+  padding: 0 8px;
+  border-top: 0;
+  border-bottom: 1px solid var(--color-line-soft);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.folder-contents
+  #content-core
+  .contents-table-wrapper
+  .ui.table
+  tbody
+  tr:hover
+  td {
+  background: color-mix(in srgb, var(--color-ink) 3%, transparent);
+}
+
+.folder-contents
+  #content-core
+  .contents-table-wrapper
+  .ui.table
+  tbody
+  tr:has(.checked)
+  td {
+  background: var(--color-accent-wash);
+}
+
+.folder-contents
+  #content-core
+  .contents-table-wrapper
+  .ui.table
+  .ui.basic.icon.button {
+  padding: 4px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.folder-contents .contents-drag-cell {
+  width: 32px;
+}
+
+.folder-contents .contents-drag-cell svg.icon {
+  fill: var(--color-ink-faint) !important;
+}
+
+.folder-contents .contents-check-cell svg.icon.unchecked {
+  fill: var(--color-line) !important;
+}
+
+.folder-contents .contents-check-cell svg.icon.checked {
+  fill: var(--color-accent) !important;
+}
+
+.folder-contents .contents-title-cell .icon-align-name {
+  display: flex;
+  align-items: center;
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  gap: 8px;
+}
+
+.folder-contents .contents-title-cell .icon-align-name:hover {
+  color: var(--color-accent-strong);
+}
+
+.folder-contents .contents-title-cell .expire-align {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.folder-contents .contents-title-cell .icon-margin {
+  width: 40px !important;
+  height: 40px !important;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  margin: 0 !important;
+  background: var(--color-surface-sunken);
+  fill: var(--color-ink-muted) !important;
+}
+
+.folder-contents .contents-title-cell .expire-align > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Scheduled, expired, working copy: small chips after the title. */
+.folder-contents .contents-title-cell .ui.mini.button {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-full);
+  margin: 0;
+  background: var(--color-info-soft);
+  color: var(--color-info);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.folder-contents .contents-title-cell .ui.mini.button.expired-past {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* The state, a chip in its own tint. */
+.folder-contents .contents-state {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.folder-contents .contents-state svg {
+  display: none;
+}
+
+.folder-contents .contents-state-published {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.folder-contents .contents-state-pending {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.folder-contents .contents-state-private {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+
+/* The row's own menu: a faint "…" that turns ink. */
+.folder-contents .contents-actions-cell .dropdown-popup-trigger svg {
+  fill: var(--color-ink-faint) !important;
+}
+
+.folder-contents .contents-actions-cell .dropdown-popup-trigger:hover svg {
+  fill: var(--color-ink) !important;
+}
+
+/* Pages and "Show: 50, All". */
+.folder-contents #content-core .contents-pagination {
+  padding-top: 16px;
+  grid-area: pages;
+}
+
+.folder-contents #content-core .contents-pagination .ui.secondary.menu {
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.folder-contents #content-core .contents-pagination .ui.secondary.menu .item {
+  min-width: 32px;
+  height: 32px;
+  justify-content: center;
+  padding: 0 10px !important;
+  border-radius: var(--radius-full) !important;
+  margin: 0 2px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.folder-contents
+  #content-core
+  .contents-pagination
+  .ui.secondary.menu
+  .active.item {
+  background: var(--color-inverse) !important;
+  color: var(--color-on-inverse) !important;
+}
+
+.folder-contents #content-core .search-feedback {
+  position: absolute;
+}
+
+/* The column header over the drag grips: its settings icon, faint. */
+.folder-contents #content-core .contents-table-wrapper thead .configuration-svg,
+.folder-contents #content-core .contents-table-wrapper thead svg.icon {
+  fill: var(--color-ink-faint) !important;
+}
+
+/* A row's "…" menu (a popup on the body): plain ink icons, Delete in the
+ * danger colour, like every Mineral menu. */
+body.view-contentsview .dropdown-popup .item svg.icon {
+  width: 18px !important;
+  height: 18px !important;
+  fill: var(--color-ink-muted) !important;
+}
+
+body.view-contentsview .dropdown-popup .item.contents-delete-item {
+  color: var(--color-danger) !important;
+}
+
+body.view-contentsview .dropdown-popup .item.contents-delete-item svg.icon {
+  fill: currentColor !important;
+}
+
+body.view-contentsview .folder-contents .dropdown-popup-trigger {
+  fill: var(--color-ink-faint) !important;
+}
+
+/* While a dialog is open the bar of actions steps aside. */
+body.dimmed
+  .folder-contents
+  #content-core
+  .top-menu-menu:not(:first-child, .top-menu-searchbox) {
+  display: none !important;
+}
+
+/* ...and so do its tooltips, which would otherwise be left in a corner. */
+body.view-contentsview.dimmed .ui.mini.popup {
+  display: none !important;
+}
+
+/* Deleting from the contents (Volto's Confirm, known by its check for
+ * links to what goes): what goes is a list on a sunken card, and the
+ * button that deletes is in the danger colour. */
+body .ui.modal:has(> .content > .ui.inverted.dimmer) > .content > ul {
+  padding: 4px 0;
+  border-radius: var(--radius-md);
+  margin: 4px 0 0;
+  background: var(--color-surface-sunken);
+  list-style: none;
+}
+
+body .ui.modal:has(> .content > .ui.inverted.dimmer) > .content > ul > li {
+  padding: 8px 14px;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+body .ui.modal:has(> .content > .ui.inverted.dimmer) > .content > ul > li a {
+  color: var(--color-ink);
+}
+
+body
+  .ui.modal:has(> .content > .ui.inverted.dimmer)
+  > .actions
+  .ui.primary.button {
+  background: var(--color-danger) !important;
+  color: var(--color-on-accent) !important;
+}
+
+/* Upload (Paper 6.3): the drop area is a dashed card in the accent wash,
+ * its words and Browse centred. */
+body .contents-upload-modal .dashed {
+  border: 0 !important;
+  outline: none;
+}
+
+body .contents-upload-modal .dashed > .ui.segment {
+  padding: 22px 20px !important;
+  border: 1.5px dashed
+    color-mix(in srgb, var(--color-accent) 45%, var(--color-line)) !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--color-accent-wash) !important;
+  box-shadow: none !important;
+}
+
+body .contents-upload-modal .dashed > .ui.segment .ui.table,
+body .contents-upload-modal .dashed > .ui.segment .ui.table :is(tbody, tr, td) {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body .contents-upload-modal .dashed > .ui.segment .ui.table tr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+body .contents-upload-modal .dashed > .ui.segment .ui.table td:first-child {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* The files chosen: a plain list under the drop area, the name editable. */
+body .contents-upload-modal > .content > .ui.table {
+  width: 100%;
+  border: 0 !important;
+  margin: 16px 0 0;
+  background: transparent !important;
+  table-layout: auto;
+}
+
+body .contents-upload-modal > .content > .ui.table th {
+  width: auto !important;
+  padding: 0 8px 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+body .contents-upload-modal > .content > .ui.table td {
+  padding: 6px 8px !important;
+  border-top: 1px solid var(--color-line-soft) !important;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+body .contents-upload-modal > .content > .ui.table .file-name {
+  width: 100%;
+}
+
+body .contents-upload-modal > .content > .ui.table .close.icon {
+  color: var(--color-ink-faint);
+}
+
+body .contents-upload-modal > .content > .ui.table .close.icon:hover {
+  color: var(--color-danger);
+}
+
+/* ── A page's tools (Paper 7.1 to 7.5) ─────────────────────────────────
+ * History, sharing, addresses and links: Volto's raised segments become
+ * the sheet itself. The first segment is the page's title in display
+ * type, the second its words under it, the rest sections split by a
+ * line. Tables as in the folder's contents. */
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules)
+  > .ui.raised.segments {
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules)
+  > .ui.raised.segments
+  > .ui.segment {
+  padding: 18px 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-top: 1px solid var(--color-line-soft) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules)
+  > .ui.raised.segments
+  > .ui.segment:first-child {
+  padding: 0 0 6px;
+  border-top: 0 !important;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules)
+  > .ui.raised.segments
+  > .ui.segment:first-child
+  + .ui.segment {
+  padding: 0 0 20px;
+  border-top: 0 !important;
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules) h2,
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules) h3,
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules) .ui.header {
+  margin: 0 0 8px;
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules) .ui.table {
+  border: 0 !important;
+  margin: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules)
+  .ui.table
+  thead
+  th {
+  padding: 0 12px 8px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line) !important;
+  background: transparent !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules) .ui.table td {
+  height: 52px;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line-soft) !important;
+  background: transparent !important;
+  color: var(--color-ink);
+  font-size: var(--text-base);
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules)
+  .ui.table
+  tbody
+  tr:hover
+  td {
+  background: color-mix(
+    in srgb,
+    var(--color-surface-sunken) 55%,
+    transparent
+  ) !important;
+}
+
+:is(#page-history, #page-sharing, #aliases, #linkstoitem, #rules) .ui.table a {
+  color: var(--color-accent-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
+#page-history .ui.table td:first-child {
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+#page-history .ui.table svg.icon {
+  fill: var(--color-ink-faint) !important;
+}
+
+/* Compare versions (Inka's own view): its title in display type, its
+ * version pickers as eyebrows over two wells. */
+#page-diff {
+  padding: 0 !important;
+}
+
+#page-diff > h1 {
+  margin: 0 0 6px !important;
+  color: var(--color-ink);
+  font-size: var(--text-2xl);
+  line-height: 1.1;
+}
+
+#page-diff > p {
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-base);
+}
+
+#page-diff > p code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+#page-diff > .ui.table {
+  margin: 8px 0 14px;
+  background: transparent;
+}
+
+#page-diff > .ui.table th {
+  padding: 0 12px 0 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+#page-diff > .ui.table th .ui.selection.dropdown {
+  margin-top: 6px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The page tools' own Save and Cancel answer in words too, as pills: the
+ * main one filled and first, on the left under the work (Paper 7.3). */
+:is(#page-sharing, #aliases) .ui.segment.actions {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 20px;
+  gap: 8px;
+}
+
+:is(#page-sharing, #aliases)
+  .actions
+  .ui.button[aria-label]:is(.basic, .icon):has(> svg.icon, > i.icon) {
+  display: inline-flex;
+  width: auto !important;
+  height: var(--control-md);
+  align-items: center;
+  padding: 0 18px !important;
+  border-radius: var(--radius-full) !important;
+  margin: 0 !important;
+  background: var(--color-surface-raised) !important;
+  box-shadow: inset 0 0 0 1px var(--color-line) !important;
+  color: var(--color-ink) !important;
+  float: none;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+:is(#page-sharing, #aliases)
+  .actions
+  .ui.button[aria-label]:is(.basic, .icon):has(> svg.icon, > i.icon)
+  > :is(svg.icon, i.icon) {
+  display: none !important;
+}
+
+:is(#page-sharing, #aliases)
+  .actions
+  .ui.button[aria-label]:is(.basic, .icon):has(> svg.icon, > i.icon)::after {
+  content: attr(aria-label);
+}
+
+:is(#page-sharing, #aliases)
+  .actions
+  .ui.button.primary[aria-label]:is(.basic, .icon):has(> svg.icon, > i.icon) {
+  order: -1;
+  background: var(--color-accent) !important;
+  box-shadow: none !important;
+  color: var(--color-on-accent) !important;
+}
+
+/* Sharing's search: the magnifier sits in the well, not beside it. */
+#page-sharing .ui.action.input > .ui.icon.button {
+  background: transparent !important;
+  color: var(--color-ink-muted);
+}
+
+#page-sharing .ui.table td:first-child {
+  font-weight: var(--font-weight-semibold);
+}
+
+#page-sharing .ui.table td svg.icon {
+  fill: var(--color-accent) !important;
+}
+
+#page-sharing .ui.action.input {
+  max-width: 360px;
+  align-items: center;
+  padding-right: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+}
+
+#page-sharing .ui.action.input > input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#page-sharing .ui.action.input:focus-within {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+/* A worded button that is busy keeps its word, dimmed; Semantic's spinner
+ * would take the place of the word and squash the pill. */
+:is(.ui.modal > .actions, #page-sharing .actions, #aliases .actions)
+  .ui.loading.button[aria-label]:has(> svg.icon, > i.icon) {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+:is(.ui.modal > .actions, #page-sharing .actions, #aliases .actions)
+  .ui.loading.button[aria-label]:has(> svg.icon, > i.icon)::before {
+  display: none;
+}
+
+:is(.ui.modal > .actions, #page-sharing .actions, #aliases .actions)
+  .ui.loading.button[aria-label]:has(> svg.icon, > i.icon)::after {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  border: 0 !important;
+  margin: 0 !important;
+  animation: none !important;
+  color: inherit !important;
+}
+
+/* Addresses (Paper 7.4): Volto's two forms as sections of the sheet. */
+#aliases > .ui.raised.segments > .ui.form > .ui.segment {
+  padding: 20px 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-top: 1px solid var(--color-line-soft) !important;
+  margin: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#aliases .ui.form .field {
+  max-width: 420px;
+  margin: 10px 0 12px;
+}
+
+#aliases .ui.form p.help {
+  max-width: 640px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+#aliases .ui.form .ui.input input {
+  font-family: var(--font-mono);
+}
+
+#aliases .ui.form .ui.primary.button.disabled {
+  background: var(--color-surface-sunken) !important;
+  color: var(--color-ink-faint) !important;
+  opacity: 1 !important;
+}
+
+#aliases .ui.form .ui.checkbox label {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+/* Links and references (Paper 7.5): Volto puts each group's heading in
+ * the table as a row of header cells; it reads as a section heading, the
+ * first cell in ink, the others as eyebrows. */
+#linkstoitem > .ui.raised.segments > .ui.table {
+  margin-top: 18px;
+}
+
+#linkstoitem .ui.table tbody > tr > th {
+  padding: 22px 12px 8px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line) !important;
+  background: transparent !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+#linkstoitem .ui.table tbody > tr:first-child > th {
+  padding-top: 0 !important;
+}
+
+#linkstoitem .ui.table tbody > tr > th:first-child {
+  color: var(--color-ink) !important;
+  font-size: var(--text-base);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Site Setup (Paper 8.1 to 8.13) ────────────────────────────────────
+ * Every panel is Volto's raised segments on the sheet, as a page's tools
+ * are: the first segment the title in display type, a secondary one the
+ * words under it, the rest sections split by a line. Tables and forms
+ * are the ones used everywhere else. */
+
+body.section-controlpanel .content-area .ui.raised.segments {
+  border: 0;
+  margin: 0 0 28px;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.section-controlpanel .content-area .ui.raised.segments > .ui.segment {
+  padding: 18px 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-top: 1px solid var(--color-line-soft) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body.section-controlpanel
+  .content-area
+  .ui.raised.segments
+  > .ui.segment:first-child:not(:has(.field, .ui.segment)) {
+  padding: 0 0 6px;
+  border-top: 0 !important;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+body.section-controlpanel
+  .content-area
+  .ui.raised.segments
+  > .ui.segment:first-child
+  + .ui.secondary.segment {
+  padding: 0 0 20px;
+  border-top: 0 !important;
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+}
+
+body.section-controlpanel .content-area .ui.table {
+  border: 0 !important;
+  margin: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body.section-controlpanel .content-area .ui.table thead th {
+  padding: 0 10px 8px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line) !important;
+  background: transparent !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+body.section-controlpanel .content-area .ui.table td {
+  height: 52px;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line-soft) !important;
+  background: transparent !important;
+  color: var(--color-ink);
+  font-size: var(--text-base);
+}
+
+body.section-controlpanel .content-area .ui.table tbody tr:hover td {
+  background: color-mix(
+    in srgb,
+    var(--color-surface-sunken) 55%,
+    transparent
+  ) !important;
+}
+
+/* The first page (8.1): Paper's groups, a heading in display type with
+ * how many panels it holds, and under it each panel as a card: Volto's own
+ * icon for it on a tile in the accent's wash, its name, and a line saying
+ * what it holds. */
+.mineral-setup .mineral-setup-groups {
+  display: flex;
+  flex-direction: column;
+  padding-top: 18px;
+  gap: 30px;
+}
+
+.mineral-setup .mineral-setup-group-title {
+  display: flex;
+  align-items: baseline;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-line-soft);
+  margin: 0 0 14px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-regular);
+  gap: 10px;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.mineral-setup .mineral-setup-count {
+  color: var(--color-ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0;
+}
+
+.mineral-setup .mineral-setup-list {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  list-style: none;
+}
+
+.mineral-setup .mineral-setup-list > li {
+  display: flex;
+  margin: 0;
+}
+
+.mineral-setup a.mineral-setup-item {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line-soft);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  gap: 14px;
+  text-decoration: none;
+  transition:
+    border-color var(--motion-press),
+    background-color var(--motion-press),
+    box-shadow var(--motion-press);
+}
+
+.mineral-setup a.mineral-setup-item:hover {
+  border-color: var(--color-accent-soft);
+  background: var(--color-accent-wash);
+  box-shadow: var(--shadow-thumb);
+}
+
+.mineral-setup a.mineral-setup-item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.mineral-setup .mineral-setup-icon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-wash);
+  color: var(--color-accent-strong);
+}
+
+.mineral-setup a.mineral-setup-item:hover .mineral-setup-icon {
+  background: var(--color-accent-soft);
+}
+
+.mineral-setup .mineral-setup-icon > svg.icon {
+  fill: currentColor !important;
+}
+
+.mineral-setup .mineral-setup-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding-top: 1px;
+  gap: 3px;
+}
+
+.mineral-setup .mineral-setup-name {
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+}
+
+.mineral-setup .mineral-setup-desc {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.mineral-setup a.mineral-setup-item:hover .mineral-setup-name {
+  color: var(--color-accent-strong);
+}
+
+/* What is running (Paper 8.1's card): the versions in a sunken box, their
+ * list in columns, in mono, so they read as reference, not as settings. */
+body.section-controlpanel
+  .content-area
+  .mineral-setup
+  .ui.raised.segments.mineral-setup-versions {
+  padding: 18px 22px 8px;
+  border-radius: var(--radius-lg);
+  margin-top: 36px;
+  background: var(--color-surface-sunken);
+}
+
+body.section-controlpanel
+  .content-area
+  .mineral-setup-versions
+  > .ui.segment.primary {
+  padding: 0 0 10px !important;
+  border-top: 0 !important;
+  color: var(--color-ink-muted) !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-xs) !important;
+  font-weight: var(--font-weight-semibold) !important;
+  letter-spacing: var(--tracking-wide) !important;
+  text-transform: uppercase;
+}
+
+body.section-controlpanel
+  .content-area
+  .mineral-setup-versions
+  > .ui.segment.attached {
+  padding: 0 !important;
+  border-top: 0 !important;
+}
+
+/* Before the versions arrive (or where they never do) no empty box. */
+body.section-controlpanel
+  .content-area
+  .mineral-setup-versions
+  > .ui.segment.attached:empty {
+  display: none;
+}
+
+.mineral-setup-versions ul {
+  padding-left: 0;
+  margin: 0 0 14px;
+  column-gap: 28px;
+  columns: 3 220px;
+  list-style: none;
+}
+
+.mineral-setup-versions li {
+  padding: 3px 0;
+  break-inside: avoid;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.mineral-setup-versions h3 {
+  margin: 6px 0 8px;
+  color: var(--color-ink-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+/* A list with one page has no pages to choose: no empty box under it. */
+body.section-controlpanel .contents-pagination:has(.menu > .menu:empty) {
+  display: none;
+}
+
+/* A settings panel (8.2): Volto's form puts the title in a segment of its
+ * own, an h1 sized inline; it is the page's title in display type. */
+body.section-controlpanel
+  .content-area
+  .ui.raised.segments
+  > .ui.segment:first-child:has(.field, .ui.segment) {
+  padding: 0;
+  border-top: 0 !important;
+}
+
+#page-controlpanel .ui.form .ui.segment.primary {
+  padding: 0 0 18px !important;
+  border: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#page-controlpanel .ui.form .ui.segment.primary > h1 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-2xl) !important;
+  line-height: 1.1;
+}
+
+#page-controlpanel .ui.form .inline.field {
+  max-width: 720px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line-soft);
+  margin: 0 !important;
+}
+
+/* Its fieldsets, when it has more than one: Volto's tabs as a segmented
+ * control, the open one raised. */
+#page-controlpanel .ui.form .formtabs.menu {
+  display: inline-flex;
+  min-height: 0;
+  padding: 3px;
+  border: 0 !important;
+  border-radius: var(--radius-full);
+  margin: 0 0 18px;
+  background: var(--color-surface-sunken);
+  gap: 2px;
+}
+
+#page-controlpanel .ui.form .formtabs.menu > .item {
+  padding: 6px 14px !important;
+  border: 0 !important;
+  border-radius: var(--radius-full) !important;
+  margin: 0 !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+#page-controlpanel .ui.form .formtabs.menu > .item.active {
+  background: var(--color-surface-raised) !important;
+  box-shadow: var(--shadow-thumb);
+  color: var(--color-ink) !important;
+}
+
+/* ── A page with nothing to show (Paper 9.1, 9.2) ─────────────────────────
+ * Not found, no access, forbidden: Volto's own words, in the sheet beside
+ * the rail. The title in the display face, the words muted in a 560px
+ * column, Volto's links as they are, and the page's number large and
+ * quiet at the right. */
+
+@media only screen and (min-width: 1024px) {
+  body .ui.basic.segment.content-area:has(> main > #view.mineral-nothing-here),
+  body.view-unauthorized .ui.basic.segment.content-area {
+    position: relative;
+    overflow: hidden;
+    min-height: calc(100vh - 2 * var(--gap-float));
+    box-sizing: border-box;
+    padding: 34px 36px 28px;
+    border-radius: var(--radius-xl);
+    margin: var(--gap-float) var(--gap-float) var(--gap-float) 0;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+  }
+}
+
+#view.mineral-nothing-here > *,
+body.view-unauthorized .content-area main .view-wrapper {
+  position: relative;
+  z-index: 1;
+  width: auto !important;
+  max-width: 600px;
+  margin: 0 !important;
+  font-family: var(--font-ui) !important;
+  text-align: left !important;
+}
+
+#view.mineral-nothing-here h1,
+body.view-unauthorized .content-area main .view-wrapper h1 {
+  margin: 30px 0 22px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 48px !important;
+  text-align: left !important;
+}
+
+#view.mineral-nothing-here h3,
+body.view-unauthorized .content-area main .view-wrapper h3 {
+  margin: 0 0 12px;
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+#view.mineral-nothing-here p,
+body.view-unauthorized .content-area main .view-wrapper p {
+  width: auto !important;
+  max-width: 560px;
+  margin: 0 0 14px !important;
+  color: var(--color-ink-muted);
+  font-size: 17px;
+  line-height: 26px;
+  text-align: left !important;
+}
+
+#view.mineral-nothing-here p a:not(.button),
+body.view-unauthorized .content-area main .view-wrapper p a {
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#view.mineral-nothing-here code {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+/* Its one or two ways on: pills, the main one filled. */
+#view.mineral-nothing-here p:has(> .ui.button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 22px !important;
+  gap: 10px;
+}
+
+#view.mineral-nothing-here p > a:not(.ui.button):last-child:not(:first-child) {
+  display: inline-flex;
+  height: var(--control-md);
+  align-items: center;
+  padding: 0 18px;
+  border-radius: var(--radius-full);
+  margin: 0 !important;
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-ink) !important;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none !important;
+}
+
+/* The number. */
+@media only screen and (min-width: 1024px) {
+  body
+    .ui.basic.segment.content-area:has(
+      > main > #view.mineral-nothing-here[data-status]
+    )::after,
+  body.view-unauthorized .ui.basic.segment.content-area::after {
+    position: absolute;
+    top: 126px;
+    right: 56px;
+    color: var(--color-line);
+    content: '';
+    font-family: var(--font-display);
+    font-size: 260px;
+    line-height: 240px;
+    pointer-events: none;
+  }
+
+  body
+    .ui.basic.segment.content-area:has(
+      > main > #view.mineral-nothing-here[data-status='404']
+    )::after {
+    content: '404';
+  }
+
+  body
+    .ui.basic.segment.content-area:has(
+      > main
+        > #view.mineral-nothing-here:is(
+          [data-status='401'],
+          [data-status='403']
+        )
+    )::after,
+  body.view-unauthorized .ui.basic.segment.content-area::after {
+    content: '403';
+  }
+}
+
+/* ── A type's fields (Site Setup › Content types › Fields) ─────────────
+ * Volto's schema editor: its title in the display face, no second card
+ * inside the sheet, fieldsets as tabs with their edit and remove in
+ * Mineral's colours, each field a ruled row with its edit and remove
+ * beside the field rather than over it. */
+
+#page-controlpanel-schema > .ui.disabled.header {
+  margin: 0 0 22px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 48px;
+  opacity: 1;
+}
+
+#page-controlpanel-schema > .ui.container {
+  width: auto !important;
+  margin: 0 !important;
+}
+
+#page-controlpanel-schema .ui.raised.segments,
+#page-controlpanel-schema .ui.raised.segments > .ui.segment,
+#page-controlpanel-schema .ui.segments {
+  padding: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#page-controlpanel-schema .tabular.menu {
+  min-height: 0;
+  border-bottom: 1px solid var(--color-line-soft) !important;
+  margin: 0 0 8px !important;
+  gap: 4px;
+}
+
+#page-controlpanel-schema .tabular.menu > .item {
+  padding: 10px 12px !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  margin: 0 0 -1px !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  gap: 4px;
+}
+
+#page-controlpanel-schema .tabular.menu > .item.active {
+  border-bottom-color: var(--color-accent) !important;
+  color: var(--color-ink) !important;
+}
+
+#page-controlpanel-schema .ui.noborder.button {
+  padding: 4px !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+#page-controlpanel-schema i.blue.icon {
+  color: var(--color-accent) !important;
+}
+
+#page-controlpanel-schema i.red.icon {
+  color: var(--color-danger) !important;
+}
+
+#page-controlpanel-schema i.grey.icon,
+#page-controlpanel-schema i.drag.handle {
+  color: var(--color-ink-faint) !important;
+}
+
+#page-controlpanel-schema i.large.icon {
+  font-size: 1em;
+}
+
+#page-controlpanel-schema .inline.field {
+  max-width: 960px;
+  padding: 12px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line-soft) !important;
+  margin: 0 !important;
+}
+
+#page-controlpanel-schema .inline.field .wrapper {
+  height: auto !important;
+  min-height: 0 !important;
+  border: 0 !important;
+}
+
+#page-controlpanel-schema .inline.field .wrapper > label {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+#page-controlpanel-schema .inline.field .eight.wide.column:has(> .toolbar) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 8px;
+}
+
+#page-controlpanel-schema [data-rbd-draggable-id]:has(> .inline.field) {
+  margin: 0 !important;
+}
+
+#page-controlpanel-schema .inline.field .eight.wide.column > .toolbar {
+  position: static !important;
+  display: flex;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: none;
+  align-items: center;
+  order: 2;
+  padding-top: 8px;
+  margin: 0 !important;
+}
+
+#page-controlpanel-schema
+  .inline.field
+  .eight.wide.column:has(> .toolbar)
+  > :not(.toolbar) {
+  min-width: 0;
+  flex: 1;
+}
+
+#page-controlpanel-schema .inline.field.addfield .wrapper > label {
+  color: var(--color-accent-strong);
+}
+
+/* ── A plain add or edit form ───────────────────────────────────────────
+ * A type whose page isn't written on (an image, a file) is added and
+ * edited in Volto's own form. It takes the settings pattern (8.2): in the
+ * sheet beside the rail, "Add Image" as the page's title in the display
+ * face, its fieldsets as a segmented control, each label beside its field
+ * on a ruled row; Save and Cancel stay in the rail. */
+
+@media only screen and (min-width: 1024px) {
+  body
+    .ui.basic.segment.content-area:has(
+      > main :is(#page-add, #page-edit) .ui.raised.segments
+    ) {
+    min-height: calc(100vh - 2 * var(--gap-float));
+    box-sizing: border-box;
+    padding: 34px 36px 48px;
+    border-radius: var(--radius-xl);
+    margin: var(--gap-float) var(--gap-float) var(--gap-float) 0;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+  }
+}
+
+:is(#page-add, #page-edit) > .ui.container:has(.ui.raised.segments) {
+  width: auto !important;
+  max-width: none;
+  margin: 0 !important;
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments {
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments .formtabs.menu {
+  display: inline-flex !important;
+  width: auto !important;
+  min-height: 0;
+  align-self: flex-start;
+  order: -1;
+  padding: 3px;
+  border: 0 !important;
+  border-radius: var(--radius-full);
+  margin: 0 0 18px;
+  background: var(--color-surface-sunken);
+  gap: 2px;
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments .formtabs.menu > .item {
+  width: auto;
+  flex: none !important;
+  padding: 6px 14px !important;
+  border: 0 !important;
+  border-radius: var(--radius-full) !important;
+  margin: 0 !important;
+  color: var(--color-ink-muted) !important;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+:is(#page-add, #page-edit)
+  .ui.form
+  .ui.raised.segments
+  .formtabs.menu
+  > .item.active {
+  background: var(--color-surface-raised) !important;
+  box-shadow: var(--shadow-thumb);
+  color: var(--color-ink) !important;
+}
+
+/* The form's title: Volto's small grey band, made the page's title. */
+:is(#page-add, #page-edit)
+  .ui.form
+  .ui.raised.segments
+  .ui.secondary.attached.segment {
+  order: -2;
+  padding: 0 0 22px !important;
+  border: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 48px;
+  text-transform: none;
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments .inline.field {
+  max-width: 860px;
+  padding: 12px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-line-soft) !important;
+  margin: 0 !important;
+  background: transparent;
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments .inline.field .wrapper {
+  height: auto !important;
+  min-height: 0 !important;
+  border: 0 !important;
+}
+
+:is(#page-add, #page-edit)
+  .ui.form
+  .ui.raised.segments
+  .inline.field
+  .wrapper
+  > label {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+:is(#page-add, #page-edit) .ui.form .ui.raised.segments > div > .ui.message {
+  max-width: 860px;
+  margin: 0 0 14px !important;
+}
+
+/* ── Your profile, your password (Paper 1.5) ───────────────────────────────
+ * Volto's profile, change-password and register forms as pages: in the sheet beside the rail, its title
+ * in the display face, Cancel and Save as words at the top right, and the
+ * fields two by two, each label above its field; the long ones (biography,
+ * portrait) take the whole width. */
+
+@media only screen and (min-width: 1024px) {
+  body:is(
+      .section-personal-information,
+      .section-change-password,
+      .section-register
+    )
+    .ui.basic.segment.content-area {
+    min-height: calc(100vh - 2 * var(--gap-float));
+    box-sizing: border-box;
+    padding: 34px 36px 28px;
+    border-radius: var(--radius-xl);
+    margin: var(--gap-float) var(--gap-float) var(--gap-float) 0;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+  }
+}
+
+:is(#page-personal-information, #page-change-password, #page-register),
+:is(#page-personal-information, #page-change-password, #page-register)
+  > .ui.container {
+  width: auto !important;
+  max-width: none;
+  margin: 0 !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.form {
+  position: relative !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.raised.segments,
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.raised.segments
+  > .ui.segment,
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.raised.segments
+  > .ui.segment
+  > .ui.segment {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment.primary {
+  padding: 0 0 26px !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment.primary
+  h1 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl) !important;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 48px;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.raised.segments
+  > .ui.segment:has(> .inline.field) {
+  display: grid;
+  max-width: 760px;
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-line-soft);
+  gap: 18px 22px;
+  grid-template-columns: 1fr 1fr;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment
+  > .ui.segment.primary {
+  grid-column: 1 / -1;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field {
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field:is(
+    .field-wrapper-description,
+    .field-wrapper-portrait,
+    [class*='field-wrapper-biography']
+  ) {
+  grid-column: 1 / -1;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field
+  > .ui.grid {
+  margin: 0;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field
+  > .ui.grid
+  > .row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  gap: 6px;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field
+  > .ui.grid
+  > .row
+  > .column {
+  width: 100% !important;
+  padding: 0 !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field
+  .wrapper
+  > label {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field
+  .help {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+/* Cancel and Save, at the top right of the page, as on every page of
+ * the sheet. */
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment.actions {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  padding: 0 !important;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: 8px;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment.actions
+  .ui.button {
+  height: var(--control-md);
+  padding: 0 18px;
+  border-radius: var(--radius-full);
+  margin: 0;
+  float: none;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The title stands over the card, in the page's head, and Volto's 60px
+ * label box (made for labels beside their fields) gives way. */
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.raised.segments
+  > .ui.segment:has(> .inline.field) {
+  position: static !important;
+  margin-top: 80px !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment
+  > .ui.segment.primary {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .inline.field
+  .wrapper {
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.form
+  .ui.segment.actions {
+  position: absolute !important;
+}
+
+/* The form's "there were some errors" banner runs across both columns. */
+:is(#page-personal-information, #page-change-password, #page-register)
+  .ui.segment
+  > .ui.message {
+  margin: 0 !important;
+  grid-column: 1 / -1;
+}
+
+/* ── Connect an agent (Inka) ───────────────────────────────────────────────
+ * A question put to the signed-in person, like the sign-in itself: one
+ * card on the ground, the title in the display face, Allow and Cancel. */
+
+body .ui.container.connect-agent {
+  width: auto !important;
+  max-width: min(var(--container-dialog), calc(100vw - 32px)) !important;
+  box-sizing: border-box;
+  padding: 36px 40px 32px;
+  border-radius: var(--radius-xl);
+  margin: 14vh auto 0 !important;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+
+body .ui.container.connect-agent h1 {
+  margin: 0 0 14px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 48px;
+}
+
+body .ui.container.connect-agent p {
+  margin: 0 0 22px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-base);
+  line-height: var(--leading-base, 24px);
+}
+
+/* A folder's own rules: under its title, the rules it has and the one to
+ * add, as a section of the sheet rather than a card of its own. */
+#rules > .ui.segment {
+  padding: 18px 0 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-top: 1px solid var(--color-line-soft) !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+#rules > .ui.segment > div[style*='flex'] {
+  max-width: 560px;
+  align-items: center;
+  margin-top: 8px;
+  font-weight: var(--font-weight-regular);
+  gap: 10px;
+}
+
+#rules > .ui.segment .ui.selection.dropdown {
+  min-width: 0;
+  flex: 1;
+}
+
+#rules > .ui.segment .ui.button {
+  margin: 0 !important;
+}
+
+#page-controlpanel-schema .inline.field.addfield .toolbar {
+  top: 0 !important;
+  bottom: 0;
+  height: auto !important;
+  align-items: center;
+}

@@ -18,11 +18,18 @@ export { SidebarPortalTargetContext };
  * @param {string} tab Element id where to insert sidebar content (ignored - context required)
  * @returns {string} Rendered sidebar
  */
+// A layout effect on the client (React warns about one on the server).
+const useClientLayoutEffect =
+  typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
+
 const SidebarPortal = ({ children, selected }) => {
   const [isClient, setIsClient] = React.useState(null);
   const overrideTarget = React.useContext(SidebarPortalTargetContext);
 
-  React.useEffect(() => setIsClient(true), []);
+  // Before the browser draws: with a passive effect the sidebar was drawn
+  // once without this block's settings, then again with them, and everything
+  // under them moved down.
+  useClientLayoutEffect(() => setIsClient(true), []);
 
   // Hydra takes full control: ONLY render when context is set
   // This suppresses Volto's normal sidebar rendering (which has no context)

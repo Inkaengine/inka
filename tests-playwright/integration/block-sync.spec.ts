@@ -1772,7 +1772,7 @@ test.describe('fieldRules - a rule that refuses a value', () => {
 
     // Not helper.saveContent(): that waits for the redirect a SUCCESSFUL save
     // makes, and the whole point here is that there isn't one.
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
 
     // Refused: the editor says which field, and the page is still being edited.
     // The shadow reports a block error as a toast naming the field, which is
@@ -1816,7 +1816,7 @@ test.describe('fieldRules - a rule that refuses a value', () => {
       helper.getIframe().locator('[data-block-uid="intro-1"]'),
     ).toBeVisible({ timeout: 15000 });
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
 
     // Saved: the editor leaves edit mode, which a refused save never does.
     await expect(page).not.toHaveURL(/\/edit(\?|$)/, { timeout: 15000 });
@@ -1871,7 +1871,7 @@ test.describe('fieldRules - a rule that refuses a value', () => {
       helper.getIframe().locator('[data-block-uid="intro-1"]'),
     ).toBeVisible({ timeout: 15000 });
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
 
     await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(/\/edit(\?|$)/);
@@ -1937,7 +1937,7 @@ test.describe('fieldRules - a rule that refuses a value', () => {
       helper.getIframe().locator('[data-block-uid="intro-1"]'),
     ).toBeVisible({ timeout: 15000 });
 
-    await page.locator('#toolbar-save, button:has-text("Save")').first().click();
+    await new AdminUIHelper(page).clickSave();
 
     await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(/\/edit(\?|$)/);

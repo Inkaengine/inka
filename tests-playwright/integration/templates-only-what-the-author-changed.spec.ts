@@ -235,6 +235,7 @@ test.describe('unlocking a template locks it on the site, as editing a page does
     await helper.unlockTemplate(head);
     await expect.poll(async () => (await lockOf(template, helper.authToken))?.locked).toBe(true);
     await page.getByRole('navigation', { name: 'Toolbar' }).getByRole('button', { name: 'Cancel' }).click();
+    await helper.leaveAnywayIfAsked();
     await expect(page).not.toHaveURL(/\/edit$/);
     await expect.poll(async () => (await lockOf(template, helper.authToken))?.locked, { message: 'leaving the editor lets it go' }).toBe(false);
   });
@@ -255,6 +256,7 @@ test.describe('unlocking a template locks it on the site, as editing a page does
     await helper.lockTemplate(head, 'commit');
 
     await page.getByRole('navigation', { name: 'Toolbar' }).getByRole('button', { name: 'Cancel' }).click();
+    await helper.leaveAnywayIfAsked();
     await expect(page).not.toHaveURL(/\/edit$/);
     await expect.poll(async () => (await lockOf(template, helper.authToken))?.locked, { message: 'leaving the editor lets it go' }).toBe(false);
     expect(JSON.stringify((await stored(template, helper.authToken)).blocks), 'the template is as it was').not.toContain('Its own heading changed');

@@ -40,9 +40,11 @@ const updateStickyOffsets = (containerRef) => {
 
   let cumulativeTop = 0;
   stickyHeaders.forEach((header) => {
-    header.style.top = `${cumulativeTop}px`;
+    const top = `${cumulativeTop}px`;
+    if (header.style.top !== top) header.style.top = top;
     cumulativeTop += header.offsetHeight;
   });
+  return stickyHeaders;
 };
 
 const messages = defineMessages({
@@ -94,26 +96,41 @@ const Sidebar = (props) => {
   const toolbarExpanded = useSelector((state) => state.toolbar.expanded);
   const type = useSelector((state) => state.schema?.schema?.title);
 
-  // Update sticky header offsets when DOM changes
+  // Update sticky header offsets when the headers change, before the browser
+  // draws them. A new block selection mounts new headers with no offset of
+  // their own (top: 0); measured a frame later (in a requestAnimationFrame),
+  // the frame in between drew them stacked on the page's row, and the trail
+  // jumped down into place. The observers' callbacks run after layout and
+  // before paint, and reading offsetHeight lays out anyway, so the offsets
+  // are right in the first frame the headers are seen in. A header that
+  // changes height without being replaced (a name or a marker coming in, the
+  // sidebar narrowed) moves the ones under it at once, the same way.
   useEffect(() => {
-    // Initial calculation (deferred to ensure layout is complete)
-    requestAnimationFrame(() => updateStickyOffsets(sidebarContentRef));
-
-    // Set up MutationObserver to recalculate when headers change
-    if (sidebarContentRef.current) {
-      const observer = new MutationObserver(() => {
-        // Use requestAnimationFrame to ensure DOM layout is complete
-        // before measuring header heights and setting top offsets
-        requestAnimationFrame(() => updateStickyOffsets(sidebarContentRef));
-      });
-
-      observer.observe(sidebarContentRef.current, {
-        childList: true,
-        subtree: true,
-      });
-
-      return () => observer.disconnect();
-    }
+    const wrapper = sidebarContentRef.current;
+    if (!wrapper) return undefined;
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => updateStickyOffsets(sidebarContentRef))
+        : null;
+    let observed = [];
+    const update = () => {
+      const headers = [...(updateStickyOffsets(sidebarContentRef) || [])];
+      const same =
+        headers.length === observed.length &&
+        headers.every((header, i) => header === observed[i]);
+      if (resizeObserver && !same) {
+        resizeObserver.disconnect();
+        headers.forEach((header) => resizeObserver.observe(header));
+        observed = headers;
+      }
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(wrapper, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      if (resizeObserver) resizeObserver.disconnect();
+    };
   }, []);
 
   const onToggleExpanded = () => {

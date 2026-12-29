@@ -209,22 +209,38 @@
   background: #f5f5f5;
 }
 
-.hydra-sidebar .child-block-item .drag-handle {
+.hydra-sidebar .child-block-item .drag-handle,
+body > .child-block-item .drag-handle {
   color: #999;
   margin-right: 8px;
   cursor: grab;
   user-select: none;
 }
 
-.hydra-sidebar .child-block-item .block-type {
+.hydra-sidebar .child-block-item .block-type,
+body > .child-block-item .block-type {
   flex: 1;
   font-size: 14px;
   color: #333;
 }
 
-.hydra-sidebar .child-block-item .nav-arrow {
+.hydra-sidebar .child-block-item .nav-arrow,
+body > .child-block-item .nav-arrow {
   color: #999;
   font-size: 16px;
+}
+
+/* A row being dragged is drawn on <body>, outside the sidebar (the drag
+   library's clone, so no ancestor can clip or offset it). It is the same row,
+   so it is laid out the same, and lifted off the list it is moving over. */
+body > .child-block-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  cursor: grabbing;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 
 /* Block actions menu */
