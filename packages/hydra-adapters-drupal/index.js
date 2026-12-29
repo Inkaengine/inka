@@ -1,0 +1,1924 @@
+import {
+  BaseAdapter,
+  AdapterError,
+  resolveOrderPosition,
+  VIEW_PREFIX,
+  EXCLUDED_NODE,
+  parseViewPath,
+} from '@volto-hydra/hydra-adapters-core';
+import { flattenPayload, aliasOf } from './normalize.js';
+
+/**
+ * Hydra adapter for Drupal via JSON:API.
+ *
+ * Two things make Drupal unlike Plone and WordPress:
+ *
+ *  - Nodes are FLAT. There is no parent pointer and no tree. Hierarchy comes
+ *    from menu links, which is how Drupal sites actually express structure.
+ *    Content with no menu link therefore has no place in the tree at all, so
+ *    it surfaces in a virtual folder rather than being invisible.
+ *  - A path alias is the document's URL and carries no structure. Moving a
+ *    document re-parents its MENU LINK; it must NOT rewrite a published URL.
+ */
+
+/** Virtual folder listing content that has no menu link yet. */
+export const UNFILED_PATH = '/_unfiled';
+
+/**
+ * Assets are Media entities, not bare files.
+ *
+ * A file entity has a uuid and a URI and nothing else — no name, no published
+ * state, no listing. Media is Drupal's equivalent of a WordPress attachment or
+ * a Plone Image object, and it is what makes an asset something an editor can
+ * find, rename and relocate. Core has shipped Media since 8.4 and the standard
+ * profile enables it, so requiring it is reasonable; sites without it are told
+ * so at init rather than silently given a degraded record.
+ */
+const MEDIA_BUNDLE = 'image';
+const MEDIA_FILE_FIELD = 'field_media_image';
+
+const STATE_MAP = { true: 'published', false: 'draft' };
+
+/** Where the blocks are stored. The canvas edits them, not a form field. */
+const BLOCKS_FIELD = 'field_hydra_blocks';
+
+/**
+ * The field types a form can edit here, as the admin describes them.
+ *
+ * A type missing from this stays off the form: a reference, an image or
+ * formatted text is not a plain attribute, and nothing here saves one.
+ */
+const DRUPAL_FIELD_TYPES = {
+  string: { type: 'string' },
+  string_long: { type: 'string', widget: 'textarea' },
+  integer: { type: 'integer' },
+  decimal: { type: 'number' },
+  float: { type: 'number' },
+  boolean: { type: 'boolean' },
+};
+
+/**
+ * The field types a listing can search as text. Any other a site has, a picture
+ * or formatted text, JSON:API refuses to filter by its name alone.
+ */
+const TEXT_FIELDS = new Set([
+  'string',
+  'string_long',
+  'list_string',
+  'email',
+  'telephone',
+]);
+
+/** What a node's content type is filtered by. */
+const NODE_TYPE_NAME = 'node_type.meta.drupal_internal__target_id';
+
+/** The most JSON:API gives in one page, whatever is asked for. */
+const PAGE_MAX = 50;
+
+/** The menu a site's hierarchy is read from. */
+const MAIN_MENU = 'main';
+
+const LINKS = '/jsonapi/menu_link_content/menu_link_content';
+const LINK_TYPE = 'menu_link_content--menu_link_content';
+
+/** How a link names its parent: as a plugin id, and the top level as nothing. */
+const parentPlugin = (id) => (id ? `menu_link_content:${id}` : '');
+
+const nodeUri = (node) => `entity:node/${node.attributes.drupal_internal__nid}`;
+
+/** What Drupal says no with, and is worth an editor reading in its own words. */
+const REFUSALS = {
+  403: { code: 'FORBIDDEN' },
+  422: { code: 'BAD_REQUEST' },
+};
+
+/** Why Drupal refused: as JSON:API says it, or as the companion module does. */
+function refusal(res, text) {
+  if (!/json/.test(res.headers.get('content-type') ?? '')) return null;
+  const { message, errors } = JSON.parse(text);
+  return errors ? errors.map(({ detail }) => detail).join(' ') : message;
+}
+
+const isSiteField = (name) => name.startsWith('field_') && name !== BLOCKS_FIELD;
+
+/**
+ * Order documents the admin's way, on the client.
+ *
+ * Used where the answer came from the MENU rather than a node query — the
+ * menu's own order is menu weight, the sibling order an editor arranges by
+ * hand, which is the right answer only until a sort is asked for. JSON:API
+ * cannot be asked to sort a set it did not select, and the documents are
+ * already in hand, so ordering them here costs nothing. Callers must apply any
+ * limit AFTER this, or a first page is chosen by one order and shown in
+ * another.
+ */
+function orderDocuments(items, sortOn, sortOrder) {
+  if (!sortOn) return items;
+  const field = sortFieldFor(sortOn);
+  const keyOf = (doc) =>
+    field === 'title'
+      ? (doc.title ?? '')
+      : (doc._adapter?.raw?.attributes?.[field] ?? '');
+  const descending = String(sortOrder ?? '').startsWith('desc');
+  return [...items].sort((a, b) => {
+    const x = keyOf(a);
+    const y = keyOf(b);
+    // Numbers compare as numbers: nid 10 does not sort before nid 2.
+    const order =
+      typeof x === 'number' && typeof y === 'number'
+        ? x - y
+        : String(x) < String(y)
+          ? -1
+          : String(x) > String(y)
+            ? 1
+            : 0;
+    return descending ? -order : order;
+  });
+}
+
+/**
+ * Drupal's query operations: what each is called, and which input collects its
+ * value. The ids are this adapter's own, like the index names — nothing
+ * translates them, so a criterion is stored and executed in one spelling.
+ *
+ * JSON:API's filter operators are what is behind them: `IN` for a multi-value
+ * selection, `NOT IN` for its negation, `CONTAINS` for a substring. An index
+ * advertises only the ones that make sense for it.
+ */
+const OPERATORS = {
+  'selection.any': {
+    title: 'Matches any of',
+    widget: 'MultipleSelectionWidget',
+  },
+  'selection.none': {
+    title: 'Matches none of',
+    widget: 'MultipleSelectionWidget',
+  },
+  'string.contains': { title: 'Contains', widget: 'StringWidget' },
+  'reference.any': { title: 'Matches any of', widget: 'autocomplete' },
+  'reference.none': { title: 'Matches none of', widget: 'autocomplete' },
+  // Drupal's hierarchy IS the menu, so a location criterion is answered from
+  // the menu tree rather than a path prefix. The title says which it is.
+  'menu_parent.is': { title: 'Under this menu item', widget: 'ReferenceWidget' },
+  'date.after': { title: 'After', widget: 'DateWidget' },
+  'date.before': { title: 'Before', widget: 'DateWidget' },
+  'int.is': { title: 'Equals', widget: 'StringWidget' },
+  'int.largerThan': { title: 'More than', widget: 'StringWidget' },
+  'int.lessThan': { title: 'Less than', widget: 'StringWidget' },
+  'boolean.isTrue': { title: 'Yes', widget: null },
+  'boolean.isFalse': { title: 'No', widget: null },
+};
+
+/** The operators map for one index: its own operations, described. */
+const operatorsFor = (ids) =>
+  Object.fromEntries(ids.map((id) => [id, { ...OPERATORS[id], operation: id }]));
+
+export class DrupalAdapter extends BaseAdapter {
+  /**
+   * `translations` says how THIS Drupal holds them, because Drupal does both
+   * and its own API cannot tell you which the editors use:
+   *
+   *   'variants' — Content Translation: one node carrying a version of each
+   *                field per langcode. The default, and what `default_langcode`
+   *                on a node means.
+   *   'grouped'  — separate nodes per language joined by a reference field,
+   *                which some sites prefer because each language then has its
+   *                own revisions, workflow and URL history.
+   *
+   * Whoever builds the adapter knows which; the CMS's name does not settle it,
+   * and guessing wrong offers an editor a lossless "link" that would actually
+   * merge one node into another and delete it.
+   */
+  constructor({
+    cmsBaseUrl,
+    credentials,
+    bundle = 'page',
+    translations = 'variants',
+  } = {}) {
+    super({
+      name: 'drupal',
+      capabilities: [
+        'content',
+        // JSON:API filter groups search title OR stored block content with
+        // CONTAINS, so core Drupal answers this without search_api.
+        'search-fulltext',
+        'search-filter',
+        'vocabulary',
+        'schema',
+        'asset',
+        'state',
+        // A Drupal menu link carries an enabled flag and a title of its own,
+        // so it can keep a document out of the menu and label it differently
+        // there. Neither is a property of the node.
+        // Drupal cannot see links inside our blocks the way it sees entity
+        // reference fields — they live in a JSON text field — but JSON:API's
+        // CONTAINS filter can search that field server-side, which is enough to
+        // answer what points at a document. See reference.dependents.
+        'link-integrity',
+      ],
+    });
+    this.cmsBaseUrl = cmsBaseUrl;
+    this.credentials = credentials ?? null;
+    this.bundle = bundle;
+    this.translationsMode = translations;
+  }
+
+  /**
+   * What a VISITOR asked a search block for, as Drupal criteria.
+   *
+   * Its own ids, executed by the loop below like any stored criterion. A
+   * location window is the MENU tree, which is where Drupal keeps hierarchy;
+   * it answers for the items under a menu item, so a deeper window is refused
+   * rather than silently flattened.
+   */
+  visitorCriteria({ text, filters = [], ranges = [], under } = {}) {
+    const criteria = [];
+    if (text) criteria.push({ i: 'title', o: 'string.contains', v: text });
+    for (const f of filters) {
+      criteria.push({ i: f.i, o: 'selection.any', v: f.values });
+    }
+    for (const r of ranges) {
+      if (r.from) criteria.push({ i: r.i, o: 'date.after', v: r.from });
+      if (r.to) criteria.push({ i: r.i, o: 'date.before', v: r.to });
+    }
+    if (under) {
+      if (under.depth !== undefined && under.depth !== 1) {
+        throw new AdapterError(
+          `drupal lists the menu items directly under ${under.path}, not ${under.depth} levels of them`,
+          { code: 'BAD_REQUEST', status: 400 },
+        );
+      }
+      criteria.push({ i: 'menu_parent', o: 'menu_parent.is', v: under.path });
+    }
+    return criteria;
+  }
+
+  async init(ctx) {
+    await super.init(ctx);
+    this.cmsBaseUrl = ctx.cmsBaseUrl ?? this.cmsBaseUrl;
+    await this.assertSiteReady();
+  }
+
+  /**
+   * What the companion module says of the site: its languages, its media types.
+   *
+   * Says which module is missing, rather than call every page not found, which
+   * is what a site without it would answer.
+   */
+  async siteFacts() {
+    try {
+      return await this.fetchJson('/hydra');
+    } catch (error) {
+      if (error.code !== 'NOT_FOUND') throw error;
+      throw new AdapterError(
+        'This Drupal does not have the Hydra Companion module, which the ' +
+          'adapter finds pages and menus through. Install hydra_companion.',
+        { code: 'SETUP_REQUIRED', status: 404 },
+      );
+    }
+  }
+
+  /**
+   * Refuse to run against a site with no Media, rather than quietly degrading.
+   *
+   * Without it an upload can still create a file entity, but the editor gets an
+   * asset with no name, no state and no listing — a record it cannot browse or
+   * relocate. Failing here names the missing setup; failing later looks like a
+   * broken object browser.
+   */
+  async assertSiteReady() {
+    let site;
+    try {
+      site = await this.siteFacts();
+    } catch (error) {
+      // A sign-in that has run out is for the first request to ask about.
+      if (error.code === 'UNAUTHORIZED') return;
+      throw error;
+    }
+    if (!site.mediaTypes.includes(MEDIA_BUNDLE)) {
+      throw new AdapterError(
+        `Drupal has no media type '${MEDIA_BUNDLE}' (it has: ${site.mediaTypes.join(', ') || 'none'}). ` +
+          'Hydra stores assets as media so that editors can browse and rename them.',
+        { code: 'SETUP_REQUIRED' },
+      );
+    }
+  }
+
+  authHeaders() {
+    if (!this.credentials) return {};
+    const { username, password } = this.credentials;
+    return { Authorization: `Basic ${btoa(`${username}:${password}`)}` };
+  }
+
+  /** See the Plone adapter: reads are scope-cached, writes clear the scope. */
+  async fetchJson(route, options = {}) {
+    const method = options.method ?? 'GET';
+    if (method !== 'GET') {
+      this.invalidateReads();
+      return this.requestJson(route, options);
+    }
+    return this.cachedRead(
+      `GET ${this.scopeKey(route, options.params)}`,
+      () => this.requestJson(route, options),
+    );
+  }
+
+  async requestJson(route, { method = 'GET', body, params } = {}) {
+    const qs = params ? `?${params}` : '';
+    const headers = {
+      Accept: 'application/vnd.api+json',
+      ...this.authHeaders(),
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/vnd.api+json';
+
+    const res = await fetch(`${this.cmsBaseUrl}${route}${qs}`, {
+      // NEVER cookies, with or without credentials.
+      //
+      // A wildcard Access-Control-Allow-Origin — what a dev CMS typically
+      // returns — makes the browser reject a credentialled cross-origin
+      // request outright, surfacing only as "Failed to fetch". That was
+      // already known for the explicit-credentials case; what it missed is
+      // that `include` is WORSE for a visitor, because in Hydra the frontend
+      // is never same-origin with its CMS, so the cookie session this was
+      // reaching for cannot apply — while published content needs no
+      // credential at all.
+      //
+      // So the anonymous path was the only one that asked for cookies and the
+      // only one that could not work. Every test held an editor's credentials,
+      // which is why it took a public-site spec to find it: the frontend could
+      // not read a published Drupal page as a visitor.
+      credentials: 'omit',
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    // Before anything is made of it: an answer left unread holds its connection.
+    const text = await res.text();
+    // A visitor told no is asked to sign in. Somebody signed in is told why.
+    if (res.status === 401 || (res.status === 403 && !this.credentials)) {
+      throw new AdapterError('Unauthorized', { code: 'UNAUTHORIZED', status: 401 });
+    }
+    if (res.status === 404) {
+      throw new AdapterError(`Not found: ${route}`, { code: 'NOT_FOUND', status: 404 });
+    }
+    if (!res.ok) {
+      const said = refusal(res, text);
+      const { code } = REFUSALS[res.status] ?? { code: 'SERVER_ERROR' };
+      throw new AdapterError(
+        code !== 'SERVER_ERROR' && said
+          ? said
+          : `Drupal returned ${res.status} for ${route}${said ? `: ${said}` : ''}`,
+        { code, status: res.status },
+      );
+    }
+    return text.length === 0 ? null : JSON.parse(text);
+  }
+
+  // --- lookups -----------------------------------------------------------
+
+  async nodeByAlias(alias) {
+    // The companion module's: JSON:API cannot find a node by its address.
+    const { id, draft } = await this.fetchJson('/hydra/node', {
+      params: new URLSearchParams({ path: alias }).toString(),
+    });
+    return this.nodeByUuid(id, draft);
+  }
+
+  /** `draft`: the version newer than the one visitors see. */
+  async nodeByUuid(id, draft = false) {
+    return flattenPayload(
+      await this.fetchJson(`/jsonapi/node/${this.bundle}/${id}`, {
+        params: draft ? 'resourceVersion=rel:working-copy' : undefined,
+      }),
+    );
+  }
+
+  /**
+   * Save a new version of a page, through the companion module.
+   *
+   * JSON:API takes no change to a page that has a draft newer than its live
+   * version, and lets whoever may only write drafts change the live one.
+   */
+  async saveNode(id, fields) {
+    await this.fetchJson(`/hydra/node/${id}`, { method: 'PATCH', body: { fields } });
+  }
+
+  /** These nodes, in this order, in as few requests as JSON:API allows. */
+  async nodesByUuid(ids) {
+    const found = new Map();
+    for (let at = 0; at < ids.length; at += PAGE_MAX) {
+      const params = new URLSearchParams({
+        'filter[id][operator]': 'IN',
+        'page[limit]': String(PAGE_MAX),
+      });
+      for (const id of ids.slice(at, at + PAGE_MAX)) {
+        params.append('filter[id][value][]', id);
+      }
+      const nodes = flattenPayload(
+        await this.fetchJson(`/jsonapi/node/${this.bundle}`, {
+          params: params.toString(),
+        }),
+      );
+      for (const node of nodes) found.set(node.id, node);
+    }
+    return ids.filter((id) => found.has(id)).map((id) => found.get(id));
+  }
+
+  /**
+   * The menu's links, in the order the menu shows them, each with the page it
+   * points at.
+   *
+   * From the companion module: JSON:API gives menu links only to whoever
+   * administers menus, and names a link's page and parent as strings.
+   */
+  async menuLinks(menu = MAIN_MENU) {
+    return (await this.readMenu(menu)).links;
+  }
+
+  readMenu(menu) {
+    return this.fetchJson(`/hydra/menu/${menu}`);
+  }
+
+  async writeLink(id, attributes) {
+    await this.fetchJson(`${LINKS}/${id}`, {
+      method: 'PATCH',
+      body: { data: { type: LINK_TYPE, id, attributes } },
+    });
+  }
+
+  /** Add a link at the end of its menu level. Returns its id. */
+  async createLink(menu, { title, uri, parent }) {
+    const siblings = (await this.menuLinks(menu)).filter(
+      (link) => link.parent === parent,
+    );
+    const weight = Math.max(-1, ...siblings.map((link) => link.weight)) + 1;
+    const created = flattenPayload(
+      await this.fetchJson(LINKS, {
+        method: 'POST',
+        body: {
+          data: {
+            type: LINK_TYPE,
+            attributes: {
+              title,
+              menu_name: menu,
+              link: { uri },
+              parent: parentPlugin(parent),
+              weight,
+              enabled: true,
+            },
+          },
+        },
+      }),
+    );
+    return created.id;
+  }
+
+  /** A node in a menu view: the LINK, which is a placement, not the node. */
+  toPlacement(menu, link, excluded) {
+    const reference = link.node?.path ?? null;
+    const base = excluded
+      ? `/${VIEW_PREFIX}/${menu}/${EXCLUDED_NODE}`
+      : `/${VIEW_PREFIX}/${menu}`;
+    return {
+      id: link.id,
+      path: `${base}/${link.id}`,
+      // "link" is not a type, it is the ABSENCE of a reference.
+      type: reference ? 'placement' : 'link',
+      title: link.title,
+      blocks: {},
+      blocksLayout: { items: [] },
+      fields: {
+        reference,
+        url: link.url,
+      },
+      state: link.enabled ? 'published' : 'private',
+      _adapter: { raw: link },
+    };
+  }
+
+  /**
+   * A menu view's nodes.
+   *
+   * A DISABLED link is Drupal's own "in the menu's definition but not in the
+   * menu" — the same claim an unpublished nav_menu_item makes in WordPress — so
+   * that is what the view's Excluded node holds.
+   */
+  async listPlacements({ menu, excluded, rest }) {
+    const children = (await this.menuLinks(menu)).filter(
+      (link) =>
+        link.enabled === !excluded && link.parent === (rest || null),
+    );
+
+    const nodes = children.map((link) =>
+      this.toPlacement(menu, link, Boolean(excluded)),
+    );
+
+    // Offered at the view's ROOT, so what was taken out of the menu is
+    // discoverable in the menu rather than only through the picker. Not
+    // selectable: it is a bucket, not content.
+    if (!excluded && !rest) {
+      nodes.push({
+        id: EXCLUDED_NODE,
+        path: `/${VIEW_PREFIX}/${menu}/${EXCLUDED_NODE}`,
+        type: 'bucket',
+        title: 'Not in this menu',
+        blocks: {},
+        blocksLayout: { items: [] },
+        fields: { reference: null, url: null },
+        state: 'private',
+        _adapter: { raw: null },
+      });
+    }
+
+    return { items: nodes };
+  }
+
+  /**
+   * Add a link to a menu.
+   *
+   * `data.reference` is a CONTENT path; the node itself is untouched. Appended
+   * last, because a position the caller did not ask for is not ours to invent.
+   */
+  async addPlacement({ menu, rest }, data) {
+    const reference = data.reference ?? data.path;
+    // A node with a URL and no reference is an EXTERNAL LINK. Drupal needs no
+    // special entity for one: menu_link_content holds a `link.uri` either way, so
+    // a menu entry does not have to be content.
+    const url = data.url ?? null;
+    if (!reference && !url) {
+      throw new AdapterError(
+        'drupal: a menu link needs either a reference to content or a url',
+        { code: 'BAD_REQUEST', status: 400 },
+      );
+    }
+    const node = reference ? await this.nodeByAlias(reference) : null;
+    // Drupal refuses a link with no title, so the page's own is what it gets.
+    const title = data.title ?? node?.attributes.title ?? url;
+    const id = await this.createLink(menu, {
+      title,
+      uri: node ? nodeUri(node) : url,
+      parent: rest || null,
+    });
+    return {
+      id,
+      path: `/${VIEW_PREFIX}/${menu}/${id}`,
+      type: reference ? 'placement' : 'link',
+      title,
+      blocks: {},
+      blocksLayout: { items: [] },
+      fields: { reference: reference ?? null, url: reference ? null : url },
+      state: 'published',
+      _adapter: { raw: null },
+    };
+  }
+
+  /**
+   * Move a link into or out of the menu view's Excluded node.
+   *
+   * `enabled` is the mapping. The NODE is never touched: it keeps its alias and
+   * stays readable by anyone holding its address, which is why taking something
+   * out of a menu is a different claim from unpublishing it.
+   */
+  async movePlacement(fromView, toView, args) {
+    if (!fromView || !fromView.rest) {
+      throw new AdapterError(
+        `drupal: ${args.path} is not something in a menu view`,
+        { code: 'INVALID_MOVE', status: 400 },
+      );
+    }
+    if (!toView || toView.menu !== fromView.menu) {
+      throw new AdapterError(
+        'drupal: a link can only move within its own menu',
+        { code: 'INVALID_MOVE', status: 400 },
+      );
+    }
+    await this.writeLink(fromView.rest, { enabled: !toView.excluded });
+    const base = toView.excluded
+      ? `/${VIEW_PREFIX}/${toView.menu}/${EXCLUDED_NODE}`
+      : `/${VIEW_PREFIX}/${toView.menu}`;
+    return { path: `${base}/${fromView.rest}` };
+  }
+
+  /**
+   * An alias under `parent` that no node holds yet, starting from `id`.
+   *
+   * Drupal's path aliases are not unique — nothing stops two nodes claiming the
+   * same one, and which the path then resolves to is not the caller's choice. So
+   * a copy has to look before it writes. Pathauto suffixes a number when it
+   * collides, which is the convention followed here.
+   */
+  async freeAlias(parent, id, limit = 50) {
+    for (let n = 0; n < limit; n += 1) {
+      const alias = `${parent}/${n === 0 ? id : `${id}-${n}`}`;
+      try {
+        await this.nodeByAlias(alias);
+      } catch (error) {
+        // Only "nothing is there" means the alias is free. Anything else — a
+        // dead CMS, a rejected credential — must not read as a free slot.
+        if (error?.code === 'NOT_FOUND') return alias;
+        throw error;
+      }
+    }
+    throw new AdapterError(
+      `No free alias under ${parent} for ${id} after ${limit} tries`,
+      { code: 'CONFLICT', status: 409 },
+    );
+  }
+
+  /** Every page of a listing, for what is only useful whole. */
+  async fetchAll(route, filters = {}) {
+    const items = [];
+    let more = true;
+    // By what was asked for, not what came: Drupal cuts a page and then takes
+    // out of it what this person may not see.
+    for (let offset = 0; more; offset += PAGE_MAX) {
+      const params = new URLSearchParams(filters);
+      params.set('page[limit]', String(PAGE_MAX));
+      params.set('page[offset]', String(offset));
+      const payload = await this.fetchJson(route, { params: params.toString() });
+      items.push(...flattenPayload(payload));
+      more = Boolean(payload.links.next);
+    }
+    return items;
+  }
+
+  /**
+   * The fields a site has added to a content type. From the companion module:
+   * JSON:API shows them only to whoever may change them.
+   */
+  async typeFields(type) {
+    return (await this.fetchJson(`/hydra/type/${encodeURIComponent(type)}/fields`))
+      .fields;
+  }
+
+  /** What a form sent for the site's own fields: those `types.getSchema` offers. */
+  async siteFields(data) {
+    if (!Object.keys(data).some(isSiteField)) return {};
+    const offered = (await this.typeFields(this.bundle))
+      .filter(({ type }) => DRUPAL_FIELD_TYPES[type])
+      .map(({ name }) => name)
+      .filter((name) => isSiteField(name) && data[name] !== undefined);
+    return Object.fromEntries(offered.map((name) => [name, data[name]]));
+  }
+
+  /** A document's edits, as the fields of its node. */
+  async nodeFields(data) {
+    const fields = await this.siteFields(data);
+    if (data.title !== undefined) fields.title = data.title;
+    if (data.blocks !== undefined) {
+      fields[BLOCKS_FIELD] = JSON.stringify({
+        v: 1,
+        blocks: data.blocks,
+        blocksLayout: data.blocksLayout ?? { items: [] },
+      });
+    }
+    return fields;
+  }
+
+  toDocument(flat) {
+    const blocksRaw = flat.attributes.field_hydra_blocks;
+    const parsed = blocksRaw ? JSON.parse(blocksRaw) : {};
+    return {
+      id: flat.id,
+      path: aliasOf(flat),
+      type: flat.attributes.drupal_internal__type ?? this.bundle,
+      title: flat.attributes.title,
+      blocks: parsed.blocks ?? {},
+      blocksLayout: parsed.blocksLayout ?? { items: [] },
+      fields: {
+        nid: flat.attributes.drupal_internal__nid,
+        ...Object.fromEntries(
+          Object.entries(flat.attributes).filter(([name]) => isSiteField(name)),
+        ),
+      },
+      // Under a workflow it is one of the site's own states.
+      state: flat.attributes.moderation_state ?? STATE_MAP[flat.attributes.status],
+      columns: {
+        status: flat.attributes.status ? 'published' : 'draft',
+        changed: flat.attributes.changed,
+      },
+      _adapter: { raw: flat },
+    };
+  }
+
+  async whoami() {
+    return this.dispatch('auth.whoami', {});
+  }
+
+  /**
+   * Drupal's alias is what Plone calls the short name — except it is the WHOLE
+   * address, not a segment, because nothing here comes from a hierarchy. Same
+   * argument for putting it here either way: the moment a document becomes
+   * visible is the moment its address matters, and a field nobody sees until
+   * afterwards gets set once the URL is already wrong.
+   */
+  aliasField() {
+    return {
+      title: 'Address',
+      description:
+        'The whole path, and it carries no structure — moving this document in the menu will not change it. Changing it after people have linked here breaks those links.',
+      type: 'string',
+      onePage: true,
+    };
+  }
+
+  revisionLogField() {
+    return {
+      title: 'Revision log message',
+      description:
+        'Recorded against this revision. Visible to anyone who can see the revision history.',
+      type: 'string',
+      widget: 'textarea',
+    };
+  }
+
+  /** What the companion module says this person may do with a page. */
+  describe(id) {
+    return this.fetchJson(`/hydra/node/${id}/state`);
+  }
+
+  /**
+   * The changes of state there are, the same whether they are a workflow's or
+   * the switch a page has without one. `set` is what makes each.
+   */
+  changesOfState({ state, transitions, live, mayPublish }) {
+    if (state) {
+      return transitions.map(({ id, label, to }) => ({
+        id,
+        label,
+        to,
+        set: { moderation_state: to.id },
+      }));
+    }
+    if (!mayPublish) return [];
+    return [
+      live
+        ? {
+            id: 'unpublish',
+            label: 'Unpublish',
+            to: { id: 'draft', published: false, replacesLive: true },
+            set: { status: false },
+          }
+        : {
+            id: 'publish',
+            label: 'Publish',
+            to: { id: 'published', published: true, replacesLive: true },
+            set: { status: true },
+          },
+    ];
+  }
+
+  async transitionForms(path, page) {
+    const { terms, mayMove, keeps, live } = page;
+    const form = (properties, data) => ({
+      schema: {
+        fieldsets: [
+          {
+            id: 'default',
+            title: 'Default',
+            fields: [...Object.keys(properties), 'revision_log'],
+          },
+        ],
+        properties: { ...properties, revision_log: this.revisionLogField() },
+        required: [],
+      },
+      data: { ...data, revision_log: '' },
+    });
+
+    // A field per taxonomy field: its tags, and whatever else the site files its
+    // pages under.
+    const termFields = Object.fromEntries(
+      terms.map(({ name, label, vocabulary, many, holds }) => [
+        name,
+        {
+          title: label,
+          type: many ? 'array' : 'string',
+          vocabulary,
+          choices: holds.map(({ id, name: title }) => [id, title]),
+        },
+      ]),
+    );
+    const held = Object.fromEntries(
+      terms.map(({ name, many, holds }) => {
+        const ids = holds.map(({ id }) => id);
+        return [name, many ? ids : (ids[0] ?? null)];
+      }),
+    );
+    const full = (movable) =>
+      form(
+        { ...(movable ? { path_alias: this.aliasField() } : {}), ...termFields },
+        { ...(movable ? { path_alias: path } : {}), ...held },
+      );
+
+    const forms = {};
+    for (const { id, to } of this.changesOfState(page)) {
+      // Taking a page off the site leaves nothing to set but why. A draft of a
+      // live page keeps the live page's address.
+      forms[id] =
+        to.replacesLive && !to.published
+          ? form({}, {})
+          : full(mayMove && (to.replacesLive || !live));
+    }
+    // Staying where it is, and changing what matters here: an already published
+    // document has no publish transition to reach its address through. A workflow
+    // may not let this person save in the state it is in.
+    if (keeps) forms.update = full(mayMove);
+    return forms;
+  }
+
+  /** What a state form sent, as the fields of a node. */
+  transitionFields(page, forms, { id, data = {} }, path) {
+    const { schema } = this.offeredTransition(forms, id);
+    this.assertDeclared(data, schema, id);
+    const { path_alias: alias, revision_log: log, ...terms } = data;
+    return {
+      ...(alias !== undefined && alias !== path ? { path: { alias } } : {}),
+      ...(log ? { revision_log: log } : {}),
+      ...Object.fromEntries(
+        Object.entries(terms).map(([name, value]) => [name, value ? [].concat(value) : []]),
+      ),
+      ...this.changesOfState(page).find((change) => change.id === id)?.set,
+    };
+  }
+
+  /**
+   * The edits and the state in one write: saved apart, edits meant for a draft
+   * would reach the live page first.
+   */
+  async saveWithTransition({ path, data = {}, transition }) {
+    const node = await this.nodeByAlias(path);
+    const page = await this.describe(node.id);
+    const forms = await this.transitionForms(path, page);
+    const fields = {
+      ...(await this.nodeFields(data)),
+      ...this.transitionFields(page, forms, transition, path),
+    };
+    if (Object.keys(fields).length) await this.saveNode(node.id, fields);
+    return fields.path ? { redirect: fields.path.alias } : null;
+  }
+
+  async dispatch(intent, args) {
+    return this.dispatchWithInvalidation(intent, args, () =>
+      this.withAuthRetry(() => this.dispatchOnce(intent, args)),
+    );
+  }
+
+  async dispatchOnce(intent, args) {
+    switch (intent) {
+      case 'content.get': {
+        const doc = this.toDocument(await this.nodeByAlias(args.path));
+        return this.withContext(doc, args.path, args.expand);
+      }
+
+      case 'content.update': {
+        if (args.transition) return this.saveWithTransition(args);
+        const node = await this.nodeByAlias(args.path);
+        await this.saveNode(node.id, await this.nodeFields(args.data));
+        return null;
+      }
+
+      case 'content.create': {
+        const intoView = parseViewPath(args.parentPath);
+        if (intoView) return this.addPlacement(intoView, args.data ?? {});
+
+        // An explicit slug wins, as WordPress's create already allowed. A copy
+        // needs it: the id an editor pasted is the one they expect to find, and
+        // deriving it from the title again would put the copy at the same alias
+        // as the original — which Drupal accepts, then resolves to whichever
+        // node it likes.
+        // Then the id the caller asked for, before the title: an importer
+        // recreating a tree addresses the document by it next.
+        const slug =
+          args.data.slug ??
+          args.data.id ??
+          String(args.data.title)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+        const parent = args.parentPath === '/' ? '' : args.parentPath;
+        const alias = `${parent}/${slug}`;
+
+        const { id } = await this.fetchJson('/hydra/node', {
+          method: 'POST',
+          body: {
+            type: this.bundle,
+            fields: {
+              ...(await this.nodeFields({ ...args.data, blocks: args.data.blocks ?? {} })),
+              path: { alias },
+            },
+          },
+        });
+        const created = await this.nodeByUuid(id);
+
+        // Give it a place in the tree straight away, under the requested
+        // parent. Somebody Drupal does not let arrange the menu adds a page
+        // without one, as in Drupal, and it is in the virtual folder for content
+        // that was never filed.
+        if ((await this.readMenu(MAIN_MENU)).mayAdd) {
+          await this.linkNode(created, args.parentPath);
+        }
+        return this.toDocument(created);
+      }
+
+      case 'content.delete': {
+        if (parseViewPath(args.path)) {
+          // Removal from a menu is a MOVE into the view's Excluded node, so that
+          // content.delete means "destroy this" in every view. Deleting the LINK
+          // row itself is a separate operation nothing needs yet.
+          throw new AdapterError(
+            `drupal: ${args.path} is a place in a menu — move it to ` +
+              `${EXCLUDED_NODE} to take it out of the menu, or delete the node ` +
+              `itself in the main view`,
+            { code: 'NOT_IMPLEMENTED', status: 501 },
+          );
+        }
+
+        const node = await this.nodeByAlias(args.path);
+        await this.fetchJson(`/jsonapi/node/${this.bundle}/${node.id}`, {
+          method: 'DELETE',
+        });
+        return null;
+      }
+
+      case 'content.move': {
+        const fromView = parseViewPath(args.path);
+        const toView = parseViewPath(args.targetParentPath);
+        if (fromView || toView) {
+          return this.movePlacement(fromView, toView, args);
+        }
+
+        if (
+          args.targetParentPath === args.path ||
+          args.targetParentPath.startsWith(`${args.path}/`)
+        ) {
+          throw new AdapterError('Cannot move a document inside itself', {
+            code: 'INVALID_MOVE',
+            status: 400,
+          });
+        }
+        const node = await this.nodeByAlias(args.path);
+        await this.linkNode(node, args.targetParentPath);
+        // The alias is deliberately untouched: in Drupal the URL is not the
+        // tree position, and re-filing a document must not break its links.
+        return this.toDocument(await this.nodeByAlias(args.path));
+      }
+
+      case 'content.copy': {
+        if (
+          args.targetParentPath === args.path ||
+          args.targetParentPath.startsWith(`${args.path}/`)
+        ) {
+          throw new AdapterError('Cannot copy a document inside itself', {
+            code: 'INVALID_MOVE',
+            status: 400,
+          });
+        }
+        // A new node, not a second reference to the same one: Drupal has no
+        // duplicate operation in JSON:API, so the copy is a create carrying the
+        // original's fields. Its alias is derived from the target, and the id
+        // gains a suffix when the target already holds that alias — the same
+        // problem Plone solves with copy_of_.
+        const source = this.toDocument(await this.nodeByAlias(args.path));
+        const parent = args.targetParentPath === '/' ? '' : args.targetParentPath;
+        const id = args.path.split('/').filter(Boolean).pop();
+        return this.dispatchOnce('content.create', {
+          parentPath: args.targetParentPath,
+          data: {
+            type: source.type,
+            title: source.title,
+            blocks: source.blocks,
+            blocksLayout: source.blocksLayout,
+            // Drupal will happily store a SECOND node at an alias it already
+            // has, and then resolve that path to whichever it prefers — so
+            // pasting twice would lose a copy with nothing to say it had.
+            slug: (await this.freeAlias(parent, id)).split('/').pop(),
+          },
+        });
+      }
+
+      case 'reference.dependents': {
+        // Drupal's own back-reference tracking only covers entity reference
+        // FIELDS. Our blocks are a JSON string in field_hydra_blocks, so Drupal
+        // does not know they contain links — but JSON:API will search that field
+        // with a CONTAINS filter, which keeps the work on the server instead of
+        // fetching every node and scanning here.
+        //
+        // nodeByAlias first, so a path that does not exist is NOT_FOUND rather
+        // than an empty list: "nothing links to it" must not be the answer to a
+        // typo.
+        const node = await this.nodeByAlias(args.path);
+        const alias = aliasOf(node);
+        const nid = node.attributes.drupal_internal__nid;
+        // Both encodings a Drupal link can carry: the alias an author sees, and
+        // the /node/<id> form that survives an alias change.
+        const needles = [alias, `/node/${nid}`].filter(Boolean);
+
+        const byId = new Map();
+        for (const needle of needles) {
+          const params = new URLSearchParams();
+          params.set('filter[l][condition][path]', 'field_hydra_blocks');
+          params.set('filter[l][condition][operator]', 'CONTAINS');
+          params.set('filter[l][condition][value]', needle);
+          const found = flattenPayload(
+            await this.fetchJson(`/jsonapi/node/${this.bundle}?${params}`),
+          ) ?? [];
+          for (const candidate of found) {
+            if (candidate.id === node.id) continue;
+            // CONTAINS is a substring match, so /about also matches /about-us —
+            // and /news matches /news/first-post, which would make a link to a
+            // CHILD look like a link to its parent. Re-check with a boundary that
+            // excludes a path separator too, still without knowing any block's
+            // shape, which is the engine's rule here as well.
+            const blocks = candidate.attributes.field_hydra_blocks ?? '';
+            const bounded = new RegExp(
+              `${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w\\-/])`,
+            );
+            if (!bounded.test(blocks)) continue;
+            byId.set(candidate.id, {
+              id: candidate.id,
+              path: aliasOf(candidate),
+              title: candidate.attributes.title,
+            });
+          }
+        }
+        return { references: [...byId.values()] };
+      }
+
+      case 'content.sort': {
+        // Persistent, like every other reorder here: the children are read in
+        // the order asked for and their menu weights rewritten, so a later
+        // listing with no sort returns them this way.
+        const children = await this.dispatchOnce('tree.list', {
+          parent: args.path,
+          sortOn: args.sortOn,
+          sortOrder: args.sortOrder,
+        });
+        for (const [index, child] of children.items.entries()) {
+          await this.dispatchOnce('content.order', {
+            path: child.path,
+            targetIndex: index,
+          });
+        }
+        return null;
+      }
+
+      case 'content.order': {
+        const node = await this.nodeByAlias(args.path);
+        const links = await this.menuLinks();
+        const link = links.find((l) => l.node?.id === node.id);
+        if (!link) {
+          throw new AdapterError(`${args.path} has no menu link to order`, {
+            code: 'NOT_FOUND',
+            status: 404,
+          });
+        }
+
+        // Renumber the whole sibling set rather than assigning the target
+        // index as a weight. Menu weights start life all-equal, so setting one
+        // to 0 among zeroes is a tie and reorders nothing — the operation
+        // would appear to succeed and do nothing at all.
+        const siblings = links.filter((l) => l.parent === link.parent);
+
+        const without = siblings.filter((l) => l.id !== link.id);
+        const at = resolveOrderPosition({
+          targetIndex: args.targetIndex,
+          delta: args.delta,
+          from: siblings.findIndex((l) => l.id === link.id),
+          count: without.length,
+        });
+        without.splice(at, 0, link);
+
+        for (const [index, sibling] of without.entries()) {
+          if (sibling.weight !== index) {
+            await this.writeLink(sibling.id, { weight: index });
+          }
+        }
+        return null;
+      }
+
+      case 'search': {
+        // Core Drupal has no search index, but JSON:API filter groups do real
+        // work: an OR group over the title and the stored block content
+        // matches the same documents a title-only filter would miss. No
+        // search_api, no contrib module.
+        //
+        // Note the shorthand filter[title]=x is an EQUALS match in Drupal;
+        // substring matching requires the extended condition form below.
+        const q = String(args.query ?? '');
+        if (!q) return { items: [], total: 0 };
+
+        const params = new URLSearchParams();
+        params.set('filter[any][group][conjunction]', 'OR');
+        for (const [name, path] of [
+          ['t', 'title'],
+          ['b', 'field_hydra_blocks'],
+        ]) {
+          params.set(`filter[${name}][condition][path]`, path);
+          params.set(`filter[${name}][condition][operator]`, 'CONTAINS');
+          params.set(`filter[${name}][condition][value]`, q);
+          params.set(`filter[${name}][condition][memberOf]`, 'any');
+        }
+        if (args.limit) params.set('page[limit]', String(args.limit));
+
+        const flat = flattenPayload(
+          await this.fetchJson(`/jsonapi/node/${this.bundle}?${params}`),
+        );
+        let items = (flat ?? []).map((n) => this.toDocument(n));
+        // Scoped, when a scope was asked for. This ignored `args.path`, so the
+        // contents view's filter box — which filters the folder it is listing
+        // — answered with matches from anywhere on the site.
+        //
+        // By PATH rather than by a JSON:API filter: Drupal's hierarchy is the
+        // menu, not a field on the node, so there is nothing to filter on in
+        // the node query. The matches are a page of search hits, so keeping
+        // the ones inside the scope costs nothing.
+        if (args.path) {
+          const scope = String(args.path).replace(/\/$/, '');
+          items = items.filter((doc) => {
+            const path = String(doc.path ?? '');
+            if (!path.startsWith(`${scope}/`)) return false;
+            if (args.depth === undefined) return true;
+            return path.slice(scope.length + 1).split('/').length <= args.depth;
+          });
+        }
+        return { items, total: items.length };
+      }
+
+      case 'tree.list': {
+        const view = parseViewPath(args.parent);
+        if (view) return this.listPlacements(view);
+
+        const links = await this.menuLinks();
+
+        // The virtual folder: everything with no menu link. Without it a
+        // document created outside Hydra would exist and be unreachable.
+        if (args.parent === UNFILED_PATH) {
+          const filed = new Set(links.map((l) => l.node?.id));
+          const unfiled = (await this.fetchAll(`/jsonapi/node/${this.bundle}`))
+            .filter((n) => !filed.has(n.id));
+          return { items: unfiled.map((n) => this.toDocument(n)), total: unfiled.length };
+        }
+
+        const parentLinkId =
+          args.parent === '/' ? null : await this.linkIdForPath(args.parent);
+        const nodes = links
+          .filter((l) => l.parent === parentLinkId && l.node)
+          .map((l) => l.node.id);
+        const items = (await this.nodesByUuid(nodes)).map((n) => this.toDocument(n));
+        // Menu weight above is the folder's OWN order, which is what a listing
+        // gets when nothing else is asked for. An explicit sort replaces it.
+        return {
+          items: orderDocuments(items, args.sortOn, args.sortOrder),
+          total: items.length,
+        };
+      }
+
+      case 'breadcrumbs.get': {
+        const links = await this.menuLinks();
+        const byId = new Map(links.map((l) => [l.id, l]));
+        const node = await this.nodeByAlias(args.path);
+        const nodes = [];
+        let current = links.find((l) => l.node?.id === node.id);
+        while (current) {
+          if (current.node) nodes.unshift(current.node.id);
+          current = byId.get(current.parent);
+        }
+        const trail = (await this.nodesByUuid(nodes)).map((n) => this.toDocument(n));
+        return { items: trail };
+      }
+
+      case 'navigation.get': {
+        // A disabled link is Drupal's "keep this out of the menu". The document
+        // is untouched and still readable by anyone with its address: it is
+        // simply not listed, which is a different claim from being unpublished.
+        const top = (await this.menuLinks()).filter(
+          (l) => !l.parent && l.enabled && l.node,
+        );
+        const nodes = await this.nodesByUuid(top.map((l) => l.node.id));
+        const byId = new Map(nodes.map((n) => [n.id, this.toDocument(n)]));
+        // The LINK's title, which Drupal keeps apart from the page's so that a
+        // menu can say "About" where the page says "About our organisation".
+        const items = top
+          .filter((l) => byId.has(l.node.id))
+          .map((l) => ({ ...byId.get(l.node.id), title: l.title }));
+        return { items };
+      }
+
+      case 'auth.logout':
+        return this.logout();
+
+      // The ways in, beside the credential this adapter already holds.
+      //
+      // Drupal has no endpoint that advertises alternative sign-ins over
+      // JSON:API; a site's SSO module is a browser-side login route, not
+      // something the content API lists.
+      // An empty list is the real answer, not a gap: the admin renders no
+      // extra buttons and shows its form, which is exactly right. It is
+      // answered rather than left unimplemented because the admin asks every
+      // adapter the same question, and an adapter that cannot be asked sends
+      // it back to guessing.
+      case 'auth.loginOptions':
+        return { options: [] };
+
+      case 'auth.loginWithOption':
+        throw new AdapterError(
+          `This site offers no sign-in option '${args.id}'`,
+          { code: 'NOT_FOUND', status: 404 },
+        );
+
+      case 'auth.whoami': {
+        // The JSON:API index names the current user and nothing else does:
+        // `meta.links.me` carries their uuid when authenticated and is ABSENT
+        // when anonymous, which is also what makes logout observable.
+        //
+        // This used to read /jsonapi/user/user and take the first row. Against
+        // the mock that was the admin, because the mock returned exactly one
+        // user. Against a real Drupal 11 it returns EVERY user with Anonymous
+        // first, so whoami reported "Anonymous" while signed in as admin — and
+        // anonymous callers may read that collection too, so it could never
+        // have detected a logged-out session either.
+        const index = await this.fetchJson('/jsonapi');
+        const me = index?.meta?.links?.me?.meta?.id;
+        if (!me) {
+          throw new AdapterError('No user for this session', {
+            code: 'UNAUTHORIZED',
+            status: 401,
+          });
+        }
+        // A SINGLE resource, so flattenPayload returns the object itself —
+        // indexing [0] here silently yields undefined.
+        const flat = flattenPayload(await this.fetchJson(`/jsonapi/user/user/${me}`));
+        if (!flat) {
+          throw new AdapterError('No user for this session', {
+            code: 'UNAUTHORIZED',
+            status: 401,
+          });
+        }
+        return {
+          id: flat.id,
+          username: flat.attributes.name,
+          fullname: flat.attributes.display_name,
+          email: flat.attributes.mail,
+          roles: flat.relationships.roles.map(
+            (role) => role.meta.drupal_internal__target_id,
+          ),
+        };
+      }
+
+      case 'types.list': {
+        const { types } = await this.fetchJson('/hydra/type');
+        return {
+          items: types.map(({ id, title, addable }) => ({
+            id,
+            title,
+            // The one type this adapter was set up to edit (`bundle`). Another
+            // would be made as a page of that one.
+            addable: addable && id === this.bundle,
+          })),
+        };
+      }
+
+      case 'types.getSchema': {
+        // JSON:API exposes no canonical schema, so it is assembled from field
+        // config — the static-schema fallback the spec anticipated.
+        const offered = (await this.typeFields(args.type)).filter(
+          ({ name, type }) => isSiteField(name) && DRUPAL_FIELD_TYPES[type],
+        );
+        const own = {
+          // Every node has a title, and field config does not list it.
+          title: { title: 'Title', type: 'string' },
+          ...Object.fromEntries(
+            offered.map(({ name, label, type }) => [
+              name,
+              { title: label, ...DRUPAL_FIELD_TYPES[type] },
+            ]),
+          ),
+        };
+        return {
+          // The admin looks for the blocks to know a type is edited visually.
+          properties: {
+            ...own,
+            blocks: { title: 'Blocks', type: 'object' },
+            blocks_layout: { title: 'Blocks layout', type: 'object' },
+          },
+          fieldsets: [
+            { id: 'default', title: 'Default', fields: Object.keys(own) },
+            // Where the form knows to take them out: the canvas edits these.
+            {
+              id: 'layout',
+              title: 'Layout',
+              fields: ['blocks', 'blocks_layout'],
+            },
+          ],
+          required: [
+            'title',
+            ...offered.filter(({ required }) => required).map(({ name }) => name),
+          ],
+        };
+      }
+
+      case 'vocabulary.get': {
+        const params = new URLSearchParams({ sort: 'name' });
+        if (args.title) {
+          params.set('filter[name][operator]', 'CONTAINS');
+          params.set('filter[name][value]', args.title);
+        }
+        params.set('page[limit]', String(args.limit ?? 25));
+        const payload = await this.fetchJson(
+          `/jsonapi/taxonomy_term/${encodeURIComponent(args.name)}`,
+          { params: params.toString() },
+        );
+        const flat = flattenPayload(payload) ?? [];
+        return {
+          items: flat.map((t) => ({ token: t.id, title: t.attributes.name })),
+          total: payload?.meta?.count ?? flat.length,
+        };
+      }
+
+      case 'state.get': {
+        const node = await this.nodeByAlias(args.path);
+        const page = await this.describe(node.id);
+        const { state, draft, live } = page;
+        return {
+          state: {
+            name: state?.id ?? (live ? 'published' : 'draft'),
+            label: state?.label ?? (live ? 'Published' : 'Draft'),
+            description: draft && live
+              ? 'Newer than the version visitors see.'
+              : live
+                ? 'Visitors can see it.'
+                : 'Visitors cannot see it.',
+          },
+          transitions: this.changesOfState(page).map(({ id, label, to }) => ({
+            id,
+            label,
+            description: to.published
+              ? 'Visitors can see it.'
+              : !live
+                ? 'Visitors cannot see it.'
+                : to.replacesLive
+                  ? 'Takes it off the site.'
+                  : 'Visitors keep seeing the published version.',
+            targetState: to.id,
+          })),
+          effective: {
+            canEdit: page.mayUpdate,
+            canPublish: page.mayPublish,
+            canDelete: page.mayDelete,
+            canShare: false,
+            canComment: false,
+          },
+          // Core Drupal has no per-node principal grants; that needs the
+          // Group module. The sharing half of the panel hides on this.
+          shareEntries: null,
+
+          actions: [
+            {
+              // Your own account belongs to the CMS that holds it. Changing a
+              // password or an email is not something to reimplement here, and
+              // the admin has no credentials to do it with anyway. /user
+              // resolves to whoever is signed in, so this needs no uid.
+              id: 'preferences',
+              title: 'Your profile',
+              url: `${this.cmsBaseUrl}/user`,
+              category: 'user',
+              // Answers the admin's own Profile screen.
+              panel: 'profile',
+            },
+          ],
+        };
+      }
+
+      case 'state.getForms': {
+        const node = await this.nodeByAlias(args.path);
+        return this.transitionForms(args.path, await this.describe(node.id));
+      }
+
+      case 'state.transition':
+        return this.saveWithTransition({ path: args.path, transition: args });
+
+      case 'asset.upload': {
+        // Two steps, because a bare file entity is not something an editor can
+        // work with. Uploading to the media bundle's field creates the FILE;
+        // the media entity that wraps it is what carries a name, a published
+        // state, a bundle (image / document / video) and a place in
+        // /admin/content/media. Without it there is no record to browse, rename
+        // or relocate — the object browser would list a filename and nothing
+        // else, which is what it did while this created files alone.
+        //
+        // This is why the adapter requires Media (see init): it is the only
+        // Drupal construct equivalent to a WordPress attachment or a Plone
+        // Image object.
+        const binary = Uint8Array.from(atob(args.data), (c) => c.charCodeAt(0));
+        const fileRes = await fetch(
+          `${this.cmsBaseUrl}/jsonapi/media/${MEDIA_BUNDLE}/${MEDIA_FILE_FIELD}`,
+          {
+            method: 'POST',
+            credentials: 'omit',
+            headers: {
+              ...this.authHeaders(),
+              // What Drupal takes a file as, whatever it is. The file's own type
+              // it works out from its name.
+              'Content-Type': 'application/octet-stream',
+              'Content-Disposition': `file; filename="${args.filename}"`,
+            },
+            body: binary,
+          },
+        );
+        if (!fileRes.ok) {
+          throw new AdapterError(`Upload failed: ${fileRes.status}`, {
+            code: 'UPLOAD_FAILED',
+            status: fileRes.status,
+          });
+        }
+        const file = flattenPayload(await fileRes.json());
+
+        const mediaRes = await fetch(`${this.cmsBaseUrl}/jsonapi/media/${MEDIA_BUNDLE}`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: {
+            ...this.authHeaders(),
+            'Content-Type': 'application/vnd.api+json',
+          },
+          body: JSON.stringify({
+            data: {
+              type: `media--${MEDIA_BUNDLE}`,
+              attributes: { name: args.filename, status: true },
+              relationships: {
+                [MEDIA_FILE_FIELD]: {
+                  data: { type: 'file--file', id: file.id },
+                },
+              },
+            },
+          }),
+        });
+        if (!mediaRes.ok) {
+          throw new AdapterError(`Media create failed: ${mediaRes.status}`, {
+            code: 'UPLOAD_FAILED',
+            status: mediaRes.status,
+          });
+        }
+        const media = flattenPayload(await mediaRes.json());
+
+        return {
+          // The MEDIA entity's uuid is the asset's identity — the thing blocks
+          // reference and the editor browses. The file url is a property of it.
+          id: media.id,
+          path: file.attributes.uri?.url ?? `/${file.attributes.filename}`,
+          type: MEDIA_BUNDLE,
+          title: media.attributes?.name ?? args.filename,
+          blocks: {},
+          blocksLayout: { items: [] },
+          fields: {
+            filename: file.attributes.filename,
+            // ABSOLUTE. `path` stays CMS-relative per the Document contract,
+            // but this is what gets rendered in an <img>, and a relative URL
+            // there is resolved against whatever origin the page came from —
+            // which put a Drupal file path on the Plone mock, with Plone's
+            // @@images scale suffix appended for good measure. Same reason
+            // asset.imageUrl is specified as absolute.
+            url: file.attributes.uri?.url
+              ? new URL(file.attributes.uri.url, this.cmsBaseUrl).href
+              : undefined,
+          },
+          state: media.attributes?.status === false ? 'draft' : 'published',
+          _adapter: { raw: { media, file } },
+        };
+      }
+
+      case 'asset.imageUrl': {
+        // Drupal core serves the original file; named image styles require
+        // configuration, so the original is the honest answer rather than a
+        // fabricated style URL that would 404.
+        return `${this.cmsBaseUrl}${args.path}`;
+      }
+
+      // Drupal reports its configured languages through JSON:API when the
+      // Language module is on. When it is off there is exactly one language and
+      // no endpoint for it, which is not an error — it is the answer.
+      //
+      // `multilingual` follows the same evidence: more than one configured
+      // language is what makes a translation possible here, so it is derived
+      // rather than declared, and a single-language Drupal reports false.
+      case 'site.get': {
+        // The views this CMS offers.
+        //
+        // Drupal's nodes are FLAT: it has no intrinsic content hierarchy, and the
+        // paths a tree is browsed by come from menu links. So its menu is not a
+        // second view over a tree the way WordPress's is — it is where hierarchy
+        // lives at all. The descriptor still names it separately from `content`
+        // because `menu_name` is not modelled yet, so this adapter knows exactly
+        // one menu; see the build order in the design spec.
+        //
+        // `ordered: 'main'` — the content tree is read out of this same menu, so
+        // arranging one arranges the other. `allowsLabels: true` — a link
+        // carries its own title, so a menu can say "About" where the node is
+        // titled "About our organisation".
+        const views = [
+          {
+            id: 'content',
+            title: 'Content',
+            shape: 'hierarchy',
+            main: true,
+            prefix: '',
+            ordered: 'own',
+            holdsContent: true,
+            remove: 'delete',
+          },
+          {
+            id: 'menu:main',
+            title: 'Main menu',
+            shape: 'hierarchy',
+            prefix: `${VIEW_PREFIX}/main`,
+            ordered: 'main',
+            holdsContent: true,
+            allowsLinks: true,
+            allowsLabels: true,
+            remove: 'unlink',
+          },
+        ];
+        const { languages, defaultLanguage } = await this.siteFacts();
+        return {
+          views,
+          defaultLanguage,
+          languages,
+          features: {
+            multilingual: languages.length > 1,
+            translations: this.translationsMode,
+          },
+        };
+      }
+
+      case 'querystring.getIndexes': {
+        // Discovered from the site's own content types and fields, so the
+        // query builder describes THIS Drupal rather than Drupal in general.
+        const [types, fields] = await Promise.all([
+          this.dispatchOnce('types.list', {}),
+          this.typeFields(this.bundle),
+        ]);
+
+        const indexes = {
+          node_type: {
+            title: 'Type',
+            type: 'string',
+            description: 'Content type',
+            group: 'Metadata',
+            enabled: true,
+            sortable: false,
+            operations: ['selection.any', 'selection.none'],
+            operators: operatorsFor(['selection.any', 'selection.none']),
+            values: Object.fromEntries(
+              types.items.map((t) => [t.id, { title: t.title }]),
+            ),
+          },
+          menu_parent: {
+            title: 'Location',
+            type: 'string',
+            description: 'Parent in the menu tree',
+            group: 'Metadata',
+            enabled: true,
+            sortable: false,
+            operations: ['menu_parent.is'],
+            operators: operatorsFor(['menu_parent.is']),
+          },
+          status: {
+            title: 'State',
+            // Shown as a column by default: see the contract.
+            column: true,
+            type: 'string',
+            group: 'Metadata',
+            enabled: true,
+            sortable: false,
+            operations: ['selection.any'],
+            operators: operatorsFor(['selection.any']),
+            values: {
+              published: { title: 'Published' },
+              draft: { title: 'Draft' },
+            },
+          },
+          changed: {
+            title: 'Last edited',
+            // Shown as a column by default: see the contract.
+            column: true,
+            type: 'date',
+            description: 'When the content was last changed',
+            group: 'Dates',
+            enabled: true,
+            // The listing block's "most recently edited first" needs a
+            // sortable date, and without one the query builder cannot offer
+            // the ordering at all — the index has to exist, not just the sort.
+            sortable: true,
+            // filter[changed][operator]=< / > against a timestamp.
+            operations: ['date.after', 'date.before'],
+            operators: operatorsFor(['date.after', 'date.before']),
+          },
+          title: {
+            title: 'Title',
+            type: 'string',
+            group: 'Metadata',
+            enabled: true,
+            sortable: true,
+            operations: ['string.contains'],
+            operators: operatorsFor(['string.contains']),
+          },
+        };
+
+        for (const { name, label, type: kind, vocabulary } of fields) {
+          if (!isSiteField(name)) continue;
+          // What a field can be queried WITH follows from its type, and so
+          // does the input that collects the value. Declared uniformly as a
+          // selection, every field drew a multi-select: an integer field asked
+          // for a tick-list of nothing, and a reference field offered no way
+          // to find a term.
+          const common = {
+            title: label,
+            group: 'Fields',
+            enabled: true,
+            sortable: false,
+          };
+          if (vocabulary) {
+            indexes[name] = {
+              ...common,
+              type: 'array',
+              operations: ['reference.any', 'reference.none'],
+              operators: operatorsFor(['reference.any', 'reference.none']),
+              // Looked up, not listed: a vocabulary can run to thousands of
+              // terms, and `vocabulary.get` reads this bundle.
+              vocabulary,
+            };
+          } else if (['integer', 'decimal', 'float'].includes(kind)) {
+            indexes[name] = {
+              ...common,
+              type: 'number',
+              operations: ['int.is', 'int.largerThan', 'int.lessThan'],
+              operators: operatorsFor([
+                'int.is',
+                'int.largerThan',
+                'int.lessThan',
+              ]),
+            };
+          } else if (kind === 'boolean') {
+            indexes[name] = {
+              ...common,
+              type: 'boolean',
+              operations: ['boolean.isTrue', 'boolean.isFalse'],
+              operators: operatorsFor(['boolean.isTrue', 'boolean.isFalse']),
+            };
+          } else if (TEXT_FIELDS.has(kind)) {
+            indexes[name] = {
+              ...common,
+              type: 'string',
+              operations: ['string.contains'],
+              operators: operatorsFor(['string.contains']),
+            };
+          }
+        }
+
+        // WHAT JSON:API WILL SORT A NODE COLLECTION BY, as Drupal names its
+        // fields. A separate vocabulary from the queryable indexes above, the
+        // same way Plone's sort keys are separate from its indexes.
+        const sortable_indexes = {
+          title: { title: 'Title' },
+          changed: { title: 'Last modified' },
+          created: { title: 'Created on' },
+          drupal_internal__nid: { title: 'ID' },
+        };
+        return { indexes, sortable_indexes };
+      }
+
+      case 'querystringSearch': {
+
+        // Refused here, not translated: see assertSortable. The admin's
+
+        // menus are built from what this adapter advertises.
+
+        await this.assertSortable(args.sortOn);
+        const params = new URLSearchParams();
+        let menuParent = null;
+        // Pages to leave out, by number.
+        const without = new Set();
+
+        for (const criterion of [
+          ...(args.query ?? []),
+          ...this.visitorCriteria(args),
+        ]) {
+          const value = Array.isArray(criterion.v) ? criterion.v : [criterion.v];
+          // The operation is honoured, not ignored: this used to switch on the
+          // INDEX alone, so an index advertising `selection.none` filtered
+          // exactly like `selection.any` and the sidebar's "matches none of"
+          // returned the nodes that matched. An operation this adapter did not
+          // advertise for this index is refused, like an unadvertised sort key.
+          const op = criterion.o;
+          const refuse = () => {
+            throw new AdapterError(
+              `drupal cannot apply '${op}' to '${criterion.i}'`,
+              { code: 'BAD_REQUEST', status: 400 },
+            );
+          };
+          const negated = op === 'selection.none';
+          switch (criterion.i) {
+            case 'node_type':
+              if (op !== 'selection.any' && !negated) refuse();
+              // A type is a reference, filtered by its machine name.
+              params.set('filter[type][condition][path]', NODE_TYPE_NAME);
+              params.set(
+                'filter[type][condition][operator]',
+                negated ? 'NOT IN' : 'IN',
+              );
+              for (const v of value) {
+                params.append('filter[type][condition][value][]', String(v));
+              }
+              break;
+            case 'menu_parent':
+              if (op !== 'menu_parent.is') refuse();
+              menuParent = String(value[0]);
+              break;
+            case 'status':
+              if (op !== 'selection.any') refuse();
+              params.set('filter[status]', value[0] === 'published' ? '1' : '0');
+              break;
+            case 'changed':
+              if (op === 'date.after') {
+                params.set('filter[changed][operator]', '>');
+                params.set(
+                  'filter[changed][value]',
+                  String(Math.floor(new Date(String(value[0])).getTime() / 1000)),
+                );
+              } else if (op === 'date.before') {
+                params.set('filter[changed][operator]', '<');
+                params.set(
+                  'filter[changed][value]',
+                  String(Math.floor(new Date(String(value[0])).getTime() / 1000)),
+                );
+              } else refuse();
+              break;
+            case 'title':
+              if (op !== 'string.contains') refuse();
+              params.set('filter[title][operator]', 'CONTAINS');
+              params.set('filter[title][value]', String(value[0]));
+              break;
+            default:
+              // A field_config-derived index. Which operations it has came
+              // from its field TYPE, so this honours the same split.
+              if (op === 'string.contains') {
+                params.set(`filter[${criterion.i}][operator]`, 'CONTAINS');
+                params.set(`filter[${criterion.i}][value]`, String(value[0]));
+                break;
+              }
+              if (op === 'int.is') {
+                params.set(`filter[${criterion.i}]`, String(value[0]));
+                break;
+              }
+              if (op === 'int.largerThan' || op === 'int.lessThan') {
+                params.set(
+                  `filter[${criterion.i}][operator]`,
+                  op === 'int.largerThan' ? '>' : '<',
+                );
+                params.set(`filter[${criterion.i}][value]`, String(value[0]));
+                break;
+              }
+              if (op === 'boolean.isTrue' || op === 'boolean.isFalse') {
+                params.set(
+                  `filter[${criterion.i}]`,
+                  op === 'boolean.isTrue' ? '1' : '0',
+                );
+                break;
+              }
+              if (!['selection.any', 'reference.any', 'reference.none'].includes(op)
+                  && !negated) refuse();
+              // The one kind of field left holds terms, and JSON:API filters a
+              // reference by something OF what it points at, never bare.
+              // It has no comma syntax either: `filter[x]=a,b` is one equality
+              // against the literal "a,b" and matches nothing.
+              const having = new URLSearchParams({
+                [`filter[${criterion.i}.id][operator]`]: 'IN',
+              });
+              for (const v of value) {
+                having.append(`filter[${criterion.i}.id][value][]`, String(v));
+              }
+              if (!negated && op !== 'reference.none') {
+                for (const [name, v] of having) params.append(name, v);
+                break;
+              }
+              // Drupal's own NOT IN is of the terms and not of the page: it
+              // keeps a page that has another term too, and drops one that has
+              // none. So: every page but those that have one of these.
+              for (const node of await this.fetchAll(
+                `/jsonapi/node/${this.bundle}`,
+                having,
+              )) {
+                without.add(node.attributes.drupal_internal__nid);
+              }
+          }
+        }
+
+        // A menu-parent filter is a tree question, not a field one, so it is
+        // answered from the menu rather than pushed into the node query.
+        if (menuParent) {
+          const subtree = await this.dispatchOnce('tree.list', {
+            parent: menuParent,
+          });
+
+          // Sorted HERE rather than by the CMS, and only on this branch.
+          //
+          // tree.list answers from the menu, whose order is menu weight — the
+          // sibling order an editor arranges by hand. That is the right answer
+          // for an unsorted listing and the wrong one the moment a sort is
+          // asked for, and because this branch returns early it used to drop
+          // `sortOn` on the floor: the contents view offered orderings that
+          // did nothing. Pushing the sort into JSON:API is not available here,
+          // since the question was answered from menu links rather than a node
+          // query; the subtree is already fetched, so ordering it costs
+          // nothing and must happen BEFORE the limit is applied.
+          const items = orderDocuments(subtree.items, args.sortOn, args.sortOrder);
+          const limited = args.limit ? items.slice(0, args.limit) : items;
+          return { items: limited, total: subtree.total };
+        }
+
+        if (without.size) {
+          params.set('filter[drupal_internal__nid][operator]', 'NOT IN');
+          for (const nid of without) {
+            params.append('filter[drupal_internal__nid][value][]', String(nid));
+          }
+        }
+
+        // Sorting was not implemented at all: JSON:API takes `sort`, with a
+        // leading '-' for descending. Advertising a sortable index without
+        // this would offer an ordering that silently did nothing.
+        if (args.sortOn) {
+          const descending = String(args.sortOrder ?? '').startsWith('desc');
+          params.set('sort', `${descending ? '-' : ''}${sortFieldFor(args.sortOn)}`);
+        }
+        if (args.limit) params.set('page[limit]', String(args.limit));
+        const payload = await this.fetchJson(`/jsonapi/node/${this.bundle}`, {
+          params: params.toString(),
+        });
+        const flat = flattenPayload(payload) ?? [];
+        return {
+          items: flat.map((n) => this.toDocument(n)),
+          total: payload?.meta?.count ?? flat.length,
+        };
+      }
+
+      case 'reference.resolve': {
+        // A uuid never changes — not when the title changes, not when the
+        // document is re-filed under a different menu parent.
+        const flat = await this.nodeByUuid(args.id).catch(() => null);
+        if (!flat) {
+          throw new AdapterError(`No document with id ${args.id}`, {
+            code: 'NOT_FOUND',
+            status: 404,
+          });
+        }
+        const path = aliasOf(flat);
+        return {
+          id: flat.id,
+          path,
+          url: `${this.cmsBaseUrl}${path}`,
+          title: flat.attributes.title,
+        };
+      }
+
+      default:
+        return super.dispatch(intent, args);
+    }
+  }
+
+  /** Find the menu link id that represents a path, for use as a parent. */
+  async linkIdForPath(pathValue) {
+    const node = await this.nodeByAlias(pathValue);
+    const link = (await this.menuLinks()).find((l) => l.node?.id === node.id);
+    return link ? link.id : null;
+  }
+
+  /** Put a node under a parent path in the menu tree, creating or re-parenting. */
+  async linkNode(node, parentPath) {
+    const parent =
+      parentPath === '/' || !parentPath ? null : await this.linkIdForPath(parentPath);
+    const existing = (await this.menuLinks()).find((l) => l.node?.id === node.id);
+    if (existing) {
+      await this.writeLink(existing.id, { parent: parentPlugin(parent) });
+      return existing.id;
+    }
+    return this.createLink(MAIN_MENU, {
+      title: node.attributes.title,
+      uri: nodeUri(node),
+      parent,
+    });
+  }
+}
+
+export default DrupalAdapter;
+
+/**
+ * The JSON:API sort field, which is the name as given.
+ *
+ * There was a table here mapping Plone's index names onto Drupal's fields,
+ * from when Volto's contents view hard-coded them. The admin's menus now come
+ * from this adapter's `sortable_indexes`, so the names arriving ARE Drupal's,
+ * and `assertSortable` refuses anything else rather than guessing at it.
+ */
+function sortFieldFor(index) {
+  return index;
+}

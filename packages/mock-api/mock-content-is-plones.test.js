@@ -228,4 +228,15 @@ describe("a listing's date columns", () => {
       'the column the listing asked for is answered, even when the item has never been edited',
     );
   });
+
+  it("include `modified`, which the page answers with too", async () => {
+    const session = mintToken('admin');
+    const listed = await call('/en/@search?path=/en&metadata_fields=modified', {
+      token: session,
+    });
+    const item = listed.data.items.find((i) => i.title === 'About us');
+    const page = await call(new URL(item['@id']).pathname, { token: session });
+    assert.ok(item.modified);
+    assert.equal(item.modified, page.data.modified);
+  });
 });

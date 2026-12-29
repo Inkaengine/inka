@@ -1,0 +1,1 @@
+On Strapi, saving, moving, reordering or hiding a draft no longer publishes it, and a new page or a copy starts as a draft.

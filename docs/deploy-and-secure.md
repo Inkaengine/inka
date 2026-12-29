@@ -88,6 +88,7 @@ Inka is configured with environment variables:
 
 - `RAZZLE_API_PATH`: the URL of the CMS API that editors' browsers use.
 - `RAZZLE_INTERNAL_API_PATH` (optional): the address the Inka server uses to reach the same API from inside your network.
+- `RAZZLE_ADAPTER`: leave it out for Plone. `frontend` when the CMS is another one, and your front end serves its adapter ([CMS adapter guide](./adapters/index.md)).
 - `RAZZLE_DEFAULT_IFRAME_URL`: the front ends offered in the front-end switcher, as `Name|EditURL[|PublishURL],…`. The optional publish URL is for a public site on a different origin from its editing build. If this is set when the editor is built, that value is fixed into the browser code and wins; otherwise the value at run time is used.
 - `PORT`: the port the server listens on.
 

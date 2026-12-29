@@ -1,0 +1,36 @@
+{
+  "@id": "/listing-page",
+  "@type": "Document",
+  "UID": "seed-listing-page",
+  "id": "listing-page",
+  "title": "Listing Page",
+  "review_state": "published",
+  "blocks": {
+    "listing-1": {
+      "@type": "listing",
+      "variation": "summary",
+      "fieldMapping": {
+        "getURL": { "field": "href", "type": "link" },
+        "title": { "field": "title", "type": "string" },
+        "description": { "field": "description", "type": "textarea" },
+        "image": { "field": "image", "type": "image_link" }
+      },
+      "querystring": {
+        "query": [
+          {
+            "i": "path",
+            "o": "plone.app.querystring.operation.string.absolutePath",
+            "v": "/"
+          }
+        ],
+        "sort_on": "sortable_title",
+        "sort_order": "ascending"
+      }
+    }
+  },
+  "blocks_layout": {
+    "items": [
+      "listing-1"
+    ]
+  }
+}

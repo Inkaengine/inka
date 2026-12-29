@@ -373,6 +373,16 @@
     margin-left: 10px !important;
   }
 
+  /* Editing has six of them, and Save must not hang off the edge: closer
+   * together, in place of the padding that kept five apart. State's wrapper has
+   * the margin that its button would have. */
+  body.view-editview #toolbar-body button {
+    padding: 6px 4px !important;
+  }
+  #toolbar-body .toolbar-state button {
+    margin-left: 0 !important;
+  }
+
   /* Iframe canvas: fills the area between top affordances and the
    * main toolbar at the bottom (44px). The TOP reservation depends on
    * mode:
@@ -417,6 +427,12 @@
   #toolbar .toolbar-content {
     transform: none !important;
     will-change: auto !important;
+  }
+  /* A menu opened from a menu (More -> the person -> Preferences) is laid out
+   * to the right of it, and that transform is what slid it into view. Without
+   * it, show the last one opened, which is the one the others led to. */
+  #toolbar .pusher-puller > :not(:last-child) {
+    display: none !important;
   }
   /* The toolbar's outer #toolbar-body has its own z-index: 100 (set by
    * my own mobile rule) which becomes a stacking context — any popup

@@ -13,7 +13,7 @@
  */
 import { test, expect, URLS } from '../fixtures';
 import { randomUUID } from 'node:crypto';
-import { AdminUIHelper } from '../helpers/AdminUIHelper';
+import { AdminUIHelper, previewFrame } from '../helpers/AdminUIHelper';
 
 /** Titles offered by the block-format dropdown for the given block. */
 async function formatOptions(page, helper: AdminUIHelper, blockId: string) {
@@ -634,8 +634,11 @@ test.describe('disallowed leaf marks', () => {
     await helper.waitForBridgeConnected();
 
     // Ask the bridge for the block as the editor now holds it — the mark is a
-    // data concern.
-    const frame = page.frames().find((f) => f !== page.mainFrame())!;
+    // data concern, and this frontend has no rendering for it to observe.
+    // previewFrame(), not "the frame that isn't main": with the adapters there
+    // is a second frame in the page (the CMS proxy), so that search picks one
+    // of two at random.
+    const frame = await previewFrame(page);
     const leaves = await frame.evaluate(() => {
       const data = (window as any).__hydraBridge?.getBlockData('marked');
       const out: any[] = [];

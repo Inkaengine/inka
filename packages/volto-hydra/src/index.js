@@ -1,3 +1,6 @@
+// Publishes window.__hydraBridgeRpc at module load — before any route can
+// dispatch, which is earlier than any component effect could manage.
+import './bridge/client';
 import { defineMessages } from 'react-intl';
 
 const messages = defineMessages({
@@ -10,6 +13,7 @@ import frontendPreviewUrl, { viewportPreset } from './reducers';
 import FrontendSwitcherPlug from './components/Toolbar/FrontendSwitcherPlug';
 import ClearFormattingButton from './components/Toolbar/ClearFormattingButton';
 import formatClearIcon from '@plone/volto/icons/format-clear.svg';
+import StatePlug, { StatePanel } from './components/Toolbar/StatePlug';
 import SidebarToggleToolbarPlug from './components/Toolbar/SidebarToggleToolbarPlug';
 import FrontendSwitcherPanel from './components/Toolbar/FrontendSwitcherPanel';
 import MobileSubmenuClose from './components/Toolbar/MobileSubmenuClose';
@@ -35,6 +39,8 @@ import CopyFromTargetField from './components/Widgets/CopyFromTargetField';
 import SchemaFieldSelectWidget from './components/Widgets/SchemaFieldSelectWidget';
 import VocabularySelectWidget from './components/Widgets/VocabularySelectWidget';
 import BlockPickerWidget from './components/Widgets/BlockPickerWidget';
+import PrincipalsWidget from './components/Widgets/PrincipalsWidget';
+import TermsWidget from './components/Widgets/TermsWidget';
 import QuerystringSelectWidget from './components/Widgets/QuerystringSelectWidget';
 import TableSchema from '@plone/volto-slate/blocks/Table/schema';
 // Volto-slate ships TWO schemas for the slate block:
@@ -54,6 +60,8 @@ import columnAfterSVG from '@plone/volto/icons/column-after.svg';
 import columnDeleteSVG from '@plone/volto/icons/column-delete.svg';
 import { applyBlockDefaults } from '@plone/volto/helpers';
 import { setInjectedVoltoConfig } from './utils/injectedVoltoConfig';
+import { slateValueField } from './utils/slateValueField';
+import { BRIDGE_EXPANDERS } from './bridge/expanders';
 import StyleDropdown from './components/Toolbar/StyleDropdown';
 import { regionGatedLinkButton } from './components/Toolbar/regionRules';
 import { installLinkEditor } from './components/Toolbar/LinkEditor';
@@ -64,6 +72,31 @@ import { registerRuleErrorValidators } from '@volto-hydra/helpers/blockFieldErro
 import { INKA_BLOCK_TYPES } from '@volto-hydra/helpers/inkaBlocks.js';
 
 const applyConfig = (config) => {
+  // Expansion, decided HERE rather than from the adapter's announcement.
+  //
+  // Deriving it at runtime was the bug. apiExpanders is read synchronously
+  // when Volto BUILDS a request, so the first route's content GET went out
+  // before any adapter had announced and carried no expand parameter — while
+  // the Toolbar, mounting afterwards, saw expanders configured and skipped
+  // getTypes on the promise the data had ridden along. The types arrived from
+  // nowhere and the toolbar rendered empty. Static removes the race: every
+  // request is built from the same answer.
+  //
+  // Volto ships expansion ON (config/index.js), so clearing it was not
+  // declining an optimisation, it was removing a default — a route load cost
+  // five requests instead of one. That is what made this suite flaky under
+  // load: the same specs pass alone and fail together, because a 10s wait
+  // cannot absorb five round trips per route across four workers.
+  //
+  // Expansion goes through the adapter like everything else, so nothing needs
+  // to be negotiated to ASK for it. The one case where it measurably costs
+  // more than it saves is an EMULATING adapter — Drupal's journey went from
+  // 190 requests to 214, and ungated from 1.5 minutes to 6.9 and failed (see
+  // bridge/expanders.js). Those runs opt out explicitly rather than everyone
+  // paying for the exception.
+  config.settings.apiExpanders =
+    process.env.RAZZLE_BRIDGE_EXPANDERS === 'false' ? [] : BRIDGE_EXPANDERS;
+
   // No shared cache keeps an editor's page (express-middleware/noStore.js).
   if (__SERVER__) {
     // A test admin stops itself once idle, when its start script asks
@@ -224,6 +257,7 @@ const applyConfig = (config) => {
   // Frontend Switcher toolbar menu (viewport + frontend URL switching)
 config.settings.additionalToolbarComponents = {
     ...config.settings.additionalToolbarComponents,
+    state: { component: StatePanel, wrapper: null },
     frontendSwitcher: {
       component: FrontendSwitcherPanel,
       wrapper: null,
@@ -235,6 +269,7 @@ config.settings.additionalToolbarComponents = {
     ...(config.settings.appExtras || []),
     { match: '/', component: FrontendSwitcherPlug },
     { match: '/', component: SidebarToggleToolbarPlug },
+    { match: '/', component: StatePlug },
     { match: '/', component: MobileSubmenuClose },
     // window.__inkaSite, the site-wide agent API (an MCP server drives it).
     { match: '/', component: AgentSite },
@@ -276,6 +311,11 @@ config.settings.additionalToolbarComponents = {
   // fills the same field imperatively from its Edit component, which a
   // JSON-schema frontend has no way to do.
   config.widgets.widget.querystringSelect = QuerystringSelectWidget;
+
+  // People and groups, for the state menu's fields per role, drawn as one field about people.
+  config.widgets.widget.principals = PrincipalsWidget;
+  // A page's tags and categories there, searched in the CMS as the editor types.
+  config.widgets.widget.terms = TermsWidget;
 
   // Copy-from-target: mapped fields (via fieldMappings['@target']) are swapped
   // to this wrapper by installCopyFromTargetEnhancers, which renders the field's
@@ -344,7 +384,13 @@ config.settings.additionalToolbarComponents = {
           ...(blockTab?.fieldsets?.slice(1) || []),
         ],
         properties: {
-          value: { title: 'Body', widget: 'slate', placeholder },
+          // Defaulted on the field so every creation path gets a body — but
+          // only for a block without one; see slateValueField for why.
+          value: slateValueField({
+            data: props?.formData || props?.data,
+            placeholder,
+            defaultValue: config.settings.slate.defaultValue,
+          }),
           ...(blockTab?.properties || {}),
           // Permanent fragment id for a heading block. Frontends render it as
           // the heading's id, so links and tables of contents survive the

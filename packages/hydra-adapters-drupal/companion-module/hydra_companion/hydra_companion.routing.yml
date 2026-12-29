@@ -1,0 +1,2 @@
+route_callbacks:
+  - '\Drupal\hydra_companion\Routing\Routes::routes'

@@ -1,0 +1,1 @@
+Someone signed in to WordPress, or any CMS whose adapter signs people in itself, is signed in to Inka: the editor opens on the page they asked for, instead of on a login form that could not work for them. Ordinary WordPress editors, not only administrators, can list and open pages. @djay

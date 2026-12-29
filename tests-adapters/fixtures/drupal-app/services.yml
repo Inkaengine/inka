@@ -1,0 +1,16 @@
+# The contract's Drupal, where it differs from a stock one.
+parameters:
+  # Basic auth checks the password on every request, and a stock hash is slow on
+  # purpose: 0.6 of a second each time. Nobody is guarding a test site.
+  password.algorithm: 2y
+  password.options:
+    cost: 4
+  # The adapter runs in the frontend, on another origin. Every site needs this.
+  cors.config:
+    enabled: true
+    allowedHeaders: ['authorization', 'content-type', 'content-disposition']
+    allowedMethods: ['*']
+    allowedOrigins: ['*']
+    exposedHeaders: false
+    maxAge: false
+    supportsCredentials: false

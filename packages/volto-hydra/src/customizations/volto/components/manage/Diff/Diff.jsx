@@ -30,6 +30,7 @@ import backSVG from '@plone/volto/icons/back.svg';
 import { getURlsFromEnv } from '../../../../../utils/getSavedURLs';
 import rememberedFrontendUrl from '../../../../../utils/getRememberedFrontendUrl';
 import { addUrlParams } from '../../../../../utils/iframeUrl';
+import { cmsToken } from '../../../../../bridge/adapterSession';
 import ViewPane from '../../../../../components/Iframe/ViewPane';
 
 const panelStyle = {
@@ -110,12 +111,12 @@ const HydraDiff = (props) => {
     useSelector((state) => state.frontendPreviewUrl?.url) ||
     (typeof document !== 'undefined' ? rememberedFrontendUrl() : null) ||
     urlFromEnv[0]?.url;
-  const token = useSelector((state) => state.userSession?.token);
+  const token = cmsToken(useSelector((state) => state.userSession?.token));
   // The SAME url recipe the editor's canvas uses — hash-routed frontends get
   // the path in the hash, and the access token rides along so the pane's own
   // SSR fetch is authenticated like the canvas's.
   const src = previewBase
-    ? addUrlParams(previewBase, { access_token: token || '', _edit: 'false' }, path)
+    ? addUrlParams(previewBase, { access_token: token, _edit: 'false' }, path)
     : null;
 
   useEffect(() => {

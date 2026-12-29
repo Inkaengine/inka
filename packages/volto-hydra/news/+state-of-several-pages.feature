@@ -1,0 +1,1 @@
+Contents changes the state of all the selected pages in the dialog a single page has, with its dates, tags and who has access. Its button is **State and settings**, and replaces State, Tags and Properties. What the pages share is there to change as soon as it opens. Pages that refuse the change are named, with the reason, and stay selected.

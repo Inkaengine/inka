@@ -175,6 +175,9 @@ test.describe('Caret sync after the admin places the caret', () => {
       const w = window as any;
       w.__blockSelectedCarets = [];
       window.addEventListener('message', (e) => {
+        // The click above reports its caret too. Sent before the request it is
+        // no late one, and on a busy runner it can be that close.
+        if (e.data?.type === 'SLATE_TRANSFORM_REQUEST') w.__blockSelectedCarets = [];
         if (e.data?.type === 'BLOCK_SELECTED' && e.data.selection !== undefined) {
           w.__blockSelectedCarets.push(e.data.selection);
         }
