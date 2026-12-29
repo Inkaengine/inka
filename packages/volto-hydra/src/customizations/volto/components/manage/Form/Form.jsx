@@ -781,8 +781,9 @@ class Form extends Component {
     // Flush the iframe's pending inline edits FIRST: text typed on the canvas
     // reaches formData after a debounce, so a required field typed and saved
     // straight away would otherwise be validated as empty and the save refused.
-    if (this.flushEditsRef.current) {
-      await this.flushEditsRef.current();
+    // A page that does not answer stops the save (it has told the author why).
+    if (this.flushEditsRef.current && !(await this.flushEditsRef.current())) {
+      return false;
     }
     // formData for validation + the template-save pre-pass, read post-flush.
     // Anchors are merged at the PATCH site, not here.

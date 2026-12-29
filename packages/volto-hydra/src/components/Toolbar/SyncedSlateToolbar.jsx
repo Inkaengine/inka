@@ -238,7 +238,7 @@ const SyncedSlateToolbar = ({
   onBlockAction, // Handler for block actions: (actionId) => void
   onChangeBlockField, // Set one field of a block, after flushing typed text: (blockId, field, value) => Promise
   onFieldLinkChange, // Handler for link field changes: (fieldName, url) => void
-  flushEdits, // () => Promise: resolves once text typed on the canvas is in the form
+  flushEdits, // () => Promise<boolean>: true once text typed on the canvas is in the form, false if the page did not answer
   onOpenObjectBrowser, // Handler to open object browser for media fields
   onFileUpload, // Handler for file uploads: (fieldName, file) => void
   menuProps, // The selected block's ⋯ menu (View's blockMenuProps): the sidebar draws the same
@@ -1813,7 +1813,7 @@ const SyncedSlateToolbar = ({
                 // the link edit writes the block from the form, so it would be
                 // written back without that text. Bring it in first.
                 const field = blockUI.focusedLinkableField;
-                await flushEdits();
+                if (!(await flushEdits())) return;
                 setFieldLinkEditorField(field);
                 setFieldLinkEditorOpen(true);
               }}
@@ -1839,7 +1839,7 @@ const SyncedSlateToolbar = ({
               onClick={async () => {
                 // As for the link: the image edit writes the block from the form.
                 const field = blockUI.focusedMediaField;
-                await flushEdits();
+                if (!(await flushEdits())) return;
                 setFieldImageEditorField(field);
                 setFieldImageEditorOpen(true);
               }}
