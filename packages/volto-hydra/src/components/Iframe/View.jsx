@@ -116,6 +116,11 @@ import { createLog } from '../../utils/log';
 const log = createLog('VIEW');
 const logExtract = createLog('EXTRACT'); // eslint-disable-line no-unused-vars
 
+// How long the page in the iframe has to hand over typing it has not sent yet.
+// It answers at once, or after the render it is in the middle of, so this is
+// far longer than one that is working takes.
+const FLUSH_TIMEOUT_MS = 10000;
+
 /**
  * Get field type string in "type:widget" format.
  * Formats:
@@ -1863,19 +1868,27 @@ const Iframe = (props) => {
 
   // Flush any pending inline edit text from the iframe. Text typed in the
   // iframe is debounced, so it may not have been sent via INLINE_EDIT_DATA yet;
-  // this resolves once it has, and React has processed the state update.
+  // this resolves true once it has, and React has processed the state update.
+  // A page that does not answer (it crashed, or lost its connection) resolves
+  // false, and the author is told: the caller must stop, as what it would write
+  // may lack the last thing typed.
   const flushIframeEdits = useCallback(async () => {
-    if (!referenceElement?.contentWindow) return;
-    await new Promise((resolve) => {
+    if (!referenceElement?.contentWindow) return true;
+    const answered = await new Promise((resolve) => {
       const requestId = `save-flush-${Date.now()}`;
+      const giveUp = setTimeout(() => {
+        window.removeEventListener('message', handleMessage);
+        resolve(false);
+      }, FLUSH_TIMEOUT_MS);
       const handleMessage = (event) => {
         if (
           (event.data.type === 'BUFFER_FLUSHED' && event.data.requestId === requestId) ||
           (event.data.type === 'INLINE_EDIT_DATA' && event.data.flushRequestId === requestId)
         ) {
+          clearTimeout(giveUp);
           window.removeEventListener('message', handleMessage);
           // Let React process the INLINE_EDIT_DATA state update
-          setTimeout(resolve, 0);
+          setTimeout(() => resolve(true), 0);
         }
       };
       window.addEventListener('message', handleMessage);
@@ -1884,6 +1897,17 @@ const Iframe = (props) => {
         '*'
       );
     });
+    if (!answered) {
+      toast.error(
+        <Toast
+          error
+          title="The page is not responding"
+          content="Nothing was saved. Your changes are still in this editor: try again in a moment."
+        />,
+        { toastId: 'pageNotResponding' },
+      );
+    }
+    return answered;
   }, [referenceElement]);
 
   // Form.jsx awaits this BEFORE it validates a save, so a required field typed
@@ -1913,7 +1937,7 @@ const Iframe = (props) => {
       }
 
       // Flush any pending inline edit text from the iframe before saving.
-      await flushIframeEdits();
+      if (!(await flushIframeEdits())) return { blocked: true };
 
       // Write every template whose copy here differs from what the site has
       // (persistTemplateDoc): edited and locked ("Change on all pages"), or new
@@ -6310,7 +6334,7 @@ const Iframe = (props) => {
     // must count. Then, from the page as it is now: if the template wasn't changed
     // during the unlock session, lock silently (no prompt, no save); otherwise show
     // the Change/Reset/Cancel modal.
-    await flushIframeEdits();
+    if (!(await flushIframeEdits())) return;
     // A new template (Make template) is on no other page yet: locking it creates
     // it, so there is nothing to ask and an unchanged one must still be saved.
     if (templateCacheRef.current[templateIdOfInstance(propertiesRef.current, instanceId)]?._isNew) {
@@ -7069,7 +7093,7 @@ const Iframe = (props) => {
               // sent: flush it, then write from the page as it is NOW (refs set
               // on the render the flush caused), not this render's copy, which
               // would drop what was just typed.
-              await flushIframeEdits();
+              if (!(await flushIframeEdits())) return;
               const props = propertiesRef.current;
               const liveBlock = getBlockById(props, buildBlockPathMap(props, config.blocks.blocksConfig, intl), blockId);
               agentLiveRef.current.onChangeBlock(blockId, { ...liveBlock, [field]: value });
