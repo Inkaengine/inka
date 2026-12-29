@@ -1,0 +1,29 @@
+{
+  "name": "@inka/types",
+  "version": "0.0.1-alpha.0",
+  "private": true,
+  "description": "TypeScript types for Inka frontends: the config a frontend gives initBridge, the content it renders, and the bridge and helpers it calls.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Inkaengine/inka.git",
+    "directory": "packages/types"
+  },
+  "license": "MIT",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./modules": {
+      "types": "./modules.d.ts"
+    }
+  },
+  "files": [
+    "*.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "tsc -p tsconfig.json"
+  }
+}
