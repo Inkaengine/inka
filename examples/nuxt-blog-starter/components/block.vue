@@ -1798,10 +1798,10 @@ const handleFormSubmit = async (event, formBlock) => {
 
   const apiUrl = effectiveApiUrl.value;
   const contextPath = effectiveContextPath.value;
+  formState.value = { ...formState.value, [uid]: { sending: true } };
   // Sending the editor's token lets an author try a form on a page that
   // isn't published yet: Plone refuses an anonymous submission there. A
   // public visitor has no token, so getAuthHeaders() adds nothing for them.
-  formState.value = { ...formState.value, [uid]: { sending: true } };
   const response = await fetch(`${apiUrl}${contextPath}/@submit-form`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },

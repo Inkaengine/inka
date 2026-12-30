@@ -1205,10 +1205,10 @@ export default {
 
       const apiUrl = unwrapRef(this.apiBase);
       const ctxPath = unwrapRef(this.contextPath);
+      this.formState[uid] = { sending: true };
       // Sending the editor's token lets an author try a form on a page that
       // isn't published yet: Plone refuses an anonymous submission there. A
       // public visitor has no token, so getAuthHeaders() adds nothing for them.
-      this.formState[uid] = { sending: true };
       const response = await fetch(`${apiUrl}${ctxPath}/@submit-form`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },

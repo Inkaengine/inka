@@ -689,10 +689,10 @@ function FormBlock({ id, block, data, apiUrl, contextPath }) {
       }));
 
     const cp = contextPath || "/";
+    setSending(true);
     // Sending the editor's token lets an author try a form on a page that
     // isn't published yet: Plone refuses an anonymous submission there. A
     // public visitor has no token, so getAuthHeaders() adds nothing for them.
-    setSending(true);
     try {
       const response = await fetch(`${apiUrl}${cp}/@submit-form`, {
         method: "POST",
