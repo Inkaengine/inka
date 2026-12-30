@@ -1,0 +1,1 @@
+A page opens in the editor when a template it uses was deleted or can't be loaded. It opened blank, with no message. It now shows the template's blocks as the page last saved them and says which template is missing; the author can switch the layout, or keep the blocks without the template (#987).
