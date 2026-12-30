@@ -437,6 +437,55 @@ describe('@site features.multilingual', () => {
   });
 });
 
+/**
+ * collective.blockpagetranslator adds the languages it machine-translates to
+ * @site (an ISiteEndpointExpander), under its registry record's name, for an
+ * editor's admin: none while translation is off, never the default language.
+ * A site without the package has no such key.
+ */
+describe('@site: the machine languages, as collective.blockpagetranslator adds them', () => {
+  const KEY = 'collective.blockpagetranslator.machine_languages';
+
+  it('says nothing about them on a site without the package', async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { data } = await json('/@site', { token });
+    assert.equal(KEY in data, false);
+  });
+
+  it("lists a session's machine languages", async () => {
+    const token = mintToken('admin');
+    const { status } = await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { multilingual: true, languages: ['en', 'de', 'fr'], machineLanguages: ['fr'] },
+    });
+    assert.equal(status, 200);
+    assert.deepEqual((await json('/@site', { token })).data[KEY], ['fr']);
+    assert.equal(KEY in (await json('/@site', { token: mintToken('admin') })).data, false, 'another session is unaffected');
+  });
+
+  it('never lists the default language', async () => {
+    const token = mintToken('admin');
+    await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { multilingual: true, languages: ['en', 'fr'], machineLanguages: ['en', 'fr'] },
+    });
+    assert.deepEqual((await json('/@site', { token })).data[KEY], ['fr']);
+  });
+
+  it('lists none while translation is off', async () => {
+    const token = mintToken('admin');
+    await json('/@mock-site-features', {
+      method: 'POST',
+      token,
+      body: { multilingual: true, languages: ['en', 'fr'], machineLanguages: [] },
+    });
+    assert.deepEqual((await json('/@site', { token })).data[KEY], []);
+  });
+});
+
 describe('translating something that is not a page', () => {
   // A site is not only Documents. plone.app.multilingual translates whatever
   // the type is — a folder, an image, a file — and the create path is the same
@@ -678,6 +727,50 @@ describe('@types: fields a site marks language independent', () => {
     const image = await json('/@types/Image', { token });
     assert.ok(!languageIndependent(file.data, 'file'), 'File file');
     assert.ok(!languageIndependent(image.data, 'image'), 'Image image');
+  });
+});
+
+describe("@types: the Language field, as plone.app.dexterity's Categorization has it", () => {
+  // ICategorization (plone.app.dexterity's metadata behaviors) puts `language`
+  // beside `subjects` in the Categorization fieldset, for every type with the
+  // Dublin Core behaviors. On a multilingual site plone.app.multilingual sets
+  // a new item's language to its folder's whatever the form says, so an
+  // add form that offers the field offers a choice it ignores. Without the
+  // field here the admin can't be tested for that.
+  for (const type of ['Document', 'File', 'Image']) {
+    it(`gives a ${type} a Language field in Categorization`, async () => {
+      const token = mintToken('admin');
+      await asMultilingual(token);
+      const { status, data } = await json(`/@types/${type}`, { token });
+      assert.equal(status, 200);
+      const language = data.properties.language;
+      assert.ok(language, `${type} has a language field`);
+      assert.equal(language.title, 'Language');
+      assert.match(
+        language.vocabulary?.['@id'] ?? '',
+        /plone\.app\.vocabularies\.SupportedContentLanguages$/,
+        'its choices are the site’s languages',
+      );
+      const categorization = data.fieldsets.find((fieldset) => fieldset.id === 'categorization');
+      assert.ok(categorization?.fields.includes('language'), 'in the Categorization tab');
+    });
+  }
+
+  it("offers the site's languages as its choices, each by its own name", async () => {
+    const token = mintToken('admin');
+    await asMultilingual(token);
+    const { status, data } = await json(
+      '/@vocabularies/plone.app.vocabularies.SupportedContentLanguages',
+      { token },
+    );
+    assert.equal(status, 200);
+    assert.deepEqual(
+      data.items.map(({ token: code, title }) => [code, title]),
+      [
+        ['en', 'English'],
+        ['de', 'Deutsch'],
+      ],
+    );
   });
 });
 

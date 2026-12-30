@@ -2,7 +2,13 @@ import {
   cloneBlocksForTranslation,
   sourceFingerprint,
 } from '@volto-hydra/helpers';
-import { buildIdFieldMap } from './blockPath';
+import {
+  buildBlockPathMap,
+  buildIdFieldMap,
+  getBlockByPath,
+  getResolvedSchema,
+  updateBlockById,
+} from './blockPath';
 import { withPageSearchText } from './pageSearchText';
 
 /**
@@ -21,6 +27,16 @@ import { withPageSearchText } from './pageSearchText';
  * it (`by: "manual"`), so the editor can later say which blocks the original
  * has moved on from. A block with no search text records nothing: it has no
  * words to translate.
+ *
+ * A list of words that are values as well as words (a form's plain options,
+ * each the answer it submits: `multilingual_options.labels` in its schema) is
+ * set up as machine translation leaves it: the words kept as they are, its
+ * labels made from them as `{ label, value }`, and its `switch` on. The
+ * translator rewrites the labels, and the form still submits the source's
+ * answers. As machine translation (collective.blockpagetranslator's
+ * `labelled`): only words the form shows (the resolved schema has them), the
+ * labels made afresh, and a list whose switch is already on left as it is,
+ * its labels translated like any other words.
  *
  * Needs the frontend's block definitions, so it runs in the editor once the
  * frontend has sent them, never on the Add form (Add.jsx).
@@ -41,5 +57,43 @@ export function copyTranslationBlocks(original, blocksConfig, intl, uuid) {
   for (const [uid, block] of Object.entries(copied.blocks)) {
     block.block = uid;
   }
-  return { blocks: copied.blocks, items: copied.layout };
+  const page = withSeededLabels(
+    { blocks: copied.blocks, blocks_layout: { items: copied.layout } },
+    blocksConfig,
+    intl,
+    uuid,
+  );
+  return { blocks: page.blocks, items: copied.layout };
+}
+
+// Every block, nested ones too, with its lists of words labelled.
+function withSeededLabels(page, blocksConfig, intl, uuid) {
+  const pathMap = buildBlockPathMap(page, blocksConfig, intl);
+  let seeded = page;
+  for (const [id, info] of Object.entries(pathMap)) {
+    if (id.startsWith('_') || !info?.path?.length) continue;
+    // As stored: getBlockById gives a list item typed by its own key (a form
+    // question's `field_type`) an `@type` too, which isn't the page's.
+    const block = getBlockByPath(seeded, info.path);
+    const labelled = seedLabels(block, getResolvedSchema(info, pathMap), uuid);
+    if (labelled !== block) seeded = updateBlockById(seeded, pathMap, id, labelled);
+  }
+  return seeded;
+}
+
+function seedLabels(block, schema, uuid) {
+  let seeded = block;
+  for (const [field, def] of Object.entries(schema?.properties ?? {})) {
+    const { labels, switch: on } = def?.multilingual_options ?? {};
+    if (!labels) continue;
+    const words = block?.[field];
+    if (!Array.isArray(words) || !words.length || (on && block[on])) continue;
+    const idField = schema.properties[labels]?.idField ?? '@id';
+    seeded = {
+      ...seeded,
+      [labels]: words.map((word) => ({ [idField]: uuid(), label: word, value: word })),
+      ...(on && { [on]: true }),
+    };
+  }
+  return seeded;
 }

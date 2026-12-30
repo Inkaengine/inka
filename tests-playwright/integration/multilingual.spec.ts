@@ -233,12 +233,11 @@ test.describe('Multilingual editing', () => {
       tags,
       'the field is marked as one the translation inherits',
     ).toHaveClass(/language-independent-field/, { timeout: 15000 });
-    await expect(tags, "the canonical's tags, carried over").toContainText(
-      'design',
+    await expect(tags.locator('input'), "the canonical's tags, carried over").toHaveValue(
+      /design.*build/,
     );
-    await expect(tags).toContainText('build');
     await expect(
-      tags.locator('input, textarea, [contenteditable="true"]'),
+      tags.locator('input:not([readonly]), textarea, select, [contenteditable="true"]'),
       'nothing to type into: there is one home for this value',
     ).toHaveCount(0);
 
@@ -1381,9 +1380,9 @@ test.describe('Multilingual editing', () => {
       /language-independent-field/,
       { timeout: 20000 },
     );
-    await expect(germanTags).toContainText('design');
+    await expect(germanTags.locator('input')).toHaveValue(/design/);
     await expect(
-      germanTags.locator('input, textarea'),
+      germanTags.locator('input:not([readonly]), textarea, select'),
       'nothing to type into on a translation',
     ).toHaveCount(0);
 

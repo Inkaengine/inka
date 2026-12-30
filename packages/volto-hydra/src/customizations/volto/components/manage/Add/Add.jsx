@@ -27,7 +27,11 @@ import Toast from '@plone/volto/components/manage/Toast/Toast';
 import { Form } from '@plone/volto/components/manage/Form';
 
 import { getBaseUrl, flattenToAppURL } from '@plone/volto/helpers/Url/Url';
-import { withFieldsReadOnly } from '@volto-hydra/helpers';
+import {
+  folderLanguageFields,
+  languageRootOf,
+  withFieldsReadOnly,
+} from '@volto-hydra/helpers';
 import {
   getBlocksFieldname,
   getBlocksLayoutFieldname,
@@ -286,6 +290,10 @@ class Add extends Component {
         this.props.schema.properties,
       );
       const translationObject = this.props.location?.state?.translationObject;
+      const addingIn = languageRootOf(
+        getBaseUrl(this.props.pathname),
+        this.props.languages,
+      );
       const translateTo = translationObject
         ? langmap?.[this.props.location?.state?.language]?.nativeName ||
           this.props.location?.state?.language
@@ -408,6 +416,17 @@ class Add extends Component {
                 // Copy the Language Independent Fields values from the to-be translated content
                 // into the default values of the translated content Add form.
                 ...lifData(),
+                // The language it will have: its language root's, shown read
+                // only. From the path: this form doesn't load its folder, so
+                // `content` may still be the page it was opened from.
+                ...(folderLanguageFields(this.props.schema, this.props.multilingual)
+                  .length &&
+                  addingIn && {
+                    language: {
+                      token: addingIn,
+                      title: langmap?.[addingIn]?.nativeName || addingIn,
+                    },
+                  }),
                 parent: {
                   '@id': this.props.content?.['@id'] || '',
                 },
@@ -511,6 +530,8 @@ export default compose(
       // read-only original is rendered by the same one as its draft.
       frontendPreviewUrl: state.frontendPreviewUrl?.url,
       token: state.userSession?.token,
+      multilingual: !!state.site?.data?.features?.multilingual,
+      languages: state.site?.data?.['plone.available_languages'],
     }),
     { createContent, getSchema, setFormData },
   ),
