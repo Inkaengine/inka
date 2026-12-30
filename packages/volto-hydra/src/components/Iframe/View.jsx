@@ -362,7 +362,7 @@ import { heldImages, onImageHeld } from '../../utils/pendingImages';
 import { withImageMetadata } from '../../utils/imageMetadata';
 import { installStyleMenuPreviewCss } from '../../utils/styleMenuPreviewCss';
 import { adoptTemplate, canContainAll, getBlockAddability, getChildBlockEntries, setBlockType, clearBlockType } from '@volto-hydra/helpers';
-import { mergeTemplatesIntoPage, instanceContent, mergeInstanceIntoTemplate, removedSlots } from '@volto-hydra/helpers/mergeTemplates.js';
+import { mergeTemplatesIntoPage, keepBlocksWithoutTemplate, instanceContent, mergeInstanceIntoTemplate, removedSlots } from '@volto-hydra/helpers/mergeTemplates.js';
 import {
   applySchemaDefaultsToFormData,
   previewSchemaDefaultConversions,
@@ -912,6 +912,9 @@ const Iframe = (props) => {
   // Blocks a template's lock (or a new template's first save) refused, shown
   // the way a refused page save shows its blocks: blockId → errors.
   const [templateBlocksErrors, setTemplateBlocksErrors] = useState({});
+  // Templates of this page that couldn't be loaded when it opened: id → why, as
+  // the author is told it (inka#987).
+  const [missingTemplates, setMissingTemplates] = useState({});
   const multiSelectedRef = useRef(multiSelected);
   multiSelectedRef.current = multiSelected;
   // The multi-selection hydra.js last reported or was sent, so the sync below
@@ -2971,6 +2974,16 @@ const Iframe = (props) => {
     onChangeFormData(newFormData);
   };
 
+  // Take a template that is missing off the page, its blocks staying as ordinary
+  // ones: the page holds the last copy of them.
+  const onKeepBlocksWithoutTemplate = (instanceId) => {
+    const newFormData = keepBlocksWithoutTemplate(properties, instanceId, idFieldMap);
+    const newBlockPathMap = buildBlockPathMap(newFormData, config.blocks.blocksConfig, intl);
+    setIframeSyncState((prev) => ({ ...prev, blockPathMap: newBlockPathMap }));
+    onChangeFormData(newFormData);
+    onSelectBlock(null);
+  };
+
   const onDeleteBlock = (id, selectPrev) => {
     // Use merged config from registry (includes frontend's custom blocks after INIT)
     const mergedBlocksConfig = config.blocks.blocksConfig;
@@ -4890,6 +4903,28 @@ const Iframe = (props) => {
       };
     };
 
+    // The page opens without the templates that couldn't be loaded, showing its
+    // blocks of them as it last stored them. Say which, and why.
+    const reportMissingTemplates = (missing) => {
+      const reasons = Object.fromEntries(
+        [...missing].map(([templateId, error]) => [
+          templateId,
+          error.status === 404 ? 'no longer exists' : "couldn't be loaded",
+        ]),
+      );
+      setMissingTemplates(reasons);
+      for (const [templateId, reason] of Object.entries(reasons)) {
+        toast.error(
+          <Toast
+            error
+            title={`A template on this page ${reason}`}
+            content={`${templateId}. The page shows what it last saved of it.`}
+          />,
+          { toastId: `missingTemplate-${templateId}` },
+        );
+      }
+    };
+
     // INITIAL_DATA sending - consolidated to this ONE place
     // Handles: no templates, templates loading, templates already cached
     if (pendingInitialDataRef.current) {
@@ -4928,8 +4963,10 @@ const Iframe = (props) => {
           const pageFormData = await withTranslationCopy(preparedFormData, copyTranslationFrom, api);
 
           // Merge templates with forced layouts
+          const missing = new Map();
           const { merged: mergedFormData } = await mergeTemplatesIntoPage(pageFormData, {
             loadTemplate,
+            missingTemplates: missing,
             preloadedTemplates: templateCacheRef.current,
             pageBlocksFields,
             uuidGenerator: uuid,
@@ -4940,6 +4977,7 @@ const Iframe = (props) => {
             // an empty shell.
             skipOwnTemplate: true,
           });
+          reportMissingTemplates(missing);
           let blockPathMap = buildBlockPathMap(mergedFormData, config.blocks.blocksConfig, intl);
 
           // Ensure empty page blocks fields have at least one empty block (template merge may add containers)
@@ -4994,6 +5032,7 @@ const Iframe = (props) => {
 
       (async () => {
         const newTemplates = {};
+        const missing = new Map();
 
         await Promise.all(
           unloadedTemplates.map(async (templateId) => {
@@ -5002,7 +5041,7 @@ const Iframe = (props) => {
               newTemplates[templateId] = template;
             } catch (error) {
               console.warn(`[INITIAL_DATA] Failed to fetch template ${templateId}:`, error.status || error);
-              templateCacheRef.current[templateId] = null;
+              missing.set(templateId, error);
             }
           }),
         );
@@ -5038,6 +5077,7 @@ const Iframe = (props) => {
         // Merge templates (both newly fetched and already cached) with forced layouts
         const { merged: mergedFormData, newTemplateIds: moreTemplateIds } = await mergeTemplatesIntoPage(baseFormData, {
           loadTemplate,
+          missingTemplates: missing,
           preloadedTemplates: templateCacheRef.current,
           pageBlocksFields,
           uuidGenerator: uuid,
@@ -5048,6 +5088,7 @@ const Iframe = (props) => {
           // against its own template, and a definition's own blocks are unlockable.
           skipOwnTemplate: true,
         });
+        reportMissingTemplates(missing);
         if (moreTemplateIds.length > 0) {
           log('[INITIAL_DATA] Discovered nested templates:', moreTemplateIds);
           // TODO: Load nested templates and merge again
@@ -7398,6 +7439,8 @@ const Iframe = (props) => {
         formData={properties}
         blockPathMap={iframeSyncState.blockPathMap}
         templatePermissions={templateCacheRef.current}
+        missingTemplates={missingTemplates}
+        onKeepBlocksWithoutTemplate={onKeepBlocksWithoutTemplate}
         onChangeFormData={onChangeFormData}
         onSelectBlock={onSelectBlock}
         convertTargetsFor={convertTargetsFor}

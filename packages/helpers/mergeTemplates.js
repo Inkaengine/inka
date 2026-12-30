@@ -15,7 +15,7 @@ import {
   setChildBlockEntries,
   isUnlabelledDefinition,
 } from './index.js';
-import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate, templateRefMatcher } from './templateMembership.js';
+import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate, templateRefMatcher, withoutTemplate } from './templateMembership.js';
 
 /**
  * Merge templates into page data. Expands template references in every blocks field via
@@ -40,6 +40,9 @@ import { instanceOf, isReadOnly, slotOf, templateIdOf, withTemplate, templateRef
  *   knows which way the content is meant to flow, and the editing path is the one
  *   that has to say so.
  * @param {Object} options.preloadedTemplates - Pre-loaded template cache
+ * @param {Map} [options.missingTemplates] - Filled with each template that couldn't be
+ *   loaded, and its error. The page keeps that template's blocks as it has them, so it can
+ *   still be edited (inka#987). Without it, a template that can't be loaded throws.
  * @returns {Promise<{merged: Object, newTemplateIds: string[]}>}
  */
 
@@ -127,14 +130,21 @@ function adoptUnlabelledDefinition(page, idFieldMap) {
 
 export async function mergeTemplatesIntoPage(page, options = {}) {
   const {
-    loadTemplate,
+    loadTemplate: loadTemplateOption,
     pageBlocksFields = { items: {} },
     uuidGenerator,
     skipOwnTemplate = false,
     preloadedTemplates = {},
     firstInsert,
     idFieldMap,
+    missingTemplates,
   } = options;
+
+  // Every container expands on its own, and each would ask for it again.
+  const loadTemplate = async (templateId) => {
+    if (missingTemplates?.has(templateId)) throw missingTemplates.get(templateId);
+    return loadTemplateOption(templateId);
+  };
 
   // A definition need not name itself: opened for editing, a document whose top-level
   // blocks hold slots but name no template IS a template definition. Label its own
@@ -152,6 +162,7 @@ export async function mergeTemplatesIntoPage(page, options = {}) {
     preloadedTemplates,
     uuidGenerator,
     firstInsert,
+    missingTemplates,
     keepEmptySlots: true,
   });
 
@@ -326,6 +337,33 @@ export async function mergeTemplatesIntoPage(page, options = {}) {
     merged: result,
     newTemplateIds: Array.from(allNewTemplateIds),
   };
+}
+
+/**
+ * Take a template off the page and keep its blocks, locked ones too, as ordinary
+ * blocks: for a template that is gone, whose blocks the page holds the last copy
+ * of (inka#987). Deleting a template (removeTemplateInstance) removes its fixed
+ * blocks. A template used inside this one keeps its own.
+ *
+ * @param {Object} page
+ * @param {string} instanceId
+ * @param {Object} [idFieldMap] - { blockType: { field: idField } }
+ * @returns {Object} the page, the given one untouched
+ */
+export function keepBlocksWithoutTemplate(page, instanceId, idFieldMap = null) {
+  const visit = (container) => {
+    const fields = getChildFields(container, idFieldMap, { allObjectLists: true, templateChildren: true });
+    const out = { ...container, ...(container.blocks && { blocks: { ...container.blocks } }) };
+    for (const field of fields) {
+      const entries = getChildBlockEntries(container, field).map(({ id, block }) => {
+        const kept = visit(block);
+        return { id, block: instanceOf(kept) === instanceId ? withoutTemplate(kept) : kept };
+      });
+      if (entries.length) setChildBlockEntries(out, field, entries);
+    }
+    return out;
+  };
+  return visit(page);
 }
 
 /**

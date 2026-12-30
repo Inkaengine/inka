@@ -327,6 +327,12 @@ Options:
 - **\`loadTemplate(id)\`**: (async only) Function to fetch template content
 - **\`allowedLayouts\`**: Force a layout when container has no template applied
 
+### When a template can't be loaded
+
+`loadTemplates` returns the templates it couldn't load in `errors`, each with its `templateId` and `error`. What a public page then shows is your frontend's choice. Expanding a page that uses one throws `Template "…" not found in pre-loaded templates`.
+
+While a page is being edited, there is nothing for your frontend to do: the editor opens the page with the template's blocks as the page last saved them, and tells the author which template is missing. If your frontend also loads templates itself while editing, for a header or a footer, don't let a missing one stop the page from being drawn: the author needs the page to fix it.
+
 ## Fetching forced layouts with the page
 
 A Plone site can have its forced layouts come with the page, through [collective.restapi.searchexpansion](https://github.com/collective/collective.restapi.searchexpansion). It runs one `@search` in the page request and returns the results under `@components.search`. Forced layouts are what it's for: the frontend knows them before it asks for the page. `templateSearchParams(ids)` builds the search, and `loadTemplates` takes the templates from the results, matched by path.
