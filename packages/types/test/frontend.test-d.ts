@@ -89,13 +89,13 @@ export async function renderPage(page: PageData) {
 export async function listing(page: PageData) {
   const { items, paging } = await expandListingBlocks(page.blocks_layout?.items ?? [], {
     blocks: page.blocks,
-    fetchItems: { listing: ploneFetchItems({ apiUrl: 'http://localhost:8080/Plone', contextPath: '/news', extraCriteria: { sort_on: null, SearchableText: 'report' } }) },
+    fetchItems: { listing: ploneFetchItems({ apiUrl: 'https://plone.example.org/Plone', contextPath: '/news', extraCriteria: { sort_on: null, SearchableText: 'report' } }) },
     paging: { start: 0, size: 10 },
     itemTypeField: 'variation',
   });
   const next: number | null = paging.next;
   void [next, calculatePaging(paging.total, 10, 0).pages];
-  return items.map((item) => getImageUrl(item.image as never, 'http://localhost:8080'));
+  return items.map((item) => getImageUrl(item.image as never, 'https://plone.example.org'));
 }
 
 // Form question rules.
