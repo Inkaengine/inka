@@ -5,6 +5,7 @@ import { isFixed, isReadOnly, slotOf } from '@volto-hydra/helpers/templateMember
  * pages") with what the author changed in it, and by nothing else.
  */
 import { test, expect, URLS } from '../fixtures';
+import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
 import { whileEditing } from '../helpers/otherUser';
@@ -71,7 +72,7 @@ test.describe('a template is written only by its own commit', () => {
  * seen by every user, so locking a shared fixture template would refuse the
  * unlocks of every other test using it at the same time.
  */
-async function freshTemplatePage(token: string, { emptySection = false, framed = false } = {}): Promise<{ template: string; page: string }> {
+async function freshTemplatePage(token: string, { emptySection = false, framed = false, nested = false } = {}): Promise<{ template: string; page: string }> {
   const post = async (folder: string, body: object) => {
     const response = await fetch(`${URLS.mockApi}${folder}`, {
       method: 'POST',
@@ -103,8 +104,7 @@ async function freshTemplatePage(token: string, { emptySection = false, framed =
     blocks_layout: { items: ['head', 'body', ...(emptySection ? ['aside'] : []), ...(framed ? ['frame'] : [])] },
   });
   const instance = `instance-${randomUUID()}`;
-  const page = await post('/_test_data', {
-    '@type': 'Document', id: `own-page-${randomUUID()}`, title: 'A page using it',
+  const content = {
     blocks: {
       h: { '@type': 'slate', '@template': { '@id': template, instance: instance, slot: 'head', fixed: true, readOnly: true },
         value: [{ type: 'p', children: [{ text: 'Its own heading' }] }] },
@@ -122,6 +122,13 @@ async function freshTemplatePage(token: string, { emptySection = false, framed =
       }),
     },
     blocks_layout: { items: ['h', 'b', ...(emptySection ? ['s'] : []), ...(framed ? ['f', 'own'] : [])] },
+  };
+  const page = await post('/_test_data', {
+    '@type': 'Document', id: `own-page-${randomUUID()}`, title: 'A page using it',
+    // The page's own section around the template, or the template at the top level.
+    ...(nested
+      ? { blocks: { holder: { '@type': 'section', ...content } }, blocks_layout: { items: ['holder'] } }
+      : content),
   });
   return { template, page };
 }
@@ -260,23 +267,113 @@ test.describe('unlocking a template locks it on the site, as editing a page does
     expect(JSON.stringify((await stored(template, helper.authToken)).blocks), 'the template is as it was').not.toContain('Its own heading changed');
   });
 
-  test('a template someone else has unlocked can not be unlocked, and says who has it', async ({ page }) => {
+  /** Ask to unlock the template `head` belongs to, whatever comes of it. */
+  async function askToUnlock(helper: AdminUIHelper, page: Page, head: string) {
+    await helper.clickBlockInIframe(head);
+    await page.locator('.quanta-toolbar .template-lock-toggle').click();
+    const about = page.locator('.template-locked-info');
+    await about.locator('.template-unlock-button').click();
+    await page.locator('.template-unlock-modal .template-confirm').click();
+    return about;
+  }
+
+  // Inside a container, the template was looked for only in the page's
+  // top-level blocks: not found, it was neither locked nor fetched, with no word.
+  for (const nested of [false, true]) {
+    const where = nested ? 'inside a container' : 'at the top level';
+
+    test(`a template ${where} someone else has unlocked can not be unlocked, and says who has it`, async ({ page }) => {
+      const helper = new AdminUIHelper(page);
+      await helper.login();
+      const { template, page: path } = await freshTemplatePage(helper.authToken, { nested });
+      await helper.navigateToEdit(path);
+      const { blockId: head } = await helper.waitForBlockByContent('Its own heading');
+
+      await whileEditing('jane', template, async () => {
+        const about = await askToUnlock(helper, page, head);
+        await expect(page.locator('.Toastify'), 'the author is told who has it').toContainText('jane');
+        await expect(about, 'it stays locked').toBeVisible();
+        expect((await lockOf(template, helper.authToken)).creator, "jane's lock is left as it is").toBe('jane');
+      });
+    });
+
+    test(`a template ${where} changed by someone since the page was opened keeps their change`, async ({ page }) => {
+      const helper = new AdminUIHelper(page);
+      await helper.login();
+      const { template, page: path } = await freshTemplatePage(helper.authToken, { nested });
+      await helper.navigateToEdit(path);
+      const { blockId: head } = await helper.waitForBlockByContent('Its own heading');
+
+      // What a new page starts with in the slot: not on this page, which has its own.
+      const { blocks, blocks_layout } = await stored(template, helper.authToken);
+      blocks.body.value = [{ type: 'p', children: [{ text: 'Their slot' }] }];
+      const theirs = await fetch(`${URLS.mockApi}${template}`, {
+        method: 'PATCH',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${helper.authToken}` },
+        body: JSON.stringify({ blocks, blocks_layout }),
+      });
+      expect(theirs.ok).toBe(true);
+
+      await helper.unlockTemplate(head);
+      const editor = await helper.enterEditMode(head);
+      await helper.moveCursorToEnd(editor);
+      await editor.pressSequentially(' changed', { delay: 10 });
+      await helper.lockTemplate(head, 'commit');
+      await helper.saveContent();
+
+      await expect.poll(async () => JSON.stringify((await stored(template, helper.authToken)).blocks), { message: 'the edit is stored' })
+        .toContain('Its own heading changed');
+      expect(JSON.stringify((await stored(template, helper.authToken)).blocks), 'and so is theirs').toContain('Their slot');
+    });
+  }
+
+  test('a template that can not be fetched stays locked, and says why', async ({ page }) => {
+    // It unlocked on the copy the editor had, which could be old: saved, that
+    // went over whatever had changed since.
     const helper = new AdminUIHelper(page);
     await helper.login();
     const { template, page: path } = await freshTemplatePage(helper.authToken);
     await helper.navigateToEdit(path);
     const { blockId: head } = await helper.waitForBlockByContent('Its own heading');
 
-    await whileEditing('jane', template, async () => {
-      await helper.clickBlockInIframe(head);
-      await page.locator('.quanta-toolbar .template-lock-toggle').click();
-      const about = page.locator('.template-locked-info');
-      await about.locator('.template-unlock-button').click();
-      await page.locator('.template-unlock-modal .template-confirm').click();
-      await expect(page.locator('.Toastify'), 'the author is told who has it').toContainText('jane');
-      await expect(about, 'it stays locked').toBeVisible();
-      expect((await lockOf(template, helper.authToken)).creator, "jane's lock is left as it is").toBe('jane');
-    });
+    await page.route((url) => url.pathname.endsWith(template), (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'The site is unwell' }) })
+        : route.fallback());
+    const about = await askToUnlock(helper, page, head);
+    await expect(page.locator('.Toastify__toast--error'), 'the author is told why').toContainText('The site is unwell');
+    await expect(about, 'it stays locked').toBeVisible();
+    await expect.poll(async () => (await lockOf(template, helper.authToken))?.locked, { message: 'and is not held on the site' }).toBe(false);
+  });
+
+  test('a "Change on all pages" that fails can be tried again', async ({ page }) => {
+    // It locked as if it had worked, and forgot where the edit began: unlocked
+    // again, the edited page counted as unchanged and never reached the template.
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    const { template, page: path } = await freshTemplatePage(helper.authToken);
+    await helper.navigateToEdit(path);
+    const { blockId: head } = await helper.waitForBlockByContent('Its own heading');
+    await helper.unlockTemplate(head);
+    const editor = await helper.enterEditMode(head);
+    await helper.moveCursorToEnd(editor);
+    await editor.pressSequentially(' changed', { delay: 10 });
+
+    // The check a commit makes first needs the site's content types.
+    const types = (url: URL) => url.pathname.endsWith('/@types');
+    await page.route(types, (route) => route.abort('failed'));
+    const toggle = page.locator('.quanta-toolbar .template-lock-toggle');
+    await helper.clickBlockInIframe(head);
+    await toggle.click();
+    await page.locator('.template-lock-modal .template-commit').click();
+    await expect(page.locator('.Toastify__toast--error')).toContainText("Couldn't save template");
+    await expect(toggle, 'it stays unlocked').toHaveAttribute('aria-pressed', 'true');
+
+    await page.unroute(types);
+    await helper.lockTemplate(head, 'commit');
+    await helper.saveContent();
+    await expect.poll(async () => JSON.stringify((await stored(template, helper.authToken)).blocks), { message: 'the edit is stored' })
+      .toContain('Its own heading changed');
   });
 });
 
