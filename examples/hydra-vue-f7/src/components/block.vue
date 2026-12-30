@@ -576,6 +576,7 @@
       </div>
       <div style="display:flex; gap:0.75rem; padding-top:0.5rem">
         <f7-button type="submit" fill data-edit-text="submit_label">{{ block.submit_label || 'Submit' }}</f7-button>
+        <span role="status">{{ formState[block_uid]?.sending ? 'Sending…' : '' }}</span>
         <f7-button v-if="block.show_cancel" type="reset" outline data-edit-text="cancel_label">{{ block.cancel_label || 'Cancel' }}</f7-button>
       </div>
     </form>
@@ -1181,6 +1182,9 @@ export default {
     async handleFormSubmit(event, formBlock) {
       const fields = formBlock.subblocks || [];
       const uid = this.block_uid;
+      // Until the answer comes, another press of Submit would be another
+      // submission, stored and emailed again.
+      if (this.formState[uid]?.sending) return;
 
       // Validate from reactive state
       const errors = this.validateFormValues(uid, fields);
@@ -1201,6 +1205,7 @@ export default {
 
       const apiUrl = unwrapRef(this.apiBase);
       const ctxPath = unwrapRef(this.contextPath);
+      this.formState[uid] = { sending: true };
       // Sending the editor's token lets an author try a form on a page that
       // isn't published yet: Plone refuses an anonymous submission there. A
       // public visitor has no token, so getAuthHeaders() adds nothing for them.
@@ -1216,10 +1221,8 @@ export default {
             ? { captcha: { provider: 'honeypot', token: '', value: event.target.elements[this.honeypotName(formBlock)]?.value ?? '' } }
             : {}),
         }),
-      });
-      if (response.ok || response.status === 204) {
-        this.formState[uid] = { success: true };
-      }
+      }).catch(() => null);
+      this.formState[uid] = response?.ok ? { success: true } : {};
     },
   },
 };

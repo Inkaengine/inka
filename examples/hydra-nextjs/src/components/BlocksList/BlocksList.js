@@ -619,6 +619,9 @@ function FormBlock({ id, block, data, apiUrl, contextPath }) {
   const [formValues, setFormValues] = useState({});
   const [formErrors, setFormErrors] = useState({});
   const [success, setSuccess] = useState(false);
+  // From sending until the answer: another press of Submit would be another
+  // submission, stored and emailed again.
+  const [sending, setSending] = useState(false);
   // collective.volto.formsupport's honeypot: a field no person fills in. Its
   // name comes from the backend (`captcha_props.id`, collective.honeypot's
   // HONEYPOT_FIELD — "protected_1" by default), and the backend refuses the
@@ -669,6 +672,7 @@ function FormBlock({ id, block, data, apiUrl, contextPath }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (sending) return;
     const errors = validateForm();
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -685,22 +689,27 @@ function FormBlock({ id, block, data, apiUrl, contextPath }) {
       }));
 
     const cp = contextPath || "/";
+    setSending(true);
     // Sending the editor's token lets an author try a form on a page that
     // isn't published yet: Plone refuses an anonymous submission there. A
     // public visitor has no token, so getAuthHeaders() adds nothing for them.
-    const response = await fetch(`${apiUrl}${cp}/@submit-form`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-      body: JSON.stringify({
-        block_id: id,
-        data: submitData,
-        ...(honeypotId
-          ? { captcha: { provider: "honeypot", token: "", value: honeypot } }
-          : {}),
-      }),
-    });
-    if (response.ok || response.status === 204) {
-      setSuccess(true);
+    try {
+      const response = await fetch(`${apiUrl}${cp}/@submit-form`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({
+          block_id: id,
+          data: submitData,
+          ...(honeypotId
+            ? { captcha: { provider: "honeypot", token: "", value: honeypot } }
+            : {}),
+        }),
+      });
+      if (response.ok || response.status === 204) {
+        setSuccess(true);
+      }
+    } finally {
+      setSending(false);
     }
   };
 
@@ -901,9 +910,10 @@ function FormBlock({ id, block, data, apiUrl, contextPath }) {
             </div>
           )}
           <div style={{ display: "flex", gap: "0.75rem", paddingTop: "0.5rem" }}>
-            <button type="submit" className="form-submit" data-edit-text="submit_label">
+            <button type="submit" className="form-submit" data-edit-text="submit_label" aria-disabled={sending}>
               {block.submit_label || "Submit"}
             </button>
+            <span role="status">{sending ? "Sending…" : ""}</span>
             {block.show_cancel && (
               <button type="reset" data-edit-text="cancel_label"
                 onClick={() => { setFormValues({}); setFormErrors({}); }}>

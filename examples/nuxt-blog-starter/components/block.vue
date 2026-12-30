@@ -904,10 +904,11 @@
                tabindex="-1" autocomplete="off" />
       </div>
       <div class="flex gap-3 pt-2">
-        <button type="submit" data-edit-text="submit_label"
+        <button type="submit" data-edit-text="submit_label" :aria-disabled="!!formState[block_uid]?.sending"
                 class="form-submit px-5 py-2.5 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 focus:ring-4 focus:ring-blue-300">
           {{ block.submit_label || 'Submit' }}
         </button>
+        <span role="status" class="self-center text-sm">{{ formState[block_uid]?.sending ? 'Sending…' : '' }}</span>
         <button v-if="block.show_cancel" type="reset" data-edit-text="cancel_label"
                 class="px-5 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
           {{ block.cancel_label || 'Cancel' }}
@@ -1774,6 +1775,9 @@ const honeypotName = (formBlock) => formBlock.captcha_props?.id || 'protected_1'
 const handleFormSubmit = async (event, formBlock) => {
   const fields = formBlock.subblocks || [];
   const uid = block_uid.value;
+  // Until the answer comes, another press of Submit would be another
+  // submission, stored and emailed again.
+  if (formState.value[uid]?.sending) return;
 
   // Validate from reactive state
   const errors = validateFormValues(uid, fields);
@@ -1794,6 +1798,7 @@ const handleFormSubmit = async (event, formBlock) => {
 
   const apiUrl = effectiveApiUrl.value;
   const contextPath = effectiveContextPath.value;
+  formState.value = { ...formState.value, [uid]: { sending: true } };
   // Sending the editor's token lets an author try a form on a page that
   // isn't published yet: Plone refuses an anonymous submission there. A
   // public visitor has no token, so getAuthHeaders() adds nothing for them.
@@ -1809,13 +1814,13 @@ const handleFormSubmit = async (event, formBlock) => {
         ? { captcha: { provider: 'honeypot', token: '', value: event.target.elements[honeypotName(formBlock)]?.value ?? '' } }
         : {}),
     }),
-  });
-  if (response.ok) {
+  }).catch(() => null);
+  if (response?.ok) {
     formState.value = { ...formState.value, [uid]: { success: true } };
   } else {
     formState.value = {
       ...formState.value,
-      [uid]: { submitError: `The form could not be submitted (${response.status}).` },
+      [uid]: { submitError: `The form could not be submitted (${response?.status ?? 'no answer'}).` },
     };
   }
 };

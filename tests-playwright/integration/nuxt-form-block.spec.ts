@@ -125,6 +125,55 @@ test.describe('Form Block', () => {
     await expect(block.locator('.form-success')).toBeVisible({ timeout: 5000 });
   });
 
+  test('further presses while a form is sending do not send it again', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    const iframe = helper.getIframe();
+
+    await helper.login();
+    await helper.navigateToEdit('/form-test-page');
+    await helper.waitForIframeReady();
+    await expect(
+      iframe.locator('[data-block-uid="form-block-1"] form'),
+    ).toBeVisible({ timeout: 10000 });
+    await helper.saveContent();
+    const block = iframe.locator('[data-block-uid="form-block-1"]');
+    await expect(block.locator('form')).toBeVisible({ timeout: 10000 });
+
+    // Hold each submission until the test lets it go; the first one fails.
+    let posts = 0;
+    let answer = () => {};
+    await page.route('**/@submit-form', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts += 1;
+      const first = posts === 1;
+      await new Promise<void>((resolve) => { answer = resolve; });
+      return first ? route.abort() : route.fallback();
+    });
+
+    await block.locator('input[name="field-name"]').fill('Test User');
+    await block.locator('input[name="field-email"]').fill('test@example.com');
+    await block.locator('select[name="field-subject"]').selectOption('Bug Report');
+    await block.locator('input[name="field-agree"]').check();
+
+    const submit = block.locator('.form-submit');
+    const status = block.getByRole('status');
+    await submit.dblclick();
+    await expect(status).toHaveText('Sending…');
+    // aria-disabled, which Playwright waits on unless forced
+    await submit.click({ force: true });
+    await expect.poll(() => posts).toBe(1);
+
+    // No answer: the visitor is told, and can send it again.
+    answer();
+    await expect(block.locator('.form-submit-error')).toBeVisible();
+    await expect(status).toHaveText('');
+    await submit.click();
+    await expect.poll(() => posts).toBe(2);
+    answer();
+    await expect(block.locator('.form-success')).toBeVisible({ timeout: 5000 });
+    expect(posts).toBe(2);
+  });
+
   test('can add a new field to the form via block chooser', async ({ page }) => {
     const helper = new AdminUIHelper(page);
     const iframe = helper.getIframe();

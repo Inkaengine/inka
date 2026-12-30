@@ -47,6 +47,8 @@ A multi-field form with configurable field types, validation, and email submissi
 
 A form is your frontend's: it draws the fields and, when a visitor submits, it posts the answers to the page's `@submit-form` endpoint (collective.volto.formsupport), which stores them and sends the email.
 
+Every post is a new submission, stored and emailed again, and an answer can take a while when files are attached. From the first press of the submit button until the answer comes, say that the form is sending and ignore further presses. If sending fails, let the visitor try again.
+
 Whether that post carries a login is your frontend's choice. There are three cases, explained in [Who your frontend's requests run as](../frontend-guide/advanced.md#who-your-frontends-requests-run-as):
 
 - **A public form** on a published page is anonymous. Send no token.

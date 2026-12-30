@@ -1,0 +1,1 @@
+The example frontends say a form is sending and ignore further presses of its submit button, each of which stored and emailed the form again. The form docs say why a frontend should. @instification
