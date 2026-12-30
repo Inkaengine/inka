@@ -244,4 +244,21 @@ test.describe('Agent API', () => {
     const header = Object.values(template.blocks as Record<string, any>).find((b) => slotOf(b) === 'header');
     expect(JSON.stringify(header.value)).toContain('Header for every page');
   });
+
+  test('a template that fails to lock says why, and can be locked again', async ({ page }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/template-test-page');
+    await agent(page, (a) => a.unlockTemplateOf('template-header'));
+    await agent(page, (a, arg) => a.update(arg), { id: 'template-header', fields: { value: [{ type: 'h1', children: [{ text: 'Locked at the second try' }] }] } });
+
+    // The check a lock makes first needs the site's content types.
+    const types = (url: URL) => url.pathname.endsWith('/@types');
+    await page.route(types, (route) => route.abort('failed'));
+    expect(await agent(page, (a) => a.lockTemplates().then(() => null, (e: Error) => e.message)))
+      .toContain('/_test_data/templates/test-layout was not locked: ');
+
+    await page.unroute(types);
+    expect(await agent(page, (a) => a.lockTemplates())).toEqual(['/_test_data/templates/test-layout']);
+  });
 });

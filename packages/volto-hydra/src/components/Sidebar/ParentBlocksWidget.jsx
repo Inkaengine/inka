@@ -238,6 +238,30 @@ const TemplateLockedInfo = ({ title, canEdit, onUnlock, layout }) => (
   </div>
 );
 
+/**
+ * A template that couldn't be loaded when the page opened (inka#987): the page
+ * shows its blocks as it last stored them. It can't be unlocked, as there is
+ * nothing to change. Its layout can be switched, or its blocks kept without it.
+ */
+const TemplateMissingInfo = ({ templateId, reason, onKeepBlocks, layout }) => (
+  <div className="template-locked-info template-missing-info">
+    <p>
+      The template <strong>{templateId}</strong> {reason}. Its blocks are shown
+      as this page last saved them. Its locked blocks stay locked while they
+      belong to it.
+    </p>
+    {layout && (
+      <div className="template-locked-info-layout">
+        <span className="template-locked-info-label">Layout</span>
+        {layout}
+      </div>
+    )}
+    <button type="button" className="ui button" onClick={onKeepBlocks}>
+      Keep the blocks without the template
+    </button>
+  </div>
+);
+
 const ParentBlockSection = ({
   blocksErrors = {},
   blockStatuses,
@@ -262,6 +286,8 @@ const ParentBlockSection = ({
   onChangeTemplateSettings,
   onToggleTemplateEditMode,
   templatePermissions,
+  missingTemplates,
+  onKeepBlocksWithoutTemplate,
   onChangeFormData,
   open = true, // a parent's settings are shown (the current block's always are)
   onToggleOpen,
@@ -308,6 +334,7 @@ const ParentBlockSection = ({
     templatePermissions?.[templateIdOf(pathInfo)]?.can_edit ?? true;
   const canToggleTemplateEdit =
     isThisTemplateInstance && !!onToggleTemplateEditMode && canEditTemplate;
+  const missingReason = missingTemplates?.[templateIdOf(pathInfo)];
   // The handler decides unlock (warning modal) vs lock (decision modal) from the
   // instance's current membership, so we always pass the instance id.
   const toggleTemplateEdit = () => onToggleTemplateEditMode(blockId);
@@ -489,7 +516,7 @@ const ParentBlockSection = ({
           })()}
           {/* The ONE shared template lock/unlock control (same component the quanta
               toolbar renders) — a whole-template action shown on the instance's row. */}
-          {isThisTemplateInstance && onToggleTemplateEditMode && (
+          {isThisTemplateInstance && onToggleTemplateEditMode && !missingReason && (
             <TemplateLockToggle
               instanceId={blockId}
               editing={isEditingThisTemplate}
@@ -727,6 +754,13 @@ const ParentBlockSection = ({
               block={blockId}
             />
           </HydraSchemaProvider>
+        ) : isCurrentBlock && missingReason ? (
+          <TemplateMissingInfo
+            templateId={templateIdOf(pathInfo)}
+            reason={missingReason}
+            onKeepBlocks={() => onKeepBlocksWithoutTemplate(blockId)}
+            layout={layoutChoice}
+          />
         ) : isCurrentBlock ? (
           // Locked: what the template is and how to unlock it. Its name and
           // location are only fields to fill in once it is being edited;
@@ -848,6 +882,8 @@ const ParentBlocksWidget = ({
   onChangeTemplateSettings,
   onToggleTemplateEditMode,
   templatePermissions,
+  missingTemplates,
+  onKeepBlocksWithoutTemplate,
   onChangeFormData,
 }) => {
   const isMultiSelected = multiSelected.length > 1;
@@ -1068,6 +1104,8 @@ const ParentBlocksWidget = ({
                 blockType={parentType}
                 blockData={parentData}
                 templatePermissions={templatePermissions}
+                missingTemplates={missingTemplates}
+                onKeepBlocksWithoutTemplate={onKeepBlocksWithoutTemplate}
                 parentId={grandparentId}
                 index={index}
                 isCurrentBlock={false}
@@ -1101,6 +1139,8 @@ const ParentBlocksWidget = ({
             blockType={currentBlockType}
             blockData={currentBlockData}
             templatePermissions={templatePermissions}
+            missingTemplates={missingTemplates}
+            onKeepBlocksWithoutTemplate={onKeepBlocksWithoutTemplate}
             parentId={parentIds.length > 0 ? parentIds[parentIds.length - 1] : null}
             index={parentIds.length}
             isCurrentBlock={true}

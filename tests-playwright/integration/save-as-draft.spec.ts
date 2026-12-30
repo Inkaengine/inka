@@ -10,8 +10,19 @@
  * everything an author does lives there, so these tests are about block work,
  * not the title.
  */
+import type { Page, Route } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { AdminUIHelper } from '../helpers/AdminUIHelper';
+
+/** Whether a draft in the browser's storage holds `text`. */
+const drafted = (page: Page, text: string) =>
+  page.evaluate(
+    (words) =>
+      Object.keys(window.localStorage).some((k) =>
+        (window.localStorage.getItem(k) || '').includes(words),
+      ),
+    text,
+  );
 
 test.describe('save as draft', () => {
   test('block work left unsaved is offered back', async ({ page }) => {
@@ -200,20 +211,181 @@ test.describe('save as draft', () => {
     await expect(block).toBeVisible({ timeout: 20000 });
     await block.click();
     await page.keyboard.type(' saved and left');
-    const drafted = () =>
-      page.evaluate(() =>
-        Object.keys(window.localStorage).some((k) =>
-          (window.localStorage.getItem(k) || '').includes('saved and left'),
-        ),
-      );
-    await expect.poll(drafted, { timeout: 15000 }).toBe(true);
+    await expect
+      .poll(() => drafted(page, 'saved and left'), { timeout: 15000 })
+      .toBe(true);
 
     await page.locator('#toolbar-save').click();
     await page.waitForURL((url) => !url.pathname.endsWith('/edit'), {
       timeout: 15000,
     });
     // Read once, as the page is left: no waiting for the draft to go.
-    expect(await drafted()).toBe(false);
+    expect(await drafted(page, 'saved and left')).toBe(false);
+  });
+
+  // Only a save the server accepts ends the draft. It went as the save was
+  // SENT, so when the server refused it (an expired session, a 500, a dropped
+  // connection) the author's only copy was the open tab.
+  for (const [how, answer] of [
+    [
+      'the server refuses',
+      (route: Route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'The save was refused' }),
+        }),
+    ],
+    ['never reaches the server', (route: Route) => route.abort('failed')],
+  ] as const)
+    test(`an edit whose save ${how} is offered back`, async ({ page }) => {
+      const helper = new AdminUIHelper(page);
+      await helper.login();
+      await helper.navigateToEdit('/test-page');
+      const block = () =>
+        helper
+          .getIframe()
+          .locator('[data-block-uid="block-1-uuid"]')
+          .first();
+      await expect(block()).toBeVisible({ timeout: 20000 });
+      await block().click();
+      await page.keyboard.type(' not lost');
+      await expect.poll(() => drafted(page, 'not lost'), { timeout: 15000 }).toBe(true);
+
+      let refuse = true;
+      await page.route('**/test-page', (route) =>
+        refuse && route.request().method() === 'PATCH'
+          ? answer(route)
+          : route.fallback(),
+      );
+      await page.locator('#toolbar-save').click();
+      await expect(page.locator('.Toastify__toast--error').first()).toBeVisible({
+        timeout: 15000,
+      });
+
+      // Closed and come back to: the work is offered, and taking it restores it.
+      await page.reload();
+      await expect(block()).toBeVisible({ timeout: 25000 });
+      const offer = page
+        .locator('.Toastify__toast')
+        .filter({ hasText: /autosaved content/i });
+      await expect(offer).toBeVisible({ timeout: 15000 });
+      await offer.locator('button.save').first().click();
+      await expect(block()).toContainText('not lost', { timeout: 15000 });
+
+      // Saved for real, the draft ends as ever.
+      refuse = false;
+      await helper.saveContent();
+      expect(await drafted(page, 'not lost')).toBe(false);
+    });
+
+  // Save first asks the page in the iframe for typing it has not sent yet. One
+  // that never answered (crashed, or cut off) left Save doing nothing, with no
+  // message, and autosave off for good.
+  test('a save the page in the iframe never answers stops with an error', async ({
+    page,
+  }) => {
+    // First in line, before the bridge's own listener: while `deaf`, the
+    // question never reaches the bridge.
+    await page.addInitScript(() => {
+      window.addEventListener('message', (event) => {
+        const w = window as any;
+        if (!w.deaf || event.data?.type !== 'FLUSH_BUFFER') return;
+        event.stopImmediatePropagation();
+        w.unanswered = (w.unanswered || 0) + 1;
+      });
+    });
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    await helper.navigateToEdit('/test-page');
+    const block = helper
+      .getIframe()
+      .locator('[data-block-uid="block-1-uuid"]')
+      .first();
+    await expect(block).toBeVisible({ timeout: 20000 });
+    await block.click();
+    await page.keyboard.type(' before it stopped');
+    await expect
+      .poll(() => drafted(page, 'before it stopped'), { timeout: 15000 })
+      .toBe(true);
+
+    // The page stops answering.
+    await block.evaluate(() => {
+      (window as any).deaf = true;
+    });
+    let saves = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH') saves += 1;
+    });
+    await page.locator('#toolbar-save').click();
+    await expect
+      .poll(() => block.evaluate(() => (window as any).unanswered), {
+        timeout: 5000,
+      })
+      .toBe(1);
+    await expect(
+      page
+        .locator('.Toastify__toast--error')
+        .filter({ hasText: /not responding/i }),
+    ).toBeVisible({ timeout: 20000 });
+    expect(saves).toBe(0);
+    expect(new URL(page.url()).pathname).toMatch(/\/edit$/);
+
+    // Work done after it is still drafted.
+    await block.click();
+    await page.keyboard.type(' typed later');
+    await expect
+      .poll(() => drafted(page, 'typed later'), { timeout: 15000 })
+      .toBe(true);
+
+    // Once the page answers again, the same Save works.
+    await block.evaluate(() => {
+      (window as any).deaf = false;
+    });
+    await helper.saveContent();
+    expect(saves).toBe(1);
+  });
+
+  test('a new page whose save the server refuses is offered back', async ({
+    page,
+  }) => {
+    const helper = new AdminUIHelper(page);
+    await helper.login();
+    const title = page
+      .locator('#field-title input, input[name="title"]')
+      .first();
+    await page.goto(helper.contentUrl('', '/add?type=Document'));
+    await expect(title).toBeVisible({ timeout: 20000 });
+    await title.fill('A new page refused');
+    await expect
+      .poll(() => drafted(page, 'A new page refused'), { timeout: 15000 })
+      .toBe(true);
+
+    let refused = 0;
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      if (
+        request.method() !== 'POST' ||
+        !(request.postData() || '').includes('A new page refused')
+      )
+        return route.fallback();
+      refused += 1;
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'The save was refused' }),
+      });
+    });
+    await page.locator('#toolbar-save').click();
+    await expect(page.locator('.Toastify__toast--error').first()).toBeVisible({
+      timeout: 15000,
+    });
+    expect(refused).toBe(1);
+
+    await page.reload();
+    await expect(
+      page.getByText(/Autosaved content found|autosaved content/i).first(),
+    ).toBeVisible({ timeout: 15000 });
   });
 
   test('a new page is not offered the last saved new page as autosaved content', async ({

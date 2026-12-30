@@ -410,7 +410,9 @@ export function registerAgentApi(live) {
         if (!live.current.commitTemplateEdit(instanceId)) {
           throw new Error(`lockTemplates: the template's structure is not valid, so it was not locked (${instanceId})`);
         }
-        await until(() => !live.current.templateEditMode.includes(instanceId) && !live.current.committingTemplate,
+        // One that fails stays unlocked, and says why in its outcome.
+        await until(() => !live.current.committingTemplate &&
+          (live.current.templateCommitOutcomes[instanceId]?.error || !live.current.templateEditMode.includes(instanceId)),
           SAVE_LIMIT_MS, `lockTemplates: the template (${instanceId}) did not finish locking`);
         const outcome = live.current.templateCommitOutcomes[instanceId];
         if (!outcome) throw new Error(`lockTemplates: the template (${instanceId}) was locked without its changes: the editor had not loaded it`);

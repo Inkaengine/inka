@@ -116,6 +116,11 @@ import { createLog } from '../../utils/log';
 const log = createLog('VIEW');
 const logExtract = createLog('EXTRACT'); // eslint-disable-line no-unused-vars
 
+// How long the page in the iframe has to hand over typing it has not sent yet.
+// It answers at once, or after the render it is in the middle of, so this is
+// far longer than one that is working takes.
+const FLUSH_TIMEOUT_MS = 10000;
+
 /**
  * Get field type string in "type:widget" format.
  * Formats:
@@ -357,7 +362,7 @@ import { heldImages, onImageHeld } from '../../utils/pendingImages';
 import { withImageMetadata } from '../../utils/imageMetadata';
 import { installStyleMenuPreviewCss } from '../../utils/styleMenuPreviewCss';
 import { adoptTemplate, canContainAll, getBlockAddability, getChildBlockEntries, setBlockType, clearBlockType } from '@volto-hydra/helpers';
-import { mergeTemplatesIntoPage, instanceContent, mergeInstanceIntoTemplate, removedSlots } from '@volto-hydra/helpers/mergeTemplates.js';
+import { mergeTemplatesIntoPage, keepBlocksWithoutTemplate, instanceContent, mergeInstanceIntoTemplate, removedSlots } from '@volto-hydra/helpers/mergeTemplates.js';
 import {
   applySchemaDefaultsToFormData,
   previewSchemaDefaultConversions,
@@ -907,6 +912,9 @@ const Iframe = (props) => {
   // Blocks a template's lock (or a new template's first save) refused, shown
   // the way a refused page save shows its blocks: blockId → errors.
   const [templateBlocksErrors, setTemplateBlocksErrors] = useState({});
+  // Templates of this page that couldn't be loaded when it opened: id → why, as
+  // the author is told it (inka#987).
+  const [missingTemplates, setMissingTemplates] = useState({});
   const multiSelectedRef = useRef(multiSelected);
   multiSelectedRef.current = multiSelected;
   // The multi-selection hydra.js last reported or was sent, so the sync below
@@ -1863,19 +1871,27 @@ const Iframe = (props) => {
 
   // Flush any pending inline edit text from the iframe. Text typed in the
   // iframe is debounced, so it may not have been sent via INLINE_EDIT_DATA yet;
-  // this resolves once it has, and React has processed the state update.
+  // this resolves true once it has, and React has processed the state update.
+  // A page that does not answer (it crashed, or lost its connection) resolves
+  // false, and the author is told: the caller must stop, as what it would write
+  // may lack the last thing typed.
   const flushIframeEdits = useCallback(async () => {
-    if (!referenceElement?.contentWindow) return;
-    await new Promise((resolve) => {
+    if (!referenceElement?.contentWindow) return true;
+    const answered = await new Promise((resolve) => {
       const requestId = `save-flush-${Date.now()}`;
+      const giveUp = setTimeout(() => {
+        window.removeEventListener('message', handleMessage);
+        resolve(false);
+      }, FLUSH_TIMEOUT_MS);
       const handleMessage = (event) => {
         if (
           (event.data.type === 'BUFFER_FLUSHED' && event.data.requestId === requestId) ||
           (event.data.type === 'INLINE_EDIT_DATA' && event.data.flushRequestId === requestId)
         ) {
+          clearTimeout(giveUp);
           window.removeEventListener('message', handleMessage);
           // Let React process the INLINE_EDIT_DATA state update
-          setTimeout(resolve, 0);
+          setTimeout(() => resolve(true), 0);
         }
       };
       window.addEventListener('message', handleMessage);
@@ -1884,6 +1900,17 @@ const Iframe = (props) => {
         '*'
       );
     });
+    if (!answered) {
+      toast.error(
+        <Toast
+          error
+          title="The page is not responding"
+          content="Nothing was saved. Your changes are still in this editor: try again in a moment."
+        />,
+        { toastId: 'pageNotResponding' },
+      );
+    }
+    return answered;
   }, [referenceElement]);
 
   // Form.jsx awaits this BEFORE it validates a save, so a required field typed
@@ -1913,7 +1940,7 @@ const Iframe = (props) => {
       }
 
       // Flush any pending inline edit text from the iframe before saving.
-      await flushIframeEdits();
+      if (!(await flushIframeEdits())) return { blocked: true };
 
       // Write every template whose copy here differs from what the site has
       // (persistTemplateDoc): edited and locked ("Change on all pages"), or new
@@ -2048,6 +2075,9 @@ const Iframe = (props) => {
           templateCommitOutcomeRef.current[prevInstanceId] = { templateId: savedId, error: null };
         })
         .catch((e) => {
+          // Not in the template: left unlocked, with where the edit began, so
+          // the author can try again or reset.
+          keepUnlocked = true;
           templateCommitOutcomeRef.current[prevInstanceId] = {
             templateId, error: e?.message || 'The template could not be saved.',
           };
@@ -2942,6 +2972,16 @@ const Iframe = (props) => {
       blockPathMap: newBlockPathMap,
     }));
     onChangeFormData(newFormData);
+  };
+
+  // Take a template that is missing off the page, its blocks staying as ordinary
+  // ones: the page holds the last copy of them.
+  const onKeepBlocksWithoutTemplate = (instanceId) => {
+    const newFormData = keepBlocksWithoutTemplate(properties, instanceId, idFieldMap);
+    const newBlockPathMap = buildBlockPathMap(newFormData, config.blocks.blocksConfig, intl);
+    setIframeSyncState((prev) => ({ ...prev, blockPathMap: newBlockPathMap }));
+    onChangeFormData(newFormData);
+    onSelectBlock(null);
   };
 
   const onDeleteBlock = (id, selectPrev) => {
@@ -4863,6 +4903,28 @@ const Iframe = (props) => {
       };
     };
 
+    // The page opens without the templates that couldn't be loaded, showing its
+    // blocks of them as it last stored them. Say which, and why.
+    const reportMissingTemplates = (missing) => {
+      const reasons = Object.fromEntries(
+        [...missing].map(([templateId, error]) => [
+          templateId,
+          error.status === 404 ? 'no longer exists' : "couldn't be loaded",
+        ]),
+      );
+      setMissingTemplates(reasons);
+      for (const [templateId, reason] of Object.entries(reasons)) {
+        toast.error(
+          <Toast
+            error
+            title={`A template on this page ${reason}`}
+            content={`${templateId}. The page shows what it last saved of it.`}
+          />,
+          { toastId: `missingTemplate-${templateId}` },
+        );
+      }
+    };
+
     // INITIAL_DATA sending - consolidated to this ONE place
     // Handles: no templates, templates loading, templates already cached
     if (pendingInitialDataRef.current) {
@@ -4901,8 +4963,10 @@ const Iframe = (props) => {
           const pageFormData = await withTranslationCopy(preparedFormData, copyTranslationFrom, api);
 
           // Merge templates with forced layouts
+          const missing = new Map();
           const { merged: mergedFormData } = await mergeTemplatesIntoPage(pageFormData, {
             loadTemplate,
+            missingTemplates: missing,
             preloadedTemplates: templateCacheRef.current,
             pageBlocksFields,
             uuidGenerator: uuid,
@@ -4913,6 +4977,7 @@ const Iframe = (props) => {
             // an empty shell.
             skipOwnTemplate: true,
           });
+          reportMissingTemplates(missing);
           let blockPathMap = buildBlockPathMap(mergedFormData, config.blocks.blocksConfig, intl);
 
           // Ensure empty page blocks fields have at least one empty block (template merge may add containers)
@@ -4967,6 +5032,7 @@ const Iframe = (props) => {
 
       (async () => {
         const newTemplates = {};
+        const missing = new Map();
 
         await Promise.all(
           unloadedTemplates.map(async (templateId) => {
@@ -4975,7 +5041,7 @@ const Iframe = (props) => {
               newTemplates[templateId] = template;
             } catch (error) {
               console.warn(`[INITIAL_DATA] Failed to fetch template ${templateId}:`, error.status || error);
-              templateCacheRef.current[templateId] = null;
+              missing.set(templateId, error);
             }
           }),
         );
@@ -5011,6 +5077,7 @@ const Iframe = (props) => {
         // Merge templates (both newly fetched and already cached) with forced layouts
         const { merged: mergedFormData, newTemplateIds: moreTemplateIds } = await mergeTemplatesIntoPage(baseFormData, {
           loadTemplate,
+          missingTemplates: missing,
           preloadedTemplates: templateCacheRef.current,
           pageBlocksFields,
           uuidGenerator: uuid,
@@ -5021,6 +5088,7 @@ const Iframe = (props) => {
           // against its own template, and a definition's own blocks are unlockable.
           skipOwnTemplate: true,
         });
+        reportMissingTemplates(missing);
         if (moreTemplateIds.length > 0) {
           log('[INITIAL_DATA] Discovered nested templates:', moreTemplateIds);
           // TODO: Load nested templates and merge again
@@ -5719,13 +5787,8 @@ const Iframe = (props) => {
   // fresh, add the instance to the unlocked set, and tell the iframe. Does NOT
   // lock the rest of the page.
   const enterTemplateEdit = async (instanceId) => {
-    let editTemplateId = null;
-    for (const block of Object.values(iframeSyncState.formData?.blocks || {})) {
-      if (instanceOf(block) === instanceId && templateIdOf(block)) {
-        editTemplateId = templateIdOf(block);
-        break;
-      }
-    }
+    // Wherever the instance sits: top level, a footer region, a container.
+    const editTemplateId = templateIdOfInstance(iframeSyncState.formData, instanceId);
 
     // Lock the template on the site, as opening a page to edit locks the page.
     // Someone else has it unlocked: it stays locked here, and the author is told
@@ -5734,7 +5797,27 @@ const Iframe = (props) => {
     // yet) keeps both its lock and its copy here: that copy has the edits.
     const stillHeld = !!heldTemplateLocksRef.current[instanceId];
     if (editTemplateId && !stillHeld && !templateCacheRef.current[editTemplateId]?._isNew) {
-      const lock = await new Api().post(`${editTemplateId}/@lock`, { data: {} });
+      const api = new Api();
+      // It can't be unlocked without the site's lock and its latest copy: the
+      // copy here can be old (templateCacheRef persists across page
+      // navigations), and saving it would go over what others changed since.
+      const refuse = (what, error) => {
+        releaseTemplateLock(instanceId);
+        toast.error(
+          <Toast
+            error
+            title="This template can't be unlocked"
+            content={`${what}: ${error.response?.body?.message || error.message}`}
+          />,
+        );
+      };
+      let lock;
+      try {
+        lock = await api.post(`${editTemplateId}/@lock`, { data: {} });
+      } catch (error) {
+        refuse('It could not be locked on the site', error);
+        return;
+      }
       const holder = lockedBy(lock, sessionToken);
       if (holder) {
         toast.error(
@@ -5747,26 +5830,21 @@ const Iframe = (props) => {
         return;
       }
       heldTemplateLocksRef.current[instanceId] = editTemplateId;
+
+      let latest;
+      try {
+        latest = await api.get(editTemplateId);
+      } catch (error) {
+        refuse('Its latest version could not be loaded', error);
+        return;
+      }
+      templateCacheRef.current[editTemplateId] = adoptTemplate(latest, editTemplateId);
+      rememberStored(editTemplateId, templateCacheRef.current[editTemplateId]);
     }
 
     // Snapshot the current page so "Reset changes" can revert only this template's
     // blocks later, leaving page edits intact.
     templateSnapshotsRef.current[instanceId] = properties;
-
-    // Re-fetch the template fresh into the cache — templateCacheRef persists across
-    // page navigations, so without this we'd commit a stale copy. Skip for a
-    // not-yet-saved template (_isNew): a GET would 404 / return a stub and clobber it.
-    if (editTemplateId && !stillHeld && !templateCacheRef.current[editTemplateId]?._isNew) {
-      try {
-        templateCacheRef.current[editTemplateId] = adoptTemplate(
-          await new Api().get(editTemplateId),
-          editTemplateId,
-        );
-        rememberStored(editTemplateId, templateCacheRef.current[editTemplateId]);
-      } catch {
-        // Offline / 404 — keep whatever's cached rather than dropping it.
-      }
-    }
 
     const next = [...new Set([...(iframeSyncState.templateEditMode || []), instanceId])];
     setIframeSyncState((prev) => ({
@@ -6310,7 +6388,7 @@ const Iframe = (props) => {
     // must count. Then, from the page as it is now: if the template wasn't changed
     // during the unlock session, lock silently (no prompt, no save); otherwise show
     // the Change/Reset/Cancel modal.
-    await flushIframeEdits();
+    if (!(await flushIframeEdits())) return;
     // A new template (Make template) is on no other page yet: locking it creates
     // it, so there is nothing to ask and an unchanged one must still be saved.
     if (templateCacheRef.current[templateIdOfInstance(propertiesRef.current, instanceId)]?._isNew) {
@@ -7069,7 +7147,7 @@ const Iframe = (props) => {
               // sent: flush it, then write from the page as it is NOW (refs set
               // on the render the flush caused), not this render's copy, which
               // would drop what was just typed.
-              await flushIframeEdits();
+              if (!(await flushIframeEdits())) return;
               const props = propertiesRef.current;
               const liveBlock = getBlockById(props, buildBlockPathMap(props, config.blocks.blocksConfig, intl), blockId);
               agentLiveRef.current.onChangeBlock(blockId, { ...liveBlock, [field]: value });
@@ -7361,6 +7439,8 @@ const Iframe = (props) => {
         formData={properties}
         blockPathMap={iframeSyncState.blockPathMap}
         templatePermissions={templateCacheRef.current}
+        missingTemplates={missingTemplates}
+        onKeepBlocksWithoutTemplate={onKeepBlocksWithoutTemplate}
         onChangeFormData={onChangeFormData}
         onSelectBlock={onSelectBlock}
         convertTargetsFor={convertTargetsFor}

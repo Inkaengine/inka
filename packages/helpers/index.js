@@ -2009,8 +2009,10 @@ function hierarchicalSortByPosition(items) {
   const roots = [];
 
   for (const item of items) {
-    const parent = parentOf(pathOf(item));
-    if (itemPaths.has(parent)) {
+    const path = pathOf(item);
+    const parent = parentOf(path);
+    // The home page's parent works out as itself: it has none, so it is a root.
+    if (parent !== path && itemPaths.has(parent)) {
       const bucket = childrenByParent.get(parent) || [];
       bucket.push(item);
       childrenByParent.set(parent, bucket);
@@ -5444,6 +5446,8 @@ export async function loadTemplates(
  * @param {Object} options.templateState - Mutable state object (pass {} on first call)
  * @param {Function} options.loadTemplate - Async callback: (templateId) => Promise<templateData>
  * @param {Array} options.allowedLayouts - Force layout from this list if no matching layout applied
+ * @param {Map} [options.missingTemplates] - The admin's: filled with each template that couldn't be
+ *   loaded and its error. Its blocks stay as the page has them, instead of the merge throwing.
  * @returns {Promise<Array>} Items with @uid field
  */
 export async function expandTemplates(inputItems, options = {}) {
@@ -5480,7 +5484,12 @@ export async function expandTemplates(inputItems, options = {}) {
         try {
           templates[missingId] = await loadTemplate(missingId);
           continue;
-        } catch {
+        } catch (error) {
+          // Leave its blocks as the page has them, if the caller asked for that.
+          if (options.missingTemplates) {
+            options.missingTemplates.set(missingId, error);
+            continue;
+          }
           // loadTemplate failed — fall through to rethrow
         }
       }
@@ -6032,6 +6041,18 @@ export function expandTemplatesSync(inputItems, options = {}) {
     }
   }
 
+  // The admin's, for a template it couldn't load (inka#987): the page has the
+  // template's blocks as last merged, and they stay as they are, at every depth
+  // (a container's own call comes here too). Blocks stored without an instance
+  // get this one, as a merge would give them. Nobody else asks for this: a
+  // frontend gets the "not found" error below and decides what a page shows.
+  if (options.missingTemplates?.has(templateId)) {
+    const own = (block) =>
+      templateIdOf(block) && templateIdsMatch(templateIdOf(block), templateId) && !instanceOf(block);
+    for (const blockId of layout) addItem(markInstance(blocks[blockId], own, instanceId), blockId);
+    return items;
+  }
+
   // Shared on templateState so filling a region (fillRegionEntries) sees the current
   // template + instance.
   templateState.templateId = templateId;
@@ -6215,6 +6236,9 @@ export function expandTemplatesSync(inputItems, options = {}) {
       templates[templateId] = template;
     }
     if (!template) {
+      // Not expanded after all: left registered, a second try with the same
+      // templateState (expandTemplates) would take the whole list as done.
+      delete templateState.instances[instanceId];
       throw new Error(
         `Template "${templateId}" not found in pre-loaded templates. Available: ${Object.keys(templates).join(', ')}`,
       );

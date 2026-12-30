@@ -163,6 +163,15 @@ Templates are saved when you **save the page**, and only the ones you changed. A
 
 </block>
 
+## When a template is missing
+
+If a template has been deleted, or can't be loaded, the page still opens. A message names the template, and the page shows the template's blocks as it last saved them. Its locked blocks stay locked. In the template's section of the sidebar you can:
+
+- **switch the layout**, if the template is a layout and the region has others;
+- **keep the blocks without the template**: they all become ordinary blocks of this page, which you can edit, move and delete.
+
+Or leave it as it is: the page keeps its link to the template when you save, and follows it again if the template comes back.
+
 ## Template instances in the sidebar
 
 When a template is applied, the template's blocks are grouped under a single virtual entry in the sidebar block list — you'll see "Template: Article Layout" rather than each fixed/readonly block as a separate row. Expand it to see the structure inside.
