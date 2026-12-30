@@ -40,6 +40,10 @@ const INTERNAL_OPTIONS = {
   '@volto-hydra/helpers#expandTemplatesSync': {
     firstInsert: "the admin's, when an author applies a layout (LayoutSelector)",
     keepEmptySlots: "the admin's merge (mergeTemplatesIntoPage): a frontend's leaves empty slots out",
+    missingTemplates: "the admin's, to keep a missing template's blocks editable (inka#987); a frontend gets the not-found error",
+  },
+  '@volto-hydra/helpers#expandTemplates': {
+    missingTemplates: "the admin's, to keep a missing template's blocks editable (inka#987); a frontend gets the not-found error",
   },
 };
 
