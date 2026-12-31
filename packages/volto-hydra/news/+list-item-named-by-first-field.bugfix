@@ -1,0 +1,1 @@
+In the sidebar, an item of a list with its own schema is named by what its first field says (a question by its question), and one that says nothing yet by its place ("Item 3"). Before, such items were all "Item 1", "Item 2", and one added in the editor showed its internal type name (`faq:items`). @MAX-786

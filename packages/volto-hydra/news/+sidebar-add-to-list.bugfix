@@ -1,0 +1,1 @@
+The "+" beside a list in the sidebar (an `object_list` field: a code example's tabs, a form's fields) adds an item to that list. It read a `fieldName` the sidebar's description of a list no longer carries, so the new item was written to a hidden `blocks` dict on the block and nothing appeared. @MAX-786
