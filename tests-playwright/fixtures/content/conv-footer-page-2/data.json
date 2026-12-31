@@ -7,7 +7,14 @@
   "description": "Second conv footer page",
   "effective": "2024-11-01T00:00:00+00:00",
   "review_state": "published",
-  "preview_image": true,
+  "preview_image": {
+    "blob_path": "conv-footer-page-2-uid/preview_image/placeholder.svg",
+    "content-type": "image/svg+xml",
+    "filename": "placeholder.svg",
+    "width": 800,
+    "height": 600,
+    "size": 232
+  },
   "parent": {
     "@id": "http://localhost:8888",
     "@type": "Plone Site",

@@ -7,7 +7,7 @@
   "description": "A page forced to a footer layout that is all locked, its footer region empty",
   "effective": "2024-11-01T00:00:00+00:00",
   "review_state": "published",
-  "preview_image": false,
+  "preview_image": null,
   "parent": {
     "@id": "http://localhost:8888",
     "@type": "Plone Site",

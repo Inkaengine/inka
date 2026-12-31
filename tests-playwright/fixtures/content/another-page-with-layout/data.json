@@ -7,7 +7,7 @@
   "description": "Forces the footer layout AND carries a layout template in its main region, so committing the footer has another template instance on the page beside it",
   "effective": "2024-11-01T00:00:00+00:00",
   "review_state": "published",
-  "preview_image": false,
+  "preview_image": null,
   "parent": {
     "@id": "http://localhost:8888",
     "@type": "Plone Site",

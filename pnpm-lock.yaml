@@ -1808,6 +1808,21 @@ importers:
         specifier: ^5.1.0
         version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@24.12.4)(@vitest/ui@3.2.6)(jsdom@31.0.1(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@24.12.4)(esbuild@0.28.0)(jiti@2.7.0)(less@3.11.1)(sass@1.97.1)(terser@5.46.0)(yaml@2.8.2))
 
+  packages/types:
+    devDependencies:
+      '@inka/mock-api':
+        specifier: workspace:*
+        version: link:../mock-api
+      '@volto-hydra/helpers':
+        specifier: workspace:*
+        version: link:../helpers
+      '@volto-hydra/hydra-js':
+        specifier: workspace:*
+        version: link:../hydra-js
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
   packages/volto-hydra:
     dependencies:
       '@plone/components':
